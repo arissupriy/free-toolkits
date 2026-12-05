@@ -60,9 +60,13 @@ function search(q, limit = 12) {
   check('sha -> top sha256-hash', r.hits[0]?.id === 'sha256-hash', JSON.stringify(r.hits.slice(0, 3)));
 }
 {
+  // Dulu "gabung pdf" dipakai sebagai kueri tanpa hit kuat (tool-nya belum
+  // ada). Sejak Kategori 2, merge-pdf HARUS jadi hit teratas yang kuat.
   const r = search('gabung pdf');
   check('gabung pdf -> tanpa crash', Array.isArray(r.hits));
-  check('gabung pdf -> tidak ada hit kuat', r.hits.length === 0 || r.hits[0].score < 40, JSON.stringify(r.hits.slice(0, 3)));
+  check('gabung pdf -> top merge-pdf (kuat)', r.hits[0]?.id === 'merge-pdf' && r.hits[0].score >= 40, JSON.stringify(r.hits.slice(0, 3)));
+  const none = search('gabung video');
+  check('gabung video -> tidak ada hit kuat', none.hits.length === 0 || none.hits[0].score < 40, JSON.stringify(none.hits.slice(0, 3)));
 }
 {
   const r = search('kompres gambar');

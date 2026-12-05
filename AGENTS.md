@@ -40,6 +40,14 @@ Aturan pendamping:
   eksternal yang belum dikenal, bukan menebak dari ingatan model.
 - Skills adalah workflow: ikuti langkahnya berurutan, jangan lewati verifikasi.
 
+## Commit per unit kerja (aturan Aris, 2026-12-05)
+
+Setiap unit kerja yang selesai dan terverifikasi WAJIB di-commit lokal sebagai
+satu commit rapi (pesan Bahasa Indonesia: ringkasan perubahan + verifikasi).
+Jangan menumpuk banyak unit kerja dalam satu commit, dan jangan commit pekerjaan
+yang belum terverifikasi. Push GitHub dan deploy tetap per milestone atas
+persetujuan Aris — commit lokal bukan push.
+
 ## Definition of Done (setiap tugas)
 
 - Build lolos: npm run build (termasuk build:wasm)

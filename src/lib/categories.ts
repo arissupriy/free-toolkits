@@ -4,7 +4,7 @@
 /** Gradien squircle per kategori — palet Tailwind konsep §2C sebagai pasangan hex. */
 export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Gambar & Grafik': ['#f43f5e', '#db2777'], // rose-500 -> pink-600
-  'Dokumen & PDF': ['#f97316', '#dc2626'], // orange-500 -> red-600
+  'Dokumen & PDF': ['#6366f1', '#475569'], // indigo-500 -> slate-600 (keluarga dokumen)
   'Developer & Data': ['#3b82f6', '#4f46e5'], // blue-500 -> indigo-600
   'Kriptografi': ['#10b981', '#0d9488'], // emerald-500 -> teal-600
   'Teks & Penulisan': ['#0ea5e9', '#0891b2'], // sky-500 -> cyan-600
@@ -62,6 +62,21 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'bmp-converter': ['#dc2626', '#ea580c'], // red-600 -> orange-600 (pasangan retro, arah berlawanan dari png-to-ico)
   'sha256-hash': ['#10b981', '#0d9488'], // emerald-500 -> teal-600 (tak berubah)
   'json-format': ['#3b82f6', '#4f46e5'], // blue-500 -> indigo-600 (tak berubah)
+  'merge-pdf': ['#6366f1', '#2563eb'], // indigo-500 -> blue-600 (menyatukan dokumen)
+  'split-pdf': ['#8b5cf6', '#4f46e5'], // violet-500 -> indigo-600 (memisahkan)
+  'compress-pdf': ['#3b82f6', '#0891b2'], // blue-500 -> cyan-600 (memampatkan)
+  'images-to-pdf': ['#64748b', '#4f46e5'], // slate-500 -> indigo-600 (gambar menjadi dokumen)
+  'rotate-reorder-pdf': ['#0ea5e9', '#6366f1'], // sky-500 -> indigo-500 (gerakan memutar & menyusun)
+  'delete-pdf-pages': ['#dc2626', '#f43f5e'], // red-600 -> rose-500 (menghapus)
+  'pdf-to-images': ['#22d3ee', '#3b82f6'], // cyan-400 -> blue-500 (halaman menjadi gambar terang)
+  'pdf-extract-text': ['#475569', '#1e293b'], // slate-600 -> slate-800 (tinta teks)
+  'pdf-extract-images': ['#ec4899', '#8b5cf6'], // pink-500 -> violet-500 (gambar mencuat keluar)
+  'pdf-watermark': ['#14b8a6', '#2563eb'], // teal-500 -> blue-600 (cap tinta basah)
+  'pdf-page-numbers': ['#6366f1', '#a855f7'], // indigo-500 -> purple-500 (nomor tercetak)
+  'protect-pdf': ['#d97706', '#92400e'], // amber-600 -> amber-800 (gembok kuningan)
+  'unlock-pdf': ['#10b981', '#65a30d'], // emerald-500 -> lime-600 (terbuka & bebas)
+  'pdf-metadata': ['#0f766e', '#155e75'], // teal-700 -> cyan-800 (label arsip)
+  'markdown-to-pdf': ['#9333ea', '#2563eb'], // purple-600 -> blue-600 (teks menjadi dokumen)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */

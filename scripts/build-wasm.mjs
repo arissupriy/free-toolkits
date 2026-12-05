@@ -41,13 +41,27 @@ for (const name of readdirSync(toolsDir).sort()) {
   const cfg = JSON.parse(readFileSync(path.join(dir, 'tool.json'), 'utf8'));
   const out = path.join(outDir, `${name}.wasm`);
   if (cfg.compiler === 'go') {
-    run(goBin, ['build', '-ldflags=-s -w', '-o', out, `./tools/${name}`],
+    run(goBin, ['build', '-trimpath', '-ldflags=-s -w', '-o', out, `./tools/${name}`],
       { cwd: path.join(root, 'wasm'), env: { ...process.env, GOOS: 'js', GOARCH: 'wasm' } });
   } else if (cfg.compiler === 'tinygo') {
     run(tinygoBin, ['build', '-o', out, '-target', 'wasm', '-no-debug', '-opt=z', `./tools/${name}`],
       { cwd: path.join(root, 'wasm') });
   } else {
     throw new Error(`${name}: compiler tidak dikenal "${cfg.compiler}"`);
+  }
+  // Post-proses wasm-opt (tool.json "wasmOpt": "O2"|"Os"|"Oz") — dibutuhkan
+  // pdf-core agar lolos gerbang 21 MiB. PENTING: hanya flag fitur eksplisit
+  // yang dipakai Go; --all-features membuat Binaryen menulis import section
+  // yang ditolak V8 ("unknown import kind"). Terverifikasi via harness Node.
+  if (cfg.wasmOpt) {
+    const wasmOpt = path.join(root, 'node_modules', 'binaryen', 'bin', 'wasm-opt');
+    if (!existsSync(wasmOpt)) throw new Error(`${name}: wasmOpt "${cfg.wasmOpt}" diminta tapi binaryen tidak terpasang (npm i -D binaryen)`);
+    const optimized = out + '.opt';
+    run(wasmOpt, [out, `-${cfg.wasmOpt}`,
+      '--enable-sign-ext', '--enable-mutable-globals', '--enable-nontrapping-float-to-int', '--enable-bulk-memory',
+      '-o', optimized]);
+    renameSync(optimized, out);
+    console.log(`${name}: wasm-opt -${cfg.wasmOpt} diterapkan`);
   }
   let finalOut = out;
   if (cfg.domain || cfg.hashed) {
@@ -65,9 +79,13 @@ for (const name of readdirSync(toolsDir).sort()) {
     console.log(`${name}: domain module -> ${name}.${hash}.wasm`);
   }
   const kb = statSync(finalOut).size / 1024;
-  const target = cfg.compiler === 'tinygo' ? 500 : 5 * 1024;
+  const target = cfg.gateMiB ? cfg.gateMiB * 1024 : cfg.compiler === 'tinygo' ? 500 : 5 * 1024;
   console.log(`${name}.wasm (${cfg.compiler}): ${kb.toFixed(1)} KB${kb > target ? `  WARNING melewati target ${target} KB` : ''}`);
-  if (kb * 1024 > 25 * MIB) throw new Error(`${name}.wasm melewati batas keras 25 MiB Cloudflare`);
+  // Gerbang keras per modul (tool.json "gateMiB", mis. pdf-core < 21 MiB —
+  // keputusan Aris 2026-12-05, lihat docs/plans/02 delta 9) menggantikan
+  // batas generik 25 MiB Cloudflare.
+  const gateBytes = (cfg.gateMiB ?? 25) * MIB;
+  if (kb * 1024 > gateBytes) throw new Error(`${name}.wasm (${(kb / 1024).toFixed(2)} MiB) melewati gerbang keras ${cfg.gateMiB ?? 25} MiB`);
 }
 const genDir = path.join(root, 'src', 'generated');
 mkdirSync(genDir, { recursive: true });

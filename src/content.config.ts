@@ -33,6 +33,14 @@ const tools = defineCollection({
         def: z.union([z.string(), z.number(), z.boolean()]).optional(),
       })).default([]),
     }).optional(),
+    // Konfigurasi tool PDF generik (Kategori 2). Bila ada, halaman memakai
+    // komponen PdfTool dan pipeline di src/lib/pdf-pipeline/.
+    pdf: z.object({
+      action: z.enum(['merge', 'split', 'optimize', 'images-to-pdf', 'rotate-reorder', 'delete-pages', 'pdf-to-images', 'extract-text', 'extract-images', 'watermark', 'page-numbers', 'encrypt', 'decrypt', 'metadata']),
+      accept: z.string().default('application/pdf,.pdf'),
+      multiple: z.boolean().default(true),
+      dropLabel: z.string().optional(),
+    }).optional(),
     component: z.string(),
     keywords: z.array(z.string()).default([]),
     howTo: z.array(z.string()).default([]),

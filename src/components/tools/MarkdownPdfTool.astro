@@ -1,0 +1,160 @@
+---
+// #35 Markdown to PDF: editor dua panel (Markdown | pratinjau tersanitasi)
+// lalu cetak vektor lewat iframe tersembunyi (spec §2 jebakan 7: TANPA
+// html2canvas/jsPDF — teks hasil cetak tetap tajam & bisa diseleksi).
+// Parsing marked 18, sanitasi DOMPurify 3.5, print via blob: URL iframe
+// (CSP frame-src 'self' blob:).
+---
+<div class="mdtool">
+  <div class="md-actions">
+    <button type="button" class="btn btn-ghost text-sm md-sample">Muat contoh</button>
+    <button type="button" class="btn btn-primary md-print">Cetak / Simpan sebagai PDF</button>
+  </div>
+  <div class="md-grid">
+    <label class="md-pane">
+      <span class="md-pane-title">Markdown</span>
+      <textarea class="md-input" rows="18" spellcheck="false" placeholder="# Judul dokumen&#10;&#10;Tulis Markdown di sini…"></textarea>
+    </label>
+    <div class="md-pane">
+      <span class="md-pane-title">Pratinjau</span>
+      <div class="mdpv md-preview" aria-live="polite"></div>
+    </div>
+  </div>
+  <p class="md-status text-sm" role="status"></p>
+  <p class="md-hint">Saat dialog cetak terbuka, pilih tujuan <strong>“Save as PDF”</strong> untuk menyimpan sebagai PDF. Semua diproses lokal — Markdown kamu tidak dikirim ke mana pun.</p>
+</div>
+
+<style>
+  .mdtool { display: grid; gap: 1rem; }
+  .md-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .md-grid { display: grid; gap: 1rem; }
+  @media (min-width: 960px) { .md-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+  .md-pane { display: grid; gap: .5rem; }
+  .md-pane-title { font-weight: 600; font-size: .925rem; }
+  .md-input { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-surface); color: var(--ink); padding: .8rem .9rem; font: .875rem/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; }
+  .md-preview { border: 1px solid var(--line); border-radius: 14px; background: #fff; color: #1f2430; padding: 1.1rem 1.25rem; min-height: 12rem; overflow-wrap: break-word; }
+  .md-status { color: var(--faint); min-height: 1.25rem; margin: 0; }
+  .md-hint { font-size: .85rem; color: var(--faint); margin: 0; }
+  /* Tipografi pratinjau — konten disuntik runtime, jadi :global wajib. */
+  .mdpv :global(h1) { font-size: 1.55rem; font-weight: 700; line-height: 1.25; margin: .4em 0 .5em; }
+  .mdpv :global(h2) { font-size: 1.28rem; font-weight: 700; line-height: 1.3; margin: 1em 0 .45em; }
+  .mdpv :global(h3) { font-size: 1.1rem; font-weight: 600; margin: 1em 0 .4em; }
+  .mdpv :global(p) { margin: .55em 0; line-height: 1.65; }
+  .mdpv :global(ul), .mdpv :global(ol) { margin: .55em 0; padding-left: 1.5em; line-height: 1.65; }
+  .mdpv :global(code) { font: .85em ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(15, 23, 42, .07); border-radius: 6px; padding: .1em .35em; }
+  .mdpv :global(pre) { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: .85rem 1rem; overflow-x: auto; margin: .7em 0; }
+  .mdpv :global(pre code) { background: transparent; padding: 0; color: inherit; }
+  .mdpv :global(blockquote) { border-left: 3px solid var(--accent, #2563eb); margin: .7em 0; padding: .2em 0 .2em 1em; color: #475569; }
+  .mdpv :global(table) { border-collapse: collapse; margin: .7em 0; font-size: .9em; }
+  .mdpv :global(th), .mdpv :global(td) { border: 1px solid #cbd5e1; padding: .35em .6em; text-align: left; }
+  .mdpv :global(a) { color: #2563eb; }
+  .mdpv :global(img) { max-width: 100%; }
+  .mdpv :global(hr) { border: none; border-top: 1px solid #e2e8f0; margin: 1em 0; }
+</style>
+
+<script>
+  import { marked } from 'marked';
+  import DOMPurify from 'dompurify';
+
+  const SAMPLE = `# Laporan Mingguan
+
+## Ringkasan
+
+Semua tool berjalan **100% lokal** di browser — tidak ada file yang diunggah.
+
+- Merge & Split PDF selesai
+- Watermark dan nomor halaman menyusul
+- *Tidak ada* data yang meninggalkan perangkat
+
+## Contoh Kode
+
+\`\`\`js
+const lokal = true;
+console.log('privasi:', lokal);
+\`\`\`
+
+> Cetak dokumen ini lewat tombol di atas, lalu pilih "Save as PDF".
+
+| Tool | Engine |
+| --- | --- |
+| Merge PDF | pdf-lib |
+| Compress PDF | pdfcpu (Wasm) |
+`;
+
+  // Stylesheet cetak: dokumen vektor asli dari mesin cetak browser.
+  const PRINT_CSS = `
+    @page { size: A4; margin: 2cm; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { font-family: Georgia, 'Times New Roman', serif; color: #111; font-size: 11.5pt; line-height: 1.6; margin: 0; }
+    h1 { font-size: 20pt; line-height: 1.25; margin: 0 0 12pt; }
+    h2 { font-size: 15pt; margin: 16pt 0 6pt; }
+    h3 { font-size: 12.5pt; margin: 14pt 0 5pt; }
+    p { margin: 0 0 8pt; }
+    ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+    code { font-family: 'Courier New', monospace; font-size: 9.5pt; background: #f1f5f9; padding: 1pt 3pt; border-radius: 3pt; }
+    pre { background: #f8fafc; border: 0.5pt solid #cbd5e1; border-radius: 4pt; padding: 8pt 10pt; overflow-x: auto; white-space: pre-wrap; }
+    pre code { background: transparent; padding: 0; }
+    blockquote { border-left: 2.5pt solid #2563eb; margin: 8pt 0; padding: 2pt 0 2pt 10pt; color: #334155; }
+    table { border-collapse: collapse; margin: 8pt 0; font-size: 10pt; }
+    th, td { border: 0.5pt solid #94a3b8; padding: 4pt 7pt; text-align: left; }
+    a { color: #1d4ed8; }
+    img { max-width: 100%; }
+    @media print {
+      pre, table, blockquote, img, figure { break-inside: avoid; }
+      h1, h2, h3 { break-after: avoid; }
+    }
+  `;
+
+  function initMarkdownTool() {
+    const root = document.querySelector<HTMLElement>('.mdtool');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const input = root.querySelector<HTMLTextAreaElement>('.md-input')!;
+    const preview = root.querySelector<HTMLElement>('.md-preview')!;
+    const status = root.querySelector<HTMLElement>('.md-status')!;
+
+    function sanitize(md: string): string {
+      const html = marked.parse(md) as string;
+      return DOMPurify.sanitize(html);
+    }
+    function render() {
+      preview.innerHTML = sanitize(input.value);
+    }
+    input.addEventListener('input', render);
+    root.querySelector<HTMLButtonElement>('.md-sample')!.addEventListener('click', () => {
+      input.value = SAMPLE;
+      render();
+      input.focus();
+    });
+
+    root.querySelector<HTMLButtonElement>('.md-print')!.addEventListener('click', () => {
+      if (!input.value.trim()) { status.textContent = 'Tulis atau muat contoh Markdown dulu.'; return; }
+      const docHtml = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Markdown — fee-toolkits</title><style>${PRINT_CSS}</style></head><body>${sanitize(input.value)}</body></html>`;
+      const blob = new Blob([docHtml], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;visibility:hidden;';
+      iframe.src = url;
+      iframe.addEventListener('load', () => {
+        // Beri satu frame agar stylesheet cetak diterapkan sebelum print().
+        setTimeout(() => {
+          try {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            status.textContent = 'Dialog cetak dibuka — pilih "Save as PDF" sebagai tujuan.';
+          } catch (e) {
+            status.textContent = 'Gagal membuka dialog cetak: ' + (e as Error).message;
+          }
+          setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
+        }, 60);
+      });
+      document.body.append(iframe);
+    });
+
+    if (!input.value) input.value = SAMPLE;
+    render();
+  }
+  initMarkdownTool();
+  document.addEventListener('astro:page-load', initMarkdownTool);
+</script>
