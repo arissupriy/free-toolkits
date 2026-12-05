@@ -1,4 +1,4 @@
-# AGENTS.md — fee-toolkits
+# AGENTS.md — free-toolkits
 
 Aturan kerja untuk setiap AI coding agent di repo ini. Wajib, bukan saran.
 

@@ -1,6 +1,6 @@
 // Registry job global (modul bg-jobs, lihat spec/SPEC-bg-jobs.md).
 //
-// State hidup di window.__feeJobs, BUKAN di state modul: setiap halaman punya
+// State hidup di window.__freeJobs, BUKAN di state modul: setiap halaman punya
 // bundel JS sendiri, jadi singleton modul akan terduplikasi per bundel. Objek
 // di window dipakai bersama oleh dock dan semua tool, dan selamat dari
 // navigasi lunak (dokumen tidak dimuat ulang berkat ClientRouter).
@@ -53,9 +53,9 @@ interface RegistryState {
 }
 
 function state(): RegistryState {
-  const w = window as unknown as { __feeJobs?: RegistryState };
-  if (!w.__feeJobs) w.__feeJobs = { seq: 0, jobs: new Map(), listeners: new Set() };
-  return w.__feeJobs;
+  const w = window as unknown as { __freeJobs?: RegistryState };
+  if (!w.__freeJobs) w.__freeJobs = { seq: 0, jobs: new Map(), listeners: new Set() };
+  return w.__freeJobs;
 }
 
 function emit(): void {
@@ -165,7 +165,7 @@ export function markSeen(id: string): void {
 // + pengguna tidak sedang melihat tool ybs di tab aktif.
 function maybeNotifyDone(job: Job): void {
   try {
-    if (localStorage.getItem('fee.notif') !== 'on') return;
+    if (localStorage.getItem('free.notif') !== 'on') return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     if (!('serviceWorker' in navigator)) return;
     const url = `/tools/${job.toolSlug}/`;

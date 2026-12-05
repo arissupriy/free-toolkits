@@ -1,4 +1,4 @@
-// Service Worker fee-toolkits (tulisan tangan, tanpa dependensi).
+// Service Worker free-toolkits (tulisan tangan, tanpa dependensi).
 // Tanggung jawab: cache runtime untuk offline + titik tampil notifikasi selesai proses.
 // Hasil proses pengguna TIDAK PERNAH masuk cache — hanya aset & halaman situs.
 //
@@ -7,9 +7,9 @@
 // - /_astro/*        : cache-first (nama file ber-hash, immutable secara konstruksi).
 // - /wasm/*, ikon, favicon, manifest : stale-while-revalidate (URL stabil antar deploy).
 const CACHE_VERSION = 'v2';
-const CACHE_PAGES = `fee-toolkits-pages-${CACHE_VERSION}`;
-const CACHE_ASSETS = `fee-toolkits-assets-${CACHE_VERSION}`;
-const CACHE_RUNTIME = `fee-toolkits-runtime-${CACHE_VERSION}`;
+const CACHE_PAGES = `free-toolkits-pages-${CACHE_VERSION}`;
+const CACHE_ASSETS = `free-toolkits-assets-${CACHE_VERSION}`;
+const CACHE_RUNTIME = `free-toolkits-runtime-${CACHE_VERSION}`;
 const KNOWN_CACHES = [CACHE_PAGES, CACHE_ASSETS, CACHE_RUNTIME];
 
 self.addEventListener('install', (event) => {
@@ -27,7 +27,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names
-      .filter((n) => n.startsWith('fee-toolkits-') && !KNOWN_CACHES.includes(n))
+      .filter((n) => (n.startsWith('free-toolkits-') || n.startsWith('fee-toolkits-')) && !KNOWN_CACHES.includes(n))
       .map((n) => caches.delete(n)));
     await self.clients.claim();
   })());

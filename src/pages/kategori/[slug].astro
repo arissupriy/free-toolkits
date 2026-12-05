@@ -1,0 +1,98 @@
+---
+import { getCollection } from 'astro:content';
+import '../../styles/global.css';
+import SiteNav from '../../components/ui/SiteNav.astro';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import ToolCard, { type ToolCardData } from '../../components/ui/ToolCard.astro';
+import RevealObserver from '../../components/ui/RevealObserver.astro';
+import ThemeInit from '../../components/ui/ThemeInit.astro';
+import SidebarInit from '../../components/ui/SidebarInit.astro';
+import SideBar from '../../components/ui/SideBar.astro';
+import NavProgress from '../../components/ui/NavProgress.astro';
+import { ClientRouter } from 'astro:transitions';
+import PwaHead from '../../components/ui/PwaHead.astro';
+import JobDock from '../../components/ui/JobDock.astro';
+import SeoHead from '../../components/ui/SeoHead.astro';
+import { BRAND } from '../../lib/site';
+import { CATEGORY_INTROS, categorySlug, engineLabel } from '../../lib/categories';
+import { breadcrumbJsonLd, collectionJsonLd } from '../../lib/seo';
+
+export async function getStaticPaths() {
+  const tools = await getCollection('tools');
+  const cats = new Map<string, { name: string; items: ToolCardData[] }>();
+  for (const t of tools) {
+    const name = t.data.category;
+    let c = cats.get(name);
+    if (!c) { c = { name, items: [] }; cats.set(name, c); }
+    c.items.push({
+      slug: t.id,
+      title: t.data.title,
+      description: t.data.description,
+      category: t.data.category,
+      engine: engineLabel(t.data),
+    });
+  }
+  return [...cats.values()].map((c) => ({
+    params: { slug: categorySlug(c.name) },
+    props: { name: c.name, items: c.items.sort((a, b) => a.title.localeCompare(b.title)) },
+  }));
+}
+
+const { name, items } = Astro.props;
+const path = Astro.url.pathname;
+const intros = CATEGORY_INTROS[name] ?? [`Kumpulan tool ${name} gratis yang berjalan sepenuhnya di browser — tanpa unggah, tanpa akun.`];
+const desc = intros[0];
+const jsonLd = [
+  ...collectionJsonLd({
+    name, description: desc, path,
+    tools: items.map((t) => ({ name: t.title, path: `/tools/${t.slug}/` })),
+  }),
+  breadcrumbJsonLd([
+    { name: 'Beranda', path: '/' },
+    { name: 'Kategori', path: '/#kategori' },
+    { name, path },
+  ]),
+];
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
+    <SidebarInit />
+    <SeoHead title={`${name} — ${BRAND}`} description={desc} path={path} jsonLd={jsonLd} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <PwaHead />
+    <script>document.documentElement.classList.add('js');</script>
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+    <SiteNav />
+    <SideBar />
+    <NavProgress />
+    <main class="mx-auto max-w-6xl px-4 pb-20 sm:px-5" transition:name="page-main">
+      <nav aria-label="breadcrumb" class="pt-7 text-sm text-muted">
+        <ol class="flex flex-wrap items-center gap-1.5">
+          <li><a href="/" class="hover:underline">Beranda</a></li>
+          <li aria-hidden="true">›</li>
+          <li><a href="/#kategori" class="hover:underline">Kategori</a></li>
+          <li aria-hidden="true">›</li>
+          <li aria-current="page" class="font-medium text-ink">{name}</li>
+        </ol>
+      </nav>
+      <h1 class="mt-5 text-3xl font-semibold leading-[1.12] tracking-tight sm:text-4xl">{name}</h1>
+      <p class="mt-2 font-mono text-xs text-muted">{items.length} tools · gratis · tanpa akun</p>
+      {intros.map((p) => (
+        <p class="mt-4 max-w-3xl leading-relaxed text-muted">{p}</p>
+      ))}
+      <div class="shelf as-grid mt-8" data-reveal>
+        {items.map((t) => <ToolCard tool={t} />)}
+      </div>
+    </main>
+    <SiteFooter />
+    <RevealObserver />
+    <JobDock />
+  </body>
+</html>

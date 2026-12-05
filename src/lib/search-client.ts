@@ -4,7 +4,7 @@
 //   pointerenter/focus pada Search Pill, atau ⌘K) atau kueri pertama.
 // - Kueri yang datang sebelum engine siap ditahan lalu dijalankan saat ready.
 // - Bila wasm gagal dimuat/diinstansiasi, fallback transparan ke filter JS
-//   Fase 1 atas indeks JSON tertanam (#fee-tools-index) — pencarian tidak
+//   Fase 1 atas indeks JSON tertanam (#free-tools-index) — pencarian tidak
 //   pernah mati total.
 
 export interface SearchEntry {
@@ -47,18 +47,18 @@ interface SearchState {
   pending: Map<number, PendingQuery>;
 }
 
-const win = window as unknown as { __feeSearch?: SearchState };
+const win = window as unknown as { __freeSearch?: SearchState };
 
 function state(): SearchState {
-  if (!win.__feeSearch) {
-    win.__feeSearch = { status: 'idle', worker: null, readyPromise: null, readyResolve: null, seq: 0, pending: new Map() };
+  if (!win.__freeSearch) {
+    win.__freeSearch = { status: 'idle', worker: null, readyPromise: null, readyResolve: null, seq: 0, pending: new Map() };
   }
-  return win.__feeSearch;
+  return win.__freeSearch;
 }
 
 export function readSearchIndex(): SearchEntry[] {
   try {
-    const el = document.getElementById('fee-tools-index');
+    const el = document.getElementById('free-tools-index');
     return el ? (JSON.parse(el.textContent || '[]') as SearchEntry[]) : [];
   } catch { return []; }
 }
@@ -192,9 +192,9 @@ export async function searchTools(query: string, limit = 8): Promise<SearchOutco
 }
 
 // Preload saat idle: ~1.5 detik setelah load (konsep §5D), sekali per dokumen.
-const idleWin = window as unknown as { __feeSearchIdleBound?: boolean };
-if (!idleWin.__feeSearchIdleBound) {
-  idleWin.__feeSearchIdleBound = true;
+const idleWin = window as unknown as { __freeSearchIdleBound?: boolean };
+if (!idleWin.__freeSearchIdleBound) {
+  idleWin.__freeSearchIdleBound = true;
   const schedule = () => {
     setTimeout(() => {
       if ('requestIdleCallback' in window) {

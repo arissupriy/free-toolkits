@@ -1,4 +1,4 @@
-# fee-toolkits
+# free-toolkits
 
 Platform utilitas web 100% client-side (zero-upload). Semua pemrosesan file, teks,
 gambar, PDF, dan kriptografi berjalan di perangkat pengguna lewat Go / TinyGo

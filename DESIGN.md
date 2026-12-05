@@ -1,13 +1,13 @@
-# DESIGN.md — Sistem Desain fee-toolkits
+# DESIGN.md — Sistem Desain free-toolkits
 
-Dokumen ini mencatat dunia visual fee-toolkits **sebagaimana yang benar-benar
+Dokumen ini mencatat dunia visual free-toolkits **sebagaimana yang benar-benar
 dibangun dan terkirim** (diambil dari `src/styles/global.css`, `src/pages/index.astro`,
 `src/layouts/ToolLayout.astro`, dan `src/components/ui/`). Arah dikunci pemilik
 produk pada 2026-12-05: *"Terang bersih ala Apple — lapang, tenang, tipografi besar."*
 
 ## 1. Dunia dalam satu paragraf
 
-fee-toolkits tampil seperti halaman produk Apple untuk privasi: bidang putih dan
+free-toolkits tampil seperti halaman produk Apple untuk privasi: bidang putih dan
 abu terang `#f5f5f7` berselang-seling, tinta nyaris-hitam `#1d1d1f`, dan **satu biru**
 yang hanya muncul untuk aksi. Tipografi memakai tumpukan font sistem bergaya SF pada
 ukuran display dengan tracking rapat; tombol selalu pill; radius besar (18–28px);
@@ -115,7 +115,7 @@ Semua komponen UI hidup di `src/components/ui/`; kelas komponen bersama
 
 | Komponen | Peran & spesifikasi kunci |
 | --- | --- |
-| `SiteNav` | Header sticky `h-12`, `bg-white/70` + `backdrop-blur-xl` + `backdrop-saturate-150`, bingkai bawah `line/70`. Kiri: `LogoMark` 24px + wordmark "fee-toolkits" 17px semibold. Kanan: tautan "Semua Tool" dan label "100% client-side · zero-upload" (13px, `ink-2`) |
+| `SiteNav` | Header sticky `h-12`, `bg-white/70` + `backdrop-blur-xl` + `backdrop-saturate-150`, bingkai bawah `line/70`. Kiri: `LogoMark` 24px + wordmark "free-toolkits" 17px semibold. Kanan: tautan "Semua Tool" dan label "100% client-side · zero-upload" (13px, `ink-2`) |
 | `SiteFooter` | Bingkai atas `line/70`, teks 13px `faint`, dua baris pernyataan faktual (nama + cara pemrosesan) |
 | `PrivacyBadge` | Pill putih, bingkai `line`, ikon gembok `accent`, teks `ink-2` 0.82rem/500: "100% lokal — file tidak pernah meninggalkan perangkatmu (terverifikasi CSP)". **Wajib** di setiap halaman tool dan tampil juga di pita privasi beranda |
 | `ToolIcon` | Sistem ikon per tool — lihat §6 |
@@ -231,7 +231,7 @@ Empat kapabilitas platform di atas dunia visual yang sama (spek: `spec/capabilit
   `ClientRouter` Astro: perpindahan halaman tanpa reload, dokumen dan state JS
   bertahan. Tanpa JS situs tetap MPA statis penuh. Inisialisasi komponen selalu
   idempoten dan berjalan lagi pada `astro:page-load`.
-- **PWA.** `public/manifest.webmanifest` (nama "fee-toolkits", `display: standalone`,
+- **PWA.** `public/manifest.webmanifest` (nama "free-toolkits", `display: standalone`,
   tema putih) + ikon `/icons/icon-192.png`, `icon-512.png`, `icon-maskable-512.png`
   (dirender dari logomark SVG; varian maskable full-bleed dari `assets/icon-maskable.svg`).
   Service Worker tulisan tangan (`public/sw.js`): halaman network-first, aset
@@ -239,7 +239,7 @@ Empat kapabilitas platform di atas dunia visual yang sama (spek: `spec/capabilit
   di-install dan dibuka offline setelah kunjungan pertama. Hasil proses pengguna
   tidak pernah masuk cache.
 - **JobDock (proses latar).** Registry job global (`src/lib/jobs/store.ts`, state di
-  `window.__feeJobs`) membuat proses tetap berjalan saat pengguna berpindah halaman;
+  `window.__freeJobs`) membuat proses tetap berjalan saat pengguna berpindah halaman;
   hasil menunggu dan terpasang lagi saat tool dibuka kembali. Indikatornya adalah
   `JobDock` (`transition:persist` di semua shell): di layar sempit berupa pill tinta
   kanan bawah (cincin progres + persen), di layar lebar kartu putih 340px kanan bawah
@@ -248,7 +248,7 @@ Empat kapabilitas platform di atas dunia visual yang sama (spek: `spec/capabilit
   "Batalkan"; job selesai berlabel "Selesai" sampai ditutup atau tool-nya dibuka.
 - **Notifikasi.** Lonceng opt-in di nav (glyph gambar sendiri, titik biru `btn` saat
   aktif; izin hanya diminta saat diklik, preferensi di `localStorage` kunci
-  `fee.notif`). Job yang selesai saat pengguna tidak sedang melihat tool-nya memicu
+  `free.notif`). Job yang selesai saat pengguna tidak sedang melihat tool-nya memicu
   `showNotification` lewat Service Worker; klik notifikasi memfokuskan tab aplikasi
   ke halaman tool tsb. Notifikasi hanya bekerja selama aplikasi/tab terbuka —
   konsekuensi jujur dari arsitektur zero-backend.
@@ -257,7 +257,7 @@ Empat kapabilitas platform di atas dunia visual yang sama (spek: `spec/capabilit
 
 Atas keputusan pemilik produk, dunia visual §1–§9 digantikan oleh sistem discovery
 ala Play Store dari konsep di `docs/concepts/lokalkit/` (adaptasi binding:
-`docs/concepts/lokalkit/ADAPTASI.md`). Nama produk tetap **fee-toolkits**.
+`docs/concepts/lokalkit/ADAPTASI.md`). Nama produk tetap **free-toolkits**.
 
 - **Token semantik dua tema** di `src/styles/global.css`: `--bg-canvas` `#F8F9FB`/`#0B0D12`,
   `--bg-surface` `#FFFFFF`/`#141821`, `--bg-elevated` `#F1F3F7`/`#1B212E`,
@@ -265,7 +265,7 @@ ala Play Store dari konsep di `docs/concepts/lokalkit/` (adaptasi binding:
   `--text-muted` `#5B6475`/`#94A3B8`, `--accent-brand` `#2563EB`/`#3B82F6`,
   `--accent-privacy` `#059669`/`#10B981`, diganti kelas `.dark` di `<html>`.
   Nama token lama (`ink`, `mist`, `line`, `btn`, …) hidup sebagai alias variable
-  agar semua komponen lama ikut bertema. Tema disimpan di `localStorage fee.theme`
+  agar semua komponen lama ikut bertema. Tema disimpan di `localStorage free.theme`
   (fallback `prefers-color-scheme`); skrip anti-FOUT 147 byte (`ThemeInit.astro`)
   berjalan di `<head>` sebelum CSS, dan shell memasang ulang kelas `.dark` pada
   `astro:after-swap` karena ClientRouter menukar atribut `<html>`.
@@ -275,7 +275,7 @@ ala Play Store dari konsep di `docs/concepts/lokalkit/` (adaptasi binding:
   pin + penghitung, lonceng notifikasi, toggle tema) + Category Chips sticky +
   Mobile Bottom Nav 4 tab (< md). Pencarian Fase 1 = filter JS atas indeks JSON
   tertanam (dropdown live, ↑/↓/Enter/ESC, `/` dan ⌘K memfokuskan) — tanpa wasm.
-- **Beranda = discovery hub:** rak "Disematkan & Baru Dipakai" (`fee.pinned`/`fee.recent`),
+- **Beranda = discovery hub:** rak "Disematkan & Baru Dipakai" (`free.pinned`/`free.recent`),
   Spotlight 3 kartu gradien, "Paling Sering Dipakai" 3×3 berperingkat, rak kategori
   horizontal scroll-snap murni CSS (+ panah `scrollBy ±420`, "Lihat semua" jadi grid).
 - **Ikon squircle:** glyph `ToolIcon` yang sama (dipindah ke `src/lib/glyphs.ts`),
@@ -285,6 +285,6 @@ ala Play Store dari konsep di `docs/concepts/lokalkit/` (adaptasi binding:
   kartu terangkat −2px, tekan 0.99, `prefers-reduced-motion` dihormati; fade-rise
   `data-reveal` disetel ulang ke 200ms/6px.
 - Halaman tool: header squircle besar + pin, badge engine mono, rak "Alat Terkait",
-  kunjungan dicatat ke `fee.recent`. JobDock bertema token dan melayang di atas
+  kunjungan dicatat ke `free.recent`. JobDock bertema token dan melayang di atas
   bottom nav pada layar kecil. Fase 2 (search.wasm TinyGo + Command Palette)
   belum dikerjakan.

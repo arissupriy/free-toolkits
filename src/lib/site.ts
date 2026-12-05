@@ -1,0 +1,40 @@
+// Identitas situs — SATU-SATUNYA sumber kebenaran untuk nama brand & URL.
+// Diputuskan pemilik 2026-12-06: Worker + URL resmi free-toolkits.
+// Bila domain berubah, cukup ubah SITE di sini — canonical, OG, sitemap, dan
+// robots.txt semuanya diturunkan dari konstanta ini.
+export const BRAND = 'free-toolkits';
+export const SITE = 'https://free-toolkits.aristengahan.workers.dev';
+
+export function canonicalUrl(path: string): string {
+  return new URL(path, SITE).toString();
+}
+
+/**
+ * Normalisasi meta description ke kisaran 140–160 karakter.
+ * - Lebih panjang: potong di batas kata terakhir sebelum 160.
+ * - Lebih pendek: tambahkan sufiks jujur terpanjang dari tangga yang masih
+ *   muat (gratis/tanpa akun/tanpa unggah — semua klaim benar untuk situs ini).
+ */
+const DESCRIPTION_SUFFIXES = [
+  ' Gratis, tanpa akun, dan tanpa unggah — semuanya diproses di perangkatmu.',
+  ' Gratis dan tanpa unggah — diproses di perangkatmu.',
+  ' Gratis, tanpa akun, tanpa unggah.',
+  ' Gratis, tanpa akun.',
+  ' Gratis.',
+];
+
+export function metaDescription(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length > 160) {
+    const cut = clean.slice(0, 157);
+    return cut.slice(0, cut.lastIndexOf(' ') > 100 ? cut.lastIndexOf(' ') : 157).trimEnd() + '…';
+  }
+  if (clean.length >= 140) return clean;
+  for (const s of DESCRIPTION_SUFFIXES) {
+    if (clean.length + s.length <= 160 && clean.length + s.length >= 140) return clean + s;
+  }
+  for (const s of DESCRIPTION_SUFFIXES) {
+    if (clean.length + s.length <= 160) return clean + s;
+  }
+  return clean;
+}

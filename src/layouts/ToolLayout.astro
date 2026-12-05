@@ -14,6 +14,10 @@ import NavProgress from '../components/ui/NavProgress.astro';
 import { ClientRouter } from 'astro:transitions';
 import PwaHead from '../components/ui/PwaHead.astro';
 import JobDock from '../components/ui/JobDock.astro';
+import SeoHead from '../components/ui/SeoHead.astro';
+import { BRAND } from '../lib/site';
+import { categorySlug } from '../lib/categories';
+import { breadcrumbJsonLd, softwareApplicationJsonLd } from '../lib/seo';
 interface Props {
   title: string;
   description: string;
@@ -25,12 +29,16 @@ interface Props {
   related?: ToolCardData[];
 }
 const { title, description, category, howTo = [], icon, slug, engine, related = [] } = Astro.props;
-const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://fee-toolkits.example.com').toString();
-const schema = {
-  '@context': 'https://schema.org', '@type': 'WebApplication',
-  name: title, description, url: canonical, applicationCategory: 'UtilitiesApplication',
-  operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-};
+const catSlug = categorySlug(category);
+const path = Astro.url.pathname;
+const jsonLd = [
+  softwareApplicationJsonLd({ name: title, description, category, path }),
+  breadcrumbJsonLd([
+    { name: 'Beranda', path: '/' },
+    { name: category, path: `/kategori/${catSlug}/` },
+    { name: title, path },
+  ]),
+];
 ---
 <!doctype html>
 <html lang="id">
@@ -39,27 +47,27 @@ const schema = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <ThemeInit />
     <SidebarInit />
-    <title>{title} — fee-toolkits</title>
-    <meta name="description" content={description} />
+    <SeoHead title={`${title} — ${BRAND}`} description={description} path={path} jsonLd={jsonLd} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <PwaHead />
-    <link rel="canonical" href={canonical} />
     <script>document.documentElement.classList.add('js');</script>
     <ClientRouter />
-    <script type="application/ld+json" set:html={JSON.stringify(schema)} />
   </head>
   <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
     <SiteNav />
     <SideBar />
     <NavProgress />
     <main class="mx-auto max-w-4xl px-4 pb-20 sm:px-5" data-tool-slug={slug} transition:name="page-main">
-      <p class="mt-7">
-        <a href="/#kategori" class="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-          Semua tool
-        </a>
-      </p>
+      <nav aria-label="breadcrumb" class="mt-7 text-sm text-muted">
+        <ol class="flex flex-wrap items-center gap-1.5">
+          <li><a href="/" class="hover:underline">Beranda</a></li>
+          <li aria-hidden="true">›</li>
+          <li><a href={`/kategori/${catSlug}/`} class="hover:underline">{category}</a></li>
+          <li aria-hidden="true">›</li>
+          <li aria-current="page" class="font-medium text-ink">{title}</li>
+        </ol>
+      </nav>
       <div class="mt-5 flex items-start gap-4">
         {icon && <ToolSquircle slug={icon} category={category} size={56} vtName={`tool-${icon}`} />}
         <div class="min-w-0 flex-1">
@@ -109,16 +117,16 @@ const schema = {
     <RevealObserver />
     <JobDock />
     <script>
-      // Catat kunjungan tool ke fee.recent (rak "Baru Dipakai" di beranda).
+      // Catat kunjungan tool ke free.recent (rak "Baru Dipakai" di beranda).
       function recordRecent() {
         const main = document.querySelector<HTMLElement>('[data-tool-slug]');
         const slug = main?.dataset.toolSlug;
         if (!slug) return;
         try {
-          const v = JSON.parse(localStorage.getItem('fee.recent') || '[]');
+          const v = JSON.parse(localStorage.getItem('free.recent') || '[]');
           const list: string[] = Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x !== slug) : [];
           list.unshift(slug);
-          localStorage.setItem('fee.recent', JSON.stringify(list.slice(0, 12)));
+          localStorage.setItem('free.recent', JSON.stringify(list.slice(0, 12)));
         } catch { /* abaikan */ }
       }
       recordRecent();

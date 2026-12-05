@@ -12,11 +12,11 @@ Pengguna umum (kreator konten, pekerja kantoran, pelajar, pemilik UMKM) yang but
 
 ## Product Purpose
 
-fee-toolkits adalah platform 150 tool utilitas yang 100% berjalan client-side lewat WebAssembly. Setiap file diproses di perangkat pengguna sendiri. Sukses berarti: pengguna menemukan tool yang tepat dalam hitungan detik, menyelesaikan tugasnya tanpa upload, tanpa akun, tanpa biaya, dan percaya untuk kembali lagi.
+free-toolkits adalah platform 150 tool utilitas yang 100% berjalan client-side lewat WebAssembly. Setiap file diproses di perangkat pengguna sendiri. Sukses berarti: pengguna menemukan tool yang tepat dalam hitungan detik, menyelesaikan tugasnya tanpa upload, tanpa akun, tanpa biaya, dan percaya untuk kembali lagi.
 
 ## Positioning
 
-Tool online lain memproses file di server mereka; fee-toolkits memproses semuanya di perangkat pengguna dengan WebAssembly (Go/TinyGo), jadi klaim "file tidak pernah meninggalkan perangkatmu" dapat diverifikasi dari arsitekturnya (CSP ketat, nol koneksi keluar), bukan sekadar janji pemasaran.
+Tool online lain memproses file di server mereka; free-toolkits memproses semuanya di perangkat pengguna dengan WebAssembly (Go/TinyGo), jadi klaim "file tidak pernah meninggalkan perangkatmu" dapat diverifikasi dari arsitekturnya (CSP ketat, nol koneksi keluar), bukan sekadar janji pemasaran.
 
 ## Operating Context
 
@@ -34,7 +34,7 @@ Tool online lain memproses file di server mereka; fee-toolkits memproses semuany
 
 ## Brand Commitments
 
-- Nama produk: fee-toolkits.
+- Nama produk: free-toolkits.
 - Lencana privasi pada setiap halaman tool adalah elemen kepercayaan yang wajib dipertahankan.
 - Arah visual dikunci pemilik produk 2026-12-05: terang bersih ala Apple — lapang, tenang, tipografi besar.
 

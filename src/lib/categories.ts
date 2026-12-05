@@ -94,6 +94,30 @@ export function gradientCss(category: string): string {
   return `linear-gradient(135deg, ${from}, ${to})`;
 }
 
+/**
+ * Intro per kategori untuk halaman /kategori/<slug>/ — ditulis dari isi tool
+ * yang sebenarnya ada di kategori itu (jujur, tanpa klaim yang dibuat-buat).
+ * Kategori baru yang belum punya intro memakai fallback satu kalimat.
+ */
+export const CATEGORY_INTROS: Record<string, string[]> = {
+  'Gambar & Grafik': [
+    'Kumpulan 27 tool gratis untuk mengolah gambar langsung di browser: kompres JPG, PNG, WebP, dan AVIF dengan kontrol kualitas; ubah ukuran, potong, putar, dan konversi format; hapus atau baca metadata EXIF; buat favicon, sprite sheet, dan mockup tangkapan layar; hingga ubah gambar menjadi seni ASCII.',
+    'Semua tool di kategori ini diproses secara lokal dengan WebAssembly (TinyGo dan Go) di perangkatmu — file tidak pernah diunggah ke server mana pun, tanpa akun, dan tanpa batasan jumlah file.',
+  ],
+  'Dokumen & PDF': [
+    '15 tool PDF gratis yang berjalan sepenuhnya di perangkatmu: gabung dan pisah PDF, kompres, putar dan susun ulang halaman, hapus halaman tertentu, ubah gambar menjadi PDF dan sebaliknya, ekstrak teks serta gambar yang tertanam, tambah watermark dan nomor halaman, lindungi PDF dengan kata sandi AES-256, buka PDF yang terkunci, baca dan sunting metadata, sampai mengubah Markdown menjadi PDF vektor.',
+    'Manipulasi halaman memakai pdf-lib, optimasi dan enkripsi memakai mesin pdfcpu, dan render memakai pdf.js — semuanya di browser, jadi dokumenmu tidak pernah meninggalkan perangkat.',
+  ],
+  'Text & Data': [
+    'Tool gratis untuk memformat dan memvalidasi JSON langsung di browser. Tempel JSON mentah dan dapatkan hasil yang rapi dengan indentasi konsisten, sekaligus pemeriksaan struktur yang menunjukkan letak kesalahan bila JSON tidak valid.',
+    'Pemformatan memakai Go encoding/json/v2 dan berjalan sepenuhnya di perangkatmu — teks yang kamu tempel tidak pernah dikirim ke server.',
+  ],
+  'Hash & Crypto': [
+    'Tool gratis untuk menghitung hash SHA-256 dari file apa pun langsung di browser. Pilih file dan hash-nya dihitung secara lokal dengan WebAssembly TinyGo — berguna untuk memeriksa integritas unduhan atau membandingkan dua file.',
+    'File tidak pernah diunggah: hash dihitung di perangkatmu dan hasilnya bisa langsung disalin.',
+  ],
+};
+
 /** "Gambar & Grafik" -> "gambar-grafik" (id rak & tautan chip). */
 export function categorySlug(name: string): string {
   return name
