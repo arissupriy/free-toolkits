@@ -26,6 +26,54 @@ export function categoryGradient(category: string): [string, string] {
   return CATEGORY_GRADIENTS[category] ?? BRAND_GRADIENT;
 }
 
+/**
+ * Gradien per tool (pasangan hex palet Tailwind 500->600, keluarga saturasi yang
+ * sama dengan gradien kategori). Warna dipilih per karakter tool; pasangan tool
+ * yang berkerabat sengaja bertetangga dekat atau berbalik arah. Slug yang belum
+ * terdaftar jatuh ke gradien kategorinya (lihat toolGradient).
+ */
+export const TOOL_GRADIENTS: Record<string, [string, string]> = {
+  'image-compressor': ['#f43f5e', '#db2777'], // rose-500 -> pink-600 (flagship, tak berubah)
+  'png-compressor': ['#ec4899', '#c026d3'], // pink-500 -> fuchsia-600
+  'image-format-converter': ['#f97316', '#d97706'], // orange-500 -> amber-600
+  'bulk-image-resizer': ['#0ea5e9', '#2563eb'], // sky-500 -> blue-600
+  'image-cropper': ['#84cc16', '#16a34a'], // lime-500 -> green-600
+  'image-rotator': ['#06b6d4', '#0d9488'], // cyan-500 -> teal-600
+  'exif-viewer': ['#6366f1', '#7c3aed'], // indigo-500 -> violet-600
+  'exif-stripper': ['#8b5cf6', '#9333ea'], // violet-500 -> purple-600
+  'favicon-generator': ['#eab308', '#d97706'], // yellow-500 -> amber-600
+  'ico-to-png': ['#f59e0b', '#ea580c'], // amber-500 -> orange-600
+  'png-to-ico': ['#ea580c', '#dc2626'], // orange-600 -> red-600
+  'image-collage': ['#d946ef', '#db2777'], // fuchsia-500 -> pink-600
+  'image-splitter': ['#0284c7', '#1d4ed8'], // sky-600 -> blue-700 (dibedakan dari json-format)
+  'sprite-sheet-generator': ['#14b8a6', '#16a34a'], // teal-500 -> green-600 (dibedakan dari sha256-hash)
+  'sprite-slicer': ['#ef4444', '#e11d48'], // red-500 -> rose-600
+  'screenshot-mockup': ['#64748b', '#4b5563'], // slate-500 -> gray-600
+  'batch-watermark': ['#0891b2', '#1d4ed8'], // cyan-600 -> blue-700
+  'color-palette-extractor': ['#d946ef', '#7c3aed'], // fuchsia-500 -> violet-600
+  'image-filters': ['#a855f7', '#c026d3'], // purple-500 -> fuchsia-600
+  'dpi-inspector': ['#14b8a6', '#0891b2'], // teal-500 -> cyan-600
+  'dpi-setter': ['#06b6d4', '#0284c7'], // cyan-500 -> sky-600
+  'image-to-base64': ['#2563eb', '#4338ca'], // blue-600 -> indigo-700
+  'base64-to-image': ['#6366f1', '#2563eb'], // indigo-500 -> blue-600
+  'ascii-art-generator': ['#22c55e', '#059669'], // green-500 -> emerald-600
+  'pixelate-tool': ['#7c3aed', '#4f46e5'], // violet-600 -> indigo-600 (dibedakan dari exif-stripper)
+  'png-transparency-bg': ['#9ca3af', '#64748b'], // gray-400 -> slate-500
+  'bmp-converter': ['#dc2626', '#ea580c'], // red-600 -> orange-600 (pasangan retro, arah berlawanan dari png-to-ico)
+  'sha256-hash': ['#10b981', '#0d9488'], // emerald-500 -> teal-600 (tak berubah)
+  'json-format': ['#3b82f6', '#4f46e5'], // blue-500 -> indigo-600 (tak berubah)
+};
+
+/** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
+export function toolGradient(slug: string, category: string): [string, string] {
+  return TOOL_GRADIENTS[slug] ?? categoryGradient(category);
+}
+
+export function toolGradientCss(slug: string, category: string): string {
+  const [from, to] = toolGradient(slug, category);
+  return `linear-gradient(135deg, ${from}, ${to})`;
+}
+
 export function gradientCss(category: string): string {
   const [from, to] = categoryGradient(category);
   return `linear-gradient(135deg, ${from}, ${to})`;
