@@ -207,6 +207,7 @@ func encodeImage(img image.Image, format string, quality int) ([]byte, string, e
 }
 
 func resizeImage(input []byte, optsJSON string) ([]byte, string, string, error) {
+	input = splitFramed(input)[0]
 	o := parseResizeOpts(optsJSON)
 	img, _, err := decodeImage(input)
 	if err != nil {

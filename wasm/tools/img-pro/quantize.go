@@ -15,6 +15,7 @@ import (
 type pxSample struct{ r, g, b, a uint8 }
 
 func quantizePNG(input []byte, optsJSON string) ([]byte, string, string, error) {
+	input = splitFramed(input)[0]
 	img, _, err := decodeImage(input)
 	if err != nil {
 		return nil, "", "", errors.New("gagal decode gambar: " + err.Error())

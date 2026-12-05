@@ -118,5 +118,49 @@ for (let i = 0; i < 8; i++) { const c = i < 4 ? [255, 0, 0] : [0, 0, 255]; rgba.
   check('favicon pack zip', fav.ok && fav.data[0] === 0x50 && fav.data[1] === 0x4b, fav.error);
 }
 
+// ============ Jalur browser: payload TER-FRAME (regresi SplitPayloads) ============
+// Klien browser selalu mengirim payload ter-frame (framePayloads), termasuk
+// payload tunggal. Handler yang lupa bridge.SplitPayloads gagal di jalur ini
+// walau tes payload mentah di atas lulus.
+{
+  const file = root + 'public/wasm/' + manifest['img-lite'];
+  const glue = process.env.HOME + '/.local/toolchains/tinygo/targets/wasm_exec.js';
+  const fview = await runModule(file, glue, '__imgLiteExec', 'exif-view', frame([new Uint8Array(exifJpg)]));
+  check('framed exif-view ok', fview.ok, fview.error);
+  check('framed exif-view Make=Canon', fview.ok && JSON.parse(fview.metaJson).fields?.Make === 'Canon');
+  const fstrip = await runModule(file, glue, '__imgLiteExec', 'exif-strip', frame([new Uint8Array(exifJpg)]));
+  check('framed exif-strip ok', fstrip.ok, fstrip.error);
+  check('framed exif-strip smaller', fstrip.ok && fstrip.data.length < exifJpg.length);
+  const fset = await runModule(file, glue, '__imgLiteExec', 'dpi-set', frame([new Uint8Array(plainPng)]), { dpi: 300 });
+  check('framed dpi-set ok', fset.ok, fset.error);
+  const finsp = await runModule(file, glue, '__imgLiteExec', 'dpi-inspect', frame([fset.data]), {});
+  check('framed dpi-inspect 300', finsp.ok && Math.abs(JSON.parse(finsp.metaJson).xDpi - 300) < 1, finsp.error);
+  const fb64 = await runModule(file, glue, '__imgLiteExec', 'image-base64', frame([new Uint8Array(plainPng)]), { dataUri: true });
+  check('framed image-base64 data uri', fb64.ok && new TextDecoder().decode(fb64.data).startsWith('data:image/png;base64,'), fb64.error);
+  const fback = await runModule(file, glue, '__imgLiteExec', 'base64-image', frame([fb64.data]));
+  check('framed base64-image roundtrip', fback.ok && fback.data.length === plainPng.length && fback.data[0] === 0x89, fback.error);
+}
+
+{
+  const file = root + 'public/wasm/' + manifest['img-pro'];
+  const glue = process.env.HOME + '/.local/toolchains/go/lib/wasm/wasm_exec.js';
+  const fres = await runModule(file, glue, '__imgProExec', 'image-resize', frame([new Uint8Array(plainPng)]), { width: 32, format: 'image/png' });
+  check('framed resize ok', fres.ok, fres.error);
+  check('framed resize dims 32x24', fres.ok && JSON.parse(fres.metaJson).width === 32 && JSON.parse(fres.metaJson).height === 24);
+  check('framed resize PNG magic', fres.ok && fres.data[0] === 0x89 && fres.data[1] === 0x50);
+  const fq = await runModule(file, glue, '__imgProExec', 'png-quantize', frame([new Uint8Array(plainPng)]), { colors: 16 });
+  check('framed quantize ok + png', fq.ok && fq.data[0] === 0x89, fq.error);
+  const fbmp = await runModule(file, glue, '__imgProExec', 'bmp-convert', frame([new Uint8Array(plainPng)]), { to: 'bmp' });
+  check('framed bmp encode BM', fbmp.ok && fbmp.data[0] === 0x42 && fbmp.data[1] === 0x4d, fbmp.error);
+  const fpng = await runModule(file, glue, '__imgProExec', 'bmp-convert', frame([fbmp.data]), { to: 'png' });
+  check('framed bmp decode -> png', fpng.ok && fpng.data[0] === 0x89, fpng.error);
+  const fico = await runModule(file, glue, '__imgProExec', 'png-to-ico', frame([new Uint8Array(plainPng)]), {});
+  check('framed png-to-ico ok', fico.ok, fico.error);
+  const flayers = await runModule(file, glue, '__imgProExec', 'ico-to-png', frame([fico.data]), {});
+  check('framed ico-to-png zip', flayers.ok && flayers.data[0] === 0x50 && flayers.data[1] === 0x4b, flayers.error);
+  const ffav = await runModule(file, glue, '__imgProExec', 'favicon-pack', frame([new Uint8Array(plainPng)]), { name: 'Test' });
+  check('framed favicon pack zip', ffav.ok && ffav.data[0] === 0x50 && ffav.data[1] === 0x4b, ffav.error);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

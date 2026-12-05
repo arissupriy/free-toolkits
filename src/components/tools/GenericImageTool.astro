@@ -3,11 +3,11 @@
 // Konfigurasi datang dari registry (entry.data.image): tool, engine, fields, mode.
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
 import BeforeAfterSlider from '../ui/BeforeAfterSlider.astro';
-interface Props { config: Record<string, any> }
-const { config } = Astro.props;
+interface Props { config: Record<string, any>; slug?: string; title?: string }
+const { config, slug = '', title = '' } = Astro.props;
 const uid = 'img-' + Math.random().toString(36).slice(2, 9);
 ---
-<section class="imgtool" data-config={JSON.stringify(config)}>
+<section class="imgtool" data-config={JSON.stringify(config)} data-slug={slug} data-title={title}>
   <UniversalDropzone id={uid + '-file'} accept={config.accept ?? 'image/*'} multiple={config.multiple !== false} />
   {config.fields?.length > 0 && (
     <fieldset class="fields">
@@ -44,30 +44,31 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
 
 <style>
   .imgtool { display: grid; gap: 1rem; }
-  .fields { border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; display: grid; gap: .6rem; }
+  .fields { border: 1px solid var(--line); border-radius: 20px; background: #fff; padding: 1.1rem 1.25rem; display: grid; gap: .65rem; }
   .fields legend { font-weight: 600; padding: 0 .4rem; }
   .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .925rem; }
-  .field select, .field input[type='number'], .field input[type='text'] { border: 1px solid #cbd5e1; border-radius: .5rem; padding: .35rem .6rem; }
+  .field select, .field input[type='number'], .field input[type='text'] { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .65rem; background: #fff; color: var(--ink); }
   .range-wrap { display: inline-flex; align-items: center; gap: .5rem; }
   .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .actions button { border-radius: .6rem; padding: .55rem 1.1rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
-  .run { background: #2563eb; color: #fff; }
-  .cancel { background: #fff; border-color: #fca5a5; color: #b91c1c; }
-  .zipall { background: #0f172a; color: #fff; }
+  .actions button { border-radius: 999px; padding: .6rem 1.4rem; font-weight: 500; font-size: .95rem; cursor: pointer; border: 1px solid transparent; transition: background .2s; } .actions button:disabled { opacity: .45; cursor: default; }
+  .run { background: var(--btn); color: #fff; } .run:hover:not(:disabled) { background: var(--btn-hover); }
+  .cancel { background: #fff; border-color: var(--line); color: var(--danger); }
+  .zipall { background: var(--ink); color: #fff; }
   .queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; font-size: .875rem; }
-  .queue li { display: flex; justify-content: space-between; gap: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .4rem .7rem; }
+  .queue li { display: flex; justify-content: space-between; gap: 1rem; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: .5rem .8rem; color: var(--ink-2); }
   .outputs { display: grid; gap: .75rem; }
-  .outputs figure { margin: 0; border: 1px solid #e2e8f0; border-radius: 1rem; padding: .75rem; display: grid; gap: .5rem; }
-  .outputs img { max-width: 100%; border-radius: .5rem; background: repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
-  .outputs pre { white-space: pre-wrap; word-break: break-word; background: #0f172a; color: #e2e8f0; border-radius: .5rem; padding: .75rem; font-size: .8rem; max-height: 320px; overflow: auto; }
+  .outputs figure { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: .9rem; display: grid; gap: .6rem; } .outputs figcaption a { color: var(--accent); font-weight: 500; font-size: .925rem; }
+  .outputs img { max-width: 100%; border-radius: 12px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
+  .outputs pre { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .9rem; font-size: .8rem; max-height: 320px; overflow: auto; }
   .meta .swatches { display: flex; gap: .5rem; flex-wrap: wrap; }
   .meta .swatch { width: 64px; text-align: center; font-size: .7rem; }
-  .meta .swatch i { display: block; height: 40px; border-radius: .5rem; border: 1px solid #e2e8f0; }
-  .status { color: #475569; min-height: 1.25rem; }
+  .meta .swatch i { display: block; height: 40px; border-radius: 10px; border: 1px solid var(--line); }
+  .status { color: var(--faint); min-height: 1.25rem; font-size: .925rem; }
 </style>
 
 <script>
   import { runImageJob, fileBytes, outputUrl } from '../../lib/image-pipeline/client';
+  import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob, dismissJob, getByTool, markSeen, subscribe, type StoredOutput } from '../../lib/jobs/store';
 
   const MAGIC: Record<string, number[][]> = {
     'image/jpeg': [[0xff, 0xd8, 0xff]],
@@ -83,7 +84,22 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
     return sigs.some((sig) => sig.every((b, i) => head[i] === b) || (file.type === 'image/webp' && head[8] === 0x57 && head[9] === 0x45));
   }
 
-  document.querySelectorAll<HTMLElement>('.imgtool').forEach((root) => {
+  // Paste global tunggal, diarahkan ke instance .imgtool yang terakhir di-init.
+  let pasteSink: { root: HTMLElement; setFiles: (l: FileList | File[]) => void } | null = null;
+  const pasteWin = window as unknown as { __feeImgPasteBound?: boolean };
+  function ensurePasteBound() {
+    if (pasteWin.__feeImgPasteBound) return;
+    pasteWin.__feeImgPasteBound = true;
+    document.addEventListener('paste', (e) => {
+      if (!pasteSink || !pasteSink.root.isConnected) return;
+      const items = Array.from(e.clipboardData?.files ?? []);
+      if (items.length && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') pasteSink.setFiles(items);
+    });
+  }
+
+  function initImgTool(root: HTMLElement) {
+    if (root.dataset.bound) return;
+    root.dataset.bound = '1';
     const config = JSON.parse(root.dataset.config || '{}');
     const input = root.parentElement?.querySelector<HTMLInputElement>('input[type=file]') ?? root.querySelector<HTMLInputElement>('input[type=file]');
     const drop = root.querySelector<HTMLElement>('[data-dropzone]') ?? document.querySelector(`[data-dropzone]`);
@@ -96,8 +112,13 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
     const metaEl = root.querySelector<HTMLElement>('.meta')!;
     const ba = root.querySelector<HTMLElement>('.ba');
     let files: File[] = [];
-    let outputs: { name: string; blob: Blob; url: string }[] = [];
+    let outputs: { name: string; blob: Blob; url: string; own: boolean }[] = [];
     let controller: AbortController | null = null;
+    const slug = root.dataset.slug || '';
+    const toolTitle = root.dataset.title || config.tool || slug;
+    let ownJobId: string | null = null;      // job yang dimulai instance ini
+    let runCollected: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }[] | null = null;
+    let attachedJobId: string | null = null; // job dari registry yang dirender instance ini
 
     const fileInput = document.getElementById(root.querySelector('input[type=file]')?.id ?? '') as HTMLInputElement | null;
     const dzInput = (drop?.querySelector('input[type=file]') ?? fileInput) as HTMLInputElement | null;
@@ -113,11 +134,8 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
       drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); if (e.dataTransfer?.files.length) setFiles(e.dataTransfer.files); });
     }
-    document.addEventListener('paste', (e) => {
-      if (!root.isConnected) return;
-      const items = Array.from(e.clipboardData?.files ?? []);
-      if (items.length && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') setFiles(items);
-    });
+    pasteSink = { root, setFiles };
+    ensurePasteBound();
     root.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
       r.addEventListener('input', () => { const out = r.parentElement?.querySelector('output'); if (out) out.textContent = r.value; });
     });
@@ -141,7 +159,7 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       } else {
         const pre = document.createElement('pre');
         pre.textContent = JSON.stringify(meta, null, 2);
-        pre.style.cssText = 'white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:.5rem;padding:.75rem;font-size:.8rem;overflow:auto;max-height:300px';
+        pre.style.cssText = 'white-space:pre-wrap;background:#fff;border:1px solid #d2d2d7;border-radius:12px;padding:.9rem;font-size:.8rem;overflow:auto;max-height:300px';
         metaEl.replaceChildren(pre);
       }
     }
@@ -168,10 +186,11 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       return out;
     }
 
-    function addOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }) {
+    function addOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, collect = true) {
       const blob = new Blob([out.buffer], { type: out.mimeType });
       const url = URL.createObjectURL(blob);
-      outputs.push({ name: out.filename, blob, url });
+      outputs.push({ name: out.filename, blob, url, own: true });
+      if (collect && runCollected) runCollected.push(out);
       const fig = document.createElement('figure');
       if (out.mimeType.startsWith('image/')) {
         const img = document.createElement('img'); img.src = url; img.alt = out.filename; fig.append(img);
@@ -190,12 +209,38 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       return url;
     }
 
-    cancelBtn.addEventListener('click', () => controller?.abort());
+    // Render satu output milik registry. URL objek dibuat sendiri dari blob-nya,
+    // jadi revoke oleh registry (dismiss) tidak memengaruhi tampilan halaman ini.
+    function renderStoredOutput(out: StoredOutput) {
+      const url = URL.createObjectURL(out.blob);
+      outputs.push({ name: out.name, blob: out.blob, url, own: true });
+      const fig = document.createElement('figure');
+      if (out.mimeType.startsWith('image/')) {
+        const img = document.createElement('img'); img.src = url; img.alt = out.name; fig.append(img);
+      } else if (out.mimeType.startsWith('text/') || out.mimeType === 'application/json') {
+        const pre = document.createElement('pre');
+        out.blob.text().then((t) => { pre.textContent = t.slice(0, 4000); });
+        fig.append(pre);
+      }
+      const cap = document.createElement('figcaption');
+      const a = document.createElement('a');
+      a.href = url; a.download = out.name; a.textContent = `Unduh ${out.name} (${(out.blob.size / 1024).toFixed(1)} KB)`;
+      cap.append(a); fig.append(cap);
+      outputsEl.append(fig);
+      if (out.meta) renderMeta(out.meta);
+      zipBtn.hidden = outputs.length < 2;
+      return url;
+    }
+
+    cancelBtn.addEventListener('click', () => {
+      if (controller) controller.abort();
+      else if (attachedJobId) getByTool(slug)?.abort?.();
+    });
     zipBtn.addEventListener('click', async () => {
       try {
         const payloads = await Promise.all(outputs.map(async (o) => new Uint8Array(await o.blob.arrayBuffer())));
         const res = await runImageJob({ tool: 'zip-create', engine: 'go', module: 'img-pro', payloads, options: { names: outputs.map((o) => o.name), outputName: 'hasil.zip' } });
-        res.forEach(addOutput);
+        res.forEach((o) => addOutput(o, false));
       } catch (e) { statusEl.textContent = 'Gagal membuat ZIP: ' + (e as Error).message; }
     });
 
@@ -209,19 +254,24 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
           if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (mp > 100 && !confirm(`${f.name} berukuran ${mp.toFixed(0)} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?`)) return; }
         }
       }
-      outputs.forEach((o) => URL.revokeObjectURL(o.url));
+      if (slug) { const prev = getByTool(slug); if (prev && prev.status !== 'running') dismissJob(prev.id); }
+      outputs.forEach((o) => { if (o.own) URL.revokeObjectURL(o.url); });
       outputs = []; outputsEl.innerHTML = ''; metaEl.innerHTML = '';
+      attachedJobId = null;
       controller = new AbortController();
       cancelBtn.hidden = false; runBtn.disabled = true;
       const opts = readOptions();
       const items = queueEl.querySelectorAll('[data-st]');
+      const job = slug ? registerJob(slug, toolTitle) : null;
+      if (job) { ownJobId = job.id; const ctrl = controller; setAbort(job.id, () => ctrl.abort()); }
+      runCollected = [];
       try {
         if (config.mode === 'all') {
           statusEl.textContent = 'Memproses…';
           const payloads = await Promise.all(files.map(fileBytes));
-          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${s} — ${p}%`; } });
+          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${s} — ${p}%`; if (job) setProgress(job.id, p, s); } });
           const res = await Promise.all(raw.map(normalizeOutput));
-          const urls = res.map(addOutput);
+          const urls = res.map((o) => addOutput(o));
           if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(ba as HTMLElement, files[0], urls[0], outputs[0]);
           items.forEach((el) => (el.textContent = 'selesai'));
         } else {
@@ -236,17 +286,25 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
             } else {
               payloads = [await fileBytes(files[i])];
             }
-            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${files[i].name}: ${s} — ${p}%`; } });
+            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${files[i].name}: ${s} — ${p}%`; if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
             const res = await Promise.all(raw.map(normalizeOutput));
-            const urls = res.map(addOutput);
+            const urls = res.map((o) => addOutput(o));
             if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(ba as HTMLElement, files[0], urls[0], outputs[0]);
             if (st) st.textContent = 'selesai';
           }
         }
+        if (job) completeJob(job.id, runCollected ?? []);
         statusEl.textContent = 'Selesai. Semua diproses lokal di browser kamu.';
       } catch (e) {
-        statusEl.textContent = (e as Error).name === 'AbortError' ? 'Dibatalkan.' : 'Gagal: ' + (e as Error).message;
+        if ((e as Error).name === 'AbortError') {
+          if (job) removeJob(job.id);
+          statusEl.textContent = 'Dibatalkan.';
+        } else {
+          if (job) failJob(job.id, (e as Error).message, runCollected ?? []);
+          statusEl.textContent = 'Gagal: ' + (e as Error).message;
+        }
       } finally {
+        runCollected = null;
         cancelBtn.hidden = true; runBtn.disabled = false; controller = null;
       }
     });
@@ -264,5 +322,43 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       caption.textContent = `Sebelum ${(beforeFile.size / 1024).toFixed(1)} KB → Sesudah ${(afterOut.blob.size / 1024).toFixed(1)} KB`;
       baEl.hidden = false;
     }
-  });
+
+    // Pasang ulang state dari registry (bg-jobs): job yang ditinggal navigasi
+    // tetap tampil di sini — progress live bila masih berjalan, hasil bila
+    // selesai, error bila gagal. Callback job menulis ke registry dulu;
+    // tampilan ini hanya membaca dari registry.
+    const unsub = subscribe(syncFromStore);
+    function syncFromStore() {
+      if (!root.isConnected) { unsub(); return; }
+      if (!slug) return;
+      const job = getByTool(slug);
+      if (!job) {
+        if (attachedJobId) { // job yang dipasang dibatalkan dari tempat lain (dock)
+          attachedJobId = null;
+          cancelBtn.hidden = true; runBtn.disabled = false;
+          statusEl.textContent = 'Dibatalkan.';
+        }
+        return;
+      }
+      if (job.id === ownJobId) return; // job milik instance ini: UI digerakkan alur run langsung
+      if (job.status === 'running') {
+        attachedJobId = job.id;
+        cancelBtn.hidden = false; runBtn.disabled = true;
+        statusEl.textContent = `Memproses di latar — ${job.stage} — ${job.percent}%`;
+      } else {
+        if (attachedJobId === job.id) return; // hasil job ini sudah dirender
+        attachedJobId = job.id;
+        job.outputs.forEach(renderStoredOutput);
+        cancelBtn.hidden = true; runBtn.disabled = false;
+        statusEl.textContent = job.status === 'done'
+          ? 'Selesai. Semua diproses lokal di browser kamu.'
+          : 'Gagal: ' + (job.error ?? 'kesalahan tidak dikenal');
+        markSeen(job.id);
+      }
+    }
+    syncFromStore();
+  }
+  function initImgTools() { document.querySelectorAll<HTMLElement>('.imgtool').forEach(initImgTool); }
+  initImgTools();
+  document.addEventListener('astro:page-load', initImgTools);
 </script>

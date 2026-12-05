@@ -83,6 +83,7 @@ func decodeBMP(data []byte) (image.Image, error) {
 
 // bmpConvert: ke BMP dari PNG/JPEG, atau ke PNG dari BMP (opsi "to").
 func bmpConvert(input []byte, optsJSON string) ([]byte, string, string, error) {
+	input = splitFramed(input)[0]
 	to := optStr(optsJSON, "to", "bmp")
 	if to == "png" {
 		img, err := decodeBMP(input)

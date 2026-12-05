@@ -74,6 +74,7 @@ func pngToICO(input []byte, optsJSON string) ([]byte, string, string, error) {
 
 // icoToPNG: ekstrak semua layer ICO menjadi ZIP berisi PNG per ukuran.
 func icoToPNG(input []byte, _ string) ([]byte, string, string, error) {
+	input = splitFramed(input)[0]
 	if len(input) < 6 || input[0] != 0 || input[1] != 0 {
 		return nil, "", "", errors.New("bukan file ICO")
 	}

@@ -5,10 +5,13 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"fee-toolkits/wasm/pkg/bridge"
 )
 
 // Image -> Base64 (streaming encode dari byte mentah file).
 func imageToBase64(input []byte, opts string) ([]byte, string, string, error) {
+	input = bridge.SplitPayloads(input)[0]
 	mime := sniffMime(input)
 	dataURI := optBool(opts, "dataUri", true)
 	enc := base64.StdEncoding.EncodeToString(input)
@@ -22,6 +25,7 @@ func imageToBase64(input []byte, opts string) ([]byte, string, string, error) {
 
 // Base64 -> Image: input adalah teks base64 (boleh data URI), output byte gambar.
 func base64ToImage(input []byte, _ string) ([]byte, string, string, error) {
+	input = bridge.SplitPayloads(input)[0]
 	s := strings.TrimSpace(string(input))
 	mime := ""
 	if strings.HasPrefix(s, "data:") {

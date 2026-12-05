@@ -6,6 +6,8 @@ import (
 	"hash/crc32"
 	"strconv"
 	"strings"
+
+	"fee-toolkits/wasm/pkg/bridge"
 )
 
 // DPI inspector: PNG pHYs & JPEG JFIF APP0. Setter menulis ulang secara lossless.
@@ -28,6 +30,7 @@ func pngChunks(b []byte) (chunks [][3]int, ok bool) { // [offset, dataLen, total
 }
 
 func dpiInspect(input []byte, _ string) ([]byte, string, string, error) {
+	input = bridge.SplitPayloads(input)[0]
 	mime := sniffMime(input)
 	var xDPI, yDPI float64
 	var unit string
@@ -95,6 +98,7 @@ func makePNGChunk(typ string, data []byte) []byte {
 }
 
 func dpiSet(input []byte, opts string) ([]byte, string, string, error) {
+	input = bridge.SplitPayloads(input)[0]
 	dpi := optInt(opts, "dpi", 300)
 	if dpi <= 0 || dpi > 10000 {
 		return nil, "", "", errors.New("DPI harus 1..10000")

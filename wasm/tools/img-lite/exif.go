@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"fee-toolkits/wasm/pkg/bridge"
 )
 
 // ---------- TIFF/EXIF parsing (JPEG APP1, WebP EXIF, PNG eXIf) ----------
@@ -187,6 +189,7 @@ func jpegSegments(b []byte) [][2]int { // [offset, totalLen] termasuk 2 byte mar
 }
 
 func exifView(input []byte, _ string) ([]byte, string, string, error) {
+	input = bridge.SplitPayloads(input)[0]
 	mime := sniffMime(input)
 	var fields []field
 	extra := ""
@@ -250,6 +253,7 @@ func exifView(input []byte, _ string) ([]byte, string, string, error) {
 }
 
 func exifStrip(input []byte, _ string) ([]byte, string, string, error) {
+	input = bridge.SplitPayloads(input)[0]
 	mime := sniffMime(input)
 	var removed []string
 	var out []byte

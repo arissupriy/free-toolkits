@@ -1,0 +1,176 @@
+---
+// JobDock — indikator proses global mengambang (modul bg-jobs).
+// Mobile: tombol pill kanan bawah; diketuk mengembang jadi kartu daftar job.
+// Layar >= sm: kartu kanan bawah (~340px) tampil langsung, bisa diciutkan ke pill.
+// Berlangganan registry job (lib/jobs/store); transition:persist membuatnya
+// tidak ikut tertukar saat navigasi lunak. Hanya tampil bila ada job yang
+// berjalan atau selesai/gagal yang belum dibuka dari halaman tool-nya.
+---
+<div id="job-dock" transition:persist="job-dock" data-open="false" hidden>
+  <div class="jd-card">
+    <div class="jd-head">
+      <span class="jd-title">Proses</span>
+      <button type="button" class="jd-min" aria-label="Ciutkan panel proses">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 14 6 6 6-6"/></svg>
+      </button>
+    </div>
+    <ul class="jd-list"></ul>
+  </div>
+  <button type="button" class="jd-pill" aria-label="Lihat proses">
+    <svg class="jd-ring" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" stroke="rgba(255,255,255,0.35)" stroke-width="2.6"/>
+      <circle class="jd-arc" cx="12" cy="12" r="9" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="56.5" stroke-dashoffset="56.5" transform="rotate(-90 12 12)"/>
+      <path class="jd-check" d="m8.2 12.4 2.6 2.6 5-5.4" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" hidden/>
+    </svg>
+    <span class="jd-pill-text">Proses</span>
+  </button>
+</div>
+
+<style>
+  #job-dock {
+    position: fixed; right: 1rem; z-index: 50;
+    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    font-size: 14px; color: var(--ink);
+    animation: jd-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes jd-in { from { opacity: 0; transform: translateY(12px); } }
+  @media (prefers-reduced-motion: reduce) { #job-dock { animation: none; } }
+
+  .jd-card {
+    width: min(340px, calc(100vw - 2rem));
+    background: #fff; border: 1px solid var(--line); border-radius: 20px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+    padding: 0.9rem 1rem;
+  }
+  #job-dock[data-open='false'] .jd-card { display: none; }
+  #job-dock[data-open='true'] .jd-pill { display: none; }
+
+  .jd-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem; }
+  .jd-title { font-weight: 600; font-size: 13px; letter-spacing: 0.01em; }
+  .jd-min { display: inline-flex; padding: 0.25rem; border-radius: 999px; color: var(--faint); cursor: pointer; }
+  .jd-min:hover { background: var(--mist); color: var(--ink); }
+
+  .jd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.85rem; }
+  .jd-job { display: grid; gap: 0.35rem; }
+  .jd-row { display: flex; align-items: center; gap: 0.5rem; }
+  .jd-name { font-weight: 600; font-size: 14px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jd-pct { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .jd-stage { font-size: 12px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jd-error { font-size: 12px; color: var(--danger); }
+  .jd-bar { height: 6px; border-radius: 999px; background: var(--mist); overflow: hidden; }
+  .jd-fill { height: 100%; border-radius: 999px; background: var(--btn); transition: width 0.3s ease; }
+  .jd-actions { display: flex; gap: 0.4rem; }
+  .jd-actions a, .jd-actions button {
+    border-radius: 999px; padding: 0.32rem 0.85rem; font-size: 13px; font-weight: 500; cursor: pointer;
+    border: 1px solid transparent; text-decoration: none; transition: background 0.2s;
+  }
+  .jd-open { background: var(--mist); color: var(--ink); }
+  .jd-open:hover { background: #ececf0; }
+  .jd-cancel { background: #fff; border-color: var(--line); color: var(--danger); }
+  .jd-dismiss { background: #fff; border-color: var(--line); color: var(--ink-2); }
+  .jd-badge {
+    display: inline-flex; align-items: center; gap: 0.3rem; font-size: 12px; font-weight: 600;
+    border-radius: 999px; padding: 0.15rem 0.6rem; background: var(--mist); color: var(--ink-2);
+  }
+  .jd-badge.err { color: var(--danger); }
+
+  .jd-pill {
+    display: inline-flex; align-items: center; gap: 0.55rem;
+    background: var(--ink); color: #fff; border-radius: 999px;
+    padding: 0.6rem 1.05rem 0.6rem 0.8rem; font-size: 13px; font-weight: 500; cursor: pointer;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16); border: 1px solid transparent;
+  }
+  .jd-pill:active { transform: scale(0.98); }
+</style>
+
+<script>
+  import { listJobs, subscribe, dismissJob, type Job } from '../../lib/jobs/store';
+
+  const dockWin = window as unknown as { __feeDockBound?: boolean };
+
+  function esc(s: string): string {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
+
+  function initDock() {
+    if (dockWin.__feeDockBound) return;
+    const root = document.getElementById('job-dock');
+    if (!root) return;
+    dockWin.__feeDockBound = true;
+    const listEl = root.querySelector<HTMLUListElement>('.jd-list')!;
+    const pillText = root.querySelector<HTMLElement>('.jd-pill-text')!;
+    const arc = root.querySelector<SVGCircleElement>('.jd-arc')!;
+    const check = root.querySelector<SVGPathElement>('.jd-check')!;
+    // Default: kartu terbuka di layar lebar, pill di layar sempit.
+    root.dataset.open = window.matchMedia('(min-width: 640px)').matches ? 'true' : 'false';
+
+    root.querySelector('.jd-pill')!.addEventListener('click', () => { root.dataset.open = 'true'; });
+    root.querySelector('.jd-min')!.addEventListener('click', () => { root.dataset.open = 'false'; });
+
+    listEl.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      if (!btn) return;
+      const job = listJobs().find((j) => j.id === btn.dataset.job);
+      if (!job) return;
+      if (btn.dataset.act === 'cancel') job.abort?.();
+      if (btn.dataset.act === 'dismiss') dismissJob(job.id);
+    });
+
+    function visibleJobs(): Job[] {
+      return listJobs().filter((j) => j.status === 'running' || !j.seen);
+    }
+
+    function rowHtml(job: Job): string {
+      const url = `/tools/${job.toolSlug}/`;
+      if (job.status === 'running') {
+        return `<li class="jd-job" data-job="${job.id}">
+          <div class="jd-row"><span class="jd-name">${esc(job.toolTitle)}</span><span class="jd-pct">${job.percent}%</span></div>
+          <div class="jd-bar"><div class="jd-fill" style="width:${job.percent}%"></div></div>
+          <div class="jd-stage">${esc(job.stage)}</div>
+          <div class="jd-actions">
+            <a class="jd-open" href="${url}">Buka tool</a>
+            <button type="button" class="jd-cancel" data-act="cancel" data-job="${job.id}">Batalkan</button>
+          </div></li>`;
+      }
+      if (job.status === 'done') {
+        return `<li class="jd-job" data-job="${job.id}">
+          <div class="jd-row"><span class="jd-name">${esc(job.toolTitle)}</span><span class="jd-badge">Selesai</span></div>
+          <div class="jd-stage">${job.outputs.length} file selesai diproses</div>
+          <div class="jd-actions">
+            <a class="jd-open" href="${url}">Lihat hasil</a>
+            <button type="button" class="jd-dismiss" data-act="dismiss" data-job="${job.id}">Tutup</button>
+          </div></li>`;
+      }
+      return `<li class="jd-job" data-job="${job.id}">
+        <div class="jd-row"><span class="jd-name">${esc(job.toolTitle)}</span><span class="jd-badge err">Gagal</span></div>
+        <div class="jd-error">${esc(job.error ?? 'kesalahan tidak dikenal')}</div>
+        <div class="jd-actions">
+          <a class="jd-open" href="${url}">Buka tool</a>
+          <button type="button" class="jd-dismiss" data-act="dismiss" data-job="${job.id}">Tutup</button>
+        </div></li>`;
+    }
+
+    function render() {
+      if (!root.isConnected) return;
+      const jobs = visibleJobs();
+      root.hidden = jobs.length === 0;
+      if (!jobs.length) return;
+      listEl.innerHTML = jobs.map(rowHtml).join('');
+      const running = jobs.filter((j) => j.status === 'running');
+      if (running.length) {
+        const pct = Math.round(running.reduce((a, j) => a + j.percent, 0) / running.length);
+        arc.style.strokeDashoffset = String(56.5 * (1 - pct / 100));
+        arc.removeAttribute('hidden'); check.setAttribute('hidden', '');
+        pillText.textContent = running.length > 1 ? `${running.length} proses berjalan` : `Memproses · ${pct}%`;
+      } else {
+        arc.setAttribute('hidden', ''); check.removeAttribute('hidden');
+        pillText.textContent = jobs.some((j) => j.status === 'failed') ? 'Proses selesai · ada gagal' : 'Proses selesai';
+      }
+    }
+
+    subscribe(render);
+    render();
+  }
+  initDock();
+  document.addEventListener('astro:page-load', initDock);
+</script>
