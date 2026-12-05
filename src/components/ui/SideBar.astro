@@ -1,0 +1,218 @@
+---
+import { getCollection } from 'astro:content';
+import LogoMark from './LogoMark.astro';
+import { categorySlug, gradientCss } from '../../lib/categories';
+import { popularityRank } from '../../lib/top-tools';
+import { GLYPHS, GLYPH_FALLBACK } from '../../lib/glyphs';
+// Sidebar menu (struktur ala hub besar, bahasa desain fee-toolkits):
+// desktop >=1024px persisten di kiri (penuh 264px / rel ikon 72px, status di
+// fee.sidebar), <1024px menjadi drawer dari tombol hamburger TopBar.
+// transition:persist membuatnya bertahan lintas navigasi ClientRouter;
+// bagian pribadi (fee.pinned / fee.recent) di-render klien seperti rak
+// pribadi beranda. Gaya visualnya hidup di global.css (.sb-*) karena baris
+// yang disuntik JS tidak membawa data-astro-cid komponen.
+
+const tools = await getCollection('tools');
+type Cat = { name: string; slug: string; count: number; grad: string; glyph: string; rank: number };
+const cats: Cat[] = [];
+for (const t of tools) {
+  let c = cats.find((x) => x.name === t.data.category);
+  if (!c) {
+    c = { name: t.data.category, slug: categorySlug(t.data.category), count: 0, grad: gradientCss(t.data.category), glyph: GLYPH_FALLBACK, rank: -1 };
+    cats.push(c);
+  }
+  c.count++;
+  const r = popularityRank(t.id);
+  if (r > c.rank) { c.rank = r; c.glyph = GLYPHS[t.id] ?? GLYPH_FALLBACK; }
+}
+---
+<aside id="fee-sidebar" class="fee-sidebar" transition:persist="fee-sidebar" aria-label="Menu samping">
+  <div class="sb-mobile-head">
+    <a href="/" class="flex items-center gap-2.5" aria-label="fee-toolkits — beranda">
+      <LogoMark size={28} />
+      <span class="text-[16px] font-semibold tracking-tight text-ink">fee-toolkits</span>
+    </a>
+    <button type="button" id="sb-close" class="sb-icon-btn" aria-label="Tutup menu" title="Tutup">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+
+  <nav class="sb-nav" aria-label="Jelajahi kategori dan pustaka kamu">
+    <p class="sb-heading">Jelajahi</p>
+    <a href="/" class="sb-row" data-sb-home title="Beranda">
+      <span class="sb-ic">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 10.5 8.5-7 8.5 7V20a1.5 1.5 0 0 1-1.5 1.5H14v-6h-4v6H5A1.5 1.5 0 0 1 3.5 20Z"/></svg>
+      </span>
+      <span class="sb-text">Beranda</span>
+    </a>
+    {cats.map((c) => (
+      <a href={`/#rak-${c.slug}`} class="sb-row" data-sb-cat={c.name} title={c.name}>
+        <span class="sb-sq" style={`background:${c.grad}`}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" set:html={c.glyph}></svg>
+        </span>
+        <span class="sb-text">{c.name}</span>
+        <span class="sb-count">{c.count}</span>
+      </a>
+    ))}
+
+    <div id="sb-library" hidden>
+      <p class="sb-heading">Pustaka Kamu</p>
+      <p class="sb-subheading" id="sb-pins-head" hidden>Disematkan</p>
+      <div id="sb-pins"></div>
+      <p class="sb-subheading" id="sb-recent-head" hidden>Baru Dipakai</p>
+      <div id="sb-recent"></div>
+    </div>
+  </nav>
+
+  <div class="sb-foot">
+    <div class="sb-foot-row">
+      <button type="button" id="sb-theme-toggle" class="sb-icon-btn" aria-label="Ganti tema terang/gelap" title="Tema terang / gelap">
+        <svg class="ic-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 0 1 10.5 4 8.5 8.5 0 1 0 20 13.5Z"/></svg>
+        <svg class="ic-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
+      </button>
+      <button type="button" id="sb-collapse" class="sb-icon-btn" aria-label="Ciutkan atau lebarkan menu" title="Ciutkan menu" aria-expanded="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 6-6 6 6 6M18 6l-6 6 6 6"/></svg>
+      </button>
+    </div>
+    <p class="sb-privacy"><span class="dot"></span>100% Lokal · Tanpa Unggah</p>
+  </div>
+</aside>
+<div id="sb-backdrop" class="sb-backdrop"></div>
+
+<script>
+  // Logika sidebar: render pustaka pribadi, penanda aktif, ciut/lebarkan,
+  // drawer mobile, dan toggle tema kedua. Listener dokumen diikat sekali
+  // (elemen sidebar sendiri persisten via transition:persist).
+  type Idx = { slug: string; title: string; category: string; grad: [string, string]; glyph: string };
+  const sbWin = window as unknown as { __feeSidebarBound?: boolean };
+
+  function esc(s: string): string {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
+  function readList(key: string): string[] {
+    try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; }
+    catch { return []; }
+  }
+  function indexBySlug(): Map<string, Idx> {
+    let idx: Idx[] = [];
+    try { idx = JSON.parse(document.getElementById('fee-tools-index')?.textContent || '[]') as Idx[]; } catch { /* abaikan */ }
+    return new Map(idx.map((e) => [e.slug, e]));
+  }
+  function rowHtml(e: Idx): string {
+    return `<a href="/tools/${e.slug}/" class="sb-row" data-sb-tool="${e.slug}" title="${esc(e.title)}">
+      <span class="sb-sq" style="background:linear-gradient(135deg, ${e.grad[0]}, ${e.grad[1]})">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">${e.glyph}</svg>
+      </span>
+      <span class="sb-text">${esc(e.title)}</span>
+    </a>`;
+  }
+
+  function paintActive() {
+    const sb = document.getElementById('fee-sidebar');
+    if (!sb) return;
+    sb.querySelectorAll('[aria-current]').forEach((el) => el.removeAttribute('aria-current'));
+    if (location.pathname === '/') {
+      sb.querySelector('[data-sb-home]')?.setAttribute('aria-current', 'page');
+      return;
+    }
+    const m = location.pathname.match(/^\/tools\/([^/]+)\/?$/);
+    if (!m) return;
+    const entry = indexBySlug().get(m[1]);
+    if (entry) {
+      sb.querySelectorAll<HTMLElement>('[data-sb-cat]').forEach((el) => {
+        if (el.dataset.sbCat === entry.category) el.setAttribute('aria-current', 'true');
+      });
+    }
+    sb.querySelector(`[data-sb-tool="${m[1]}"]`)?.setAttribute('aria-current', 'page');
+  }
+
+  function renderLibrary() {
+    const wrap = document.getElementById('sb-library');
+    const pinsEl = document.getElementById('sb-pins');
+    const recentEl = document.getElementById('sb-recent');
+    const pinsHead = document.getElementById('sb-pins-head');
+    const recentHead = document.getElementById('sb-recent-head');
+    if (!wrap || !pinsEl || !recentEl || !pinsHead || !recentHead) return;
+    const bySlug = indexBySlug();
+    const pins = readList('fee.pinned').filter((s) => bySlug.has(s)).slice(0, 6);
+    const recent = readList('fee.recent').filter((s) => bySlug.has(s) && !pins.includes(s)).slice(0, 4);
+    pinsEl.innerHTML = pins.map((s) => rowHtml(bySlug.get(s)!)).join('');
+    recentEl.innerHTML = recent.map((s) => rowHtml(bySlug.get(s)!)).join('');
+    pinsHead.hidden = pins.length === 0;
+    recentHead.hidden = recent.length === 0;
+    wrap.hidden = pins.length === 0 && recent.length === 0;
+    paintActive();
+  }
+
+  function closeDrawer(focusBack = true) {
+    if (!document.documentElement.classList.contains('sb-open')) return;
+    document.documentElement.classList.remove('sb-open');
+    if (focusBack) document.getElementById('sb-menu-btn')?.focus();
+  }
+  function openDrawer() {
+    document.documentElement.classList.add('sb-open');
+    document.getElementById('sb-close')?.focus();
+  }
+
+  // Kelas <html> bisa tertukar saat swap ClientRouter: pasang ulang status
+  // sidebar dari localStorage, dan pastikan drawer selalu tertutup.
+  function applySbState() {
+    let v: string | null = null;
+    try { v = localStorage.getItem('fee.sidebar'); } catch { /* abaikan */ }
+    document.documentElement.classList.toggle('sb-rail', v === 'rail');
+    document.documentElement.classList.remove('sb-open');
+    const btn = document.getElementById('sb-collapse');
+    if (btn) {
+      const rail = v === 'rail';
+      btn.setAttribute('aria-expanded', String(!rail));
+      btn.title = rail ? 'Lebarkan menu' : 'Ciutkan menu';
+    }
+  }
+
+  function initSidebar() {
+    const collapse = document.getElementById('sb-collapse');
+    if (collapse && !collapse.dataset.bound) {
+      collapse.dataset.bound = '1';
+      collapse.addEventListener('click', () => {
+        const rail = document.documentElement.classList.toggle('sb-rail');
+        try { localStorage.setItem('fee.sidebar', rail ? 'rail' : 'full'); } catch { /* abaikan */ }
+        collapse.setAttribute('aria-expanded', String(!rail));
+        collapse.title = rail ? 'Lebarkan menu' : 'Ciutkan menu';
+      });
+    }
+    const themeBtn = document.getElementById('sb-theme-toggle');
+    if (themeBtn && !themeBtn.dataset.bound) {
+      themeBtn.dataset.bound = '1';
+      themeBtn.addEventListener('click', () => {
+        const dark = document.documentElement.classList.toggle('dark');
+        try { localStorage.setItem('fee.theme', dark ? 'dark' : 'light'); } catch { /* abaikan */ }
+      });
+    }
+    const close = document.getElementById('sb-close');
+    if (close && !close.dataset.bound) {
+      close.dataset.bound = '1';
+      close.addEventListener('click', () => closeDrawer());
+    }
+    const menuBtn = document.getElementById('sb-menu-btn');
+    if (menuBtn && !menuBtn.dataset.bound) {
+      menuBtn.dataset.bound = '1';
+      menuBtn.addEventListener('click', openDrawer);
+    }
+    const backdrop = document.getElementById('sb-backdrop');
+    if (backdrop && !backdrop.dataset.bound) {
+      backdrop.dataset.bound = '1';
+      backdrop.addEventListener('click', () => closeDrawer());
+    }
+    renderLibrary();
+    paintActive();
+  }
+
+  if (!sbWin.__feeSidebarBound) {
+    sbWin.__feeSidebarBound = true;
+    document.addEventListener('astro:after-swap', applySbState);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+    window.addEventListener('fee:pins-changed', renderLibrary);
+  }
+  initSidebar();
+  document.addEventListener('astro:page-load', initSidebar);
+</script>
