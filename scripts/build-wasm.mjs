@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Kompilasi semua folder di wasm/tools/ menjadi public/wasm/<name>.wasm.
+// Compiler per tool dibaca dari wasm/tools/<name>/tool.json ("tinygo" | "go").
+// Jangan campur wasm_exec.js: Go standar dan TinyGo punya import object berbeda.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const toolsDir = path.join(root, 'wasm', 'tools');
+const outDir = path.join(root, 'public', 'wasm');
+mkdirSync(outDir, { recursive: true });
+
+const tc = path.join(homedir(), '.local', 'toolchains');
+const goBin = process.env.GO_BIN || (existsSync(path.join(tc, 'go', 'bin', 'go')) ? path.join(tc, 'go', 'bin', 'go') : 'go');
+const tinygoBin = process.env.TINYGO_BIN || (existsSync(path.join(tc, 'tinygo', 'bin', 'tinygo')) ? path.join(tc, 'tinygo', 'bin', 'tinygo') : 'tinygo');
+
+function run(cmd, args, opts = {}) {
+  console.log('+', cmd, args.join(' '));
+  execFileSync(cmd, args, { stdio: 'inherit', ...opts });
+}
+
+// Salin kedua glue script dengan nama berbeda.
+const goroot = execFileSync(goBin, ['env', 'GOROOT'], { encoding: 'utf8' }).trim();
+copyFileSync(path.join(goroot, 'lib', 'wasm', 'wasm_exec.js'), path.join(outDir, 'wasm_exec_go.js'));
+const tinygoRoot = execFileSync(tinygoBin, ['env', 'TINYGOROOT'], { encoding: 'utf8' }).trim();
+copyFileSync(path.join(tinygoRoot, 'targets', 'wasm_exec.js'), path.join(outDir, 'wasm_exec_tinygo.js'));
+console.log('glue: wasm_exec_go.js + wasm_exec_tinygo.js');
+
+const MIB = 1024 * 1024;
+const manifest = {};
+for (const name of readdirSync(toolsDir).sort()) {
+  const dir = path.join(toolsDir, name);
+  if (!statSync(dir).isDirectory()) continue;
+  const cfg = JSON.parse(readFileSync(path.join(dir, 'tool.json'), 'utf8'));
+  const out = path.join(outDir, `${name}.wasm`);
+  if (cfg.compiler === 'go') {
+    run(goBin, ['build', '-ldflags=-s -w', '-o', out, `./tools/${name}`],
+      { cwd: path.join(root, 'wasm'), env: { ...process.env, GOOS: 'js', GOARCH: 'wasm' } });
+  } else if (cfg.compiler === 'tinygo') {
+    run(tinygoBin, ['build', '-o', out, '-target', 'wasm', '-no-debug', '-opt=z', `./tools/${name}`],
+      { cwd: path.join(root, 'wasm') });
+  } else {
+    throw new Error(`${name}: compiler tidak dikenal "${cfg.compiler}"`);
+  }
+  let finalOut = out;
+  if (cfg.domain) {
+    // Bersihkan hash lama modul ini agar public/wasm tidak menumpuk file basi.
+    for (const f of readdirSync(outDir)) {
+      if (f !== name + '.wasm' && f.startsWith(name + '.') && f.endsWith('.wasm')) {
+        try { (await import('node:fs')).unlinkSync(path.join(outDir, f)); } catch {}
+      }
+    }
+    const hash = createHash('sha256').update(readFileSync(out)).digest('hex').slice(0, 8);
+    const hashed = path.join(outDir, `${name}.${hash}.wasm`);
+    renameSync(out, hashed);
+    finalOut = hashed;
+    manifest[name] = `${name}.${hash}.wasm`;
+    console.log(`${name}: domain module -> ${name}.${hash}.wasm`);
+  }
+  const kb = statSync(finalOut).size / 1024;
+  const target = cfg.compiler === 'tinygo' ? 500 : 5 * 1024;
+  console.log(`${name}.wasm (${cfg.compiler}): ${kb.toFixed(1)} KB${kb > target ? `  WARNING melewati target ${target} KB` : ''}`);
+  if (kb * 1024 > 25 * MIB) throw new Error(`${name}.wasm melewati batas keras 25 MiB Cloudflare`);
+}
+const genDir = path.join(root, 'src', 'generated');
+mkdirSync(genDir, { recursive: true });
+writeFileSync(path.join(genDir, 'wasm-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+console.log('wasm-manifest.json:', manifest);

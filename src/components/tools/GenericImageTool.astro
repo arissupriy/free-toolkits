@@ -1,0 +1,268 @@
+---
+// UI generik untuk tool gambar berbasis image-pipeline (Konsep 01).
+// Konfigurasi datang dari registry (entry.data.image): tool, engine, fields, mode.
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import BeforeAfterSlider from '../ui/BeforeAfterSlider.astro';
+interface Props { config: Record<string, any> }
+const { config } = Astro.props;
+const uid = 'img-' + Math.random().toString(36).slice(2, 9);
+---
+<section class="imgtool" data-config={JSON.stringify(config)}>
+  <UniversalDropzone id={uid + '-file'} accept={config.accept ?? 'image/*'} multiple={config.multiple !== false} />
+  {config.fields?.length > 0 && (
+    <fieldset class="fields">
+      <legend>Pengaturan</legend>
+      {config.fields.map((f: any) => (
+        <label class="field">
+          <span>{f.label}</span>
+          {f.type === 'select' ? (
+            <select name={f.name}>{(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{o}</option>)}</select>
+          ) : f.type === 'checkbox' ? (
+            <input type="checkbox" name={f.name} checked={f.def === true} />
+          ) : f.type === 'range' ? (
+            <span class="range-wrap"><input type="range" name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} /><output>{f.def}</output></span>
+          ) : f.type === 'color' ? (
+            <input type="color" name={f.name} value={f.def ?? '#ffffff'} />
+          ) : (
+            <input type={f.type === 'number' ? 'number' : 'text'} name={f.name} value={f.def ?? ''} min={f.min} max={f.max} step={f.step} />
+          )}
+        </label>
+      ))}
+    </fieldset>
+  )}
+  <div class="actions">
+    <button type="button" class="run">Proses</button>
+    <button type="button" class="cancel" hidden>Batalkan</button>
+    <button type="button" class="zipall" hidden>Unduh Semua (.zip)</button>
+  </div>
+  <ul class="queue" aria-live="polite"></ul>
+  <p class="status" role="status"></p>
+  <BeforeAfterSlider id={uid + '-ba'} />
+  <div class="meta"></div>
+  <div class="outputs"></div>
+</section>
+
+<style>
+  .imgtool { display: grid; gap: 1rem; }
+  .fields { border: 1px solid #e2e8f0; border-radius: 1rem; padding: 1rem; display: grid; gap: .6rem; }
+  .fields legend { font-weight: 600; padding: 0 .4rem; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .925rem; }
+  .field select, .field input[type='number'], .field input[type='text'] { border: 1px solid #cbd5e1; border-radius: .5rem; padding: .35rem .6rem; }
+  .range-wrap { display: inline-flex; align-items: center; gap: .5rem; }
+  .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .actions button { border-radius: .6rem; padding: .55rem 1.1rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+  .run { background: #2563eb; color: #fff; }
+  .cancel { background: #fff; border-color: #fca5a5; color: #b91c1c; }
+  .zipall { background: #0f172a; color: #fff; }
+  .queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; font-size: .875rem; }
+  .queue li { display: flex; justify-content: space-between; gap: 1rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .5rem; padding: .4rem .7rem; }
+  .outputs { display: grid; gap: .75rem; }
+  .outputs figure { margin: 0; border: 1px solid #e2e8f0; border-radius: 1rem; padding: .75rem; display: grid; gap: .5rem; }
+  .outputs img { max-width: 100%; border-radius: .5rem; background: repeating-conic-gradient(#e2e8f0 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
+  .outputs pre { white-space: pre-wrap; word-break: break-word; background: #0f172a; color: #e2e8f0; border-radius: .5rem; padding: .75rem; font-size: .8rem; max-height: 320px; overflow: auto; }
+  .meta .swatches { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .meta .swatch { width: 64px; text-align: center; font-size: .7rem; }
+  .meta .swatch i { display: block; height: 40px; border-radius: .5rem; border: 1px solid #e2e8f0; }
+  .status { color: #475569; min-height: 1.25rem; }
+</style>
+
+<script>
+  import { runImageJob, fileBytes, outputUrl } from '../../lib/image-pipeline/client';
+
+  const MAGIC: Record<string, number[][]> = {
+    'image/jpeg': [[0xff, 0xd8, 0xff]],
+    'image/png': [[0x89, 0x50, 0x4e, 0x47]],
+    'image/gif': [[0x47, 0x49, 0x46, 0x38]],
+    'image/webp': [[0x52, 0x49, 0x46, 0x46]],
+    'image/bmp': [[0x42, 0x4d]],
+    'image/x-icon': [[0x00, 0x00, 0x01, 0x00]],
+  };
+  function magicOk(file: File, head: Uint8Array): boolean {
+    const sigs = MAGIC[file.type];
+    if (!sigs) return true;
+    return sigs.some((sig) => sig.every((b, i) => head[i] === b) || (file.type === 'image/webp' && head[8] === 0x57 && head[9] === 0x45));
+  }
+
+  document.querySelectorAll<HTMLElement>('.imgtool').forEach((root) => {
+    const config = JSON.parse(root.dataset.config || '{}');
+    const input = root.parentElement?.querySelector<HTMLInputElement>('input[type=file]') ?? root.querySelector<HTMLInputElement>('input[type=file]');
+    const drop = root.querySelector<HTMLElement>('[data-dropzone]') ?? document.querySelector(`[data-dropzone]`);
+    const runBtn = root.querySelector<HTMLButtonElement>('.run')!;
+    const cancelBtn = root.querySelector<HTMLButtonElement>('.cancel')!;
+    const zipBtn = root.querySelector<HTMLButtonElement>('.zipall')!;
+    const queueEl = root.querySelector<HTMLUListElement>('.queue')!;
+    const statusEl = root.querySelector<HTMLElement>('.status')!;
+    const outputsEl = root.querySelector<HTMLElement>('.outputs')!;
+    const metaEl = root.querySelector<HTMLElement>('.meta')!;
+    const ba = root.querySelector<HTMLElement>('.ba');
+    let files: File[] = [];
+    let outputs: { name: string; blob: Blob; url: string }[] = [];
+    let controller: AbortController | null = null;
+
+    const fileInput = document.getElementById(root.querySelector('input[type=file]')?.id ?? '') as HTMLInputElement | null;
+    const dzInput = (drop?.querySelector('input[type=file]') ?? fileInput) as HTMLInputElement | null;
+
+    function setFiles(list: FileList | File[]) {
+      files = Array.from(list);
+      queueEl.innerHTML = files.map((f) => `<li><span>${f.name}</span><span data-st>menunggu · ${(f.size / 1024).toFixed(1)} KB</span></li>`).join('');
+      statusEl.textContent = files.length ? `${files.length} file siap diproses.` : '';
+    }
+    dzInput?.addEventListener('change', () => dzInput.files && setFiles(dzInput.files));
+    if (drop) {
+      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+      drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); if (e.dataTransfer?.files.length) setFiles(e.dataTransfer.files); });
+    }
+    document.addEventListener('paste', (e) => {
+      if (!root.isConnected) return;
+      const items = Array.from(e.clipboardData?.files ?? []);
+      if (items.length && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') setFiles(items);
+    });
+    root.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
+      r.addEventListener('input', () => { const out = r.parentElement?.querySelector('output'); if (out) out.textContent = r.value; });
+    });
+
+    function readOptions(): Record<string, unknown> {
+      const opts: Record<string, unknown> = {};
+      root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.fields [name]').forEach((el) => {
+        const f = (config.fields ?? []).find((x: any) => x.name === el.getAttribute('name'));
+        if (!f) return;
+        if (f.type === 'checkbox') opts[f.name] = (el as HTMLInputElement).checked;
+        else if (f.type === 'range' || f.type === 'number') opts[f.name] = Number((el as HTMLInputElement).value);
+        else opts[f.name] = el.value;
+      });
+      return opts;
+    }
+
+    function renderMeta(meta: any) {
+      if (!meta) return;
+      if (Array.isArray(meta.colors)) {
+        metaEl.innerHTML = '<div class="swatches">' + meta.colors.map((c: any) => `<span class="swatch"><i style="background:${c.hex}"></i>${c.hex}<br>${(c.share * 100).toFixed(0)}%</span>`).join('') + '</div>';
+      } else {
+        const pre = document.createElement('pre');
+        pre.textContent = JSON.stringify(meta, null, 2);
+        pre.style.cssText = 'white-space:pre-wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:.5rem;padding:.75rem;font-size:.8rem;overflow:auto;max-height:300px';
+        metaEl.replaceChildren(pre);
+      }
+    }
+
+    async function normalizeOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }) {
+      if (out.mimeType !== 'application/x-rgba') return out;
+      const wpx = out.meta?.width, hpx = out.meta?.height;
+      if (!wpx || !hpx) return out;
+      const cnv = new OffscreenCanvas(wpx, hpx);
+      const cx = cnv.getContext('2d')!;
+      cx.putImageData(new ImageData(new Uint8ClampedArray(out.buffer), wpx, hpx), 0, 0);
+      const blob = await cnv.convertToBlob({ type: 'image/png' });
+      return { filename: out.filename.replace(/\.bin$/, '.png'), mimeType: 'image/png', buffer: await blob.arrayBuffer(), meta: out.meta };
+    }
+
+    async function fileToRGBA(file: File) {
+      const bmp = await createImageBitmap(file);
+      const cnv = new OffscreenCanvas(bmp.width, bmp.height);
+      const cx = cnv.getContext('2d')!;
+      cx.drawImage(bmp, 0, 0);
+      const data = cx.getImageData(0, 0, bmp.width, bmp.height);
+      const out = { bytes: new Uint8Array(data.data.buffer.slice(0)), width: bmp.width, height: bmp.height };
+      bmp.close();
+      return out;
+    }
+
+    function addOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }) {
+      const blob = new Blob([out.buffer], { type: out.mimeType });
+      const url = URL.createObjectURL(blob);
+      outputs.push({ name: out.filename, blob, url });
+      const fig = document.createElement('figure');
+      if (out.mimeType.startsWith('image/')) {
+        const img = document.createElement('img'); img.src = url; img.alt = out.filename; fig.append(img);
+      } else if (out.mimeType.startsWith('text/') || out.mimeType === 'application/json') {
+        const pre = document.createElement('pre');
+        blob.text().then((t) => { pre.textContent = t.slice(0, 4000); });
+        fig.append(pre);
+      }
+      const cap = document.createElement('figcaption');
+      const a = document.createElement('a');
+      a.href = url; a.download = out.filename; a.textContent = `Unduh ${out.filename} (${(blob.size / 1024).toFixed(1)} KB)`;
+      cap.append(a); fig.append(cap);
+      outputsEl.append(fig);
+      if (out.meta) renderMeta(out.meta);
+      zipBtn.hidden = outputs.length < 2;
+      return url;
+    }
+
+    cancelBtn.addEventListener('click', () => controller?.abort());
+    zipBtn.addEventListener('click', async () => {
+      try {
+        const payloads = await Promise.all(outputs.map(async (o) => new Uint8Array(await o.blob.arrayBuffer())));
+        const res = await runImageJob({ tool: 'zip-create', engine: 'go', module: 'img-pro', payloads, options: { names: outputs.map((o) => o.name), outputName: 'hasil.zip' } });
+        res.forEach(addOutput);
+      } catch (e) { statusEl.textContent = 'Gagal membuat ZIP: ' + (e as Error).message; }
+    });
+
+    runBtn.addEventListener('click', async () => {
+      if (!files.length) { statusEl.textContent = 'Pilih file dulu.'; return; }
+      for (const f of files) {
+        const head = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+        if (!magicOk(f, head)) { statusEl.textContent = `${f.name}: magic bytes tidak cocok dengan tipe file (ditolak demi keamanan).`; return; }
+        if (f.type.startsWith('image/')) {
+          const bmp = await createImageBitmap(f).catch(() => null);
+          if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (mp > 100 && !confirm(`${f.name} berukuran ${mp.toFixed(0)} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?`)) return; }
+        }
+      }
+      outputs.forEach((o) => URL.revokeObjectURL(o.url));
+      outputs = []; outputsEl.innerHTML = ''; metaEl.innerHTML = '';
+      controller = new AbortController();
+      cancelBtn.hidden = false; runBtn.disabled = true;
+      const opts = readOptions();
+      const items = queueEl.querySelectorAll('[data-st]');
+      try {
+        if (config.mode === 'all') {
+          statusEl.textContent = 'Memproses…';
+          const payloads = await Promise.all(files.map(fileBytes));
+          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${s} — ${p}%`; } });
+          const res = await Promise.all(raw.map(normalizeOutput));
+          const urls = res.map(addOutput);
+          if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(ba as HTMLElement, files[0], urls[0], outputs[0]);
+          items.forEach((el) => (el.textContent = 'selesai'));
+        } else {
+          for (let i = 0; i < files.length; i++) {
+            const st = items[i]; if (st) st.textContent = 'memproses…';
+            let payloads: Uint8Array[];
+            let fileOpts = { ...opts };
+            if (config.rgbaInput) {
+              const rgba = await fileToRGBA(files[i]);
+              payloads = [rgba.bytes];
+              fileOpts = { ...fileOpts, width: rgba.width, height: rgba.height };
+            } else {
+              payloads = [await fileBytes(files[i])];
+            }
+            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${files[i].name}: ${s} — ${p}%`; } });
+            const res = await Promise.all(raw.map(normalizeOutput));
+            const urls = res.map(addOutput);
+            if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(ba as HTMLElement, files[0], urls[0], outputs[0]);
+            if (st) st.textContent = 'selesai';
+          }
+        }
+        statusEl.textContent = 'Selesai. Semua diproses lokal di browser kamu.';
+      } catch (e) {
+        statusEl.textContent = (e as Error).name === 'AbortError' ? 'Dibatalkan.' : 'Gagal: ' + (e as Error).message;
+      } finally {
+        cancelBtn.hidden = true; runBtn.disabled = false; controller = null;
+      }
+    });
+
+    function setupBA(baEl: HTMLElement, beforeFile: File, afterUrl: string, afterOut: { blob: Blob }) {
+      const before = baEl.querySelector<HTMLImageElement>('.ba-before')!;
+      const after = baEl.querySelector<HTMLImageElement>('.ba-after')!;
+      const wrap = baEl.querySelector<HTMLElement>('.ba-after-wrap')!;
+      const slider = baEl.querySelector<HTMLInputElement>('input[type=range]')!;
+      const caption = baEl.querySelector<HTMLElement>('.ba-caption')!;
+      const bUrl = URL.createObjectURL(beforeFile);
+      before.src = bUrl; after.src = afterUrl;
+      after.onload = () => { after.style.width = before.clientWidth + 'px'; };
+      slider.addEventListener('input', () => { wrap.style.width = slider.value + '%'; });
+      caption.textContent = `Sebelum ${(beforeFile.size / 1024).toFixed(1)} KB → Sesudah ${(afterOut.blob.size / 1024).toFixed(1)} KB`;
+      baEl.hidden = false;
+    }
+  });
+</script>

@@ -1,0 +1,120 @@
+---
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+<section class="cropper">
+  <UniversalDropzone id="crop-file" accept="image/*" multiple={false} label="Jatuhkan gambar, klik untuk memilih, atau tempel (Ctrl+V)" />
+  <div class="presets" hidden>
+    <span>Preset:</span>
+    <button data-r="0">Bebas</button><button data-r="1">1:1</button><button data-r="1.7778">16:9</button>
+    <button data-r="0.5625">9:16</button><button data-r="0.8">4:5</button><button data-r="1.3333">4:3</button>
+  </div>
+  <div class="stage" hidden>
+    <img alt="Gambar untuk di-crop" />
+    <div class="box"><i class="handle"></i></div>
+  </div>
+  <div class="row" hidden>
+    <label>Format <select class="fmt"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></label>
+    <button class="export">Ekspor Hasil Crop</button>
+    <span class="info" role="status"></span>
+  </div>
+</section>
+<style>
+  .cropper { display: grid; gap: 1rem; }
+  .presets { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+  .presets button, .export { border: 1px solid #cbd5e1; background: #fff; border-radius: .5rem; padding: .35rem .8rem; cursor: pointer; font-weight: 600; }
+  .presets button.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .export { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .stage { position: relative; max-width: 720px; user-select: none; touch-action: none; }
+  .stage img { display: block; width: 100%; border-radius: .5rem; }
+  .box { position: absolute; border: 2px solid #2563eb; box-shadow: 0 0 0 9999px rgba(2,6,23,.45); cursor: move; }
+  .box .handle { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; background: #2563eb; border: 2px solid #fff; border-radius: 50%; cursor: nwse-resize; }
+  .row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .row select { border: 1px solid #cbd5e1; border-radius: .5rem; padding: .35rem .6rem; }
+</style>
+<script>
+  const root = document.querySelector('.cropper')!;
+  const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
+  const presets = root.querySelector<HTMLElement>('.presets')!;
+  const stage = root.querySelector<HTMLElement>('.stage')!;
+  const img = stage.querySelector<HTMLImageElement>('img')!;
+  const box = stage.querySelector<HTMLElement>('.box')!;
+  const row = root.querySelector<HTMLElement>('.row')!;
+  const info = root.querySelector<HTMLElement>('.info')!;
+  let ratio = 0; // 0 = bebas
+  let nat = { w: 0, h: 0 };
+  const crop = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }; // fraksi dari tampilan
+
+  function render() {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    box.style.left = crop.x * W + 'px'; box.style.top = crop.y * H + 'px';
+    box.style.width = crop.w * W + 'px'; box.style.height = crop.h * H + 'px';
+    info.textContent = `Hasil: ${Math.round(crop.w * nat.w)} x ${Math.round(crop.h * nat.h)} px`;
+  }
+  function setRatio(r: number) {
+    ratio = r;
+    if (r > 0 && nat.w) {
+      const dispRatio = (nat.w / nat.h);
+      let wFrac = 0.8;
+      let hFrac = (wFrac * dispRatio) / r;
+      if (hFrac > 0.9) { hFrac = 0.9; wFrac = (hFrac * r) / dispRatio; }
+      crop.w = wFrac; crop.h = hFrac;
+      crop.x = (1 - wFrac) / 2; crop.y = (1 - hFrac) / 2;
+    }
+    render();
+  }
+  presets.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    presets.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on'); setRatio(parseFloat(b.dataset.r || '0'));
+  }));
+  function load(file: File) {
+    const url = URL.createObjectURL(file);
+    img.onload = () => { nat = { w: img.naturalWidth, h: img.naturalHeight }; presets.hidden = false; stage.hidden = false; row.hidden = false; crop.x = .1; crop.y = .1; crop.w = .8; crop.h = .8; render(); };
+    img.src = url;
+  }
+  input.addEventListener('change', () => input.files?.[0] && load(input.files[0]));
+  document.addEventListener('paste', (e) => { const f = e.clipboardData?.files?.[0]; if (f && root.isConnected) load(f); });
+
+  let drag: { mode: string; sx: number; sy: number; start: typeof crop } | null = null;
+  box.addEventListener('pointerdown', (e) => {
+    const target = e.target as HTMLElement;
+    drag = { mode: target.classList.contains('handle') ? 'resize' : 'move', sx: e.clientX, sy: e.clientY, start: { ...crop } };
+    box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const dx = (e.clientX - drag.sx) / W, dy = (e.clientY - drag.sy) / H;
+    if (drag.mode === 'move') {
+      crop.x = Math.min(Math.max(0, drag.start.x + dx), 1 - crop.w);
+      crop.y = Math.min(Math.max(0, drag.start.y + dy), 1 - crop.h);
+    } else {
+      crop.w = Math.min(Math.max(0.05, drag.start.w + dx), 1 - crop.x);
+      if (ratio > 0) {
+        const dispRatio = nat.w / nat.h;
+        crop.h = (crop.w * dispRatio) / ratio;
+        if (crop.y + crop.h > 1) { crop.h = 1 - crop.y; crop.w = (crop.h * ratio) / dispRatio; }
+      } else {
+        crop.h = Math.min(Math.max(0.05, drag.start.h + dy), 1 - crop.y);
+      }
+    }
+    render();
+  });
+  box.addEventListener('pointerup', () => (drag = null));
+  window.addEventListener('resize', render);
+
+  root.querySelector('.export')!.addEventListener('click', async () => {
+    const fmt = root.querySelector<HTMLSelectElement>('.fmt')!.value;
+    const sx = Math.round(crop.x * nat.w), sy = Math.round(crop.y * nat.h);
+    const sw = Math.round(crop.w * nat.w), sh = Math.round(crop.h * nat.h);
+    const bmp = await createImageBitmap(img);
+    const c = new OffscreenCanvas(sw, sh);
+    c.getContext('2d')!.drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
+    bmp.close();
+    const blob = await c.convertToBlob({ type: fmt, quality: 0.92 });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'crop.' + (fmt === 'image/jpeg' ? 'jpg' : fmt === 'image/webp' ? 'webp' : 'png');
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  });
+</script>

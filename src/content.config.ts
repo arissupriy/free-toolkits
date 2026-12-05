@@ -1,0 +1,42 @@
+import { defineCollection, z } from 'astro:content';
+import { glob } from 'astro/loaders';
+
+// Registry metadata tiap tool. 1 file JSON di src/content/tools/ = 1 halaman alat.
+const tools = defineCollection({
+  loader: glob({ pattern: '**/*.json', base: './src/content/tools' }),
+  schema: z.object({
+    title: z.string(),
+    description: z.string(),
+    category: z.string(),
+    compiler: z.enum(['tinygo', 'go', 'js', 'hybrid']),
+    wasm: z.string().optional().default(''),
+    // Konfigurasi tool gambar generik (Konsep 01). Bila ada, halaman memakai
+    // komponen image-generic dan pipeline di src/lib/image-pipeline/.
+    image: z.object({
+      tool: z.string(),
+      engine: z.enum(['js', 'tinygo', 'go']),
+      module: z.string().optional(),
+      mode: z.enum(['per-file', 'all']).default('per-file'),
+      multiple: z.boolean().default(true),
+      accept: z.string().default('image/*'),
+      outputName: z.string().optional(),
+      showBeforeAfter: z.boolean().default(false),
+      rgbaInput: z.boolean().default(false),
+      fields: z.array(z.object({
+        name: z.string(),
+        label: z.string(),
+        type: z.enum(['select', 'range', 'number', 'checkbox', 'text', 'color']),
+        options: z.array(z.string()).optional(),
+        min: z.number().optional(),
+        max: z.number().optional(),
+        step: z.number().optional(),
+        def: z.union([z.string(), z.number(), z.boolean()]).optional(),
+      })).default([]),
+    }).optional(),
+    component: z.string(),
+    keywords: z.array(z.string()).default([]),
+    howTo: z.array(z.string()).default([]),
+  }),
+});
+
+export const collections = { tools };

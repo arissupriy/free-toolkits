@@ -1,0 +1,39 @@
+---
+import Dropzone from '../ui/Dropzone.astro';
+import ResultBox from '../ui/ResultBox.astro';
+import CopyButton from '../ui/CopyButton.astro';
+---
+<div class="space-y-4">
+  <Dropzone inputId="sha-file" />
+  <div class="flex items-center gap-3 text-sm text-neutral-500"><span class="h-px flex-1 bg-neutral-200"></span>atau teks<span class="h-px flex-1 bg-neutral-200"></span></div>
+  <textarea id="sha-text" rows="3" placeholder="Ketik teks di sini..." class="w-full rounded-lg border p-3"></textarea>
+  <label class="flex items-center gap-2 text-sm"><input id="sha-upper" type="checkbox" /> Huruf besar (UPPERCASE)</label>
+  <button id="sha-run" type="button" class="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:opacity-50">Hitung SHA-256</button>
+  <p id="sha-status" class="text-sm text-neutral-500" role="status"></p>
+  <ResultBox id="sha-result" placeholder="Hash SHA-256 akan muncul di sini." />
+  <CopyButton target="sha-result" />
+</div>
+<script>
+  import { runTool } from '../../lib/wasm-client';
+  const fileInput = document.getElementById('sha-file') as HTMLInputElement;
+  const textInput = document.getElementById('sha-text') as HTMLTextAreaElement;
+  const upper = document.getElementById('sha-upper') as HTMLInputElement;
+  const runBtn = document.getElementById('sha-run') as HTMLButtonElement;
+  const status = document.getElementById('sha-status')!;
+  const result = document.getElementById('sha-result') as HTMLTextAreaElement;
+  runBtn.addEventListener('click', async () => {
+    const file = fileInput.files?.[0];
+    const bytes = file ? new Uint8Array(await file.arrayBuffer()) : new TextEncoder().encode(textInput.value);
+    if (!file && !textInput.value) { status.textContent = 'Pilih file atau isi teks dulu.'; return; }
+    runBtn.disabled = true; status.textContent = 'Memproses di Web Worker...';
+    try {
+      // Modul .wasm TinyGo baru diunduh pada klik pertama ini, bukan saat halaman dimuat.
+      const res = await runTool('sha256-hash', 'tinygo', bytes, { uppercase: upper.checked });
+      if (!res.ok) throw new Error(res.error ?? 'gagal');
+      result.value = new TextDecoder().decode(res.data);
+      status.textContent = file ? `Selesai: ${file.name} (${bytes.length.toLocaleString()} bytes), 100% lokal.` : 'Selesai: teks diproses 100% lokal.';
+    } catch (err) {
+      status.textContent = `Error: ${err instanceof Error ? err.message : String(err)}`;
+    } finally { runBtn.disabled = false; }
+  });
+</script>

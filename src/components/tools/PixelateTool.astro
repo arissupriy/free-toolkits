@@ -1,0 +1,123 @@
+---
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+<section class="pix">
+  <UniversalDropzone id="pix-file" accept="image/*" multiple={false} label="Jatuhkan foto, klik untuk memilih, atau tempel (Ctrl+V)" />
+  <div class="controls" hidden>
+    <label>Mode <select class="mode"><option value="pixelate">Pixelate</option><option value="blur">Blur</option></select></label>
+    <label>Ukuran blok/kuas <input type="range" class="size" min="6" max="60" value="18" /></label>
+    <button class="undo">Reset</button>
+    <button class="export">Ekspor PNG</button>
+  </div>
+  <canvas class="view" hidden></canvas>
+  <p class="hint" hidden>Sapukan kuas pada area yang ingin disensor. Hasil diterapkan saat kuas diangkat.</p>
+</section>
+<style>
+  .pix { display: grid; gap: 1rem; }
+  .controls { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+  .controls button { border-radius: .5rem; padding: .45rem 1rem; font-weight: 600; cursor: pointer; border: 1px solid #cbd5e1; background: #fff; }
+  .controls .export { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .controls select { border: 1px solid #cbd5e1; border-radius: .5rem; padding: .35rem .6rem; }
+  canvas.view { max-width: 720px; width: 100%; border-radius: .5rem; cursor: crosshair; touch-action: none; }
+  .hint { color: #475569; font-size: .875rem; }
+</style>
+<script>
+  const root = document.querySelector('.pix')!;
+  const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
+  const controls = root.querySelector<HTMLElement>('.controls')!;
+  const view = root.querySelector<HTMLCanvasElement>('.view')!;
+  const hint = root.querySelector<HTMLElement>('.hint')!;
+  const mask = document.createElement('canvas');
+  let orig: HTMLCanvasElement | null = null;
+  let drawing = false;
+
+  function load(file: File) {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      orig = document.createElement('canvas');
+      orig.width = image.naturalWidth; orig.height = image.naturalHeight;
+      orig.getContext('2d')!.drawImage(image, 0, 0);
+      mask.width = orig.width; mask.height = orig.height;
+      mask.getContext('2d')!.clearRect(0, 0, mask.width, mask.height);
+      view.width = orig.width; view.height = orig.height;
+      redraw();
+      controls.hidden = false; view.hidden = false; hint.hidden = false;
+      URL.revokeObjectURL(url);
+    };
+    image.src = url;
+  }
+  input.addEventListener('change', () => input.files?.[0] && load(input.files[0]));
+  document.addEventListener('paste', (e) => { const f = e.clipboardData?.files?.[0]; if (f && root.isConnected) load(f); });
+
+  function redraw() {
+    if (!orig) return;
+    view.getContext('2d')!.drawImage(orig, 0, 0);
+  }
+  function pos(e: PointerEvent) {
+    const r = view.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * view.width, y: ((e.clientY - r.top) / r.height) * view.height };
+  }
+  view.addEventListener('pointerdown', (e) => { drawing = true; view.setPointerCapture(e.pointerId); paint(e); });
+  view.addEventListener('pointermove', (e) => drawing && paint(e));
+  view.addEventListener('pointerup', () => { drawing = false; apply(); });
+  function paint(e: PointerEvent) {
+    const size = Number(root.querySelector<HTMLInputElement>('.size')!.value);
+    const { x, y } = pos(e);
+    const m = mask.getContext('2d')!;
+    m.fillStyle = '#fff';
+    m.beginPath(); m.arc(x, y, size * (view.width / 720 < 1 ? 1 : view.width / 720) / 1.4, 0, Math.PI * 2); m.fill();
+    // pratinjau mask sebagai overlay merah tipis
+    redraw();
+    const v = view.getContext('2d')!;
+    v.save(); v.globalAlpha = 0.25; v.globalCompositeOperation = 'source-atop';
+    v.fillStyle = '#ef4444';
+    v.drawImage(mask, 0, 0); v.restore();
+  }
+  function apply() {
+    if (!orig) return;
+    const mode = root.querySelector<HTMLSelectElement>('.mode')!.value;
+    const block = Number(root.querySelector<HTMLInputElement>('.size')!.value);
+    const w = orig.width, h = orig.height;
+    const result = document.createElement('canvas'); result.width = w; result.height = h;
+    const rctx = result.getContext('2d')!;
+    if (mode === 'pixelate') {
+      const small = document.createElement('canvas');
+      small.width = Math.max(1, Math.round(w / block)); small.height = Math.max(1, Math.round(h / block));
+      const sctx = small.getContext('2d')!;
+      sctx.drawImage(orig, 0, 0, small.width, small.height);
+      rctx.imageSmoothingEnabled = false;
+      rctx.drawImage(small, 0, 0, w, h);
+    } else {
+      const small = document.createElement('canvas');
+      const f = Math.max(2, Math.round(block / 3));
+      small.width = Math.max(1, Math.round(w / f)); small.height = Math.max(1, Math.round(h / f));
+      small.getContext('2d')!.drawImage(orig, 0, 0, small.width, small.height);
+      rctx.imageSmoothingEnabled = true;
+      rctx.drawImage(small, 0, 0, w, h);
+      rctx.drawImage(small, 0, 0, w, h);
+    }
+    rctx.globalCompositeOperation = 'destination-in';
+    rctx.drawImage(mask, 0, 0);
+    rctx.globalCompositeOperation = 'source-over';
+    const v = view.getContext('2d')!;
+    v.drawImage(orig, 0, 0);
+    v.drawImage(result, 0, 0);
+    // jadikan hasil sebagai dasar baru agar sapuan berikutnya menumpuk
+    orig.getContext('2d')!.drawImage(view, 0, 0);
+    mask.getContext('2d')!.clearRect(0, 0, w, h);
+  }
+  root.querySelector('.undo')!.addEventListener('click', () => {
+    // Reset memuat ulang dari tampilan saat ini tidak mungkin tanpa sumber; cukup bersihkan mask & gambar ulang dasar terakhir.
+    mask.getContext('2d')!.clearRect(0, 0, mask.width, mask.height);
+    redraw();
+  });
+  root.querySelector('.export')!.addEventListener('click', () => {
+    view.toBlob((b) => {
+      if (!b) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = 'censored.png'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }, 'image/png');
+  });
+</script>

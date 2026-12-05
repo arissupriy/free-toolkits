@@ -1,0 +1,48 @@
+---
+import ResultBox from '../ui/ResultBox.astro';
+import CopyButton from '../ui/CopyButton.astro';
+---
+<div class="space-y-4">
+  <textarea id="json-input" rows="8" placeholder='Tempel JSON di sini, contoh: {"nama":"Aris","tools":["wasm"]}' class="w-full rounded-lg border p-3 font-mono text-sm"></textarea>
+  <div class="flex flex-wrap items-center gap-4 text-sm">
+    <label class="flex items-center gap-2">Indentasi
+      <select id="json-indent" class="rounded-lg border px-2 py-1.5">
+        <option value="2" selected>2 spasi</option>
+        <option value="4">4 spasi</option>
+        <option value="0">Tanpa indent (compact)</option>
+      </select>
+    </label>
+    <label class="flex items-center gap-2"><input id="json-minify" type="checkbox" /> Minify</label>
+    <button id="json-sample" type="button" class="rounded-lg border px-3 py-1.5 hover:bg-neutral-100">Contoh</button>
+  </div>
+  <button id="json-run" type="button" class="rounded-lg bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:opacity-50">Format JSON</button>
+  <p id="json-status" class="text-sm text-neutral-500" role="status"></p>
+  <ResultBox id="json-result" placeholder="JSON yang sudah diformat akan muncul di sini." />
+  <CopyButton target="json-result" />
+</div>
+<script>
+  import { runTool } from '../../lib/wasm-client';
+  const input = document.getElementById('json-input') as HTMLTextAreaElement;
+  const indent = document.getElementById('json-indent') as HTMLSelectElement;
+  const minify = document.getElementById('json-minify') as HTMLInputElement;
+  const runBtn = document.getElementById('json-run') as HTMLButtonElement;
+  const status = document.getElementById('json-status')!;
+  const result = document.getElementById('json-result') as HTMLTextAreaElement;
+  document.getElementById('json-sample')!.addEventListener('click', () => {
+    input.value = JSON.stringify({ nama: 'Aris', proyek: 'fee-toolkits', tools: ['sha256-hash', 'json-format'], clientSide: true }, null, 0);
+  });
+  runBtn.addEventListener('click', async () => {
+    if (!input.value.trim()) { status.textContent = 'Tempel JSON dulu.'; return; }
+    runBtn.disabled = true; status.textContent = 'Memproses di Web Worker (Go standar)...';
+    try {
+      // Modul .wasm Go standar baru diunduh pada klik pertama ini, bukan saat halaman dimuat.
+      const res = await runTool('json-format', 'go', new TextEncoder().encode(input.value), { indent: Number(indent.value), minify: minify.checked });
+      if (!res.ok) throw new Error(res.error ?? 'gagal');
+      result.value = new TextDecoder().decode(res.data);
+      status.textContent = 'Selesai: JSON valid, diproses 100% lokal.';
+    } catch (err) {
+      result.value = '';
+      status.textContent = `JSON tidak valid: ${err instanceof Error ? err.message : String(err)}`;
+    } finally { runBtn.disabled = false; }
+  });
+</script>
