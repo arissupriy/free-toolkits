@@ -23,6 +23,9 @@ function run(cmd, args, opts = {}) {
   execFileSync(cmd, args, { stdio: 'inherit', ...opts });
 }
 
+// Indeks pencarian harus segar sebelum search.wasm meng-embed-nya (//go:embed).
+run(process.execPath, [path.join(root, 'scripts', 'build-search-index.mjs')]);
+
 // Salin kedua glue script dengan nama berbeda.
 const goroot = execFileSync(goBin, ['env', 'GOROOT'], { encoding: 'utf8' }).trim();
 copyFileSync(path.join(goroot, 'lib', 'wasm', 'wasm_exec.js'), path.join(outDir, 'wasm_exec_go.js'));
@@ -47,7 +50,7 @@ for (const name of readdirSync(toolsDir).sort()) {
     throw new Error(`${name}: compiler tidak dikenal "${cfg.compiler}"`);
   }
   let finalOut = out;
-  if (cfg.domain) {
+  if (cfg.domain || cfg.hashed) {
     // Bersihkan hash lama modul ini agar public/wasm tidak menumpuk file basi.
     for (const f of readdirSync(outDir)) {
       if (f !== name + '.wasm' && f.startsWith(name + '.') && f.endsWith('.wasm')) {

@@ -1,0 +1,235 @@
+---
+// Command Palette (Fase 2, konsep §4-§5): modal pencarian cepat ⌘K / Ctrl+K.
+// Hasil diranking search.wasm lewat search-client (fallback filter JS bila
+// wasm gagal). Dirender di dalam SiteNav agar hidup di semua halaman.
+---
+<div id="cmdk" class="cmdk" hidden>
+  <div class="cmdk-backdrop" data-cmdk-close aria-hidden="true"></div>
+  <div class="cmdk-card" role="dialog" aria-modal="true" aria-label="Pencarian cepat tools">
+    <div class="cmdk-inputrow">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+      <input
+        id="cmdk-input" type="text" placeholder="Cari tools…" autocomplete="off" spellcheck="false"
+        role="combobox" aria-expanded="true" aria-controls="cmdk-results" aria-autocomplete="list"
+      />
+      <kbd class="cmdk-kbd">ESC</kbd>
+    </div>
+    <div id="cmdk-results" role="listbox" class="cmdk-results"></div>
+    <div class="cmdk-foot">
+      <span><kbd class="cmdk-kbd">↑↓</kbd> Pilih</span>
+      <span><kbd class="cmdk-kbd">↵</kbd> Buka</span>
+      <span><kbd class="cmdk-kbd">ESC</kbd> Tutup</span>
+      <span id="cmdk-meta" class="cmdk-meta"></span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .cmdk {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: 12vh 1rem 1rem;
+  }
+  .cmdk[hidden] { display: none; }
+  .cmdk-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(10, 12, 20, 0.45);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+  }
+  .cmdk-card {
+    position: relative; width: 100%; max-width: 36rem;
+    background: var(--bg-surface); color: var(--text-ink);
+    border: 1px solid var(--border-hairline); border-radius: 1.1rem;
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+    animation: cmdk-in 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes cmdk-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cmdk-card { animation: none; }
+  }
+  .cmdk-inputrow {
+    display: flex; align-items: center; gap: 0.7rem;
+    padding: 0.9rem 1.1rem;
+    border-bottom: 1px solid var(--border-hairline);
+    color: var(--text-muted);
+  }
+  .cmdk-inputrow input {
+    flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+    font-size: 1.05rem; color: var(--text-ink);
+  }
+  .cmdk-inputrow input::placeholder { color: var(--text-muted); }
+  .cmdk-kbd {
+    font-family: var(--font-mono); font-size: 10px; font-weight: 500;
+    color: var(--text-muted); background: var(--bg-elevated);
+    border: 1px solid var(--border-hairline); border-radius: 6px;
+    padding: 0.12rem 0.4rem; white-space: nowrap;
+  }
+  .cmdk-results { max-height: 46vh; overflow-y: auto; padding: 0.4rem; }
+  .cmdk-empty { padding: 0.9rem 0.8rem; font-size: 0.875rem; color: var(--text-muted); }
+  .cmdk-foot {
+    display: flex; align-items: center; gap: 1rem;
+    padding: 0.55rem 1.1rem;
+    border-top: 1px solid var(--border-hairline);
+    font-size: 11.5px; color: var(--text-muted);
+  }
+  .cmdk-foot span { display: inline-flex; align-items: center; gap: 0.35rem; }
+  .cmdk-meta { margin-left: auto; font-family: var(--font-mono); font-size: 11px; }
+</style>
+
+<script>
+  import { preloadSearch, searchTools, topEntries, type SearchEntry } from '../../lib/search-client';
+
+  interface CmdkState { open: boolean; active: number; current: SearchEntry[]; seq: number }
+  const cwin = window as unknown as { __feeCmdk?: CmdkState; __feeCmdkBound?: boolean };
+
+  function st(): CmdkState {
+    if (!cwin.__feeCmdk) cwin.__feeCmdk = { open: false, active: -1, current: [], seq: 0 };
+    return cwin.__feeCmdk;
+  }
+  function esc(s: string): string {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
+  function fmtMs(ms: number | null): string {
+    return ms == null ? '' : `${ms.toFixed(2)} ms`;
+  }
+  function rowHtml(e: SearchEntry, i: number, active: number): string {
+    return `
+      <a href="/tools/${e.slug}/" role="option" aria-selected="${i === active}" class="sr-item" data-i="${i}">
+        <span class="sr-sq" style="background:linear-gradient(135deg, ${e.grad[0]}, ${e.grad[1]})">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${e.glyph}</svg>
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-medium text-ink">${esc(e.title)}</span>
+          <span class="block truncate text-xs text-muted">${esc(e.category)}</span>
+        </span>
+        <span class="engine-badge">${esc(e.engine)}</span>
+      </a>`;
+  }
+
+  function els() {
+    return {
+      root: document.getElementById('cmdk'),
+      input: document.getElementById('cmdk-input') as HTMLInputElement | null,
+      list: document.getElementById('cmdk-results'),
+      meta: document.getElementById('cmdk-meta'),
+    };
+  }
+
+  function paintActive() {
+    const { list } = els();
+    const s = st();
+    list?.querySelectorAll('.sr-item').forEach((el, i) => {
+      const on = i === s.active;
+      el.setAttribute('aria-selected', String(on));
+      if (on) (el as HTMLElement).scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function renderInitial() {
+    const { list, meta } = els();
+    if (!list) return;
+    const s = st();
+    s.current = topEntries(8);
+    s.active = s.current.length ? 0 : -1;
+    list.innerHTML = s.current.map((e, i) => rowHtml(e, i, s.active)).join('');
+    if (meta) meta.textContent = '';
+    paintActive();
+  }
+
+  async function renderQuery() {
+    const { input, list, meta } = els();
+    if (!input || !list) return;
+    const s = st();
+    const q = input.value.trim();
+    if (!q) { renderInitial(); return; }
+    const my = ++s.seq;
+    const out = await searchTools(q, 8);
+    if (my !== s.seq || !st().open) return;
+    s.current = out.hits.map((h) => h.entry);
+    s.active = s.current.length ? 0 : -1;
+    list.innerHTML = s.current.length
+      ? s.current.map((e, i) => rowHtml(e, i, s.active)).join('')
+      : `<p class="cmdk-empty">Tidak ada tool yang cocok dengan “${esc(q)}”.</p>`;
+    if (meta) {
+      const label = out.engine === 'wasm' ? 'TinyGo Wasm' : 'Pencarian lokal';
+      const ms = fmtMs(out.ms);
+      meta.textContent = ms ? `${label} · ${ms}` : label;
+    }
+    paintActive();
+  }
+
+  function openPalette() {
+    const { root, input } = els();
+    if (!root || !input) return;
+    const s = st();
+    s.open = true;
+    root.hidden = false;
+    document.body.style.overflow = 'hidden';
+    preloadSearch();
+    input.value = '';
+    renderInitial();
+    requestAnimationFrame(() => input.focus());
+  }
+
+  function closePalette() {
+    const { root } = els();
+    const s = st();
+    s.open = false;
+    s.seq++; // batalkan render yang sedang menunggu
+    if (root) root.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  function initPalette() {
+    const { root, input, list } = els();
+    if (!root || !input || !list) return;
+    if (!input.dataset.bound) {
+      input.dataset.bound = '1';
+      input.addEventListener('input', () => { void renderQuery(); });
+      input.addEventListener('keydown', (e) => {
+        const s = st();
+        if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          if (!s.current.length) return;
+          e.preventDefault();
+          s.active = e.key === 'ArrowDown'
+            ? Math.min(s.active + 1, s.current.length - 1)
+            : Math.max(s.active - 1, 0);
+          paintActive();
+        } else if (e.key === 'Enter') {
+          const el = list.querySelector<HTMLElement>(`.sr-item[data-i="${s.active < 0 ? 0 : s.active}"]`);
+          if (el) { e.preventDefault(); el.click(); }
+        }
+      });
+    }
+    if (!list.dataset.bound) {
+      list.dataset.bound = '1';
+      list.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('.sr-item')) closePalette();
+      });
+    }
+    const backdrop = root.querySelector<HTMLElement>('[data-cmdk-close]');
+    if (backdrop && !backdrop.dataset.bound) {
+      backdrop.dataset.bound = '1';
+      backdrop.addEventListener('click', closePalette);
+    }
+    if (!cwin.__feeCmdkBound) {
+      cwin.__feeCmdkBound = true;
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (st().open) closePalette(); else openPalette();
+        }
+      });
+      document.addEventListener('astro:page-load', () => { if (st().open) closePalette(); });
+    }
+  }
+
+  initPalette();
+  document.addEventListener('astro:page-load', initPalette);
+</script>

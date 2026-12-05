@@ -4,26 +4,52 @@ import '../styles/global.css';
 import SiteNav from '../components/ui/SiteNav.astro';
 import SiteFooter from '../components/ui/SiteFooter.astro';
 import PrivacyBadge from '../components/ui/PrivacyBadge.astro';
-import ToolIcon from '../components/ui/ToolIcon.astro';
+import ToolCard, { type ToolCardData } from '../components/ui/ToolCard.astro';
+import ToolSquircle from '../components/ui/ToolSquircle.astro';
 import RevealObserver from '../components/ui/RevealObserver.astro';
+import ThemeInit from '../components/ui/ThemeInit.astro';
 import { ClientRouter } from 'astro:transitions';
 import PwaHead from '../components/ui/PwaHead.astro';
 import JobDock from '../components/ui/JobDock.astro';
+import { categorySlug, categoryGradient, engineLabel } from '../lib/categories';
+import { TOP_SLUGS } from '../lib/top-tools';
+import { GLYPHS, GLYPH_FALLBACK } from '../lib/glyphs';
 
 const tools = await getCollection('tools');
-const categories: { name: string; items: typeof tools }[] = [];
+const toCard = (t: (typeof tools)[number]): ToolCardData => ({
+  slug: t.id,
+  title: t.data.title,
+  description: t.data.description,
+  category: t.data.category,
+  engine: engineLabel(t.data),
+});
+const bySlug = new Map(tools.map((t) => [t.id, t]));
+
+const categories: { name: string; slug: string; items: ToolCardData[] }[] = [];
 for (const t of tools) {
   let cat = categories.find((c) => c.name === t.data.category);
-  if (!cat) { cat = { name: t.data.category, items: [] }; categories.push(cat); }
-  cat.items.push(t);
+  if (!cat) { cat = { name: t.data.category, slug: categorySlug(t.data.category), items: [] }; categories.push(cat); }
+  cat.items.push(toCard(t));
 }
-categories.forEach((c) => c.items.sort((a, b) => a.data.title.localeCompare(b.data.title)));
+categories.forEach((c) => c.items.sort((a, b) => a.title.localeCompare(b.title)));
+
+const spotlightSlugs = ['image-compressor', 'json-format', 'exif-stripper'];
+const spotlight = spotlightSlugs
+  .map((s) => bySlug.get(s))
+  .filter((t): t is (typeof tools)[number] => Boolean(t))
+  .map((t) => ({ ...toCard(t), grad: categoryGradient(t.data.category), glyph: GLYPHS[t.id] ?? GLYPH_FALLBACK }));
+
+const topTools = TOP_SLUGS
+  .map((s) => bySlug.get(s))
+  .filter((t): t is (typeof tools)[number] => Boolean(t))
+  .map(toCard);
 ---
 <!doctype html>
 <html lang="id">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
     <title>fee-toolkits — Alat web 100% client-side</title>
     <meta name="description" content="Kumpulan alat utilitas web yang berjalan sepenuhnya di browser. Zero-upload: file Anda tidak pernah meninggalkan perangkat." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -32,104 +58,199 @@ categories.forEach((c) => c.items.sort((a, b) => a.data.title.localeCompare(b.da
     <script>document.documentElement.classList.add('js');</script>
     <ClientRouter />
   </head>
-  <body class="min-h-screen bg-white font-sans text-ink antialiased">
+  <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
     <SiteNav />
 
-    <section class="mx-auto max-w-5xl px-5 pb-8 pt-12 text-center sm:pb-16 sm:pt-24">
-      <h1 class="mx-auto max-w-3xl text-5xl font-semibold leading-[1.04] tracking-tight sm:text-7xl">
-        Semua tool.<br />Tanpa upload.
-      </h1>
-      <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-faint sm:text-xl">
-        Alat utilitas 100% client-side. File, teks, dan data Anda diproses di perangkat Anda
-        sendiri lewat WebAssembly — tidak ada upload, tidak ada server, tidak ada akun.
-      </p>
-      <div class="relative mx-auto mt-9 max-w-xl">
-        <svg class="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-faint" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-        <input id="search" type="search" placeholder="Cari alat…" autocomplete="off"
-          class="w-full rounded-full border border-transparent bg-mist py-3.5 pl-12 pr-5 text-[17px] text-ink placeholder:text-faint focus:border-btn focus:bg-white focus:outline-none focus:ring-4 focus:ring-btn/20" />
+    <main class="mx-auto max-w-6xl px-4 sm:px-5">
+      {/* Rak pribadi: di-render skrip dari localStorage (fee.pinned + fee.recent). */}
+      <section id="disematkan" class="scroll-mt-36 pt-7" hidden>
+        <h2 class="text-xl font-semibold tracking-tight">Disematkan &amp; Baru Dipakai</h2>
+        <div id="personal-shelf" class="shelf mt-4"></div>
+      </section>
+
+      {/* Spotlight unggulan */}
+      <section class="pt-7" aria-label="Spotlight unggulan">
+        <div class="grid gap-4 md:grid-cols-3">
+          {spotlight.map((s) => (
+            <a href={`/tools/${s.slug}/`} class="card-lift group relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-3xl p-5 text-white"
+              style={`background:linear-gradient(135deg, ${s.grad[0]}, ${s.grad[1]})`}>
+              <span class="inline-flex h-12 w-12 items-center justify-center rounded-[22%] bg-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={s.glyph}></svg>
+              </span>
+              <span>
+                <span class="mt-4 block text-lg font-semibold leading-snug tracking-tight">{s.title}</span>
+                <span class="mt-1 line-clamp-2 block text-[13px] leading-relaxed text-white/85">{s.description}</span>
+                <span class="mt-3 inline-flex items-center gap-1 text-[13px] font-medium">
+                  Buka tool
+                  <svg class="transition-transform duration-150 group-hover:translate-x-0.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                </span>
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {/* Paling Sering Dipakai: grid kompak 3x3 berperingkat */}
+      <section class="pt-10">
+        <h2 class="text-xl font-semibold tracking-tight">Paling Sering Dipakai</h2>
+        <p class="mt-1 text-sm text-muted">Sembilan utilitas esensial, siap klik dalam satu sentuhan.</p>
+        <ol class="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {topTools.map((t, i) => (
+            <li>
+              <article class="card-lift group relative flex items-center gap-3 rounded-2xl border border-hairline bg-surface p-3">
+                <span class="w-6 shrink-0 text-center font-mono text-sm font-semibold text-muted">{i + 1}</span>
+                <ToolSquircle slug={t.slug} category={t.category} size={40} />
+                <span class="min-w-0 flex-1">
+                  <a href={`/tools/${t.slug}/`} class="tool-top-link block truncate text-sm font-semibold text-ink">{t.title}</a>
+                  <span class="mt-0.5 block text-xs text-muted">{t.category}</span>
+                </span>
+                <span class="engine-badge">{t.engine}</span>
+              </article>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* Rak kategori horizontal */}
+      <div id="kategori" class="scroll-mt-32">
+        {categories.map((cat) => (
+          <section id={`rak-${cat.slug}`} class="scroll-mt-32 pt-10">
+            <div class="flex items-end justify-between gap-3">
+              <div>
+                <h2 class="text-xl font-semibold tracking-tight">{cat.name}</h2>
+                <p class="mt-0.5 font-mono text-xs text-muted">{cat.items.length} tools</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" class="shelf-arrow hidden sm:inline-flex" data-shelf-prev={`shelf-${cat.slug}`} aria-label={`Geser ${cat.name} ke kiri`}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+                </button>
+                <button type="button" class="shelf-arrow hidden sm:inline-flex" data-shelf-next={`shelf-${cat.slug}`} aria-label={`Geser ${cat.name} ke kanan`}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                </button>
+                <button type="button" class="shelf-more" data-shelf-more={`shelf-${cat.slug}`}>Lihat semua</button>
+              </div>
+            </div>
+            <div id={`shelf-${cat.slug}`} class="shelf mt-4">
+              {cat.items.map((t) => <ToolCard tool={t} />)}
+            </div>
+          </section>
+        ))}
       </div>
-      <p class="mt-5 text-sm text-faint">{tools.length} tool tersedia · gratis · tanpa akun</p>
-    </section>
 
-    <main id="katalog">
-      {categories.map((cat, ci) => (
-        <section class:list={[ci === 0 ? "pb-14 pt-8 sm:py-16" : "py-14 sm:py-16", ci % 2 === 1 && "bg-mist"]} data-category>
-          <div class="mx-auto max-w-5xl px-5">
-            <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl" data-reveal>{cat.name}</h2>
-            <ul class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {cat.items.map((t) => (
-                <li data-search={`${t.data.title} ${t.data.category} ${t.data.keywords.join(' ')}`.toLowerCase()} data-reveal>
-                  <a href={`/tools/${t.id}/`}
-                    class:list={["group flex h-full flex-col rounded-[20px] p-6 transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)]", ci % 2 === 1 ? "bg-white" : "bg-mist"]}>
-                    <span class="text-ink"><ToolIcon slug={t.id} size={27} /></span>
-                    <span class="mt-4 text-[17px] font-semibold leading-snug tracking-tight">{t.data.title}</span>
-                    <span class="mt-2 flex-1 text-sm leading-relaxed text-faint">{t.data.description}</span>
-                    <span class="mt-5 inline-flex items-center gap-1 text-sm font-medium text-accent">
-                      Buka tool
-                      <svg class="transition-transform duration-300 group-hover:translate-x-0.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+      {/* Pita privasi */}
+      <section class="mt-14 rounded-3xl border border-hairline bg-surface p-6 sm:p-8" data-reveal>
+        <h2 class="max-w-2xl text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+          Filemu tidak pernah meninggalkan perangkatmu.
+        </h2>
+        <p class="mt-4 max-w-2xl leading-relaxed text-muted">
+          Ini bukan janji — ini arsitektur. Setiap tool berjalan sebagai WebAssembly di browser
+          kamu, dan kebijakan keamanan situs ini (CSP) memblokir semua koneksi keluar, jadi
+          browser sendiri yang mencegah unggahan apa pun. Kamu bisa memeriksanya lewat
+          DevTools &gt; Network: tidak ada satu pun permintaan yang membawa filemu keluar.
+        </p>
+        <div class="mt-6"><PrivacyBadge /></div>
+        <div class="mt-9 grid gap-8 sm:grid-cols-3">
+          <div>
+            <h3 class="text-[15px] font-semibold">Diproses lokal, selalu</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">Tidak ada server pemrosesan di belakang situs ini. Halaman yang kamu buka adalah satu-satunya tempat filemu berada.</p>
           </div>
-        </section>
-      ))}
-      <p id="empty" class="hidden px-5 py-16 text-center text-faint">Tidak ada alat yang cocok dengan pencarianmu.</p>
-
-      <section class="bg-mist py-16 sm:py-20">
-        <div class="mx-auto max-w-5xl px-5">
-          <h2 class="max-w-2xl text-3xl font-semibold leading-tight tracking-tight sm:text-[40px]" data-reveal>
-            Filemu tidak pernah meninggalkan perangkatmu.
-          </h2>
-          <p class="mt-5 max-w-2xl text-lg leading-relaxed text-faint" data-reveal>
-            Ini bukan janji — ini arsitektur. Setiap tool berjalan sebagai WebAssembly di browser
-            kamu, dan kebijakan keamanan situs ini (CSP) memblokir semua koneksi keluar, jadi
-            browser sendiri yang mencegah unggahan apa pun. Kamu bisa memeriksanya lewat
-            DevTools &gt; Network: tidak ada satu pun permintaan yang membawa filemu keluar.
-          </p>
-          <div class="mt-8" data-reveal><PrivacyBadge /></div>
-          <div class="mt-12 grid gap-10 sm:grid-cols-3" data-reveal>
-            <div>
-              <h3 class="text-[17px] font-semibold">Diproses lokal, selalu</h3>
-              <p class="mt-2 text-[15px] leading-relaxed text-faint">Tidak ada server pemrosesan di belakang situs ini. Halaman yang kamu buka adalah satu-satunya tempat filemu berada.</p>
-            </div>
-            <div>
-              <h3 class="text-[17px] font-semibold">Tanpa akun, tanpa biaya</h3>
-              <p class="mt-2 text-[15px] leading-relaxed text-faint">Semua tool gratis dan langsung bisa dipakai. Tidak ada pendaftaran, tidak ada paywall untuk fungsi dasar.</p>
-            </div>
-            <div>
-              <h3 class="text-[17px] font-semibold">Cepat karena dekat</h3>
-              <p class="mt-2 text-[15px] leading-relaxed text-faint">Pemrosesan memakai Web Worker dan WebAssembly (Go &amp; TinyGo) di perangkatmu — tanpa antre, tanpa menunggu unggahan selesai.</p>
-            </div>
+          <div>
+            <h3 class="text-[15px] font-semibold">Tanpa akun, tanpa biaya</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">Semua tool gratis dan langsung bisa dipakai. Tidak ada pendaftaran, tidak ada paywall untuk fungsi dasar.</p>
+          </div>
+          <div>
+            <h3 class="text-[15px] font-semibold">Cepat karena dekat</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">Pemrosesan memakai Web Worker dan WebAssembly (Go &amp; TinyGo) di perangkatmu — tanpa antre, tanpa menunggu unggahan selesai.</p>
           </div>
         </div>
       </section>
+      <p class="pb-4 pt-8 text-center font-mono text-xs text-muted">{tools.length} tool tersedia · gratis · tanpa akun</p>
     </main>
 
     <SiteFooter />
     <RevealObserver />
     <JobDock />
-    <script>
-      // Pencarian lokal saja. Halaman ini sengaja TIDAK memuat .wasm / wasm_exec.js.
-      // Init idempoten: jalan saat muat pertama dan setiap astro:page-load (navigasi lunak).
-      function initSearch() {
-        const input = document.getElementById('search') as HTMLInputElement | null;
-        if (!input || input.dataset.bound) return;
-        input.dataset.bound = '1';
-        const items = [...document.querySelectorAll('#katalog [data-search]')] as HTMLElement[];
-        const sections = [...document.querySelectorAll('#katalog [data-category]')] as HTMLElement[];
-        const empty = document.getElementById('empty')!;
-        input.addEventListener('input', () => {
-          const q = input.value.toLowerCase().trim();
-          let visible = 0;
-          items.forEach((li) => { const show = !q || li.dataset.search!.includes(q); li.style.display = show ? '' : 'none'; if (show) visible++; });
-          sections.forEach((s) => { s.style.display = [...s.querySelectorAll('[data-search]')].some((li) => (li as HTMLElement).style.display !== 'none') ? '' : 'none'; });
-          empty.classList.toggle('hidden', visible > 0);
-        });
+    <style>
+      .tool-top-link::after { content: ""; position: absolute; inset: 0; border-radius: 1rem; }
+      .shelf-arrow {
+        align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px;
+        border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-muted);
+        cursor: pointer; transition: color 0.16s, border-color 0.16s;
       }
-      initSearch();
-      document.addEventListener('astro:page-load', initSearch);
+      .shelf-arrow:hover { color: var(--text-ink); border-color: var(--accent-brand); }
+      .shelf-more {
+        border-radius: 999px; padding: 0.4rem 0.9rem; font-size: 13px; font-weight: 500; cursor: pointer;
+        color: var(--accent-brand); border: 1px solid var(--border-hairline); background: var(--bg-surface);
+        transition: border-color 0.16s;
+      }
+      .shelf-more:hover { border-color: var(--accent-brand); }
+    </style>
+    <script>
+      // Rak pribadi + kontrol rak kategori. Beranda ini sengaja TIDAK memuat .wasm / wasm_exec.js.
+      type Idx = { slug: string; title: string; category: string; engine: string; grad: [string, string]; glyph: string };
+      function esc(s: string): string {
+        return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+      }
+      function readList(key: string): string[] {
+        try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; }
+        catch { return []; }
+      }
+      function renderPersonal() {
+        const section = document.getElementById('disematkan');
+        const shelf = document.getElementById('personal-shelf');
+        if (!section || !shelf) return;
+        let idx: Idx[] = [];
+        try { idx = JSON.parse(document.getElementById('fee-tools-index')?.textContent || '[]') as Idx[]; } catch { /* abaikan */ }
+        const bySlug = new Map(idx.map((e) => [e.slug, e]));
+        const pins = readList('fee.pinned');
+        const recent = readList('fee.recent').filter((s) => !pins.includes(s));
+        const items = [
+          ...pins.map((s) => ({ s, label: 'Disematkan' })),
+          ...recent.map((s) => ({ s, label: 'Baru dipakai' })),
+        ].filter((x) => bySlug.has(x.s));
+        if (!items.length) { section.hidden = true; return; }
+        section.hidden = false;
+        shelf.innerHTML = items.map(({ s, label }) => {
+          const e = bySlug.get(s)!;
+          return `<a href="/tools/${e.slug}/" class="personal-card card-lift">
+            <span class="sr-sq" style="width:40px;height:40px;background:linear-gradient(135deg, ${e.grad[0]}, ${e.grad[1]})">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${e.glyph}</svg>
+            </span>
+            <span class="min-w-0">
+              <span class="block truncate text-[13px] font-semibold text-ink">${esc(e.title)}</span>
+              <span class="block text-[11px] text-muted">${label}</span>
+            </span>
+          </a>`;
+        }).join('');
+      }
+      function initHome() {
+        renderPersonal();
+        // Gulir ke jangkar hash (chip dari halaman lain / bottom nav).
+        if (location.hash) {
+          const target = document.querySelector(location.hash);
+          if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 60);
+        }
+        const main = document.querySelector('main');
+        if (main && !main.dataset.shelfBound) {
+          main.dataset.shelfBound = '1';
+          main.addEventListener('click', (e) => {
+            const el = (e.target as HTMLElement).closest<HTMLElement>('[data-shelf-prev],[data-shelf-next],[data-shelf-more]');
+            if (!el) return;
+            const id = el.dataset.shelfPrev || el.dataset.shelfNext || el.dataset.shelfMore || '';
+            const shelf = document.getElementById(id);
+            if (!shelf) return;
+            if (el.dataset.shelfPrev) shelf.scrollBy({ left: -420, behavior: 'smooth' });
+            else if (el.dataset.shelfNext) shelf.scrollBy({ left: 420, behavior: 'smooth' });
+            else {
+              const on = shelf.classList.toggle('as-grid');
+              el.textContent = on ? 'Tutup' : 'Lihat semua';
+            }
+          });
+        }
+      }
+      initHome();
+      document.addEventListener('astro:page-load', initHome);
+      window.addEventListener('fee:pins-changed', renderPersonal);
     </script>
   </body>
 </html>

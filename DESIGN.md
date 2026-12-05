@@ -252,3 +252,39 @@ Empat kapabilitas platform di atas dunia visual yang sama (spek: `spec/capabilit
   `showNotification` lewat Service Worker; klik notifikasi memfokuskan tab aplikasi
   ke halaman tool tsb. Notifikasi hanya bekerja selama aplikasi/tab terbuka —
   konsekuensi jujur dari arsitektur zero-backend.
+
+## 11. Discovery ala Play Store + tema Light/Dark (Fase 1, ditambahkan 2026-12-05)
+
+Atas keputusan pemilik produk, dunia visual §1–§9 digantikan oleh sistem discovery
+ala Play Store dari konsep di `docs/concepts/lokalkit/` (adaptasi binding:
+`docs/concepts/lokalkit/ADAPTASI.md`). Nama produk tetap **fee-toolkits**.
+
+- **Token semantik dua tema** di `src/styles/global.css`: `--bg-canvas` `#F8F9FB`/`#0B0D12`,
+  `--bg-surface` `#FFFFFF`/`#141821`, `--bg-elevated` `#F1F3F7`/`#1B212E`,
+  `--border-hairline` `#E6E8EE`/`#232938`, `--text-ink` `#0F172A`/`#F1F5F9`,
+  `--text-muted` `#5B6475`/`#94A3B8`, `--accent-brand` `#2563EB`/`#3B82F6`,
+  `--accent-privacy` `#059669`/`#10B981`, diganti kelas `.dark` di `<html>`.
+  Nama token lama (`ink`, `mist`, `line`, `btn`, …) hidup sebagai alias variable
+  agar semua komponen lama ikut bertema. Tema disimpan di `localStorage fee.theme`
+  (fallback `prefers-color-scheme`); skrip anti-FOUT 147 byte (`ThemeInit.astro`)
+  berjalan di `<head>` sebelum CSS, dan shell memasang ulang kelas `.dark` pada
+  `astro:after-swap` karena ClientRouter menukar atribut `<html>`.
+- **Font self-host:** Inter (UI) + JetBrains Mono (metrik, badge engine, angka) sebagai
+  woff2 variabel di `public/fonts/` — tanpa permintaan font eksternal.
+- **Shell:** TopBar 64px (logomark, indikator `100% Lokal · Wasm`, Search Pill,
+  pin + penghitung, lonceng notifikasi, toggle tema) + Category Chips sticky +
+  Mobile Bottom Nav 4 tab (< md). Pencarian Fase 1 = filter JS atas indeks JSON
+  tertanam (dropdown live, ↑/↓/Enter/ESC, `/` dan ⌘K memfokuskan) — tanpa wasm.
+- **Beranda = discovery hub:** rak "Disematkan & Baru Dipakai" (`fee.pinned`/`fee.recent`),
+  Spotlight 3 kartu gradien, "Paling Sering Dipakai" 3×3 berperingkat, rak kategori
+  horizontal scroll-snap murni CSS (+ panah `scrollBy ±420`, "Lihat semua" jadi grid).
+- **Ikon squircle:** glyph `ToolIcon` yang sama (dipindah ke `src/lib/glyphs.ts`),
+  putih stroke 2 di atas gradien kategori (peta di `src/lib/categories.ts`,
+  radius 22% + bevel inset) lewat `ToolSquircle.astro`.
+- **Gerakan** mengikuti konsep §4: GPU-only, 150–200ms `cubic-bezier(0.2, 0.8, 0.2, 1)`,
+  kartu terangkat −2px, tekan 0.99, `prefers-reduced-motion` dihormati; fade-rise
+  `data-reveal` disetel ulang ke 200ms/6px.
+- Halaman tool: header squircle besar + pin, badge engine mono, rak "Alat Terkait",
+  kunjungan dicatat ke `fee.recent`. JobDock bertema token dan melayang di atas
+  bottom nav pada layar kecil. Fase 2 (search.wasm TinyGo + Command Palette)
+  belum dikerjakan.

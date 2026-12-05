@@ -6,7 +6,7 @@
 // - Navigasi/halaman : network-first, fallback cache (deploy baru tetap segar).
 // - /_astro/*        : cache-first (nama file ber-hash, immutable secara konstruksi).
 // - /wasm/*, ikon, favicon, manifest : stale-while-revalidate (URL stabil antar deploy).
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_PAGES = `fee-toolkits-pages-${CACHE_VERSION}`;
 const CACHE_ASSETS = `fee-toolkits-assets-${CACHE_VERSION}`;
 const CACHE_RUNTIME = `fee-toolkits-runtime-${CACHE_VERSION}`;
@@ -103,6 +103,7 @@ self.addEventListener('fetch', (event) => {
   } else if (url.pathname.startsWith('/_astro/')) {
     event.respondWith(cacheFirst(request, CACHE_ASSETS));
   } else if (url.pathname.startsWith('/wasm/') || url.pathname.startsWith('/icons/')
+    || url.pathname.startsWith('/fonts/')
     || url.pathname === '/favicon.svg' || url.pathname === '/apple-touch-icon.png'
     || url.pathname === '/manifest.webmanifest') {
     event.respondWith(staleWhileRevalidate(request, CACHE_RUNTIME));
