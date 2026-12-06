@@ -1,0 +1,164 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="html-entities">
+  <div class="dev-grid">
+    <section aria-label="Teks input">
+      <CodePane id="ent-input" label="Teks input" placeholder="Tempel teks di sini, contoh: <b>Halo & selamat datang</b> 😀" rows={12} />
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Arah konversi">
+          <button type="button" class="dev-seg-btn" data-dir="encode" aria-pressed="true">Encode</button>
+          <button type="button" class="dev-seg-btn" data-dir="decode" aria-pressed="false">Decode</button>
+        </span>
+        <label id="ent-mode-wrap">Mode encode
+          <select id="ent-mode" class="field-select" aria-label="Mode encode">
+            <option value="minimal" selected>Minimal (&amp; &lt; &gt; &quot; &apos;)</option>
+            <option value="all">Semua non-ASCII (&#x1F600;)</option>
+          </select>
+        </label>
+      </div>
+      <DiagnosticsPanel id="ent-diag" />
+      <button id="ent-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil dan pratinjau">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil &amp; pratinjau</span>
+        <span id="ent-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="ent-empty" class="dev-empty">Hasil encode/decode akan muncul di sini sebagai teks polos — tidak pernah dirender sebagai HTML.</div>
+      <div id="ent-result" class="dev-result" hidden></div>
+      <p id="ent-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="ent-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="ent-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh .txt</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE_ENCODE = `<div class="kartu">Halo & selamat datang — café "Aris" 😀</div>`;
+  const SAMPLE_DECODE = `&lt;div class=&quot;kartu&quot;&gt;Halo &amp; selamat datang &mdash; caf&#xE9; &quot;Aris&quot; &#x1F600;&lt;/div&gt;`;
+
+  function initHtmlEntities() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="html-entities"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#ent-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#ent-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#ent-result')!;
+    const stats = root.querySelector<HTMLElement>('#ent-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#ent-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#ent-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#ent-download')!;
+    const modeWrap = root.querySelector<HTMLElement>('#ent-mode-wrap')!;
+    const modeSel = root.querySelector<HTMLSelectElement>('#ent-mode')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#ent-run-manual')!;
+    const dirBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-dir]')];
+    let encode = true;
+    let lastOutput = '';
+
+    const runner = createDevRunner();
+    function options() {
+      return { encode, mode: modeSel.value };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Selesai · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      // PENTING: hasil dirender sebagai teks polos (textContent di dalam
+      // renderCodeViewer mode 'text') — tidak pernah sebagai HTML.
+      renderCodeViewer(resultBox, res.output, 'text');
+      const m = res.meta ?? {};
+      stats.textContent = '';
+      const parts: [string, string][] = [
+        ['Arah', encode ? 'Encode' : 'Decode'],
+        ['Entitas diganti', String(m.count ?? '')],
+        ['Masuk', formatBytes(typeof m.inputLen === 'number' ? m.inputLen : 0)],
+        ['Keluar', formatBytes(typeof m.outputLen === 'number' ? m.outputLen : 0)],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '' || v === '0 B') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('html-entities', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE_ENCODE,
+      fileAccept: '.txt,.html,text/plain',
+      onInput: (v) => {
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    dirBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wasEncode = encode;
+        encode = btn.dataset.dir === 'encode';
+        for (const b of dirBtns) b.setAttribute('aria-pressed', String(b === btn));
+        modeWrap.hidden = !encode;
+        // Ganti contoh bila isi saat ini masih contoh arah sebelumnya.
+        const cur = pane.getValue();
+        if (cur === '' || cur === (wasEncode ? SAMPLE_ENCODE : SAMPLE_DECODE)) {
+          pane.setValue(encode ? SAMPLE_ENCODE : SAMPLE_DECODE);
+        }
+        pipe.schedule(pane.getValue());
+      });
+    });
+    modeSel.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText('entities.txt', lastOutput, 'text/plain'));
+  }
+  initHtmlEntities();
+  document.addEventListener('astro:page-load', initHtmlEntities);
+</script>

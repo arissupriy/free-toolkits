@@ -1,55 +1,171 @@
 ---
-import ResultBox from '../ui/ResultBox.astro';
-import CopyButton from '../ui/CopyButton.astro';
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
 ---
-<div class="space-y-4">
-  <textarea id="json-input" rows="8" placeholder='Tempel JSON di sini, contoh: {"nama":"Aris","tools":["wasm"]}' class="field-input font-mono text-sm"></textarea>
-  <div class="flex flex-wrap items-center gap-4 text-sm">
-    <label class="flex items-center gap-2">Indentasi
-      <select id="json-indent" class="field-select">
-        <option value="2" selected>2 spasi</option>
-        <option value="4">4 spasi</option>
-        <option value="0">Tanpa indent (compact)</option>
-      </select>
-    </label>
-    <label class="flex items-center gap-2"><input id="json-minify" type="checkbox" /> Minify</label>
-    <button id="json-sample" type="button" class="btn btn-ghost text-sm">Contoh</button>
+<div data-dev-tool="json-format">
+  <div class="dev-grid">
+    <section aria-label="Input JSON">
+      <CodePane id="json-input" label="JSON input" placeholder='Tempel JSON di sini, contoh: {"nama":"Aris","aktif":true}' rows={14} />
+      <div class="dev-field mt-3">
+        <label>Indentasi
+          <select id="json-indent" class="field-select" aria-label="Indentasi">
+            <option value="2" selected>2 spasi</option>
+            <option value="4">4 spasi</option>
+            <option value="tab">Tab</option>
+          </select>
+        </label>
+        <label><input id="json-minify" type="checkbox" /> Minify</label>
+        <label title="Mode ketat menolak kunci ganda; mode longgar mempertahankan kunci terakhir.">
+          <input id="json-loose" type="checkbox" /> Izinkan duplicate keys (Mode Longgar)
+        </label>
+      </div>
+      <DiagnosticsPanel id="json-diag" />
+      <button id="json-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="json-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="json-empty" class="dev-empty">JSON yang sudah diformat akan muncul di sini.</div>
+      <div id="json-result" class="dev-result" hidden></div>
+      <p id="json-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="json-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="json-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh .json</button>
+      </div>
+    </section>
   </div>
-  <button id="json-run" type="button" class="btn btn-primary">Format JSON</button>
-  <p id="json-status" class="text-sm text-faint" role="status"></p>
-  <ResultBox id="json-result" placeholder="JSON yang sudah diformat akan muncul di sini." />
-  <CopyButton target="json-result" />
 </div>
 <script>
-  import { runTool } from '../../lib/wasm-client';
-  function initJson() {
-  const runBtn0 = document.getElementById('json-run') as HTMLButtonElement | null;
-  if (!runBtn0 || runBtn0.dataset.bound) return;
-  runBtn0.dataset.bound = '1';
-  const input = document.getElementById('json-input') as HTMLTextAreaElement;
-  const indent = document.getElementById('json-indent') as HTMLSelectElement;
-  const minify = document.getElementById('json-minify') as HTMLInputElement;
-  const runBtn = document.getElementById('json-run') as HTMLButtonElement;
-  const status = document.getElementById('json-status')!;
-  const result = document.getElementById('json-result') as HTMLTextAreaElement;
-  document.getElementById('json-sample')!.addEventListener('click', () => {
-    input.value = JSON.stringify({ nama: 'Aris', proyek: 'free-toolkits', tools: ['sha256-hash', 'json-format'], clientSide: true }, null, 0);
-  });
-  runBtn.addEventListener('click', async () => {
-    if (!input.value.trim()) { status.textContent = 'Tempel JSON dulu.'; return; }
-    runBtn.disabled = true; status.textContent = 'Memproses di Web Worker (Go standar)...';
-    try {
-      // Modul .wasm Go standar baru diunduh pada klik pertama ini, bukan saat halaman dimuat.
-      const res = await runTool('json-format', 'go', new TextEncoder().encode(input.value), { indent: Number(indent.value), minify: minify.checked });
-      if (!res.ok) throw new Error(res.error ?? 'gagal');
-      result.value = new TextDecoder().decode(res.data);
-      status.textContent = 'Selesai: JSON valid, diproses 100% lokal.';
-    } catch (err) {
-      result.value = '';
-      status.textContent = `JSON tidak valid: ${err instanceof Error ? err.message : String(err)}`;
-    } finally { runBtn.disabled = false; }
-  });
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE = JSON.stringify({
+    nama: 'Aris',
+    proyek: 'free-toolkits',
+    versi: 3,
+    rilis: true,
+    pengguna: [
+      { id: 1, nama: 'Aris', peran: 'admin' },
+      { id: 2, nama: 'Budi', peran: null },
+    ],
+    pengaturan: { tema: 'gelap', notifikasi: false },
+  }, null, 0);
+
+  function initJsonFormat() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-format"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#json-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#json-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#json-result')!;
+    const stats = root.querySelector<HTMLElement>('#json-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#json-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#json-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#json-download')!;
+    const indentSel = root.querySelector<HTMLSelectElement>('#json-indent')!;
+    const minifyChk = root.querySelector<HTMLInputElement>('#json-minify')!;
+    const looseChk = root.querySelector<HTMLInputElement>('#json-loose')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#json-run-manual')!;
+    let lastOutput = '';
+    let lastInputBytes = 0;
+
+    const runner = createDevRunner();
+    function options() {
+      return {
+        indent: indentSel.value === 'tab' ? 2 : Number(indentSel.value),
+        tab: indentSel.value === 'tab',
+        minify: minifyChk.checked,
+        allowDuplicateKeys: looseChk.checked,
+      };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `JSON valid · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, 'json');
+      const m = res.meta ?? {};
+      const inB = typeof m.inputBytes === 'number' ? m.inputBytes : lastInputBytes;
+      const outB = typeof m.outputBytes === 'number' ? m.outputBytes : new TextEncoder().encode(res.output).length;
+      const mode = m.strict === false ? 'Longgar' : 'Ketat';
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Masuk', formatBytes(inB)],
+        ['Keluar', formatBytes(outB)],
+        ['Baris', String(m.lines ?? '')],
+        ['Kunci', String(m.keys ?? '')],
+        ['Kedalaman', String(m.maxDepth ?? '')],
+        ['Mode', mode],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('json-format', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.json,application/json',
+      onInput: (v) => {
+        lastInputBytes = new TextEncoder().encode(v).length;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    for (const el of [indentSel, minifyChk, looseChk]) {
+      el.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText('formatted.json', lastOutput, 'application/json'));
   }
-  initJson();
-  document.addEventListener('astro:page-load', initJson);
+  initJsonFormat();
+  document.addEventListener('astro:page-load', initJsonFormat);
 </script>

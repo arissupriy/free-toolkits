@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { brotliCompressSync } from 'node:zlib';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +87,13 @@ for (const name of readdirSync(toolsDir).sort()) {
   // batas generik 25 MiB Cloudflare.
   const gateBytes = (cfg.gateMiB ?? 25) * MIB;
   if (kb * 1024 > gateBytes) throw new Error(`${name}.wasm (${(kb / 1024).toFixed(2)} MiB) melewati gerbang keras ${cfg.gateMiB ?? 25} MiB`);
+  // Gerbang Brotli (tool.json "brotliGateKB", mis. dev-lite — delta 03-05):
+  // yang diunduh browser adalah ukuran terkompresi, jadi gerbangnya Brotli.
+  if (cfg.brotliGateKB) {
+    const brKB = brotliCompressSync(readFileSync(finalOut)).length / 1024;
+    console.log(`${name}.wasm Brotli: ${brKB.toFixed(1)} KB (target ${cfg.brotliTargetKB ?? cfg.brotliGateKB} KB)`);
+    if (brKB > cfg.brotliGateKB) throw new Error(`${name}.wasm Brotli ${brKB.toFixed(1)} KB melewati gerbang keras ${cfg.brotliGateKB} KB`);
+  }
 }
 const genDir = path.join(root, 'src', 'generated');
 mkdirSync(genDir, { recursive: true });

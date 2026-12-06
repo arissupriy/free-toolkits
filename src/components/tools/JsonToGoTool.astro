@@ -1,0 +1,157 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-to-go">
+  <div class="dev-grid">
+    <section aria-label="Input JSON">
+      <CodePane id="jtg-input" label="JSON input" placeholder='Tempel JSON di sini, contoh: {"id":1,"nama":"Aris"}' rows={14} />
+      <div class="dev-field mt-3">
+        <label>Package
+          <input id="jtg-package" type="text" class="field-input font-mono text-sm" value="main" size={10} spellcheck="false" />
+        </label>
+        <label>Struct utama
+          <input id="jtg-root" type="text" class="field-input font-mono text-sm" value="Root" size={10} spellcheck="false" />
+        </label>
+        <label title="Struct bersarang ditulis sebagai tipe bernama terpisah; bila mati, struct ditulis inline.">
+          <input id="jtg-nested" type="checkbox" /> Struct bersarang
+        </label>
+      </div>
+      <DiagnosticsPanel id="jtg-diag" />
+      <button id="jtg-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Struct Go hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Struct Go</span>
+        <span id="jtg-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="jtg-empty" class="dev-empty">Struct Go hasil inferensi tipe akan muncul di sini.</div>
+      <div id="jtg-result" class="dev-result" hidden></div>
+      <p id="jtg-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="jtg-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin kode</button>
+        <button id="jtg-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh .go</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE = JSON.stringify({
+    id: 1,
+    nama: 'Aris',
+    aktif: true,
+    skor: 9.5,
+    alamat: { kota: 'Jakarta', kodePos: '10110' },
+    peran: ['admin', 'editor'],
+    terakhirLogin: null,
+  }, null, 0);
+
+  function initJsonToGo() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-to-go"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#jtg-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#jtg-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#jtg-result')!;
+    const stats = root.querySelector<HTMLElement>('#jtg-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#jtg-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#jtg-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#jtg-download')!;
+    const pkgInput = root.querySelector<HTMLInputElement>('#jtg-package')!;
+    const rootInput = root.querySelector<HTMLInputElement>('#jtg-root')!;
+    const nestedChk = root.querySelector<HTMLInputElement>('#jtg-nested')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#jtg-run-manual')!;
+    let lastOutput = '';
+
+    const runner = createDevRunner();
+    function options() {
+      return { packageName: pkgInput.value.trim() || 'main', rootName: rootInput.value.trim() || 'Root', nested: nestedChk.checked };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Selesai · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, 'go');
+      const m = res.meta ?? {};
+      stats.textContent = '';
+      const parts: [string, string][] = [
+        ['Struct', String(m.structs ?? '')],
+        ['Baris', String(m.lines ?? '')],
+        ['Ukuran', formatBytes(typeof m.bytes === 'number' ? m.bytes : 0)],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '' || v === '0 B') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('json-to-go', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.json,application/json',
+      onInput: (v) => {
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    for (const el of [pkgInput, rootInput, nestedChk]) {
+      el.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => {
+      const name = (rootInput.value.trim() || 'root').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'root';
+      downloadText(`${name}.go`, lastOutput, 'text/plain');
+    });
+  }
+  initJsonToGo();
+  document.addEventListener('astro:page-load', initJsonToGo);
+</script>

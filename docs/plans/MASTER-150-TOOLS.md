@@ -8,7 +8,7 @@ Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar
 ## Status yang sudah terbangun
 
 - Fondasi platform (Astro 7 static, dual-compiler build pipeline, Worker bridge, registry) — selesai.
-- #36 JSON Formatter, Validator & Minifier [Go] — selesai (json-format.wasm, encoding/json/v2).
+- #36 JSON Formatter, Validator & Minifier [dev-lite TinyGo] — selesai (migrasi dari json-format.wasm Go standalone ke dev-lite.wasm, Sprint DEV-1).
 - SHA-256 Hasher (sha256-hash.wasm, TinyGo) — selesai sebagai reference tool; menjadi fondasi #56/#57.
 
 ## 1. Pengolahan Gambar & Grafik (1-20)
@@ -60,26 +60,26 @@ Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 36 | JSON Formatter, Validator & Minifier | Go | selesai |
-| 37 | JSON Path & Query Tester | TinyGo | plan |
-| 38 | JSON to YAML Converter | TinyGo | plan |
-| 39 | JSON to CSV Converter | TinyGo | plan |
-| 40 | JSON to XML Converter | TinyGo | plan |
-| 41 | JSON to TOML Converter | TinyGo | plan |
-| 42 | JSON to Go Struct Generator | TinyGo | plan |
-| 43 | JSON to TypeScript Interface / Zod Schema | TinyGo | plan |
-| 44 | JSON Schema Validator | Go | plan |
-| 45 | SQL Formatter & Beautifier | TinyGo | plan |
-| 46 | HTML / CSS / JS Minifier & Beautifier | JS | plan |
-| 47 | Regex Tester, Debugger & Cheatsheet | JS | plan |
-| 48 | Text & Code Diff Checker | TinyGo | plan |
-| 49 | Cron Expression Parser & Next Runs Generator | TinyGo | plan |
-| 50 | JWT Decoder, Inspector & Signature Verifier | TinyGo | plan |
-| 51 | URL Encoder / Decoder & Query String Builder | JS | plan |
-| 52 | HTML Entity Encoder / Decoder | JS | plan |
-| 53 | Markdown Live Editor & HTML Preview | JS | plan |
-| 54 | cURL to Fetch / Go net/http Converter | TinyGo | plan |
-| 55 | OpenAPI / Swagger YAML Validator | Go | plan |
+| 36 | JSON Formatter, Validator & Minifier | dev-lite (TinyGo) | selesai |
+| 37 | JSON Path & Query Tester | dev-lite (TinyGo) | selesai |
+| 38 | JSON to YAML Converter | dev-schema (Go) | plan |
+| 39 | JSON to CSV Converter | dev-lite (TinyGo) | plan |
+| 40 | JSON to XML Converter | dev-lite (TinyGo) | plan |
+| 41 | JSON to TOML Converter | dev-schema (Go) | plan |
+| 42 | JSON to Go Struct Generator | dev-lite (TinyGo) | selesai |
+| 43 | JSON to TypeScript Interface / Zod Schema | dev-lite (TinyGo) | selesai |
+| 44 | JSON Schema Validator | dev-schema (Go) | plan |
+| 45 | SQL Formatter & Beautifier | JS (sql-formatter) | plan |
+| 46 | HTML / CSS / JS Minifier & Beautifier | dev-schema minify (Go) + prettier beautify (JS) | plan |
+| 47 | Regex Tester, Debugger & Cheatsheet | dev-lite RE2 (TinyGo) + JS regex worker | plan |
+| 48 | Text & Code Diff Checker | dev-lite (TinyGo) | plan |
+| 49 | Cron Expression Parser & Next Runs Generator | dev-lite (TinyGo) | plan |
+| 50 | JWT Decoder, Inspector & Signature Verifier | JS (jose) | plan |
+| 51 | URL Encoder / Decoder & Query String Builder | JS (native URL) | plan |
+| 52 | HTML Entity Encoder / Decoder | dev-lite (TinyGo) | selesai |
+| 53 | Markdown Live Editor & HTML Preview | JS (marked + DOMPurify) | plan |
+| 54 | cURL to Fetch / Go net/http Converter | dev-lite (TinyGo) | plan |
+| 55 | OpenAPI / Swagger YAML Validator | dev-schema (Go) | plan |
 
 ## 4. Kriptografi, Keamanan & Privasi (56-70)
 

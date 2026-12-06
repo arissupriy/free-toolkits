@@ -1,0 +1,175 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="jsonpath">
+  <div class="dev-grid">
+    <section aria-label="Dokumen dan kueri JSON">
+      <CodePane id="jsonpath-input" label="Dokumen JSON" placeholder='Tempel dokumen JSON di sini' rows={12} />
+      <div class="mt-3">
+        <label class="dev-pane-label" for="jsonpath-query">Kueri JSONPath (RFC 9535)</label>
+        <input id="jsonpath-query" type="text" class="field-input mt-1 font-mono text-sm" value="$.store.book[?@.price < 10].title" spellcheck="false" autocomplete="off" />
+        <div class="dev-actions" role="group" aria-label="Contoh kueri">
+          <button type="button" class="dev-tool-btn" data-query="$.store.book[?@.price < 10].title">Buku murah</button>
+          <button type="button" class="dev-tool-btn" data-query="$.store.book[*].author">Semua penulis</button>
+          <button type="button" class="dev-tool-btn" data-query="$.store.book[0]">Buku pertama</button>
+          <button type="button" class="dev-tool-btn" data-query="$..price">Semua harga</button>
+        </div>
+      </div>
+      <DiagnosticsPanel id="jsonpath-diag" />
+      <button id="jsonpath-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil query">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil <span id="jsonpath-count" class="font-mono text-muted"></span></span>
+        <span id="jsonpath-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="jsonpath-empty" class="dev-empty">Hasil query akan muncul di sini sebagai daftar nilai beserta normalized path-nya.</div>
+      <div id="jsonpath-results" hidden></div>
+      <p id="jsonpath-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="jsonpath-copy-all" type="button" class="btn btn-ghost text-sm" disabled>Salin semua hasil</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, copyText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE = JSON.stringify({
+    store: {
+      book: [
+        { category: 'reference', author: 'Nigel Rees', title: 'Sayings of the Century', price: 8.95 },
+        { category: 'fiction', author: 'Evelyn Waugh', title: 'Sword of Honour', price: 12.99 },
+        { category: 'fiction', author: 'Herman Melville', title: 'Moby Dick', isbn: '0-553-21311-3', price: 8.99 },
+        { category: 'fiction', author: 'J. R. R. Tolkien', title: 'The Lord of the Rings', isbn: '0-395-19395-8', price: 22.99 },
+      ],
+      bicycle: { color: 'red', price: 19.95 },
+    },
+  }, null, 0);
+
+  type Match = { path: string; value: unknown };
+
+  function initJsonPath() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="jsonpath"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#jsonpath-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#jsonpath-empty')!;
+    const resultsBox = root.querySelector<HTMLElement>('#jsonpath-results')!;
+    const countEl = root.querySelector<HTMLElement>('#jsonpath-count')!;
+    const stats = root.querySelector<HTMLElement>('#jsonpath-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#jsonpath-diag')!;
+    const queryInput = root.querySelector<HTMLInputElement>('#jsonpath-query')!;
+    const copyAllBtn = root.querySelector<HTMLButtonElement>('#jsonpath-copy-all')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#jsonpath-run-manual')!;
+    let matches: Match[] = [];
+
+    const runner = createDevRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function renderResults(list: Match[]) {
+      resultsBox.innerHTML = '';
+      for (const m of list) {
+        const row = document.createElement('div');
+        row.className = 'dev-match';
+        const pathBtn = document.createElement('button');
+        pathBtn.type = 'button';
+        pathBtn.className = 'dev-match-path';
+        pathBtn.textContent = m.path;
+        pathBtn.title = 'Salin path';
+        pathBtn.addEventListener('click', async () => {
+          if (await copyText(m.path)) setStatus('ok', 'Path disalin.');
+        });
+        const valBtn = document.createElement('button');
+        valBtn.type = 'button';
+        valBtn.className = 'dev-match-value';
+        valBtn.textContent = typeof m.value === 'string' ? JSON.stringify(m.value) : JSON.stringify(m.value, null, 2) ?? 'null';
+        valBtn.title = 'Salin nilai';
+        valBtn.addEventListener('click', async () => {
+          if (await copyText(typeof m.value === 'string' ? m.value : JSON.stringify(m.value))) setStatus('ok', 'Nilai disalin.');
+        });
+        row.append(pathBtn, valBtn);
+        resultsBox.appendChild(row);
+      }
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultsBox.hidden = true;
+        countEl.textContent = '';
+        stats.textContent = '';
+        copyAllBtn.disabled = true;
+        matches = [];
+        return;
+      }
+      let list: Match[] = [];
+      try { list = JSON.parse(res.output) as Match[]; } catch { list = []; }
+      matches = list;
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = list.length > 0;
+      resultsBox.hidden = list.length === 0;
+      if (list.length > 0) {
+        empty.textContent = '';
+        renderResults(list);
+      } else {
+        empty.textContent = 'Tidak ada hasil untuk kueri ini.';
+      }
+      countEl.textContent = list.length ? `(${list.length})` : '';
+      setStatus('ok', list.length ? `${list.length} hasil · ${formatMs(res.elapsedMs)}` : `Tidak ada hasil · ${formatMs(res.elapsedMs)}`);
+      stats.textContent = list.length ? `Kueri: ${queryInput.value}` : '';
+      copyAllBtn.disabled = list.length === 0;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('jsonpath-query', input, { query: queryInput.value }),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function schedule() {
+      const v = pane.getValue();
+      if (!v.trim()) {
+        setStatus('idle', 'Menunggu input');
+        renderDiagnostics(diagBox, [], () => {});
+        empty.hidden = false;
+        resultsBox.hidden = true;
+        countEl.textContent = '';
+        stats.textContent = '';
+        copyAllBtn.disabled = true;
+        matches = [];
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(v);
+    }
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.json,application/json',
+      onInput: () => schedule(),
+    });
+    queryInput.addEventListener('input', () => schedule());
+    root.querySelectorAll<HTMLButtonElement>('[data-query]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        queryInput.value = btn.dataset.query ?? '';
+        schedule();
+        queryInput.focus();
+      });
+    });
+    copyAllBtn.addEventListener('click', async () => {
+      const text = matches.map((m) => `${m.path} = ${JSON.stringify(m.value)}`).join('\n');
+      if (await copyText(text)) {
+        const old = copyAllBtn.textContent;
+        copyAllBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyAllBtn.textContent = old; }, 1200);
+      }
+    });
+  }
+  initJsonPath();
+  document.addEventListener('astro:page-load', initJsonPath);
+</script>

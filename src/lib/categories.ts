@@ -14,6 +14,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Matematika': ['#6366f1', '#7c3aed'], // indigo-500 -> violet-600
   'Keuangan': ['#14b8a6', '#059669'], // teal-500 -> emerald-600
   'Audio & Media': ['#8b5cf6', '#9333ea'], // violet-500 -> purple-600
+  'Developer, Kode & Format Data': ['#475569', '#1e40af'], // slate-600 -> blue-800 (editor kode)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -62,6 +63,10 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'bmp-converter': ['#dc2626', '#ea580c'], // red-600 -> orange-600 (pasangan retro, arah berlawanan dari png-to-ico)
   'sha256-hash': ['#10b981', '#0d9488'], // emerald-500 -> teal-600 (tak berubah)
   'json-format': ['#3b82f6', '#4f46e5'], // blue-500 -> indigo-600 (tak berubah)
+  'jsonpath-tester': ['#0ea5e9', '#7c3aed'], // sky-500 -> violet-600 (kueri menelusuri dokumen)
+  'json-to-go': ['#0d9488', '#2563eb'], // teal-600 -> blue-600 (JSON menjadi Go)
+  'json-to-ts-zod': ['#7c3aed', '#db2777'], // violet-600 -> pink-600 (JSON menjadi TS/Zod)
+  'html-entities': ['#ea580c', '#b45309'], // orange-600 -> amber-700 (karakter khusus)
   'merge-pdf': ['#6366f1', '#2563eb'], // indigo-500 -> blue-600 (menyatukan dokumen)
   'split-pdf': ['#8b5cf6', '#4f46e5'], // violet-500 -> indigo-600 (memisahkan)
   'compress-pdf': ['#3b82f6', '#0891b2'], // blue-500 -> cyan-600 (memampatkan)
@@ -115,6 +120,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Hash & Crypto': [
     'Tool gratis untuk menghitung hash SHA-256 dari file apa pun langsung di browser. Pilih file dan hash-nya dihitung secara lokal dengan WebAssembly TinyGo — berguna untuk memeriksa integritas unduhan atau membandingkan dua file.',
     'File tidak pernah diunggah: hash dihitung di perangkatmu dan hasilnya bisa langsung disalin.',
+  ],
+  'Developer, Kode & Format Data': [
+    '5 tool gratis untuk bekerja dengan JSON dan teks kode langsung di browser: format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; uji kueri JSONPath RFC 9535 dan lihat hasilnya beserta normalized path-nya; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; serta encode/decode HTML entities tanpa DOM.',
+    'Semua tool di kategori ini diproses secara lokal dengan WebAssembly TinyGo (dev-lite) di perangkatmu — data yang kamu tempel tidak pernah diunggah ke server mana pun.',
   ],
 };
 

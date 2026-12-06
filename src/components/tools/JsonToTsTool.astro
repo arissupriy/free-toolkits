@@ -1,0 +1,161 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-to-ts-zod">
+  <div class="dev-grid">
+    <section aria-label="Input JSON">
+      <CodePane id="jtt-input" label="JSON input" placeholder='Tempel JSON di sini, contoh: {"id":1,"nama":"Aris"}' rows={14} />
+      <div class="dev-field mt-3">
+        <label>Nama tipe
+          <input id="jtt-root" type="text" class="field-input font-mono text-sm" value="Root" size={10} spellcheck="false" />
+        </label>
+        <span class="dev-seg" role="group" aria-label="Mode output">
+          <button type="button" class="dev-seg-btn" data-mode="interface" aria-pressed="true">Interface</button>
+          <button type="button" class="dev-seg-btn" data-mode="type" aria-pressed="false">Type</button>
+          <button type="button" class="dev-seg-btn" data-mode="zod" aria-pressed="false">Zod</button>
+        </span>
+      </div>
+      <DiagnosticsPanel id="jtt-diag" />
+      <button id="jtt-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil TypeScript atau Zod">
+      <div class="dev-col-head">
+        <span class="dev-col-title">TypeScript / Zod</span>
+        <span id="jtt-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="jtt-empty" class="dev-empty">Interface, type, atau skema Zod hasil inferensi tipe akan muncul di sini.</div>
+      <div id="jtt-result" class="dev-result" hidden></div>
+      <p id="jtt-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="jtt-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin kode</button>
+        <button id="jtt-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh .ts</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE = JSON.stringify({
+    id: 1,
+    nama: 'Aris',
+    aktif: true,
+    skor: 9.5,
+    alamat: { kota: 'Jakarta', kodePos: '10110' },
+    peran: ['admin', 'editor'],
+    terakhirLogin: null,
+  }, null, 0);
+
+  function initJsonToTs() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-to-ts-zod"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#jtt-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#jtt-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#jtt-result')!;
+    const stats = root.querySelector<HTMLElement>('#jtt-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#jtt-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#jtt-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#jtt-download')!;
+    const rootInput = root.querySelector<HTMLInputElement>('#jtt-root')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#jtt-run-manual')!;
+    const modeBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+    let mode = 'interface';
+    let lastOutput = '';
+
+    const runner = createDevRunner();
+    function options() {
+      return { rootName: rootInput.value.trim() || 'Root', mode };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Selesai · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, 'ts');
+      const m = res.meta ?? {};
+      stats.textContent = '';
+      const parts: [string, string][] = [
+        ['Mode', mode === 'zod' ? 'Zod' : mode === 'type' ? 'Type' : 'Interface'],
+        ['Baris', String(m.lines ?? '')],
+        ['Ukuran', formatBytes(typeof m.bytes === 'number' ? m.bytes : 0)],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '' || v === '0 B') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('json-to-ts-zod', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.json,application/json',
+      onInput: (v) => {
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    rootInput.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.mode ?? 'interface';
+        for (const b of modeBtns) b.setAttribute('aria-pressed', String(b === btn));
+        pipe.schedule(pane.getValue());
+      });
+    });
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => {
+      const name = (rootInput.value.trim() || 'root').toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'root';
+      downloadText(`${name}.ts`, lastOutput, 'text/plain');
+    });
+  }
+  initJsonToTs();
+  document.addEventListener('astro:page-load', initJsonToTs);
+</script>
