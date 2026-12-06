@@ -5,6 +5,8 @@ Konsep yang sudah diterima: Kategori 1 (docs/plans/01-image-and-graphics.md). Ka
 
 **Perluasan roadmap (2026-12-06): Kategori 12 "Audit Keamanan Defensif & AppSec" (#151–170) diterima dari Aris — roadmap menjadi 170 tools / 12 kategori. Pertanyaan terbuka: apakah file ini diganti nama (mis. `MASTER-170-TOOLS.md`)? Menunggu keputusan pemilik — jangan ganti nama sepihak.**
 
+**Perluasan #171 (2026-12-06): Pemeriksa Keterjangkauan Situs — tool live tanpa backend (bukan bagian konsep Kategori 12; follow-up riset probing tanpa header, atas perintah Aris "kerjakan"). Roadmap menjadi 171 tools / 12 kategori.**
+
 Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar untuk pustaka berat.
 
 ## Status yang sudah terbangun
@@ -218,7 +220,7 @@ Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar
 | 149 | Subtitle (SRT to VTT) Converter & Time Shifter | TinyGo | plan |
 | 150 | Tone / Frequency & White Noise Generator | JS | plan |
 
-## 12. Audit Keamanan Defensif & AppSec (151-170)
+## 12. Audit Keamanan Defensif & AppSec (151-171)
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
@@ -242,3 +244,4 @@ Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar
 | 168 | OWASP ASVS 5.0.0 Interactive Checklist | JS (ASVS dataset) | done |
 | 169 | Web Server & Edge Config Auditor | sec-lite (TinyGo) | done |
 | 170 | Dockerfile & Compose Hardening Auditor | sec-lite (TinyGo) | done |
+| 171 | Pemeriksa Keterjangkauan Situs (Site Reachability Checker) | JS (live, tanpa backend) | done |

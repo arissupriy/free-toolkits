@@ -54,6 +54,14 @@ STOP + eskalasi, jangan longgarkan gerbang sendiri.
 - [x] #164 SAML 2.0 XML Decoder & Inspector (flate + io.LimitReader 2 MB + tolak DOCTYPE/ENTITY; Assertion Inspector: Issuer, Audience, Conditions, ds:Signature & digest)
 - [x] Tes: go test -race ./wasm/pkg/seccore/... (kasus §8 SEC-3: flate bomb, DOCTYPE, #162 self-signed/RSA 1024/rantai terbalik/Ed25519/ML-DSA-65); build hijau; sec-core mentah < 16 MiB (ukur ulang); smoke per alat + audit Network final 0 eksternal; HAR 20–150 MB tidak OOM
 
+## Fitur tanpa backend — Bookmarklet + Pemeriksa Keterjangkauan (#171)
+- [x] src/lib/bookmarklet/headers-bookmarklet.js + tests/bookmarklet.test.mjs (fetch same-origin, format `Name: value`, clipboard + fallback, alert jelas saat gagal; tanpa console.log, tanpa kirim apa pun)
+- [x] #151: seksi Bookmarklet (tautan draggable `javascript:`, 3 langkah, tombol salin kode) + banner `?source=bookmarklet`
+- [x] src/lib/sec-pipeline/reachability.ts + tests/reachability.test.mjs (normalisasi URL, probe no-cors 2× tercepat, boolean redirect, favicon, DoH CF/Google, InternetDB, curl)
+- [x] #171 Pemeriksa Keterjangkauan Situs: ReachabilityTool.astro + registry + glyph + gradien + intro 20→21 + MASTER baris #171 + indeks search
+- [x] CSP: public/_headers — blok `/tools/site-reachability-checker/*` dengan detach + set CSP (connect-src + img-src `http: https:` khusus halaman ini; halaman lain tetap ketat) — DELTA SADAR, dicatat di commit
+- [x] Tes: npm run build hijau (91 halaman); ukuran sec-lite/sec-core TIDAK berubah; smoke CDP (probe ke server lokal origin berbeda, redirect boolean, favicon, banner bookmarklet, logika bookmarklet di konteks halaman) + regresi; screenshot
+
 ## Sprint SEC-4 — Governance, Identity & Risk Scoring
 - [x] Pin Go (verifikasi ulang + baca tanda tangan API dari source): pandatix/go-cvss v0.6.4 (JANGAN tulis ulang rumus v4.0)
 - [x] src/lib/sec-pipeline/oauth-pkce.ts (native URL/URLSearchParams + WebCrypto SHA-256 S256)

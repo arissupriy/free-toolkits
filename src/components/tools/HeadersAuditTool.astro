@@ -3,13 +3,34 @@ import CodePane from '../dev/CodePane.astro';
 import AuditScoreCard from '../security/AuditScoreCard.astro';
 import FindingsList from '../security/FindingsList.astro';
 import ExportReportBar from '../security/ExportReportBar.astro';
+import bookmarkletRaw from '../../lib/bookmarklet/headers-bookmarklet.js?raw';
+import { SITE } from '../../lib/site';
+// Placeholder __SITE__ di sumber bookmarklet diganti dengan URL situs resmi.
+const bookmarkletSrc = bookmarkletRaw.replaceAll('__SITE__', SITE);
+const bookmarkletHref = 'javascript:' + encodeURIComponent(bookmarkletSrc);
 ---
 <div data-sec-tool="headers-audit">
   <div class="dev-grid">
     <section aria-label="Input header respons">
       <CodePane id="hdr-input" label="Response headers" placeholder={'Tempel blok header respons HTTP, contoh:\nContent-Security-Policy: default-src \'self\'\nStrict-Transport-Security: max-age=31536000'} rows={14} />
       <p class="dev-pane-meta">Salin dari DevTools → Network → Response Headers. Header diproses lokal — tidak pernah diunggah atau disimpan.</p>
+      <div data-hdr-bookmarklet-banner class="sec-verdict-ok mt-3" role="status" hidden>Header halaman sudah disalin — klik Tempel di editor di atas, audit berjalan otomatis.</div>
       <button id="hdr-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+
+      <section class="sec-card mt-4" aria-label="Bookmarklet Salin Header Halaman Ini">
+        <h3 class="sec-findings-head">Bookmarklet: Salin Header Halaman Ini</h3>
+        <p class="text-[13px] leading-relaxed text-muted">Seret tombol di bawah ke bilah bookmark browser Anda. Saat mengunjungi situs Anda sendiri lalu mengekliknya, bookmarklet menyalin header respons halaman itu dan membuka halaman ini agar Anda menempelkannya.</p>
+        <p class="text-[13px] leading-relaxed text-muted mt-2"><strong>Hanya bekerja di halaman yang sedang Anda kunjungi.</strong> Bookmarklet berjalan di origin halaman itu — ia tidak bisa membaca header situs lain, dan tidak mengirim apa pun ke mana pun.</p>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <a id="hdr-bookmarklet-link" href={bookmarkletHref} class="btn btn-primary" draggable="true">Salin Header Halaman Ini</a>
+          <button id="hdr-bookmarklet-copy" type="button" class="btn btn-ghost">Salin kode bookmarklet</button>
+        </div>
+        <ol class="sec-flow mt-3">
+          <li><strong>Seret</strong> tombol di atas ke bilah bookmark (atau klik kanan → tambahkan ke bookmark).</li>
+          <li><strong>Kunjungi</strong> situs Anda sendiri di browser.</li>
+          <li><strong>Klik</strong> bookmarklet — header disalin, halaman ini terbuka, lalu klik Tempel.</li>
+        </ol>
+      </section>
     </section>
     <section aria-label="Hasil audit">
       <div class="dev-col-head">
@@ -27,6 +48,7 @@ import ExportReportBar from '../security/ExportReportBar.astro';
 <script>
   import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
   import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
   import { renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
   import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
 
@@ -49,7 +71,26 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
     const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
     const manualBtn = root.querySelector<HTMLButtonElement>('#hdr-run-manual')!;
+    const bookmarkletBanner = root.querySelector<HTMLElement>('[data-hdr-bookmarklet-banner]')!;
+    const bookmarkletLink = root.querySelector<HTMLAnchorElement>('#hdr-bookmarklet-link')!;
+    const bookmarkletCopy = root.querySelector<HTMLButtonElement>('#hdr-bookmarklet-copy')!;
     let lastReport: SecAuditReport | undefined;
+
+    // Dibuka dari bookmarklet (?source=bookmarklet): header sudah di clipboard.
+    if (new URLSearchParams(location.search).get('source') === 'bookmarklet') {
+      bookmarkletBanner.hidden = false;
+    }
+    // Tautan bookmarklet untuk diseret, bukan diklik di sini — klik justru
+    // akan menjalankan bookmarklet di halaman tool ini sendiri.
+    bookmarkletLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      setStatus('idle', 'Seret tombol “Salin Header Halaman Ini” ke bilah bookmark — jangan diklik di halaman ini.');
+    });
+    bookmarkletCopy.addEventListener('click', async () => {
+      const code = decodeURIComponent(bookmarkletLink.getAttribute('href')!.slice('javascript:'.length));
+      const ok = await copyText(code);
+      setStatus(ok ? 'ok' : 'err', ok ? 'Kode bookmarklet disalin — buat bookmark baru dan tempel sebagai URL-nya.' : 'Gagal menyalin — salin manual dari tautan bookmarklet.');
+    });
 
     const runner = createSecRunner();
     function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {

@@ -5,6 +5,20 @@
 export const BRAND = 'free-toolkits';
 export const SITE = 'https://free-toolkits.aristengahan.workers.dev';
 
+/**
+ * Slug tool yang CSP-nya dilonggarkan khusus per-halaman (#171).
+ * ClientRouter tidak membuat dokumen baru, jadi CSP halaman asal yang ketat
+ * tetap berlaku saat navigasi lunak — tautan ke tool ini harus memuat penuh
+ * (data-astro-reload). Halaman tool-nya sendiri juga punya safety-net reload
+ * (lihat ReachabilityTool.astro) bila sampai lewat jalur yang terlewat.
+ */
+export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker']);
+
+/** Atribut ` data-astro-reload` untuk tautan ke tool di FULL_RELOAD_SLUGS. */
+export function linkReloadAttr(slug: string): string {
+  return FULL_RELOAD_SLUGS.has(slug) ? ' data-astro-reload' : '';
+}
+
 export function canonicalUrl(path: string): string {
   return new URL(path, SITE).toString();
 }
