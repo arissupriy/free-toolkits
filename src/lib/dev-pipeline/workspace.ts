@@ -160,7 +160,7 @@ function esc(s: string): string {
 
 // highlightCode: tokenizer per karakter — string dulu, lalu komentar,
 // angka, kata kunci. Output HTML yang sudah di-escape (aman disuntik).
-export function highlightCode(code: string, lang: 'json' | 'go' | 'ts'): string {
+export function highlightCode(code: string, lang: 'json' | 'go' | 'ts' | 'xml'): string {
   const keywords = lang === 'go' ? GO_KEYWORDS : lang === 'ts' ? TS_KEYWORDS : null;
   let out = '';
   let i = 0;
@@ -170,6 +170,40 @@ export function highlightCode(code: string, lang: 'json' | 'go' | 'ts'): string 
   };
   while (i < n) {
     const c = code[i];
+    // --- XML: komentar, nama tag (tok-key), nilai atribut (tok-str) ---
+    if (lang === 'xml') {
+      if (code.startsWith('<!--', i)) {
+        const end = code.indexOf('-->', i + 4);
+        const j = end === -1 ? n : end + 3;
+        push('tok-com', code.slice(i, j));
+        i = j;
+        continue;
+      }
+      if (c === '<') {
+        let j = i + 1;
+        if (code[j] === '/' || code[j] === '?' || code[j] === '!') j++;
+        const nameStart = j;
+        while (j < n && /[A-Za-z0-9_:.\-]/.test(code[j])) j++;
+        push('', code.slice(i, nameStart));
+        if (j > nameStart) push('tok-key', code.slice(nameStart, j));
+        i = j;
+        continue;
+      }
+      if (c === '"') {
+        let j = i + 1;
+        while (j < n && code[j] !== '"' && code[j] !== '\n') j++;
+        if (j < n) j++;
+        push('tok-str', code.slice(i, j));
+        i = j;
+        continue;
+      }
+      // Teks di antara tag: sampai '<' berikutnya.
+      let j = i;
+      while (j < n && code[j] !== '<' && code[j] !== '"') j++;
+      push('', code.slice(i, j));
+      i = j;
+      continue;
+    }
     // String "..." (dan `...` untuk Go/TS, '...' untuk TS char literal)
     if (c === '"' || c === '`' || (c === "'" && lang === 'ts')) {
       const q = c;
@@ -231,7 +265,7 @@ export function highlightCode(code: string, lang: 'json' | 'go' | 'ts'): string 
 // ikut scroll secara alami karena satu wadah scroll). lang 'text' =
 // teks polos via textContent (tanpa highlight — aman untuk konten apa pun,
 // mis. hasil decode HTML entities).
-export function renderCodeViewer(container: HTMLElement, code: string, lang: 'json' | 'go' | 'ts' | 'text'): void {
+export function renderCodeViewer(container: HTMLElement, code: string, lang: 'json' | 'go' | 'ts' | 'xml' | 'text'): void {
   const lines = code.split('\n').length;
   let nums = '';
   for (let i = 1; i <= lines; i++) nums += i + '\n';
@@ -245,6 +279,56 @@ export function renderCodeViewer(container: HTMLElement, code: string, lang: 'js
   if (lang === 'text') pre.textContent = code;
   else pre.innerHTML = highlightCode(code, lang);
   container.append(gutter, pre);
+}
+
+// --- Diff Viewer (DEV-2 #48): side-by-side + unified patch ---
+
+export interface DiffRowView {
+  op: 'equal' | 'del' | 'ins' | 'change';
+  aLine?: number;
+  bLine?: number;
+  a?: string;
+  b?: string;
+}
+
+// renderDiffSideBySide mengisi <tbody> dengan baris diff; sel yang berubah
+// diwarnai (merah = hapus, hijau = tambah), baris sama polos.
+export function renderDiffSideBySide(tbody: HTMLElement, rows: DiffRowView[]): void {
+  tbody.textContent = '';
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    const aLn = document.createElement('td');
+    aLn.className = 'ln';
+    aLn.textContent = r.aLine ? String(r.aLine) : '';
+    const aCell = document.createElement('td');
+    if (r.op === 'del' || r.op === 'change') aCell.className = r.op === 'change' ? 'diff-chg-del' : 'diff-del';
+    aCell.textContent = r.a ?? '';
+    const bLn = document.createElement('td');
+    bLn.className = 'ln';
+    bLn.textContent = r.bLine ? String(r.bLine) : '';
+    const bCell = document.createElement('td');
+    if (r.op === 'ins' || r.op === 'change') bCell.className = r.op === 'change' ? 'diff-chg-ins' : 'diff-ins';
+    bCell.textContent = r.b ?? '';
+    tr.append(aLn, aCell, bLn, bCell);
+    tbody.appendChild(tr);
+  }
+}
+
+// renderDiffUnified menampilkan patch unified sebagai blok mono dengan
+// pewarnaan baris +/- lewat token span (tanpa innerHTML pada isi).
+export function renderDiffUnified(box: HTMLElement, patch: string): void {
+  box.textContent = '';
+  const pre = document.createElement('pre');
+  pre.className = 'dev-result-pre';
+  for (const line of patch.split('\n')) {
+    const span = document.createElement('span');
+    if (line.startsWith('+') && !line.startsWith('+++')) span.className = 'tok-str';
+    else if (line.startsWith('-') && !line.startsWith('---')) span.className = 'tok-bool';
+    else if (line.startsWith('@')) span.className = 'tok-num';
+    span.textContent = line + '\n';
+    pre.appendChild(span);
+  }
+  box.appendChild(pre);
 }
 
 export async function copyText(text: string): Promise<boolean> {

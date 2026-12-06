@@ -1,0 +1,153 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
+---
+
+<div data-dev-tool="code-minifier-beautifier">
+  <div class="dev-field mb-3" role="group" aria-label="Bahasa dan mode">
+    <div class="dev-seg" role="group" aria-label="Bahasa">
+      {BEAUTIFY_LANGUAGES.map((l, i) => (
+        <button type="button" class="dev-seg-btn" data-lang={l.id} aria-pressed={i === 0 ? 'true' : 'false'}>{l.label}</button>
+      ))}
+    </div>
+    <div class="dev-seg mt-2" role="group" aria-label="Mode">
+      <button type="button" class="dev-seg-btn" data-mode="beautify" aria-pressed="true">Beautify</button>
+      <button type="button" class="dev-seg-btn" data-mode="minify" aria-pressed="false" disabled title="Mode Minify hadir di Sprint DEV-4 (tdewolff)">Minify <span class="dev-badge">Segera</span></button>
+    </div>
+    <!-- DEV-4: tambah mode Minify (tdewolff) di sini — aktifkan tombol di atas
+         + satu cabang minifyText di format-engine/format-client; halaman ini
+         tidak perlu direstruktur. -->
+  </div>
+  <div class="dev-grid">
+    <section aria-label="Kode input">
+      <CodePane id="fmt-input" label="Kode input" placeholder="Tempel kode HTML, CSS, JavaScript, atau TypeScript di sini" rows={12} />
+    </section>
+    <section aria-label="Kode hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil beautify</span>
+        <span id="fmt-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="fmt-empty" class="dev-empty">Kode yang sudah dirapikan akan muncul di sini.</div>
+      <div id="fmt-result" class="dev-result" hidden></div>
+      <p id="fmt-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+      <p id="fmt-stats" class="dev-note mt-3" hidden></p>
+      <div class="dev-actions">
+        <button id="fmt-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="fmt-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh file</button>
+      </div>
+      <p class="dev-note">Beautify memakai Prettier di Web Worker. Mode Minify (tdewolff) hadir di Sprint DEV-4. File diunduh sesuai bahasa: .html, .css, .js, atau .ts.</p>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, renderCodeViewer, copyText, downloadText, formatBytesId } from '../../lib/dev-pipeline/workspace';
+  import { beautify, createFormatRunner } from '../../lib/dev-pipeline/format-client';
+  import { debounceMsFor } from '../../lib/dev-pipeline/client';
+  import type { BeautifyLanguage } from '../../lib/dev-pipeline/format-engine';
+
+  const SAMPLES: Record<BeautifyLanguage, string> = {
+    html: '<div class="kartu"><h1>Judul</h1><p>Paragraf dengan <a href="#">tautan</a>.</p><ul><li>Satu</li><li>Dua</li></ul></div>',
+    css: 'a{color:#0066cc;text-decoration:none}a:hover{text-decoration:underline}.kartu{padding:1rem;border:1px solid #d2d2d7;border-radius:12px}',
+    js: 'const total=(a,b)=>a+b;const data=[{id:1,nama:"Ara"},{id:2,nama:"Budi"}];console.log(data.map(x=>total(x.id,1)))',
+    ts: 'interface Pengguna{id:number;nama:string}const daftar:Pengguna[]=[{id:1,nama:"Ara"}];function cari(id:number):Pengguna|undefined{return daftar.find(p=>p.id===id)}',
+  };
+  const EXT: Record<BeautifyLanguage, string> = { html: 'html', css: 'css', js: 'js', ts: 'ts' };
+  const LANG_LABEL: Record<BeautifyLanguage, string> = { html: 'HTML', css: 'CSS', js: 'JavaScript', ts: 'TypeScript' };
+  const VIEW_LANG: Record<BeautifyLanguage, 'ts' | 'text'> = { html: 'text', css: 'text', js: 'ts', ts: 'ts' };
+
+  function initBeautifier() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="code-minifier-beautifier"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#fmt-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#fmt-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#fmt-result')!;
+    const errorEl = root.querySelector<HTMLElement>('#fmt-error')!;
+    const statsEl = root.querySelector<HTMLElement>('#fmt-stats')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#fmt-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#fmt-download')!;
+    const runner = createFormatRunner();
+    let language: BeautifyLanguage = 'html';
+    let lastOutput = '';
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+
+    async function run(input: string) {
+      lastOutput = '';
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        empty.hidden = false;
+        resultBox.hidden = true;
+        errorEl.hidden = true;
+        statsEl.hidden = true;
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        return;
+      }
+      const res = await runner.run(() => beautify(input, language));
+      if (!res) return; // hasil usang
+      if (!res.ok) {
+        errorEl.textContent = res.error;
+        errorEl.hidden = false;
+        empty.hidden = true;
+        resultBox.hidden = true;
+        statsEl.hidden = true;
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        setStatus('err', 'Gagal merapikan');
+        return;
+      }
+      lastOutput = res.output;
+      errorEl.hidden = true;
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, VIEW_LANG[language]);
+      const inBytes = new TextEncoder().encode(input).length;
+      const outBytes = new TextEncoder().encode(res.output).length;
+      const delta = outBytes - inBytes;
+      const sign = delta > 0 ? '+' : '';
+      statsEl.textContent = `${res.output.split('\n').length} baris · ${formatBytesId(inBytes)} → ${formatBytesId(outBytes)} (${sign}${formatBytesId(delta)}) · ${res.elapsedMs} ms`;
+      statsEl.hidden = false;
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+      setStatus('ok', 'Terrapikan');
+    }
+
+    function schedule(input: string) {
+      if (timer) clearTimeout(timer);
+      // Input > 2 MB: debounceMsFor mengembalikan null (mode manual di
+      // tool dev-lite) — di sini jalankan langsung, worker yang menanggung.
+      const ms = debounceMsFor(new TextEncoder().encode(input).length) ?? 0;
+      timer = setTimeout(() => void run(input), ms);
+    }
+
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLES.html,
+      fileAccept: '.html,.css,.js,.ts,text/plain',
+      onInput: schedule,
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-lang]')) {
+      btn.addEventListener('click', () => {
+        language = btn.dataset.lang as BeautifyLanguage;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-lang]')) b.setAttribute('aria-pressed', String(b === btn));
+        pane.setValue(SAMPLES[language]);
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText(`kode-terformat.${EXT[language]}`, lastOutput, 'text/plain'));
+    pane.setValue(SAMPLES.html);
+  }
+  initBeautifier();
+  document.addEventListener('astro:page-load', initBeautifier);
+</script>

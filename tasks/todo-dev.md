@@ -27,27 +27,28 @@ verifikasi ulang di awal tiap sprint sebelum pin.
 - [x] Build hijau + dev-lite Brotli ≤450 KB + smoke browser 5 alat (0 request eksternal, 0 CSP)
 
 ## Sprint DEV-2 — Utilitas Developer Harian
-- [ ] Pin: adhocore/gronx v1.20.14, sergi/go-diff v1.4.5 (bila belum DEV-1); verifikasi API dari source
-- [ ] wasm/pkg/devlite/: csv_ops.go, xml_ops.go, diff_ops.go, cron_ops.go, curl_parser.go
-- [ ] src/lib/dev-pipeline/url-client.ts (native URL/URLSearchParams) + DiffViewer (.astro + TS)
-- [ ] #39 JSON↔CSV (flatten, delimiter ,/;/TAB, RFC 4180)
-- [ ] #40 JSON↔XML (@attr, #text, pretty-print)
-- [ ] #48 Diff Checker (side-by-side + unified, abaikan whitespace, statistik +/-)
-- [ ] #49 Cron Parser (5/6/7 segmen L/W/#, Next Runs, penjelasan ID/EN, zona Intl — tanpa time/tzdata)
-- [ ] #51 URL Encoder/Decoder & Query Builder (editor key-value)
-- [ ] #54 cURL Converter (POSIX Shell Lexer, Fetch + Go net/http, strconv.Quote/JSON.stringify)
-- [ ] Tes: go test + tinygo test handler sprint ini; build hijau; dev-lite Brotli ≤600 KB keras (ukur ulang); smoke per alat
+- [x] Pin: adhocore/gronx v1.20.14, sergi/go-diff v1.4.5 (bila belum DEV-1); verifikasi API dari source
+- [x] wasm/pkg/devlite/: csv_ops.go, xml_ops.go, diff_ops.go, cron_ops.go, curl_parser.go
+- [x] src/lib/dev-pipeline/url-client.ts (native URL/URLSearchParams) + DiffViewer (.astro + TS)
+- [x] #39 JSON↔CSV (flatten, delimiter ,/;/TAB, RFC 4180)
+- [x] #40 JSON↔XML (@attr, #text, pretty-print)
+- [x] #48 Diff Checker (side-by-side + unified, abaikan whitespace, statistik +/-)
+- [x] #49 Cron Parser (5/6/7 segmen L/W/#, Next Runs, penjelasan ID/EN, zona Intl — tanpa time/tzdata)
+- [x] #51 URL Encoder/Decoder & Query Builder (editor key-value)
+- [x] #54 cURL Converter (POSIX Shell Lexer, Fetch + Go net/http, strconv.Quote/JSON.stringify)
+- [x] Tes: go test + tinygo test handler sprint ini; build hijau; dev-lite Brotli ≤600 KB keras (ukur ulang); smoke per alat
+  - Target Brotli dev-lite 450 → 500 KB (keputusan pemilik 2026-12-06); terukur 473,2 KB setelah DEV-2, hard gate 600 KB tetap. Go 54/54, url-client 6/6, regresi 42/42 + 17/17 + 14/14, build 60 halaman, smoke DEV-2 ALL OK (0 console errors, 0 external, 0 failed).
 
 ## Sprint DEV-3 — JS Tier-3: Security, Editor & Formatting
-- [ ] Pin npm (verifikasi ulang npm view): sql-formatter 15.10.0, prettier 3.10.2, jose 6.2.19
-- [ ] src/workers/prettier-worker.ts (lazy prettier/standalone + plugin per bahasa) + regex-worker.ts (watchdog 1500 ms + terminate)
-- [ ] src/lib/dev-pipeline/jwt-client.ts (jose, local-only) + markdown-client.ts (marked 18.4.0 + dompurify 3.5.1 — sudah terpasang)
-- [ ] #45 SQL Formatter (15+ dialek, keywordCase)
-- [ ] #46 Beautifier (prettier; JS/TS wajib plugin babel + estree)
-- [ ] #47 Regex Tester dual-engine (JS worker timeout + Go RE2 dev-lite; Replace, flags, cheatsheet)
-- [ ] #50 JWT Decoder/Inspector/Verifier (tolak alg:none, larang createRemoteJWKSet)
-- [ ] #53 Markdown Live Editor (GFM, Pratinjau vs HTML Mentah, ekspor .html, rel=noopener noreferrer)
-- [ ] Smoke §7: ReDoS → TIMEOUT_REDOS ≤1,5 dtk; XSS #53 → 0 eksekusi; JWT alg:none ditolak; Network 0 request keluar; build hijau
+- [x] Pin npm (verifikasi ulang npm view): sql-formatter 15.10.0, prettier 3.10.2, jose 6.2.19
+- [x] src/workers/prettier-worker.ts (lazy prettier/standalone + plugin per bahasa) + regex-worker.ts (watchdog 1500 ms + terminate)
+- [x] src/lib/dev-pipeline/jwt-client.ts (jose, local-only) + markdown-client.ts (marked 18.4.0 + dompurify 3.5.1 — sudah terpasang)
+- [x] #45 SQL Formatter (15+ dialek, keywordCase)
+- [x] #46 Beautifier (prettier; JS/TS wajib plugin babel + estree)
+- [x] #47 Regex Tester dual-engine (JS worker timeout + Go RE2 dev-lite; Replace, flags, cheatsheet)
+- [x] #50 JWT Decoder/Inspector/Verifier (tolak alg:none, larang createRemoteJWKSet)
+- [x] #53 Markdown Live Editor (GFM, Pratinjau vs HTML Mentah, ekspor .html, rel=noopener noreferrer)
+- [x] Smoke §7: ReDoS → TIMEOUT_REDOS ≤1,5 dtk; XSS #53 → 0 eksekusi; JWT alg:none ditolak; Network 0 request keluar; build hijau
 
 ## Sprint DEV-4 — Modul dev-schema (Go 1.27.4)
 - [ ] Pin Go (verifikasi ulang go list -m -versions): go.yaml.in/yaml/v4 v4.0.0, pelletier/go-toml/v2 v2.4.3, santhosh-tekuri/jsonschema/v6 v6.0.3, tdewolff/minify/v2 v2.25.0, pb33f/libopenapi v0.45.0, pb33f/libopenapi-validator v0.16.2 (fork pb33f/jsonschema TIDAK di-pin langsung)

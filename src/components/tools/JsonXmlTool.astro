@@ -1,0 +1,180 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-xml">
+  <div class="dev-grid">
+    <section aria-label="Input">
+      <div class="dev-field mb-3" role="group" aria-label="Arah konversi">
+        <div class="dev-seg" role="group" aria-label="Arah konversi">
+          <button type="button" class="dev-seg-btn" data-dir="json-to-xml" aria-pressed="true">JSON → XML</button>
+          <button type="button" class="dev-seg-btn" data-dir="xml-to-json" aria-pressed="false">XML → JSON</button>
+        </div>
+      </div>
+      <CodePane id="jsonxml-input" label="Input" placeholder="Tempel JSON atau XML di sini" rows={14} />
+      <div class="dev-field mt-3">
+        <label id="jsonxml-root-wrap">Nama elemen root
+          <input id="jsonxml-root" type="text" class="field-input" value="root" aria-label="Nama elemen root" size={12} />
+        </label>
+      </div>
+      <p class="dev-note">Konvensi: kunci <code>@nama</code> menjadi atribut, <code>#text</code> menjadi isi teks, array menjadi elemen berulang. Nama tag harus valid XML.</p>
+      <DiagnosticsPanel id="jsonxml-diag" />
+      <button id="jsonxml-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="jsonxml-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="jsonxml-empty" class="dev-empty">Hasil konversi akan muncul di sini.</div>
+      <div id="jsonxml-result" class="dev-result" hidden></div>
+      <p id="jsonxml-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="jsonxml-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="jsonxml-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh <span data-dl-ext>.xml</span></button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE_JSON = JSON.stringify({
+    nama: 'Ara',
+    '@id': '1',
+    kota: 'Jakarta',
+    skor: 9.5,
+    tag: ['a', 'b'],
+    bio: { '#text': 'Halo, dunia.', '@lang': 'id' },
+  }, null, 2);
+  const SAMPLE_XML = '<pengguna id="1">\n  <nama>Ara</nama>\n  <kota>Jakarta</kota>\n  <skor>9.5</skor>\n  <tag>a</tag>\n  <tag>b</tag>\n  <bio lang="id">Halo, dunia.</bio>\n</pengguna>';
+
+  function initJsonXml() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-xml"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#jsonxml-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#jsonxml-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#jsonxml-result')!;
+    const stats = root.querySelector<HTMLElement>('#jsonxml-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#jsonxml-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#jsonxml-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#jsonxml-download')!;
+    const dlExt = root.querySelector<HTMLElement>('[data-dl-ext]')!;
+    const rootWrap = root.querySelector<HTMLElement>('#jsonxml-root-wrap')!;
+    const rootInput = root.querySelector<HTMLInputElement>('#jsonxml-root')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#jsonxml-run-manual')!;
+    let direction: 'json-to-xml' | 'xml-to-json' = 'json-to-xml';
+    let lastOutput = '';
+    let lastInputBytes = 0;
+
+    const runner = createDevRunner();
+    function options() {
+      return { rootName: rootInput.value.trim() || 'root' };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Berhasil · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, direction === 'json-to-xml' ? 'xml' : 'json');
+      const m = res.meta ?? {};
+      const inB = typeof m.inputBytes === 'number' ? m.inputBytes : lastInputBytes;
+      const outB = typeof m.outputBytes === 'number' ? m.outputBytes : new TextEncoder().encode(res.output).length;
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Masuk', formatBytes(inB)],
+        ['Keluar', formatBytes(outB)],
+        ['Baris', String(m.lines ?? '')],
+        ['Root', String(m.root ?? '')],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run(direction, input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE_JSON,
+      fileAccept: '.json,.xml,application/json,text/xml',
+      onInput: (v) => {
+        lastInputBytes = new TextEncoder().encode(v).length;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) {
+      btn.addEventListener('click', () => {
+        direction = btn.dataset.dir as typeof direction;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) b.setAttribute('aria-pressed', String(b === btn));
+        const toXml = direction === 'json-to-xml';
+        rootWrap.hidden = !toXml;
+        dlExt.textContent = toXml ? '.xml' : '.json';
+        pane.setValue(toXml ? SAMPLE_JSON : SAMPLE_XML);
+        setStatus('idle', 'Menunggu input');
+        renderDiagnostics(diagBox, [], () => {});
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+      });
+    }
+    rootInput.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => {
+      const name = direction === 'json-to-xml' ? 'data.xml' : 'data.json';
+      downloadText(name, lastOutput, direction === 'json-to-xml' ? 'text/xml' : 'application/json');
+    });
+  }
+  initJsonXml();
+  document.addEventListener('astro:page-load', initJsonXml);
+</script>

@@ -1,0 +1,171 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiffViewer from '../dev/DiffViewer.astro';
+---
+<div data-dev-tool="diff-checker">
+  <div class="dev-grid">
+    <section id="diff-a-pane" aria-label="Teks A">
+      <CodePane id="diff-a" label="Teks A (lama)" placeholder="Tempel teks pertama di sini" rows={12} />
+    </section>
+    <section id="diff-b-pane" aria-label="Teks B">
+      <CodePane id="diff-b" label="Teks B (baru)" placeholder="Tempel teks kedua di sini" rows={12} />
+    </section>
+  </div>
+  <div class="dev-field mt-3">
+    <label><input id="diff-ignore-ws" type="checkbox" /> Abaikan perbedaan spasi</label>
+    <div class="dev-seg" role="group" aria-label="Tampilan diff">
+      <button type="button" class="dev-seg-btn" data-view="side" aria-pressed="true">Bersisian</button>
+      <button type="button" class="dev-seg-btn" data-view="unified" aria-pressed="false">Patch unified</button>
+    </div>
+    <button id="diff-run-manual" type="button" class="btn btn-primary" hidden>Jalankan Proses</button>
+  </div>
+  <section class="mt-3" aria-label="Hasil perbandingan">
+    <div class="dev-col-head">
+      <span class="dev-col-title">Perbandingan</span>
+      <span id="diff-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu kedua teks</span></span>
+    </div>
+    <div id="diff-empty" class="dev-empty">Isi kedua teks di atas — perbedaan baris akan muncul di sini.</div>
+    <DiffViewer id="diff-viewer" />
+    <p id="diff-stats" class="dev-stats" aria-live="polite"></p>
+    <div class="dev-actions">
+      <button id="diff-copy-patch" type="button" class="btn btn-ghost text-sm" disabled>Salin patch</button>
+      <button id="diff-download-patch" type="button" class="btn btn-ghost text-sm" disabled>Unduh .patch</button>
+    </div>
+  </section>
+</div>
+<script>
+  import { createDevRunner, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiffSideBySide, renderDiffUnified, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DiffRowView } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE_A = 'Judul Laporan\nBaris kedua tetap sama\nBaris lama yang dihapus\nBaris keempat\nPenutup';
+  const SAMPLE_B = 'Judul Laporan\nBaris kedua tetap sama\nBaris baru yang ditambahkan\nBaris keempat diubah sedikit\nPenutup\nBaris kelima baru';
+
+  function initDiffChecker() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="diff-checker"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#diff-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#diff-empty')!;
+    const viewer = root.querySelector<HTMLElement>('#diff-viewer')!;
+    const tableWrap = viewer.querySelector<HTMLElement>('[data-diff-table-wrap]')!;
+    const rowsBody = viewer.querySelector<HTMLElement>('[data-diff-rows]')!;
+    const unifiedBox = viewer.querySelector<HTMLElement>('[data-diff-unified]')!;
+    const stats = root.querySelector<HTMLElement>('#diff-stats')!;
+    const ignoreWs = root.querySelector<HTMLInputElement>('#diff-ignore-ws')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#diff-copy-patch')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#diff-download-patch')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#diff-run-manual')!;
+    let view: 'side' | 'unified' = 'side';
+    let lastPatch = '';
+
+    const runner = createDevRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function applyView() {
+      tableWrap.hidden = view !== 'side';
+      unifiedBox.hidden = view !== 'unified';
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        empty.hidden = false;
+        viewer.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastPatch = '';
+        return;
+      }
+      let parsed: { rows: DiffRowView[]; unified: string; stats: { added: number; deleted: number; equal: number; aLines: number; bLines: number } };
+      try {
+        parsed = JSON.parse(res.output);
+      } catch {
+        setStatus('err', 'Hasil diff tidak bisa dibaca.');
+        return;
+      }
+      lastPatch = parsed.unified;
+      setStatus('ok', `Selesai · ${formatMs(res.elapsedMs)}`);
+      empty.hidden = true;
+      viewer.hidden = false;
+      renderDiffSideBySide(rowsBody, parsed.rows);
+      renderDiffUnified(unifiedBox, parsed.unified);
+      applyView();
+      const s = parsed.stats;
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['+ Tambah', String(s.added)],
+        ['− Hapus', String(s.deleted)],
+        ['= Sama', String(s.equal)],
+        ['Baris A', String(s.aLines)],
+        ['Baris B', String(s.bLines)],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        const el = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        el.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(el);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: () => runner.run('text-diff', paneA.getValue(), {
+        secondary: paneB.getValue(),
+        ignoreWhitespace: ignoreWs.checked,
+      }),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function handleInput() {
+      const a = paneA.getValue();
+      const b = paneB.getValue();
+      if (!a.trim() && !b.trim()) {
+        setStatus('idle', 'Menunggu kedua teks');
+        empty.hidden = false;
+        viewer.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastPatch = '';
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(a);
+    }
+    const paneA = initCodePane(root.querySelector<HTMLElement>('#diff-a-pane [data-codepane]')!, {
+      sample: SAMPLE_A,
+      fileAccept: '.txt,text/plain',
+      onInput: handleInput,
+    });
+    const paneB = initCodePane(root.querySelector<HTMLElement>('#diff-b-pane [data-codepane]')!, {
+      sample: SAMPLE_B,
+      fileAccept: '.txt,text/plain',
+      onInput: handleInput,
+    });
+    ignoreWs.addEventListener('change', handleInput);
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+      btn.addEventListener('click', () => {
+        view = btn.dataset.view as typeof view;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-view]')) b.setAttribute('aria-pressed', String(b === btn));
+        applyView();
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastPatch)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText('perbedaan.patch', lastPatch, 'text/x-diff'));
+  }
+  initDiffChecker();
+  document.addEventListener('astro:page-load', initDiffChecker);
+</script>

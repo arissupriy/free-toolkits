@@ -15,8 +15,8 @@ import (
 // Line/Column 1-based; Path memakai JSON Pointer (RFC 6901) bila ada.
 type Diagnostic struct {
 	Severity string `json:"severity"`
-	Line     int    `json:"line,omitempty"`
-	Column   int    `json:"column,omitempty"`
+	Line     int    `json:"line,omitzero"`
+	Column   int    `json:"column,omitzero"`
 	Path     string `json:"path,omitempty"`
 	Message  string `json:"message"`
 }

@@ -1,0 +1,253 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+
+<div data-dev-tool="jwt-decoder">
+  <div class="dev-grid">
+    <section aria-label="Token input">
+      <CodePane id="jwt-input" label="Token JWT" placeholder="Tempel token JWT (header.payload.signature) di sini" rows={6} />
+      <p class="dev-note mt-2">Token hanya dibaca di perangkatmu — tidak pernah dikirim ke server. Decode tidak butuh kunci; verifikasi butuh kunci yang kamu tempel sendiri.</p>
+      <div class="dev-col-head mt-3">
+        <span class="dev-col-title">Token tersegmentasi</span>
+      </div>
+      <div id="jwt-empty-seg" class="dev-empty">Segmentasi header · payload · signature akan muncul di sini.</div>
+      <div id="jwt-segments" class="jwt-segments font-mono" hidden aria-label="Token tersegmentasi"></div>
+      <p class="dev-note mt-2"><span class="jwt-leg jwt-leg-header">header</span> <span class="jwt-leg jwt-leg-payload">payload</span> <span class="jwt-leg jwt-leg-sig">signature</span></p>
+    </section>
+    <section aria-label="Hasil decode">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Header &amp; payload</span>
+        <span id="jwt-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu token</span></span>
+      </div>
+      <div id="jwt-empty" class="dev-empty">Header dan payload yang ter-decode akan muncul di sini.</div>
+      <div id="jwt-decoded" hidden>
+        <div class="dev-col-head mt-1"><span class="dev-col-title">Header</span></div>
+        <div id="jwt-header" class="dev-result"></div>
+        <div class="dev-col-head mt-3"><span class="dev-col-title">Payload</span></div>
+        <div id="jwt-payload" class="dev-result"></div>
+        <div id="jwt-claims-wrap" class="dev-table-wrap mt-3" hidden>
+          <table class="dev-table" aria-label="Klaim waktu">
+            <thead><tr><th scope="col">Klaim</th><th scope="col">Nilai</th><th scope="col">Status</th></tr></thead>
+            <tbody id="jwt-claims-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <p id="jwt-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+    </section>
+  </div>
+  <section aria-label="Verifikasi tanda tangan" class="mt-4">
+    <div class="dev-col-head">
+      <span class="dev-col-title">Verifikasi tanda tangan</span>
+      <span id="jwt-verify-status" class="dev-status" role="status"><span class="dot"></span><span data-verify-text>Belum diverifikasi</span></span>
+    </div>
+    <div class="dev-field mt-2" role="group" aria-label="Jenis kunci">
+      <div class="dev-seg" role="group" aria-label="Jenis kunci">
+        <button type="button" class="dev-seg-btn" data-keykind="hmac" aria-pressed="true">HMAC secret</button>
+        <button type="button" class="dev-seg-btn" data-keykind="spki" aria-pressed="false">Kunci publik (PEM)</button>
+        <button type="button" class="dev-seg-btn" data-keykind="jwk" aria-pressed="false">JWK (JSON)</button>
+      </div>
+      <label class="dev-pane-label mt-3" for="jwt-key" id="jwt-key-label">Secret HMAC</label>
+      <textarea id="jwt-key" rows="3" class="field-input w-full font-mono" spellcheck="false" autocomplete="off" placeholder="Tempel secret HMAC di sini"></textarea>
+      <p class="dev-note mt-2">Algoritma <code>none</code> selalu ditolak. Kunci tidak pernah dikirim ke mana pun — verifikasi memakai jose sepenuhnya lokal. JWKS remote tidak didukung (tanpa createRemoteJWKSet).</p>
+    </div>
+    <div class="dev-actions">
+      <button id="jwt-verify" type="button" class="btn btn-primary text-sm" disabled>Verifikasi tanda tangan</button>
+    </div>
+    <p id="jwt-verify-result" class="dev-diag mt-3" role="status" hidden></p>
+  </section>
+</div>
+<style>
+  .jwt-segments { word-break: break-all; font-size: 0.8rem; line-height: 1.6; padding: 0.75rem 1rem; border-radius: 12px; background: var(--color-surface, #f5f5f7); }
+  :global(.dark) .jwt-segments { background: #1c1c1e; }
+  /* Span segmen + sel klaim dibuat runtime (createElement), jadi :global wajib. */
+  .jwt-segments :global(.seg-header) { color: #2563eb; }
+  .jwt-segments :global(.seg-payload) { color: #7c3aed; }
+  .jwt-segments :global(.seg-sig) { color: #db2777; }
+  .jwt-segments :global(.seg-dot) { color: #6e6e73; }
+  .jwt-leg { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+  .jwt-leg-header { background: #dbeafe; color: #1e40af; }
+  .jwt-leg-payload { background: #ede9fe; color: #5b21b6; }
+  .jwt-leg-sig { background: #fce7f3; color: #9d174d; }
+  :global(.dark) .jwt-leg-header { background: #1e3a8a; color: #bfdbfe; }
+  :global(.dark) .jwt-leg-payload { background: #4c1d95; color: #ddd6fe; }
+  :global(.dark) .jwt-leg-sig { background: #831843; color: #fbcfe8; }
+  :global(.jwt-claim-ok) { color: #15803d; font-weight: 600; }
+  :global(.jwt-claim-bad) { color: #dc2626; font-weight: 600; }
+  :global(.jwt-claim-warn) { color: #b45309; font-weight: 600; }
+  .dev-diag-ok { color: #15803d; }
+  .dev-diag-error { color: #dc2626; }
+</style>
+<script>
+  import { initCodePane, renderCodeViewer } from '../../lib/dev-pipeline/workspace';
+  import { decodeToken, verifyToken, checkClaims, segmentToken } from '../../lib/dev-pipeline/jwt-client';
+  import type { KeyInput } from '../../lib/dev-pipeline/jwt-client';
+
+  const SAMPLE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFyYSBDb250b2giLCJhZG1pbiI6dHJ1ZSwiaWF0IjoxNzY1MDAwMDAwLCJleHAiOjE4OTM0NTYwMDB9.97N38qCNkADPzgMkhMLDxWUHPBNbIZ-fZ4ULcd_lT5o';
+  const SAMPLE_SECRET = 'contoh-rahasia';
+
+  function initJwtDecoder() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="jwt-decoder"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#jwt-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#jwt-empty')!;
+    const decodedBox = root.querySelector<HTMLElement>('#jwt-decoded')!;
+    const headerBox = root.querySelector<HTMLElement>('#jwt-header')!;
+    const payloadBox = root.querySelector<HTMLElement>('#jwt-payload')!;
+    const claimsWrap = root.querySelector<HTMLElement>('#jwt-claims-wrap')!;
+    const claimsBody = root.querySelector<HTMLElement>('#jwt-claims-body')!;
+    const errorEl = root.querySelector<HTMLElement>('#jwt-error')!;
+    const segEmpty = root.querySelector<HTMLElement>('#jwt-empty-seg')!;
+    const segBox = root.querySelector<HTMLElement>('#jwt-segments')!;
+    const keyLabel = root.querySelector<HTMLElement>('#jwt-key-label')!;
+    const keyInput = root.querySelector<HTMLTextAreaElement>('#jwt-key')!;
+    const verifyBtn = root.querySelector<HTMLButtonElement>('#jwt-verify')!;
+    const verifyStatus = root.querySelector<HTMLElement>('#jwt-verify-status')!;
+    const verifyText = verifyStatus.querySelector<HTMLElement>('[data-verify-text]')!;
+    const verifyResult = root.querySelector<HTMLElement>('#jwt-verify-result')!;
+    let keyKind: 'hmac' | 'spki' | 'jwk' = 'hmac';
+    let lastToken = '';
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function setVerifyStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      verifyStatus.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      verifyText.textContent = text;
+    }
+
+    function renderSegments(token: string) {
+      try {
+        const seg = segmentToken(token);
+        segBox.textContent = '';
+        const mk = (cls: string, text: string) => {
+          const s = document.createElement('span');
+          s.className = cls;
+          s.textContent = text;
+          return s;
+        };
+        const dot = () => {
+          const s = document.createElement('span');
+          s.className = 'seg-dot';
+          s.textContent = '.';
+          return s;
+        };
+        segBox.append(mk('seg-header', seg.headerB64), dot(), mk('seg-payload', seg.payloadB64), dot(), mk('seg-sig', seg.signatureB64));
+        segBox.hidden = false;
+        segEmpty.hidden = true;
+      } catch {
+        segBox.hidden = true;
+        segEmpty.hidden = false;
+      }
+    }
+
+    function renderClaims(payload: Record<string, unknown>) {
+      const c = checkClaims(payload);
+      claimsBody.textContent = '';
+      const rows: { label: string; info: { value: number; label: string; status?: string } }[] = [];
+      if (c.exp) rows.push({ label: 'exp (kedaluwarsa)', info: c.exp });
+      if (c.nbf) rows.push({ label: 'nbf (berlaku mulai)', info: c.nbf });
+      if (c.iat) rows.push({ label: 'iat (diterbitkan)', info: { value: c.iat.value, label: c.iat.label } });
+      if (rows.length === 0) {
+        claimsWrap.hidden = true;
+        return;
+      }
+      for (const r of rows) {
+        const tr = document.createElement('tr');
+        const tdL = document.createElement('td');
+        tdL.textContent = r.label;
+        const tdV = document.createElement('td');
+        tdV.textContent = `${r.info.label} (${r.info.value})`;
+        const tdS = document.createElement('td');
+        const status = r.info.status;
+        if (status === 'valid') {
+          tdS.textContent = 'Valid';
+          tdS.className = 'jwt-claim-ok';
+        } else if (status === 'expired') {
+          tdS.textContent = 'Kedaluwarsa';
+          tdS.className = 'jwt-claim-bad';
+        } else if (status === 'not-yet-valid') {
+          tdS.textContent = 'Belum berlaku';
+          tdS.className = 'jwt-claim-warn';
+        } else {
+          tdS.textContent = '—';
+        }
+        tr.append(tdL, tdV, tdS);
+        claimsBody.appendChild(tr);
+      }
+      claimsWrap.hidden = false;
+    }
+
+    function process(token: string) {
+      lastToken = token;
+      verifyResult.hidden = true;
+      setVerifyStatus('idle', 'Belum diverifikasi');
+      renderSegments(token);
+      if (!token.trim()) {
+        setStatus('idle', 'Menunggu token');
+        empty.hidden = false;
+        decodedBox.hidden = true;
+        errorEl.hidden = true;
+        verifyBtn.disabled = true;
+        return;
+      }
+      try {
+        const { header, payload } = decodeToken(token);
+        errorEl.hidden = true;
+        empty.hidden = true;
+        decodedBox.hidden = false;
+        renderCodeViewer(headerBox, JSON.stringify(header, null, 2), 'json');
+        renderCodeViewer(payloadBox, JSON.stringify(payload, null, 2), 'json');
+        renderClaims(payload);
+        verifyBtn.disabled = false;
+        setStatus('ok', `alg ${String(header.alg ?? '?')} · ter-decode`);
+      } catch (e) {
+        errorEl.textContent = e instanceof Error ? e.message : String(e);
+        errorEl.hidden = false;
+        empty.hidden = true;
+        decodedBox.hidden = true;
+        verifyBtn.disabled = true;
+        setStatus('err', 'Token tidak valid');
+      }
+    }
+
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,text/plain',
+      onInput: process,
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-keykind]')) {
+      btn.addEventListener('click', () => {
+        keyKind = btn.dataset.keykind as typeof keyKind;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-keykind]')) b.setAttribute('aria-pressed', String(b === btn));
+        keyLabel.textContent = keyKind === 'hmac' ? 'Secret HMAC' : keyKind === 'spki' ? 'Kunci publik (PEM)' : 'JWK (JSON)';
+        keyInput.placeholder =
+          keyKind === 'hmac' ? 'Tempel secret HMAC di sini' : keyKind === 'spki' ? 'Tempel kunci publik PEM (-----BEGIN PUBLIC KEY----- …)' : 'Tempel JSON JWK ({"kty": "RSA", …}) di sini';
+        keyInput.value = '';
+      });
+    }
+    verifyBtn.addEventListener('click', async () => {
+      if (!lastToken.trim()) return;
+      const key: KeyInput =
+        keyKind === 'hmac' ? { kind: 'hmac', secret: keyInput.value } : keyKind === 'spki' ? { kind: 'spki', pem: keyInput.value } : { kind: 'jwk', json: keyInput.value };
+      setVerifyStatus('idle', 'Memverifikasi…');
+      const res = await verifyToken(lastToken, key);
+      verifyResult.hidden = false;
+      if (res.valid) {
+        verifyResult.textContent = `Tanda tangan VALID — alg ${String(res.header.alg ?? '?')}, klaim exp/nbf (bila ada) sudah dicek dan berlaku.`;
+        verifyResult.className = 'dev-diag dev-diag-ok mt-3';
+        setVerifyStatus('ok', 'Valid');
+      } else {
+        verifyResult.textContent = `Tanda tangan TIDAK VALID — ${res.error}`;
+        verifyResult.className = 'dev-diag dev-diag-error mt-3';
+        setVerifyStatus('err', 'Tidak valid');
+      }
+    });
+    pane.setValue(SAMPLE);
+    keyInput.value = SAMPLE_SECRET;
+  }
+  initJwtDecoder();
+  document.addEventListener('astro:page-load', initJwtDecoder);
+</script>

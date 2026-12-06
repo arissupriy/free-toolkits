@@ -1,0 +1,146 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import { SQL_DIALECTS } from '../../lib/dev-pipeline/format-engine';
+---
+
+<div data-dev-tool="sql-formatter">
+  <div class="dev-field mb-3" role="group" aria-label="Dialek dan gaya keyword">
+    <label class="dev-pane-label" for="sql-dialect">Dialek SQL</label>
+    <select id="sql-dialect" class="field-input font-mono">
+      {SQL_DIALECTS.map((d) => <option value={d.id}>{d.label}</option>)}
+    </select>
+    <div class="dev-seg mt-2" role="group" aria-label="Gaya keyword">
+      <button type="button" class="dev-seg-btn" data-kw="upper" aria-pressed="true">KEYWORD BESAR</button>
+      <button type="button" class="dev-seg-btn" data-kw="lower" aria-pressed="false">keyword kecil</button>
+      <button type="button" class="dev-seg-btn" data-kw="preserve" aria-pressed="false">Apa adanya</button>
+    </div>
+  </div>
+  <div class="dev-grid">
+    <section aria-label="SQL input">
+      <CodePane id="sql-input" label="SQL input" placeholder="Tempel kueri SQL di sini" rows={12} />
+    </section>
+    <section aria-label="SQL hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil format</span>
+        <span id="sql-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="sql-empty" class="dev-empty">SQL yang sudah diformat akan muncul di sini.</div>
+      <div id="sql-result" class="dev-result" hidden></div>
+      <p id="sql-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+      <p id="sql-stats" class="dev-note mt-3" hidden></p>
+      <div class="dev-actions">
+        <button id="sql-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="sql-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh .sql</button>
+      </div>
+      <p class="dev-note">Format memakai sql-formatter di Web Worker — dialek dipilih sebelum proses; ubah dialek atau gaya keyword untuk memformat ulang.</p>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, renderCodeViewer, copyText, downloadText, formatBytesId } from '../../lib/dev-pipeline/workspace';
+  import { formatSql, createFormatRunner } from '../../lib/dev-pipeline/format-client';
+  import { debounceMsFor } from '../../lib/dev-pipeline/client';
+  import type { KeywordCase } from '../../lib/dev-pipeline/format-engine';
+
+  const SAMPLE = "select u.id, u.nama, count(o.id) as total_pesanan from pengguna u left join pesanan o on o.user_id = u.id where u.aktif = 1 and o.dibuat >= '2026-01-01' group by u.id, u.nama having count(o.id) > 0 order by total_pesanan desc limit 10;";
+
+  function initSqlFormatter() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="sql-formatter"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const dialectSel = root.querySelector<HTMLSelectElement>('#sql-dialect')!;
+    const status = root.querySelector<HTMLElement>('#sql-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#sql-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#sql-result')!;
+    const errorEl = root.querySelector<HTMLElement>('#sql-error')!;
+    const statsEl = root.querySelector<HTMLElement>('#sql-stats')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#sql-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#sql-download')!;
+    const runner = createFormatRunner();
+    let dialect = 'postgresql';
+    let keywordCase: KeywordCase = 'upper';
+    let lastOutput = '';
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+
+    async function run(input: string) {
+      lastOutput = '';
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        empty.hidden = false;
+        resultBox.hidden = true;
+        errorEl.hidden = true;
+        statsEl.hidden = true;
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        return;
+      }
+      const res = await runner.run(() => formatSql(input, dialect, keywordCase));
+      if (!res) return; // hasil usang
+      if (!res.ok) {
+        errorEl.textContent = res.error;
+        errorEl.hidden = false;
+        empty.hidden = true;
+        resultBox.hidden = true;
+        statsEl.hidden = true;
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        setStatus('err', 'Gagal memformat');
+        return;
+      }
+      lastOutput = res.output;
+      errorEl.hidden = true;
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, 'text');
+      const inBytes = new TextEncoder().encode(input).length;
+      const outBytes = new TextEncoder().encode(res.output).length;
+      statsEl.textContent = `${res.output.split('\n').length} baris · ${formatBytesId(inBytes)} → ${formatBytesId(outBytes)} · ${res.elapsedMs} ms`;
+      statsEl.hidden = false;
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+      setStatus('ok', 'Terformat');
+    }
+
+    function schedule(input: string) {
+      if (timer) clearTimeout(timer);
+      // Input > 2 MB: debounceMsFor mengembalikan null (mode manual di
+      // tool dev-lite) — di sini jalankan langsung, worker yang menanggung.
+      const ms = debounceMsFor(new TextEncoder().encode(input).length) ?? 0;
+      timer = setTimeout(() => void run(input), ms);
+    }
+
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.sql,text/plain',
+      onInput: schedule,
+    });
+    dialectSel.addEventListener('change', () => {
+      dialect = dialectSel.value;
+      void run(pane.getValue());
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-kw]')) {
+      btn.addEventListener('click', () => {
+        keywordCase = btn.dataset.kw as KeywordCase;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-kw]')) b.setAttribute('aria-pressed', String(b === btn));
+        void run(pane.getValue());
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText('query-terformat.sql', lastOutput, 'text/plain'));
+    pane.setValue(SAMPLE);
+  }
+  initSqlFormatter();
+  document.addEventListener('astro:page-load', initSqlFormatter);
+</script>

@@ -1,0 +1,298 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-dev-tool="url-encoder">
+  <div class="dev-grid">
+    <section aria-label="Encode dan decode">
+      <div class="dev-field mb-3" role="group" aria-label="Mode">
+        <div class="dev-seg" role="group" aria-label="Mode encode decode">
+          <button type="button" class="dev-seg-btn" data-mode="encode" aria-pressed="true">Encode</button>
+          <button type="button" class="dev-seg-btn" data-mode="decode" aria-pressed="false">Decode</button>
+        </div>
+        <div class="dev-seg" role="group" aria-label="Cakupan">
+          <button type="button" class="dev-seg-btn" data-scope="component" aria-pressed="true">Komponen</button>
+          <button type="button" class="dev-seg-btn" data-scope="full" aria-pressed="false">URL penuh</button>
+        </div>
+      </div>
+      <CodePane id="url-input" label="Teks / URL input" placeholder="Tempel teks atau URL di sini" rows={8} />
+      <div class="dev-col-head mt-3">
+        <span class="dev-col-title">Hasil</span>
+        <span id="url-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="url-empty" class="dev-empty">Hasil encode/decode akan muncul di sini.</div>
+      <div id="url-result" class="dev-result" hidden></div>
+      <p id="url-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+      <div class="dev-actions">
+        <button id="url-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+      </div>
+      <div class="mt-3">
+        <p class="dev-note mt-0 mb-2"><strong class="text-ink-2">Uraian komponen URL</strong> <span id="url-parts-note">— tempel URL valid untuk melihat uraian.</span></p>
+        <div id="url-parts" class="dev-table-wrap" hidden>
+          <table class="dev-table" aria-label="Komponen URL">
+            <thead><tr><th scope="col">Komponen</th><th scope="col">Nilai</th><th scope="col"><span class="sr-only">Salin</span></th></tr></thead>
+            <tbody id="url-parts-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section aria-label="Query builder">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Query Builder</span>
+      </div>
+      <label class="dev-pane-label" for="url-base">URL dasar</label>
+      <input id="url-base" type="text" class="field-input w-full font-mono" value="https://contoh.id/cari" spellcheck="false" autocomplete="off" />
+      <div class="dev-table-wrap mt-3">
+        <table class="dev-table" aria-label="Parameter query">
+          <thead><tr><th scope="col">Kunci</th><th scope="col">Nilai</th><th scope="col"><span class="sr-only">Hapus</span></th></tr></thead>
+          <tbody id="url-kv-body"></tbody>
+        </table>
+      </div>
+      <div class="dev-actions">
+        <button id="url-kv-add" type="button" class="btn btn-ghost text-sm">+ Tambah parameter</button>
+        <button id="url-kv-clear" type="button" class="btn btn-ghost text-sm">Bersihkan</button>
+      </div>
+      <div class="dev-col-head mt-3">
+        <span class="dev-col-title">URL hasil</span>
+      </div>
+      <div id="url-built-empty" class="dev-empty">URL hasil akan muncul di sini.</div>
+      <div id="url-built" class="dev-result" hidden></div>
+      <p id="url-built-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+      <div class="dev-actions">
+        <button id="url-built-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin URL</button>
+        <button id="url-built-use" type="button" class="btn btn-ghost text-sm" disabled>Pakai sebagai input</button>
+      </div>
+      <p class="dev-note">Nilai parameter di-encode otomatis (<code>spasi</code> → <code>+</code>, <code>&amp;</code> → <code>%26</code>). Kunci duplikat dipertahankan berurutan.</p>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, renderCodeViewer, copyText } from '../../lib/dev-pipeline/workspace';
+  import { parseUrl, buildUrl, encodeComponent, decodeComponent, encodeFullUrl, decodeFullUrl } from '../../lib/dev-pipeline/url-client';
+
+  const SAMPLE = 'https://contoh.id/cari?q=hello world&tag=a&b#hasil';
+
+  function initUrlEncoder() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="url-encoder"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#url-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#url-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#url-result')!;
+    const errorEl = root.querySelector<HTMLElement>('#url-error')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#url-copy')!;
+    const partsWrap = root.querySelector<HTMLElement>('#url-parts')!;
+    const partsBody = root.querySelector<HTMLElement>('#url-parts-body')!;
+    const partsNote = root.querySelector<HTMLElement>('#url-parts-note')!;
+    const baseInput = root.querySelector<HTMLInputElement>('#url-base')!;
+    const kvBody = root.querySelector<HTMLElement>('#url-kv-body')!;
+    const kvAdd = root.querySelector<HTMLButtonElement>('#url-kv-add')!;
+    const kvClear = root.querySelector<HTMLButtonElement>('#url-kv-clear')!;
+    const builtEmpty = root.querySelector<HTMLElement>('#url-built-empty')!;
+    const builtBox = root.querySelector<HTMLElement>('#url-built')!;
+    const builtError = root.querySelector<HTMLElement>('#url-built-error')!;
+    const builtCopy = root.querySelector<HTMLButtonElement>('#url-built-copy')!;
+    const builtUse = root.querySelector<HTMLButtonElement>('#url-built-use')!;
+    let mode: 'encode' | 'decode' = 'encode';
+    let scope: 'component' | 'full' = 'component';
+    let lastOutput = '';
+    let lastBuilt = '';
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function renderParts(input: string) {
+      const p = parseUrl(input);
+      partsBody.textContent = '';
+      if (!p.valid) {
+        partsWrap.hidden = true;
+        partsNote.textContent = p.error ? `— ${p.error}` : '— tempel URL valid untuk melihat uraian.';
+        return;
+      }
+      partsNote.textContent = `— ${p.params?.length ?? 0} parameter query.`;
+      const rows: [string, string][] = [
+        ['Protokol', p.protocol ?? ''],
+        ['Host', p.host ?? ''],
+        ['Hostname', p.hostname ?? ''],
+        ['Port', p.port || '—'],
+        ['Path', p.pathname ?? ''],
+        ['Query', p.search || '—'],
+        ['Hash', p.hash || '—'],
+        ['Origin', p.origin ?? ''],
+      ];
+      for (const [label, value] of rows) {
+        const tr = document.createElement('tr');
+        const tdL = document.createElement('td');
+        tdL.textContent = label;
+        const tdV = document.createElement('td');
+        tdV.textContent = value;
+        const tdC = document.createElement('td');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-ghost text-sm';
+        btn.textContent = 'Salin';
+        btn.disabled = value === '' || value === '—';
+        btn.addEventListener('click', async () => {
+          if (await copyText(value)) {
+            btn.textContent = 'Tersalin';
+            setTimeout(() => { btn.textContent = 'Salin'; }, 1000);
+          }
+        });
+        tdC.appendChild(btn);
+        tr.append(tdL, tdV, tdC);
+        partsBody.appendChild(tr);
+      }
+      partsWrap.hidden = false;
+    }
+    function process(input: string) {
+      lastOutput = '';
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        empty.hidden = false;
+        resultBox.hidden = true;
+        errorEl.hidden = true;
+        copyBtn.disabled = true;
+        renderParts(input);
+        return;
+      }
+      let out = '';
+      let err: string | undefined;
+      if (mode === 'encode') {
+        out = scope === 'component' ? encodeComponent(input) : encodeFullUrl(input);
+      } else {
+        const r = scope === 'component' ? decodeComponent(input) : decodeFullUrl(input);
+        out = r.value;
+        err = r.error;
+      }
+      lastOutput = out;
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, out, 'text');
+      if (err) {
+        errorEl.textContent = err;
+        errorEl.hidden = false;
+        setStatus('err', 'Sebagian tidak bisa di-decode');
+      } else {
+        errorEl.hidden = true;
+        setStatus('ok', mode === 'encode' ? 'Terenkode' : 'Terdekode');
+      }
+      copyBtn.disabled = false;
+      renderParts(input);
+    }
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,text/plain',
+      onInput: process,
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.mode as typeof mode;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b === btn));
+        process(pane.getValue());
+      });
+    }
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-scope]')) {
+      btn.addEventListener('click', () => {
+        scope = btn.dataset.scope as typeof scope;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-scope]')) b.setAttribute('aria-pressed', String(b === btn));
+        process(pane.getValue());
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+
+    // --- Query builder ---
+    function kvRows(): { key: string; value: string }[] {
+      const rows: { key: string; value: string }[] = [];
+      for (const tr of kvBody.querySelectorAll('tr')) {
+        const [k, v] = tr.querySelectorAll<HTMLInputElement>('.dev-kv-input');
+        rows.push({ key: k?.value ?? '', value: v?.value ?? '' });
+      }
+      return rows;
+    }
+    function addKvRow(key = '', value = '') {
+      const tr = document.createElement('tr');
+      const tdK = document.createElement('td');
+      const kIn = document.createElement('input');
+      kIn.type = 'text';
+      kIn.className = 'dev-kv-input';
+      kIn.value = key;
+      kIn.placeholder = 'kunci';
+      kIn.setAttribute('aria-label', 'Kunci parameter');
+      const tdV = document.createElement('td');
+      const vIn = document.createElement('input');
+      vIn.type = 'text';
+      vIn.className = 'dev-kv-input';
+      vIn.value = value;
+      vIn.placeholder = 'nilai';
+      vIn.setAttribute('aria-label', 'Nilai parameter');
+      const tdX = document.createElement('td');
+      const xBtn = document.createElement('button');
+      xBtn.type = 'button';
+      xBtn.className = 'btn btn-ghost text-sm';
+      xBtn.textContent = 'Hapus';
+      xBtn.setAttribute('aria-label', 'Hapus parameter');
+      xBtn.addEventListener('click', () => { tr.remove(); rebuild(); });
+      tdK.appendChild(kIn);
+      tdV.appendChild(vIn);
+      tdX.appendChild(xBtn);
+      tr.append(tdK, tdV, tdX);
+      kvBody.appendChild(tr);
+      for (const inp of [kIn, vIn]) inp.addEventListener('input', rebuild);
+      return tr;
+    }
+    function rebuild() {
+      const { url, error } = buildUrl(baseInput.value, kvRows());
+      if (error) {
+        builtError.textContent = error;
+        builtError.hidden = false;
+        builtEmpty.hidden = false;
+        builtBox.hidden = true;
+        builtCopy.disabled = true;
+        builtUse.disabled = true;
+        lastBuilt = '';
+        return;
+      }
+      builtError.hidden = true;
+      lastBuilt = url;
+      builtEmpty.hidden = true;
+      builtBox.hidden = false;
+      renderCodeViewer(builtBox, url, 'text');
+      builtCopy.disabled = false;
+      builtUse.disabled = false;
+    }
+    kvAdd.addEventListener('click', () => {
+      const tr = addKvRow();
+      tr.querySelector<HTMLInputElement>('.dev-kv-input')?.focus();
+    });
+    kvClear.addEventListener('click', () => {
+      kvBody.textContent = '';
+      addKvRow('q', 'hello world');
+      rebuild();
+    });
+    baseInput.addEventListener('input', rebuild);
+    builtCopy.addEventListener('click', async () => {
+      if (await copyText(lastBuilt)) {
+        const old = builtCopy.textContent;
+        builtCopy.textContent = 'Tersalin';
+        setTimeout(() => { builtCopy.textContent = old; }, 1200);
+      }
+    });
+    builtUse.addEventListener('click', () => {
+      pane.setValue(lastBuilt);
+      pane.textarea.focus();
+    });
+    addKvRow('q', 'hello world');
+    addKvRow('tag', 'a&b');
+    rebuild();
+    pane.setValue(SAMPLE);
+  }
+  initUrlEncoder();
+  document.addEventListener('astro:page-load', initUrlEncoder);
+</script>

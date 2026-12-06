@@ -172,6 +172,18 @@ KEDUANYA NYATA, dan klaim konsep benar.**
     `src/lib/categories.ts` + `getStaticPaths` di
     `src/pages/kategori/[slug].astro`) — tidak ada rute hardcode.
 12. **Deploy tetap per milestone (persetujuan Aris), bukan per sprint.**
+13. **Target Brotli dev-lite 450 → 500 KB (keputusan pemilik 2026-12-06,
+    Sprint DEV-2).** Setelah DEV-2, dev-lite terukur **473,2 KB Brotli**
+    (raw 1.917.567 B; diukur dua kali independen, build-wasm + Python
+    brotli q11) — lewat target ideal lama 450 KB sebesar 23,2 KB (+5%),
+    karena dependensi yang memang dibutuhkan fitur: `sergi/go-diff`,
+    `adhocore/gronx`, `encoding/xml`, `encoding/csv`. Hard gate **600 KB
+    tidak berubah** (margin 126,8 KB). Rasional: biaya wire satu kali
+    ~473 KB, lazy-load hanya saat tool dev dibuka, ter-cache sesudahnya,
+    beranda tetap 0 wasm; target baru memberi ruang untuk handler RE2
+    (#47) yang masuk dev-lite di Sprint DEV-3. Target dicatat di
+    `wasm/tools/dev-lite/tool.json` (`brotliTargetKB: 500`,
+    `brotliGateKB: 600`) dan diassert di `scripts/build-wasm.mjs`.
 
 ## Delapan jebakan anti-halusinasi — ringkasan + kait verifikasi
 

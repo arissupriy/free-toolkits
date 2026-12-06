@@ -1,0 +1,214 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="curl-converter">
+  <div class="dev-grid">
+    <section aria-label="Perintah cURL">
+      <CodePane id="curl-input" label="Perintah cURL" placeholder="Tempel perintah curl di sini" rows={14} />
+      <p class="dev-note">Lexer shell POSIX: kutip tunggal/ganda, <code>$'...'</code> ANSI-C, escape backslash, dan kelanjutan baris <code>\</code>. Flag yang didukung: <code>-X -H -d --data-raw --data-binary --data-urlencode -u -A -b -F -I -G -L -k</code>. Flag tak dikenal jadi peringatan, bukan error.</p>
+      <DiagnosticsPanel id="curl-diag" />
+      <button id="curl-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="curl-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="dev-field mb-3" role="group" aria-label="Target output">
+        <div class="dev-seg" role="group" aria-label="Target output">
+          <button type="button" class="dev-seg-btn" data-target="fetch" aria-pressed="true">Fetch (JS/TS)</button>
+          <button type="button" class="dev-seg-btn" data-target="go" aria-pressed="false">Go net/http</button>
+        </div>
+      </div>
+      <div id="curl-empty" class="dev-empty">Kode hasil konversi akan muncul di sini.</div>
+      <div id="curl-result" class="dev-result" hidden></div>
+      <p id="curl-stats" class="dev-stats" aria-live="polite"></p>
+      <div id="curl-summary-wrap" class="mt-3" hidden>
+        <p class="dev-note mt-0 mb-2"><strong class="text-ink-2">Ringkasan request</strong></p>
+        <dl id="curl-summary" class="dev-summary"></dl>
+        <p id="curl-warnings" class="dev-diag dev-diag-warning mt-3" hidden></p>
+      </div>
+      <div class="dev-actions">
+        <button id="curl-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin kode</button>
+        <button id="curl-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh <span data-dl-ext>.js</span></button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE = 'curl -X POST https://api.contoh.id/v1/pesan \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer TOKEN_RAHASIA" \\\n  -d \'{"nama":"Ara","pesan":"Halo, dunia!"}\'';
+
+  interface CurlOut {
+    fetch: string;
+    go: string;
+    method: string;
+    url: string;
+    headers: { name: string; value: string }[];
+    body: string;
+    hasBody: boolean;
+    auth: string;
+    form: boolean;
+    followRedirects: boolean;
+    warnings: string[];
+  }
+
+  function initCurlConverter() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="curl-converter"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#curl-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#curl-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#curl-result')!;
+    const stats = root.querySelector<HTMLElement>('#curl-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#curl-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#curl-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#curl-download')!;
+    const dlExt = root.querySelector<HTMLElement>('[data-dl-ext]')!;
+    const summaryWrap = root.querySelector<HTMLElement>('#curl-summary-wrap')!;
+    const summaryEl = root.querySelector<HTMLElement>('#curl-summary')!;
+    const warningsEl = root.querySelector<HTMLElement>('#curl-warnings')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#curl-run-manual')!;
+    let target: 'fetch' | 'go' = 'fetch';
+    let lastParsed: CurlOut | null = null;
+    let lastInputBytes = 0;
+
+    const runner = createDevRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function renderOutput() {
+      if (!lastParsed) return;
+      const code = target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+      renderCodeViewer(resultBox, code, target === 'fetch' ? 'ts' : 'go');
+      dlExt.textContent = target === 'fetch' ? '.js' : '.go';
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        summaryWrap.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastParsed = null;
+        return;
+      }
+      try {
+        lastParsed = JSON.parse(res.output) as CurlOut;
+      } catch {
+        setStatus('err', 'Hasil konversi tidak bisa dibaca.');
+        return;
+      }
+      setStatus('ok', `Berhasil · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderOutput();
+      const m = res.meta ?? {};
+      const inB = typeof m.inputBytes === 'number' ? m.inputBytes : lastInputBytes;
+      const outB = typeof m.outputBytes === 'number' ? m.outputBytes : new TextEncoder().encode(res.output).length;
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Masuk', formatBytes(inB)],
+        ['Keluar', formatBytes(outB)],
+        ['Method', String(m.method ?? '')],
+        ['Header', String(m.headers ?? '')],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      // Ringkasan request.
+      summaryEl.textContent = '';
+      const rows: [string, string][] = [
+        ['Method', lastParsed.method],
+        ['URL', lastParsed.url],
+        ['Header', lastParsed.headers.map((h) => `${h.name}: ${h.value}`).join('\n') || '—'],
+        ['Body', lastParsed.hasBody ? (lastParsed.body || '(form data)') : '—'],
+        ['Auth', lastParsed.auth === 'basic' ? 'Basic' : '—'],
+        ['Form', lastParsed.form ? 'multipart' : '—'],
+        ['Redirect', lastParsed.followRedirects ? 'ikuti' : 'tidak'],
+      ];
+      for (const [k, v] of rows) {
+        const dt = document.createElement('dt');
+        dt.textContent = k;
+        const dd = document.createElement('dd');
+        dd.textContent = v;
+        dd.style.whiteSpace = 'pre-wrap';
+        summaryEl.append(dt, dd);
+      }
+      if (lastParsed.warnings.length > 0) {
+        warningsEl.textContent = `Peringatan: ${lastParsed.warnings.join(' ')}`;
+        warningsEl.hidden = false;
+      } else {
+        warningsEl.hidden = true;
+      }
+      summaryWrap.hidden = false;
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('curl-convert', input, {}),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,.sh,text/plain',
+      onInput: (v) => {
+        lastInputBytes = new TextEncoder().encode(v).length;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          summaryWrap.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastParsed = null;
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-target]')) {
+      btn.addEventListener('click', () => {
+        target = btn.dataset.target as typeof target;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-target]')) b.setAttribute('aria-pressed', String(b === btn));
+        renderOutput();
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (!lastParsed) return;
+      const code = target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+      if (await copyText(code)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => {
+      if (!lastParsed) return;
+      const code = target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+      downloadText(target === 'fetch' ? 'fetch-request.js' : 'request.go', code, 'text/plain');
+    });
+  }
+  initCurlConverter();
+  document.addEventListener('astro:page-load', initCurlConverter);
+</script>

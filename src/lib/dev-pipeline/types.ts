@@ -8,7 +8,15 @@ export type DevLiteAction =
   | 'jsonpath-query'
   | 'json-to-go'
   | 'json-to-ts-zod'
-  | 'html-entities';
+  | 'html-entities'
+  | 'json-to-csv'
+  | 'csv-to-json'
+  | 'json-to-xml'
+  | 'xml-to-json'
+  | 'text-diff'
+  | 'cron-parse'
+  | 'curl-convert'
+  | 'regex-re2';
 
 export type DevSchemaAction =
   | 'json-to-yaml'

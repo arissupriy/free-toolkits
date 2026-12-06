@@ -75,6 +75,57 @@ func Dispatch(action string, input []byte, optionsJSON string) ([]byte, string, 
 			"inputLen":  len(input),
 			"outputLen": len(out),
 		}), nil
+	case "json-to-csv":
+		out, meta, err := JSONToCSV(input, optDelim(opts), optBool(opts, "header", true))
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "csv-to-json":
+		out, meta, err := CSVToJSON(input, optDelim(opts), optBool(opts, "hasHeader", true), optBool(opts, "infer", true))
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "json-to-xml":
+		out, meta, err := JSONToXML(input, optString(opts, "rootName", "root"), "  ")
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "xml-to-json":
+		out, meta, err := XMLToJSON(input)
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "text-diff":
+		// Teks B lewat options.secondary (worker hanya membawa satu input).
+		out, meta, err := DiffTextsJSON(string(input), optString(opts, "secondary", ""), optBool(opts, "ignoreWhitespace", false))
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "cron-parse":
+		out, meta, err := CronParse(string(input), optInt64(opts, "refMs", 0), optInt(opts, "count", 10), optInt(opts, "tzOffsetMin", 0))
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "curl-convert":
+		out, meta, err := ConvertCurl(input)
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
+	case "regex-re2":
+		// Pola + flags lewat options; replaceMode=true mengembalikan teks
+		// hasil replace, mode match mengembalikan JSON re2Result.
+		out, meta, err := RegexRE2(input, optString(opts, "pattern", ""), optString(opts, "flags", ""), optString(opts, "replace", ""), optBool(opts, "replaceMode", false))
+		if err != nil {
+			return nil, "", err
+		}
+		return out, metaJSON(nil, meta), nil
 	default:
 		return nil, "", &CodedError{Code: "INTERNAL_ERROR", Message: "aksi dev-lite tidak dikenal: " + action}
 	}
@@ -123,4 +174,25 @@ func optInt(opts map[string]any, key string, def int) int {
 		return int(v)
 	}
 	return def
+}
+
+func optInt64(opts map[string]any, key string, def int64) int64 {
+	switch v := opts[key].(type) {
+	case float64:
+		return int64(v)
+	case int:
+		return int64(v)
+	case int64:
+		return v
+	}
+	return def
+}
+
+// optDelim membaca pemisah CSV dari options ("," / ";" / TAB).
+func optDelim(opts map[string]any) rune {
+	s := optString(opts, "delimiter", ",")
+	if s == "" {
+		return ','
+	}
+	return []rune(s)[0]
 }

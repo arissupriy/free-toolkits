@@ -1,0 +1,268 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+
+<div data-dev-tool="regex-tester">
+  <div class="dev-field mb-3" role="group" aria-label="Mesin dan flag">
+    <div class="dev-seg" role="group" aria-label="Mesin regex">
+      <button type="button" class="dev-seg-btn" data-engine="js" aria-pressed="true">JS (ECMAScript)</button>
+      <button type="button" class="dev-seg-btn" data-engine="re2" aria-pressed="false">RE2 (Go, linear-time)</button>
+    </div>
+    <div class="dev-flags mt-2" role="group" aria-label="Flag">
+      <label><input type="checkbox" data-flag="g" checked /> g <span class="dev-flag-hint">global</span></label>
+      <label><input type="checkbox" data-flag="i" /> i <span class="dev-flag-hint">abaikan huruf</span></label>
+      <label><input type="checkbox" data-flag="m" /> m <span class="dev-flag-hint">multiline</span></label>
+      <label><input type="checkbox" data-flag="s" /> s <span class="dev-flag-hint">dotall</span></label>
+      <label><input type="checkbox" data-flag="u" /> u <span class="dev-flag-hint">unicode</span></label>
+    </div>
+    <p class="dev-note mt-2 mb-0">Mode RE2 berjalan linear-time dan menolak lookahead/lookbehind/backreference — aman dari ReDoS. Mode JS mendukung semua fitur ECMAScript, dengan watchdog 1,5 detik.</p>
+  </div>
+  <div class="dev-grid">
+    <section aria-label="Pola dan teks uji">
+      <label class="dev-pane-label" for="rx-pattern">Pola regex</label>
+      <input id="rx-pattern" type="text" class="field-input w-full font-mono" value="(\w+)@(\w+\.\w+)" spellcheck="false" autocomplete="off" autocapitalize="off" />
+      <div class="dev-field mt-3">
+        <label class="dev-check"><input type="checkbox" id="rx-replace-toggle" /> Mode Replace — ganti match dengan pola pengganti ($1, $2, …)</label>
+        <input id="rx-replace" type="text" class="field-input w-full font-mono mt-2" value="[$1 di $2]" spellcheck="false" autocomplete="off" hidden />
+      </div>
+      <div class="mt-3">
+        <CodePane id="rx-input" label="Teks uji" placeholder="Tempel teks untuk diuji polanya di sini" rows={8} />
+      </div>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil <span id="rx-engine-badge" class="dev-badge">JS</span></span>
+        <span id="rx-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="rx-empty" class="dev-empty">Match akan disorot di sini beserta grup tangkapannya.</div>
+      <div id="rx-result" hidden>
+        <pre id="rx-highlight" class="rx-highlight" aria-label="Teks uji dengan match disorot"></pre>
+        <p id="rx-stats" class="dev-note mt-2"></p>
+        <div id="rx-groups-wrap" class="dev-table-wrap mt-3" hidden>
+          <table class="dev-table" aria-label="Capture groups">
+            <thead><tr><th scope="col">Match</th><th scope="col">Grup</th><th scope="col">Teks</th><th scope="col">Posisi</th></tr></thead>
+            <tbody id="rx-groups-body"></tbody>
+          </table>
+        </div>
+        <div id="rx-replace-wrap" class="mt-3" hidden>
+          <div class="dev-col-head"><span class="dev-col-title">Pratinjau replace</span></div>
+          <div id="rx-replaced" class="dev-result"></div>
+          <div class="dev-actions">
+            <button id="rx-replace-copy" type="button" class="btn btn-ghost text-sm">Salin hasil replace</button>
+          </div>
+        </div>
+      </div>
+      <p id="rx-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+      <div id="rx-timeout" class="dev-diag dev-diag-warn mt-3" role="alert" hidden>
+        <span id="rx-timeout-text"></span>
+        <button id="rx-try-re2" type="button" class="btn btn-ghost text-sm mt-2">Coba mode RE2</button>
+      </div>
+    </section>
+  </div>
+  <details class="rx-cheatsheet mt-4">
+    <summary>Cheatsheet regex</summary>
+    <div class="dev-table-wrap mt-2">
+      <table class="dev-table">
+        <thead><tr><th scope="col">Token</th><th scope="col">Arti</th><th scope="col">Contoh</th></tr></thead>
+        <tbody>
+          <tr><td><code>.</code></td><td>Karakter apa pun (kecuali baris baru, tanpa flag s)</td><td><code>a.c</code> cocok <code>abc</code></td></tr>
+          <tr><td><code>\d \w \s</code></td><td>Digit, karakter kata, spasi</td><td><code>\d+</code> cocok <code>123</code></td></tr>
+          <tr><td><code>^ $</code></td><td>Awal / akhir (baris dengan flag m)</td><td><code>^A</code> cocok awal baris</td></tr>
+          <tr><td><code>* + ? &#123;n,m&#125;</code></td><td>0+, 1+, 0/1, n sampai m kali</td><td><code>a&#123;2,3&#125;</code> cocok <code>aa</code></td></tr>
+          <tr><td><code>[abc] [^abc]</code></td><td>Set karakter / komplemen</td><td><code>[0-9]+</code> cocok <code>42</code></td></tr>
+          <tr><td><code>(...) (?:...)</code></td><td>Grup tangkap / grup non-tangkap</td><td><code>(\d+)-(\d+)</code></td></tr>
+          <tr><td><code>(?&lt;nama&gt;...)</code></td><td>Grup bernama (JS &amp; RE2)</td><td><code>(?&lt;tahun&gt;\d&#123;4&#125;)</code></td></tr>
+          <tr><td><code>| \b</code></td><td>Atau / batas kata</td><td><code>kucing|anjing</code></td></tr>
+          <tr><td><code>(?=...) \1</code></td><td>Lookahead &amp; backreference — <strong>hanya mode JS</strong></td><td><code>(a)\1</code> cocok <code>aa</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>
+<style>
+  .rx-highlight { white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono, ui-monospace, Menlo, Consolas, monospace); font-size: 0.875rem; line-height: 1.6; padding: 0.75rem 1rem; border-radius: 12px; background: var(--color-surface, #f5f5f7); color: var(--color-ink, #1d1d1f); margin: 0; max-height: 320px; overflow: auto; }
+  :global(.dark) .rx-highlight { background: #1c1c1e; color: #f5f5f7; }
+  /* <mark> dibuat runtime (createElement), jadi :global wajib. */
+  .rx-highlight :global(mark) { background: #fde68a; color: #1d1d1f; border-radius: 3px; padding: 0 1px; }
+  :global(.dark) .rx-highlight :global(mark) { background: #b45309; color: #fff; }
+  .dev-flags { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+  .dev-flags label { display: inline-flex; align-items: center; gap: 0.35rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.875rem; cursor: pointer; }
+  .dev-flag-hint { font-family: system-ui, sans-serif; color: var(--color-muted, #6e6e73); font-size: 0.8rem; }
+  .dev-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
+  .rx-cheatsheet summary { cursor: pointer; font-weight: 600; }
+</style>
+<script>
+  import { initCodePane, renderCodeViewer, copyText } from '../../lib/dev-pipeline/workspace';
+  import { runJsRegex, runRe2Regex, REDOS_MESSAGE } from '../../lib/dev-pipeline/regex-client';
+  import type { RegexMatch } from '../../lib/dev-pipeline/regex-engine';
+
+  const SAMPLE = 'Hubungi ara@contoh.id atau budi@kerja.co untuk info.\nTagihan #INV-2026-0042 jatuh tempo 15 Jan 2026.';
+
+  function initRegexTester() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="regex-tester"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const patternInput = root.querySelector<HTMLInputElement>('#rx-pattern')!;
+    const replaceToggle = root.querySelector<HTMLInputElement>('#rx-replace-toggle')!;
+    const replaceInput = root.querySelector<HTMLInputElement>('#rx-replace')!;
+    const status = root.querySelector<HTMLElement>('#rx-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#rx-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#rx-result')!;
+    const highlight = root.querySelector<HTMLElement>('#rx-highlight')!;
+    const statsEl = root.querySelector<HTMLElement>('#rx-stats')!;
+    const groupsWrap = root.querySelector<HTMLElement>('#rx-groups-wrap')!;
+    const groupsBody = root.querySelector<HTMLElement>('#rx-groups-body')!;
+    const replaceWrap = root.querySelector<HTMLElement>('#rx-replace-wrap')!;
+    const replacedBox = root.querySelector<HTMLElement>('#rx-replaced')!;
+    const replaceCopy = root.querySelector<HTMLButtonElement>('#rx-replace-copy')!;
+    const errorEl = root.querySelector<HTMLElement>('#rx-error')!;
+    const timeoutEl = root.querySelector<HTMLElement>('#rx-timeout')!;
+    const timeoutText = root.querySelector<HTMLElement>('#rx-timeout-text')!;
+    const tryRe2Btn = root.querySelector<HTMLButtonElement>('#rx-try-re2')!;
+    const engineBadge = root.querySelector<HTMLElement>('#rx-engine-badge')!;
+    let engine: 'js' | 're2' = 'js';
+    let seq = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let lastReplaced = '';
+
+    function setStatus(kind: 'idle' | 'ok' | 'err' | 'warn', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : kind === 'warn' ? ' dev-status-warn' : ''}`;
+      statusText.textContent = text;
+    }
+    function flags(): string {
+      let f = '';
+      for (const cb of root.querySelectorAll<HTMLInputElement>('[data-flag]')) {
+        if (cb.checked) f += cb.dataset.flag;
+      }
+      return f;
+    }
+    function renderHighlight(text: string, matches: RegexMatch[]) {
+      highlight.textContent = '';
+      let pos = 0;
+      const sorted = [...matches].sort((a, b) => a.start - b.start);
+      for (const m of sorted) {
+        if (m.start < pos) continue;
+        if (m.start > pos) highlight.appendChild(document.createTextNode(text.slice(pos, m.start)));
+        const mark = document.createElement('mark');
+        mark.textContent = text.slice(m.start, m.end);
+        highlight.appendChild(mark);
+        pos = m.end;
+      }
+      if (pos < text.length) highlight.appendChild(document.createTextNode(text.slice(pos)));
+    }
+    function renderGroups(matches: RegexMatch[]) {
+      groupsBody.textContent = '';
+      let anyGroup = false;
+      matches.forEach((m, mi) => {
+        m.groups.forEach((g, gi) => {
+          if (gi === 0) return; // grup 0 = match utuh, sudah disorot
+          anyGroup = true;
+          const tr = document.createElement('tr');
+          const tdM = document.createElement('td');
+          tdM.textContent = `#${mi + 1}`;
+          const tdG = document.createElement('td');
+          tdG.textContent = `$${gi}`;
+          const tdT = document.createElement('td');
+          tdT.textContent = g === null ? '— (tidak ikut)' : g.text;
+          const tdP = document.createElement('td');
+          tdP.textContent = g === null ? '—' : `${g.start}–${g.end}`;
+          tr.append(tdM, tdG, tdT, tdP);
+          groupsBody.appendChild(tr);
+        });
+      });
+      groupsWrap.hidden = !anyGroup;
+    }
+
+    async function run(input: string) {
+      const my = ++seq;
+      const pattern = patternInput.value;
+      const replaceMode = replaceToggle.checked;
+      errorEl.hidden = true;
+      timeoutEl.hidden = true;
+      if (!input.trim() || !pattern.trim()) {
+        setStatus('idle', 'Menunggu input');
+        empty.hidden = false;
+        resultBox.hidden = true;
+        return;
+      }
+      setStatus('idle', 'Menguji…');
+      const res = engine === 'js'
+        ? await runJsRegex(pattern, flags(), input, replaceInput.value, replaceMode)
+        : await runRe2Regex(pattern, flags(), input, replaceInput.value, replaceMode);
+      if (my !== seq) return; // hasil usang
+      if (!res.ok) {
+        empty.hidden = true;
+        resultBox.hidden = true;
+        if (res.code === 'TIMEOUT_REDOS') {
+          timeoutText.textContent = REDOS_MESSAGE;
+          timeoutEl.hidden = false;
+          setStatus('warn', 'Timeout 1,5 dtk');
+        } else {
+          errorEl.textContent = res.message;
+          errorEl.hidden = false;
+          setStatus('err', 'Pola tidak valid');
+        }
+        return;
+      }
+      empty.hidden = true;
+      resultBox.hidden = false;
+      engineBadge.textContent = res.engine === 'js' ? 'JS' : 'RE2';
+      if (replaceMode) {
+        lastReplaced = res.replaced ?? '';
+        renderHighlight(input, res.matches);
+        statsEl.textContent = `${res.count} penggantian · mode ${res.engine === 'js' ? 'JS' : 'RE2'} · ${res.elapsedMs} ms`;
+        replaceWrap.hidden = false;
+        renderCodeViewer(replacedBox, lastReplaced, 'text');
+        groupsWrap.hidden = true;
+      } else {
+        renderHighlight(input, res.matches);
+        statsEl.textContent = `${res.count} match · mode ${res.engine === 'js' ? 'JS' : 'RE2'} · ${res.elapsedMs} ms`;
+        renderGroups(res.matches);
+        replaceWrap.hidden = true;
+      }
+      setStatus('ok', res.count > 0 ? `${res.count} match` : 'Tidak ada match');
+    }
+
+    function schedule(input: string) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void run(input), 200);
+    }
+
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,text/plain',
+      onInput: schedule,
+    });
+    patternInput.addEventListener('input', () => schedule(pane.getValue()));
+    replaceInput.addEventListener('input', () => schedule(pane.getValue()));
+    replaceToggle.addEventListener('change', () => {
+      replaceInput.hidden = !replaceToggle.checked;
+      schedule(pane.getValue());
+    });
+    for (const cb of root.querySelectorAll<HTMLInputElement>('[data-flag]')) {
+      cb.addEventListener('change', () => schedule(pane.getValue()));
+    }
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-engine]')) {
+      btn.addEventListener('click', () => {
+        engine = btn.dataset.engine as typeof engine;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-engine]')) b.setAttribute('aria-pressed', String(b === btn));
+        schedule(pane.getValue());
+      });
+    }
+    tryRe2Btn.addEventListener('click', () => {
+      const re2Btn = root.querySelector<HTMLButtonElement>('[data-engine="re2"]');
+      re2Btn?.click();
+    });
+    replaceCopy.addEventListener('click', async () => {
+      if (await copyText(lastReplaced)) {
+        const old = replaceCopy.textContent;
+        replaceCopy.textContent = 'Tersalin';
+        setTimeout(() => { replaceCopy.textContent = old; }, 1200);
+      }
+    });
+    pane.setValue(SAMPLE);
+  }
+  initRegexTester();
+  document.addEventListener('astro:page-load', initRegexTester);
+</script>

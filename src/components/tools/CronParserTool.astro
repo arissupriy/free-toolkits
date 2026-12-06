@@ -1,0 +1,337 @@
+---
+---
+<div data-dev-tool="cron-parser">
+  <div class="dev-grid">
+    <section aria-label="Ekspresi cron">
+      <label class="dev-pane-label" for="cron-expr">Ekspresi cron</label>
+      <input id="cron-expr" type="text" class="field-input w-full font-mono" value="0 9 * * MON-FRI" placeholder="mis. 0 9 * * MON-FRI" spellcheck="false" autocomplete="off" aria-describedby="cron-hint" />
+      <p class="dev-note" id="cron-hint">5–7 segmen: <span class="font-mono">detik? menit jam tanggal bulan hari [tahun]</span>. Mendukung <span class="font-mono">L</span>, <span class="font-mono">W</span>, <span class="font-mono">#</span> (mis. <span class="font-mono">5#2</span> = Jumat kedua). Contoh: <span class="font-mono">0 9 * * MON-FRI</span> — tiap hari kerja pukul 09:00.</p>
+      <div class="dev-field mt-3">
+        <label>Zona waktu
+          <select id="cron-tz" class="field-select" aria-label="Zona waktu">
+            <option value="Asia/Jakarta" selected>Asia/Jakarta (WIB)</option>
+            <option value="Asia/Makassar">Asia/Makassar (WITA)</option>
+            <option value="Asia/Jayapura">Asia/Jayapura (WIT)</option>
+            <option value="Asia/Singapore">Asia/Singapura</option>
+            <option value="UTC">UTC</option>
+            <option value="Europe/London">Eropa/London</option>
+            <option value="America/New_York">Amerika/New York</option>
+            <option value="Australia/Sydney">Australia/Sydney</option>
+          </select>
+        </label>
+        <label>Jumlah jadwal
+          <select id="cron-count" class="field-select" aria-label="Jumlah jadwal berikutnya">
+            <option value="10" selected>10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+        <label>Bahasa penjelasan
+          <select id="cron-lang" class="field-select" aria-label="Bahasa penjelasan">
+            <option value="id" selected>Indonesia</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </div>
+      <div class="dev-field mt-3" aria-label="Preset umum">
+        <span class="text-muted text-sm">Preset:</span>
+        <button type="button" class="btn btn-ghost text-sm" data-preset="0 * * * *">Tiap jam</button>
+        <button type="button" class="btn btn-ghost text-sm" data-preset="*/15 * * * *">Tiap 15 menit</button>
+        <button type="button" class="btn btn-ghost text-sm" data-preset="0 9 * * *">Tiap hari 09:00</button>
+        <button type="button" class="btn btn-ghost text-sm" data-preset="30 8 * * MON">Tiap Senin 08:30</button>
+        <button type="button" class="btn btn-ghost text-sm" data-preset="0 0 1 * *">Awal bulan</button>
+      </div>
+      <p id="cron-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
+      <button id="cron-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Jadwal berikutnya</span>
+        <span id="cron-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu ekspresi</span></span>
+      </div>
+      <div id="cron-empty" class="dev-empty">Jadwal berikutnya akan muncul di sini.</div>
+      <div id="cron-result" hidden>
+        <p id="cron-explain" class="dev-summary" style="display:block"></p>
+        <div class="dev-table-wrap mt-3">
+          <table class="dev-table" aria-label="Perincian tiap segmen">
+            <thead><tr><th scope="col">Segmen</th><th scope="col">Nilai</th><th scope="col">Artinya</th></tr></thead>
+            <tbody id="cron-fields"></tbody>
+          </table>
+        </div>
+        <ul id="cron-runs" class="dev-list mt-3" aria-label="Jadwal berikutnya"></ul>
+        <p class="dev-note">Waktu di atas diformat di zona yang dipilih. Offset zona dipakai saat menghitung jadwal; pergeseran DST tidak diikuti (keterbatasan mesin cron tanpa tzdata).</p>
+      </div>
+      <p id="cron-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="cron-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin jadwal</button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatMs } from '../../lib/dev-pipeline/client';
+  import { copyText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const FIELD_NAMES: [string, string][] = [
+    ['detik', 'second'], ['menit', 'minute'], ['jam', 'hour'],
+    ['tanggal', 'dom'], ['bulan', 'month'], ['hari', 'dow'], ['tahun', 'year'],
+  ];
+  const UNIT_ID: Record<string, string> = { second: 'detik', minute: 'menit', hour: 'jam', dom: 'tanggal', month: 'bulan', dow: 'hari', year: 'tahun' };
+  const UNIT_EN: Record<string, string> = { second: 'second', minute: 'minute', hour: 'hour', dom: 'day-of-month', month: 'month', dow: 'day-of-week', year: 'year' };
+  const MONTH_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const DOW_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const DOW_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MON_ALIAS: Record<string, number> = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+  const DOW_ALIAS: Record<string, number> = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+
+  function nameOf(field: string, raw: string, lang: 'id' | 'en'): string {
+    const up = raw.toUpperCase();
+    if (field === 'month') {
+      const n = MON_ALIAS[up] ?? Number(raw);
+      if (n >= 1 && n <= 12) return lang === 'id' ? MONTH_ID[n - 1] : MONTH_EN[n - 1];
+    }
+    if (field === 'dow') {
+      let n = DOW_ALIAS[up] ?? Number(raw);
+      if (n === 7) n = 0;
+      if (n >= 0 && n <= 6) return lang === 'id' ? DOW_ID[n] : DOW_EN[n];
+    }
+    return raw;
+  }
+
+  function explainField(field: string, seg: string, lang: 'id' | 'en'): string {
+    const unit = lang === 'id' ? UNIT_ID[field] : UNIT_EN[field];
+    const every = lang === 'id' ? `setiap ${unit}` : `every ${unit}`;
+    const at = (v: string) => lang === 'id' ? `pada ${v}` : `at ${v}`;
+    if (seg === '*') return every;
+    if (seg === '?') return lang === 'id' ? 'tidak ditentukan' : 'no specific value';
+    if (field === 'dom' && seg === 'L') return lang === 'id' ? 'hari terakhir dalam bulan' : 'last day of the month';
+    if (field === 'dom' && seg === 'LW') return lang === 'id' ? 'hari kerja terakhir dalam bulan' : 'last weekday of the month';
+    if (field === 'dom' && /^[0-9]+W$/.test(seg)) return lang === 'id' ? `hari kerja terdekat tanggal ${seg.slice(0, -1)}` : `nearest weekday to day ${seg.slice(0, -1)}`;
+    if (field === 'dow' && /^[0-9A-Z]+L$/.test(seg)) {
+      const d = nameOf(field, seg.slice(0, -1), lang);
+      return lang === 'id' ? `${d} terakhir dalam bulan` : `last ${d} of the month`;
+    }
+    if (field === 'dow' && /^[0-9A-Z]+#[0-9]+$/.test(seg)) {
+      const [d, nth] = seg.split('#');
+      const name = nameOf(field, d, lang);
+      return lang === 'id' ? `${name} ke-${nth} dalam bulan` : `${nth} ${name} of the month`;
+    }
+    if (seg.startsWith('*/')) {
+      const n = seg.slice(2);
+      return lang === 'id' ? `setiap ${n} ${unit}` : `every ${n} ${unit}s`;
+    }
+    const step = seg.match(/^(.+)\/([0-9]+)$/);
+    if (step) return lang === 'id' ? `${explainField(field, step[1], lang)}, setiap ${step[2]}` : `${explainField(field, step[1], lang)}, every ${step[2]}`;
+    if (seg.includes(',')) {
+      const parts = seg.split(',').map((p) => nameOf(field, p, lang));
+      return at(parts.join(lang === 'id' ? ', ' : ', '));
+    }
+    if (seg.includes('-')) {
+      const [a, b] = seg.split('-');
+      const na = nameOf(field, a, lang);
+      const nb = nameOf(field, b, lang);
+      return lang === 'id' ? `dari ${na} sampai ${nb}` : `from ${na} to ${nb}`;
+    }
+    // Nilai tunggal: sertakan satuan bila berupa angka ("pada 9 jam").
+    const name = nameOf(field, seg, lang);
+    if (/^[0-9]+$/.test(seg)) {
+      let u = unit;
+      if (lang === 'en' && ['second', 'minute', 'hour', 'year'].includes(field) && seg !== '1') u += 's';
+      return `${at(name)} ${u}`;
+    }
+    return at(name);
+  }
+
+  // Offset zona (menit) untuk sebuah tanggal — dihitung lewat Intl agar
+  // tidak butuh tzdata di wasm (Jebakan 4).
+  function tzOffsetMinutes(zone: string, date: Date): number {
+    const dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    });
+    const parts = dtf.formatToParts(date);
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+    const asUTC = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+    return Math.round((asUTC - date.getTime()) / 60000);
+  }
+
+  function relativeText(ms: number, now: number, lang: 'id' | 'en'): string {
+    const diff = Math.max(0, ms - now);
+    const mins = Math.floor(diff / 60000);
+    const days = Math.floor(mins / 1440);
+    const hours = Math.floor((mins % 1440) / 60);
+    const m = mins % 60;
+    if (lang === 'id') {
+      if (days > 0) return `dalam ${days} hari${hours > 0 ? ` ${hours} jam` : ''}`;
+      if (hours > 0) return `dalam ${hours} jam ${m} mnt`;
+      return `dalam ${m} mnt`;
+    }
+    if (days > 0) return `in ${days}d${hours > 0 ? ` ${hours}h` : ''}`;
+    if (hours > 0) return `in ${hours}h ${m}m`;
+    return `in ${m}m`;
+  }
+
+  function initCronParser() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="cron-parser"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const exprInput = root.querySelector<HTMLInputElement>('#cron-expr')!;
+    const tzSel = root.querySelector<HTMLSelectElement>('#cron-tz')!;
+    const countSel = root.querySelector<HTMLSelectElement>('#cron-count')!;
+    const langSel = root.querySelector<HTMLSelectElement>('#cron-lang')!;
+    const status = root.querySelector<HTMLElement>('#cron-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#cron-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#cron-result')!;
+    const explainEl = root.querySelector<HTMLElement>('#cron-explain')!;
+    const fieldsBody = root.querySelector<HTMLElement>('#cron-fields')!;
+    const runsList = root.querySelector<HTMLElement>('#cron-runs')!;
+    const errorEl = root.querySelector<HTMLElement>('#cron-error')!;
+    const stats = root.querySelector<HTMLElement>('#cron-stats')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#cron-copy')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#cron-run-manual')!;
+    let lastRunsText = '';
+    let lastParsed: { segments: string[]; nextRuns: number[] } | null = null;
+
+    const runner = createDevRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function renderResult() {
+      if (!lastParsed) return;
+      const lang = langSel.value as 'id' | 'en';
+      const zone = tzSel.value;
+      const segs = lastParsed.segments;
+      // Penjelasan kalimat utuh dari segmen.
+      const idx = { second: 0, minute: 1, hour: 2, dom: 3, month: 4, dow: 5, year: 6 };
+      const fieldKeys = segs.length === 7
+        ? (['second', 'minute', 'hour', 'dom', 'month', 'dow', 'year'] as const)
+        : (['second', 'minute', 'hour', 'dom', 'month', 'dow'] as const);
+      const parts = fieldKeys.map((f) => explainField(f, segs[idx[f]], lang));
+      explainEl.textContent = lang === 'id'
+        ? `Jadwal berjalan ${parts.join(' · ')}.`
+        : `Runs ${parts.join(' · ')}.`;
+      fieldsBody.textContent = '';
+      fieldKeys.forEach((f, i) => {
+        const tr = document.createElement('tr');
+        const nameTd = document.createElement('td');
+        nameTd.textContent = lang === 'id' ? FIELD_NAMES[i][0] : FIELD_NAMES[i][1];
+        const valTd = document.createElement('td');
+        valTd.textContent = segs[idx[f]];
+        const meanTd = document.createElement('td');
+        meanTd.textContent = parts[i];
+        tr.append(nameTd, valTd, meanTd);
+        fieldsBody.appendChild(tr);
+      });
+      const now = Date.now();
+      const fmt = new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-US', {
+        timeZone: zone, weekday: 'short', day: '2-digit', month: 'short',
+        year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      });
+      runsList.textContent = '';
+      const lines: string[] = [];
+      for (const ms of lastParsed.nextRuns) {
+        const li = document.createElement('li');
+        const when = document.createElement('span');
+        when.className = 'font-mono';
+        when.textContent = fmt.format(new Date(ms));
+        const rel = document.createElement('span');
+        rel.textContent = relativeText(ms, now, lang);
+        li.append(when, rel);
+        runsList.appendChild(li);
+        lines.push(`${fmt.format(new Date(ms))} (${relativeText(ms, now, lang)})`);
+      }
+      lastRunsText = lines.join('\n');
+      copyBtn.disabled = false;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        errorEl.textContent = res.message;
+        errorEl.hidden = false;
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        lastParsed = null;
+        return;
+      }
+      try {
+        lastParsed = JSON.parse(res.output);
+      } catch {
+        setStatus('err', 'Hasil cron tidak bisa dibaca.');
+        return;
+      }
+      errorEl.hidden = true;
+      errorEl.textContent = '';
+      empty.hidden = true;
+      resultBox.hidden = false;
+      setStatus('ok', `Ekspresi valid · ${formatMs(res.elapsedMs)}`);
+      renderResult();
+      const m = res.meta ?? {};
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Segmen', String((m.segments as string[] | undefined)?.length ?? '')],
+        ['Jadwal', String(m.count ?? '')],
+        ['Zona', tzSel.value],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('cron-parse', input, {
+        count: Number(countSel.value),
+        refMs: Date.now(),
+        tzOffsetMin: tzOffsetMinutes(tzSel.value, new Date()),
+      }),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function schedule() {
+      const v = exprInput.value.trim();
+      if (!v) {
+        setStatus('idle', 'Menunggu ekspresi');
+        errorEl.hidden = true;
+        errorEl.textContent = '';
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        lastParsed = null;
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(v);
+    }
+    exprInput.addEventListener('input', schedule);
+    for (const el of [tzSel, countSel]) el.addEventListener('change', schedule);
+    langSel.addEventListener('change', () => { if (lastParsed) renderResult(); });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-preset]')) {
+      btn.addEventListener('click', () => {
+        exprInput.value = btn.dataset.preset ?? '';
+        exprInput.focus();
+        schedule();
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastRunsText)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    schedule();
+  }
+  initCronParser();
+  document.addEventListener('astro:page-load', initCronParser);
+</script>

@@ -1,0 +1,281 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-csv">
+  <div class="dev-grid">
+    <section aria-label="Input">
+      <div class="dev-field mb-3" role="group" aria-label="Arah konversi">
+        <div class="dev-seg" role="group" aria-label="Arah konversi">
+          <button type="button" class="dev-seg-btn" data-dir="json-to-csv" aria-pressed="true">JSON → CSV</button>
+          <button type="button" class="dev-seg-btn" data-dir="csv-to-json" aria-pressed="false">CSV → JSON</button>
+        </div>
+      </div>
+      <CodePane id="jsoncsv-input" label="Input" placeholder="Tempel JSON atau CSV di sini" rows={14} />
+      <div class="dev-field mt-3">
+        <label>Pemisah
+          <select id="jsoncsv-delim" class="field-select" aria-label="Pemisah CSV">
+            <option value="," selected>Koma (,)</option>
+            <option value=";">Titik koma (;)</option>
+            <option value="tab">Tab</option>
+          </select>
+        </label>
+        <label id="jsoncsv-header-wrap"><input id="jsoncsv-header" type="checkbox" checked /> <span id="jsoncsv-header-label">Sertakan baris header</span></label>
+        <label id="jsoncsv-infer-wrap" hidden><input id="jsoncsv-infer" type="checkbox" checked /> Tebak tipe data (angka/boolean)</label>
+      </div>
+      <DiagnosticsPanel id="jsoncsv-diag" />
+      <button id="jsoncsv-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="jsoncsv-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="jsoncsv-empty" class="dev-empty">Hasil konversi akan muncul di sini.</div>
+      <div id="jsoncsv-result" class="dev-result" hidden></div>
+      <p id="jsoncsv-stats" class="dev-stats" aria-live="polite"></p>
+      <div id="jsoncsv-preview-wrap" class="mt-3" hidden>
+        <p class="dev-note mt-0 mb-2"><strong class="text-ink-2">Pratinjau tabel</strong> <span id="jsoncsv-preview-note"></span></p>
+        <div class="dev-table-wrap"><table class="dev-table" id="jsoncsv-preview" aria-label="Pratinjau tabel hasil"></table></div>
+      </div>
+      <div class="dev-actions">
+        <button id="jsoncsv-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="jsoncsv-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh <span data-dl-ext>.csv</span></button>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE_JSON = JSON.stringify([
+    { id: 1, nama: 'Ara', user: { email: 'ara@contoh.id', kota: 'Jakarta' }, skor: 9.5, aktif: true, tag: ['a', 'b'] },
+    { id: 2, nama: 'Budi', user: { email: 'budi@contoh.id', kota: 'Bandung' }, skor: 8, aktif: false, tag: [] },
+  ], null, 2);
+  const SAMPLE_CSV = 'id,nama,user.email,skor,aktif\n1,Ara,ara@contoh.id,9.5,true\n2,"Budi, Jr.",budi@contoh.id,8,false';
+
+  // Parser CSV kecil untuk pratinjau (RFC 4180: kutip ganda + koma di sel).
+  function parseCsvRows(text: string, delim: string): string[][] {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let cell = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') { cell += '"'; i++; }
+          else inQuotes = false;
+        } else cell += ch;
+      } else if (ch === '"') inQuotes = true;
+      else if (ch === delim) { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); cell = '';
+        rows.push(row); row = [];
+      } else cell += ch;
+    }
+    if (cell !== '' || row.length > 0) { row.push(cell); rows.push(row); }
+    return rows.filter((r) => r.length > 1 || (r.length === 1 && r[0] !== ''));
+  }
+
+  function renderTablePreview(table: HTMLTableElement, headers: string[], rows: string[][], note: HTMLElement) {
+    table.textContent = '';
+    const thead = document.createElement('thead');
+    const thr = document.createElement('tr');
+    for (const h of headers) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = h;
+      thr.appendChild(th);
+    }
+    thead.appendChild(thr);
+    const tbody = document.createElement('tbody');
+    const shown = rows.slice(0, 50);
+    for (const r of shown) {
+      const tr = document.createElement('tr');
+      headers.forEach((_, i) => {
+        const td = document.createElement('td');
+        td.textContent = r[i] ?? '';
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+    table.append(thead, tbody);
+    note.textContent = rows.length > 50 ? `— menampilkan 50 dari ${rows.length} baris.` : `— ${rows.length} baris.`;
+  }
+
+  function initJsonCsv() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-csv"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#jsoncsv-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#jsoncsv-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#jsoncsv-result')!;
+    const stats = root.querySelector<HTMLElement>('#jsoncsv-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#jsoncsv-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#jsoncsv-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#jsoncsv-download')!;
+    const dlExt = root.querySelector<HTMLElement>('[data-dl-ext]')!;
+    const delimSel = root.querySelector<HTMLSelectElement>('#jsoncsv-delim')!;
+    const headerChk = root.querySelector<HTMLInputElement>('#jsoncsv-header')!;
+    const headerLabel = root.querySelector<HTMLElement>('#jsoncsv-header-label')!;
+    const headerWrap = root.querySelector<HTMLElement>('#jsoncsv-header-wrap')!;
+    const inferWrap = root.querySelector<HTMLElement>('#jsoncsv-infer-wrap')!;
+    const inferChk = root.querySelector<HTMLInputElement>('#jsoncsv-infer')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#jsoncsv-run-manual')!;
+    const previewWrap = root.querySelector<HTMLElement>('#jsoncsv-preview-wrap')!;
+    const previewTable = root.querySelector<HTMLTableElement>('#jsoncsv-preview')!;
+    const previewNote = root.querySelector<HTMLElement>('#jsoncsv-preview-note')!;
+    let direction: 'json-to-csv' | 'csv-to-json' = 'json-to-csv';
+    let lastOutput = '';
+    let lastInputBytes = 0;
+
+    const runner = createDevRunner();
+    function delim(): string {
+      return delimSel.value === 'tab' ? '\t' : delimSel.value;
+    }
+    function options() {
+      return {
+        delimiter: delim(),
+        header: headerChk.checked,
+        hasHeader: headerChk.checked,
+        infer: inferChk.checked,
+      };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        previewWrap.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Berhasil · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, direction === 'csv-to-json' ? 'json' : 'text');
+      const m = res.meta ?? {};
+      const inB = typeof m.inputBytes === 'number' ? m.inputBytes : lastInputBytes;
+      const outB = typeof m.outputBytes === 'number' ? m.outputBytes : new TextEncoder().encode(res.output).length;
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Masuk', formatBytes(inB)],
+        ['Keluar', formatBytes(outB)],
+        ['Baris', String(m.rows ?? '')],
+        ['Kolom', String(m.columns ?? '')],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      // Pratinjau tabel dari output.
+      try {
+        if (direction === 'json-to-csv') {
+          const rows = parseCsvRows(res.output, delim());
+          const headers = (m.headers as string[] | undefined) ?? rows[0] ?? [];
+          const body = headerChk.checked ? rows.slice(1) : rows;
+          renderTablePreview(previewTable, headers, body, previewNote);
+          previewWrap.hidden = false;
+        } else {
+          const arr = JSON.parse(res.output) as Record<string, unknown>[];
+          const headers: string[] = [];
+          for (const row of arr) for (const k of Object.keys(row)) if (!headers.includes(k)) headers.push(k);
+          const body = arr.map((row) => headers.map((h) => {
+            const v = row[h];
+            return v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+          }));
+          renderTablePreview(previewTable, headers, body, previewNote);
+          previewWrap.hidden = false;
+        }
+      } catch {
+        previewWrap.hidden = true;
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run(direction, input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE_JSON,
+      fileAccept: '.json,.csv,application/json,text/csv',
+      onInput: (v) => {
+        lastInputBytes = new TextEncoder().encode(v).length;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          previewWrap.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) {
+      btn.addEventListener('click', () => {
+        direction = btn.dataset.dir as typeof direction;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) b.setAttribute('aria-pressed', String(b === btn));
+        const toCsv = direction === 'json-to-csv';
+        headerChk.checked = true;
+        headerLabel.textContent = toCsv ? 'Sertakan baris header' : 'Baris pertama adalah header';
+        inferWrap.hidden = toCsv;
+        dlExt.textContent = toCsv ? '.csv' : '.json';
+        // setValue memicu onInput → live pipe jalan lagi dengan arah baru.
+        pane.setValue(toCsv ? SAMPLE_JSON : SAMPLE_CSV);
+        setStatus('idle', 'Menunggu input');
+        renderDiagnostics(diagBox, [], () => {});
+        empty.hidden = false;
+        resultBox.hidden = true;
+        previewWrap.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+      });
+    }
+    for (const el of [delimSel, headerChk, inferChk]) {
+      el.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => {
+      const name = direction === 'json-to-csv' ? 'data.csv' : 'data.json';
+      downloadText(name, lastOutput, direction === 'json-to-csv' ? 'text/csv' : 'application/json');
+    });
+  }
+  initJsonCsv();
+  document.addEventListener('astro:page-load', initJsonCsv);
+</script>

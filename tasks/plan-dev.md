@@ -92,6 +92,9 @@ codegen Fetch/Go `net/http`, `strconv.Quote`/`JSON.stringify`).
 Gerbang: `go test` + `tinygo test` handler sprint ini; build hijau;
 dev-lite Brotli tetap ≤600 KB keras (ukur ulang — bila lewat, eskalasi
 atau pecah, jangan longgarkan diam-diam); smoke per alat.
+Keputusan pemilik 2026-12-06: target Brotli dev-lite 450 → 500 KB
+(hard gate 600 KB tetap); terukur 473,2 KB setelah DEV-2 — memberi
+ruang untuk handler RE2 (#47) di Sprint DEV-3.
 
 ## Sprint DEV-3 — JS Tier-3: Security, Editor & Formatting
 Fondasi: `src/workers/prettier-worker.ts` (lazy `prettier/standalone` +

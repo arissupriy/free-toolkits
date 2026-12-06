@@ -82,6 +82,17 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'unlock-pdf': ['#10b981', '#65a30d'], // emerald-500 -> lime-600 (terbuka & bebas)
   'pdf-metadata': ['#0f766e', '#155e75'], // teal-700 -> cyan-800 (label arsip)
   'markdown-to-pdf': ['#9333ea', '#2563eb'], // purple-600 -> blue-600 (teks menjadi dokumen)
+  'json-csv': ['#059669', '#0d9488'], // emerald-600 -> teal-600 (tabel data)
+  'json-xml': ['#0284c7', '#7c3aed'], // sky-600 -> violet-600 (tag bersudut)
+  'diff-checker': ['#f59e0b', '#dc2626'], // amber-500 -> red-600 (tambah vs hapus)
+  'cron-parser': ['#65a30d', '#16a34a'], // lime-600 -> green-600 (jadwal berdenyut)
+  'url-encoder': ['#0891b2', '#0ea5e9'], // cyan-600 -> sky-500 (persen terurai)
+  'curl-converter': ['#4f46e5', '#9333ea'], // indigo-600 -> purple-600 (terminal menjadi kode)
+  'sql-formatter': ['#0ea5e9', '#0369a1'], // sky-500 -> sky-700 (kueri terurai rapi)
+  'code-minifier-beautifier': ['#a855f7', '#7c3aed'], // purple-500 -> violet-600 (tongkat rapi)
+  'regex-tester': ['#f97316', '#dc2626'], // orange-500 -> red-600 (pola membara)
+  'jwt-decoder': ['#14b8a6', '#0f766e'], // teal-500 -> teal-700 (segel token)
+  'markdown-editor': ['#64748b', '#0ea5e9'], // slate-500 -> sky-500 (tinta menjadi halaman)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -122,8 +133,8 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
     'File tidak pernah diunggah: hash dihitung di perangkatmu dan hasilnya bisa langsung disalin.',
   ],
   'Developer, Kode & Format Data': [
-    '5 tool gratis untuk bekerja dengan JSON dan teks kode langsung di browser: format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; uji kueri JSONPath RFC 9535 dan lihat hasilnya beserta normalized path-nya; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; serta encode/decode HTML entities tanpa DOM.',
-    'Semua tool di kategori ini diproses secara lokal dengan WebAssembly TinyGo (dev-lite) di perangkatmu — data yang kamu tempel tidak pernah diunggah ke server mana pun.',
+    '16 tool gratis untuk bekerja dengan JSON, SQL, regex, JWT, Markdown, dan teks kode langsung di browser: format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; uji kueri JSONPath RFC 9535; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; encode/decode HTML entities; format SQL 19 dialek; rapikan HTML, CSS, JS, dan TS dengan Prettier; uji regex dua mesin (ECMAScript dan RE2); decode dan verifikasi JWT; bandingkan teks, uraikan cron, dan konversi cURL; serta tulis Markdown dengan pratinjau HTML langsung.',
+    'Semua tool di kategori ini diproses secara lokal — WebAssembly TinyGo (dev-lite) untuk JSON, regex RE2, dan diff; sql-formatter, Prettier, jose, marked, dan DOMPurify berjalan di Web Worker — data yang kamu tempel tidak pernah diunggah ke server mana pun.',
   ],
 };
 
