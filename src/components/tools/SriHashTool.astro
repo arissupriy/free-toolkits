@@ -1,0 +1,209 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="sri-hash">
+  <div class="dev-grid">
+    <section aria-label="Input konten dan opsi SRI">
+      <CodePane id="sri-input" label="Konten file (teks)" placeholder={'Tempel isi file, contoh:\nfunction sapa(nama) { return \'Halo, \' + nama; }'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="sri-drop" aria-label="Jatuhkan file atau klik untuk memilih file">Jatuhkan file di sini, atau klik untuk memilih file</button>
+        <input type="file" id="sri-file" hidden tabindex="-1" aria-hidden="true" />
+        <span id="sri-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Mode">
+          <button type="button" class="dev-seg-btn" id="sri-mode-generate" aria-pressed="true">Buat hash</button>
+          <button type="button" class="dev-seg-btn" id="sri-mode-verify" aria-pressed="false">Verifikasi</button>
+        </span>
+        <label>Algoritma
+          <select id="sri-algorithm" class="field-select" aria-label="Algoritma hash">
+            <option value="all" selected>Semua (256/384/512)</option>
+            <option value="sha256">SHA-256</option>
+            <option value="sha384">SHA-384</option>
+            <option value="sha512">SHA-512</option>
+          </select>
+        </label>
+      </div>
+      <div class="dev-field mt-3">
+        <label>URL file (untuk tag)
+          <input id="sri-url" type="text" class="field-input" value="https://cdn.contoh.com/app.js" placeholder="https://cdn.contoh.com/app.js" aria-label="URL file" />
+        </label>
+      </div>
+      <div class="dev-field mt-3" id="sri-verify-field" hidden>
+        <label>Nilai integrity / tag untuk diverifikasi
+          <input id="sri-integrity" type="text" class="field-input" placeholder="sha384-... atau tag <script> lengkap" aria-label="Nilai integrity" />
+        </label>
+      </div>
+      <p class="dev-pane-meta">Hash dihitung lokal dari byte asli file — file biner didukung lewat drop/pilih file. Tidak ada yang diunggah.</p>
+      <button id="sri-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil SRI">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="sri-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Hash dan tag SRI">
+          <h3 class="sec-findings-head">Hash &amp; tag SRI</h3>
+          <div data-sri-result><p class="sec-empty">Belum ada hash — tempel konten atau jatuhkan file.</p></div>
+        </section>
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, runSecJobBytes, formatBytes, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderSriResult, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    '// app.js — contoh',
+    "function sapa(nama) { return 'Halo, ' + nama + '!'; }",
+    "console.log(sapa('Aris'));",
+  ].join('\n');
+
+  function initSriHash() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="sri-hash"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#sri-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const sriBox = root.querySelector<HTMLElement>('[data-sri-result]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const algoSel = root.querySelector<HTMLSelectElement>('#sri-algorithm')!;
+    const urlInput = root.querySelector<HTMLInputElement>('#sri-url')!;
+    const integrityInput = root.querySelector<HTMLInputElement>('#sri-integrity')!;
+    const verifyField = root.querySelector<HTMLElement>('#sri-verify-field')!;
+    const modeGenBtn = root.querySelector<HTMLButtonElement>('#sri-mode-generate')!;
+    const modeVerBtn = root.querySelector<HTMLButtonElement>('#sri-mode-verify')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#sri-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#sri-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#sri-file-meta')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#sri-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastInput = '';
+    let lastFileBytes: Uint8Array | null = null;
+    let mode: 'generate' | 'verify' = 'generate';
+
+    const runner = createSecRunner();
+    function options() {
+      return {
+        algorithm: algoSel.value,
+        mode,
+        url: urlInput.value.trim(),
+        integrity: integrityInput.value.trim(),
+      };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [sriBox, scoreBox, findingsBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Gagal menghitung hash.');
+        showEmpty(res.message ?? 'Gagal menghitung hash.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      setStatus('ok', mode === 'verify'
+        ? `Verifikasi selesai · ${formatMs(res.elapsedMs ?? 0)}`
+        : `Hash dibuat · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderSriResult(sriBox, res.report);
+      renderScoreCard(scoreBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('sri-hash', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      lastFileBytes = null;
+      fileMeta.textContent = '';
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hash — tempel konten atau jatuhkan file.');
+        lastReport = undefined;
+        return;
+      }
+      if (mode === 'verify' && !integrityInput.value.trim()) {
+        setStatus('idle', 'Isi nilai integrity untuk verifikasi');
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    function setMode(m: 'generate' | 'verify') {
+      mode = m;
+      modeGenBtn.setAttribute('aria-pressed', String(m === 'generate'));
+      modeVerBtn.setAttribute('aria-pressed', String(m === 'verify'));
+      verifyField.hidden = m !== 'verify';
+      if (lastFileBytes) void runFile(lastFileBytes);
+      else if (lastInput.trim()) runText(lastInput);
+    }
+    async function runFile(bytes: Uint8Array) {
+      lastFileBytes = bytes;
+      setStatus('idle', 'Memproses…');
+      if (mode === 'verify' && !integrityInput.value.trim()) {
+        setStatus('idle', 'Isi nilai integrity untuk verifikasi');
+        return;
+      }
+      const res = await runSecJobBytes('sri-hash', bytes, options());
+      onResult(res);
+    }
+    async function handleFile(file: File) {
+      fileMeta.textContent = `${file.name} · ${formatBytes(file.size)}`;
+      if (!urlInput.value.trim() || urlInput.value.trim() === 'https://cdn.contoh.com/app.js') {
+        urlInput.value = file.name;
+      }
+      const buf = new Uint8Array(await file.arrayBuffer());
+      await runFile(buf);
+    }
+    modeGenBtn.addEventListener('click', () => setMode('generate'));
+    modeVerBtn.addEventListener('click', () => setMode('verify'));
+    for (const el of [algoSel, urlInput, integrityInput]) {
+      el.addEventListener('change', () => { if (lastFileBytes) void runFile(lastFileBytes); else if (lastInput.trim()) runText(lastInput); });
+      if (el === urlInput || el === integrityInput) el.addEventListener('input', () => { if (lastFileBytes) void runFile(lastFileBytes); else if (lastInput.trim()) runText(lastInput); });
+    }
+    dropBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (f) void handleFile(f);
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void handleFile(f);
+    });
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => { lastInput = v; runText(v); },
+    });
+  }
+  initSriHash();
+  document.addEventListener('astro:page-load', initSriHash);
+</script>

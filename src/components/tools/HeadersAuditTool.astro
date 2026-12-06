@@ -1,0 +1,106 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="headers-audit">
+  <div class="dev-grid">
+    <section aria-label="Input header respons">
+      <CodePane id="hdr-input" label="Response headers" placeholder={'Tempel blok header respons HTTP, contoh:\nContent-Security-Policy: default-src \'self\'\nStrict-Transport-Security: max-age=31536000'} rows={14} />
+      <p class="dev-pane-meta">Salin dari DevTools → Network → Response Headers. Header diproses lokal — tidak pernah diunggah atau disimpan.</p>
+      <button id="hdr-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil audit">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="hdr-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    "Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'",
+    'Strict-Transport-Security: max-age=31536000; includeSubDomains; preload',
+    'X-Content-Type-Options: nosniff',
+    'X-Frame-Options: DENY',
+    'Referrer-Policy: strict-origin-when-cross-origin',
+    'Server: nginx/1.24.0',
+  ].join('\n');
+
+  function initHeadersAudit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="headers-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#hdr-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#hdr-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+
+    const runner = createSecRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      scoreBox.replaceChildren();
+      const p1 = document.createElement('p');
+      p1.className = 'sec-empty';
+      p1.textContent = message;
+      scoreBox.appendChild(p1);
+      findingsBox.replaceChildren();
+      const p2 = document.createElement('p');
+      p2.className = 'sec-empty';
+      p2.textContent = message;
+      findingsBox.appendChild(p2);
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Audit gagal.');
+        showEmpty(res.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('headers-audit', input, {}),
+      onResult,
+      manualButton: manualBtn,
+    });
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => {
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          showEmpty('Belum ada hasil — jalankan audit untuk melihat nilai.');
+          lastReport = undefined;
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+  }
+  initHeadersAudit();
+  document.addEventListener('astro:page-load', initHeadersAudit);
+</script>

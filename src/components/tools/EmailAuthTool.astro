@@ -1,0 +1,134 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="email-auth">
+  <div class="dev-grid">
+    <section aria-label="Input record email">
+      <div class="dev-field">
+        <span class="dev-seg" role="tablist" aria-label="Jenis record">
+          <button type="button" class="dev-seg-btn" role="tab" data-kind="auto" aria-selected="true">Otomatis</button>
+          <button type="button" class="dev-seg-btn" role="tab" data-kind="spf" aria-selected="false">SPF</button>
+          <button type="button" class="dev-seg-btn" role="tab" data-kind="dmarc" aria-selected="false">DMARC</button>
+          <button type="button" class="dev-seg-btn" role="tab" data-kind="dkim" aria-selected="false">DKIM</button>
+          <button type="button" class="dev-seg-btn" role="tab" data-kind="mta-sts" aria-selected="false">MTA-STS</button>
+        </span>
+      </div>
+      <CodePane id="email-input" label="Record SPF / DMARC / DKIM / MTA-STS" placeholder={'Tempel record — contoh DMARC:\nv=DMARC1; p=quarantine; t=y; np=reject; rua=mailto:dmarc@contoh.com'} rows={10} />
+      <p class="dev-pane-meta">DMARC mengikuti RFC 9989 (Mei 2026): versi record tetap v=DMARC1 — v=DMARC2 tidak pernah diterima; tag pct=/rf=/ri= dilaporkan sebagai deprecated dan disarankan diganti t=y. SPF dibatasi 10 lookup DNS (RFC 7208). Diproses lokal.</p>
+      <button id="email-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil audit">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="email-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Policy grader">
+          <h3 class="sec-findings-head">Policy Grader</h3>
+          <div data-email-grader><p class="sec-empty">Belum ada hasil — tempel record untuk dinilai.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderEmailGrader, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLES: Record<string, string> = {
+    auto: 'v=DMARC1; p=quarantine; t=y; np=reject; rua=mailto:dmarc@contoh.com; ruf=mailto:dmarc-forensik@contoh.com',
+    spf: 'v=spf1 ip4:203.0.113.0/24 include:_spf.google.com include:spf.protection.outlook.com -all',
+    dmarc: 'v=DMARC1; p=quarantine; t=y; np=reject; rua=mailto:dmarc@contoh.com; ruf=mailto:dmarc-forensik@contoh.com',
+    dkim: 'v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqtwv1yq2BO2evNy+9R+Vav8JVO8SfXnPm7lOjyKXH8Tob4CQBPMZE1Pono0pyl94lkiGsopPN6HjCl3xwhQoKUpbq8eso1EqK1mvkS/MPDqtZfflAH649BSIstjdmgaLEqnclwElGUT0+gJGwmDMHof8WlAasC2dkHv/Rq2v9A9uUf7JJ0oJhLlvtSIGTgrP3Urwsun/D5Nl7gZsHFN/Bxw2wqJ0DTP1qcCIe0iqTDC4wl/iGmpQnhAavcwksrIjq4Cvke5dj9OipDriRNnXlIciJEUUSu8lHEIrPpYB9jUlCHOls7iY8mWcFXJxpVelzG95op6m+6ARfstKk3SEhwIDAQAB',
+    'mta-sts': ['version: STSv1', 'mode: enforce', 'mx: mail.contoh.com', 'mx: mail2.contoh.com', 'max_age: 2592000'].join('\n'),
+  };
+
+  function initEmailAuth() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="email-auth"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#email-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const graderBox = root.querySelector<HTMLElement>('[data-email-grader]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const kindBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-kind]')];
+    const manualBtn = root.querySelector<HTMLButtonElement>('#email-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastInput = '';
+    let kind = 'auto';
+
+    const runner = createSecRunner();
+    function options() {
+      return { kind };
+    }
+    function setStatus(kind2: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind2 === 'ok' ? ' dev-status-ok' : kind2 === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, graderBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Audit gagal.');
+        showEmpty(res.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const detected = typeof res.report.metadata?.kind === 'string' ? res.report.metadata.kind : kind;
+      setStatus('ok', `${detected.toUpperCase()} · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderEmailGrader(graderBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('email-auth', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      lastInput = input;
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel record untuk dinilai.');
+        lastReport = undefined;
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    function setKind(k: string) {
+      kind = k;
+      for (const b of kindBtns) b.setAttribute('aria-selected', String(b.dataset.kind === k));
+      pane.setValue(SAMPLES[k] ?? SAMPLES.auto);
+    }
+    for (const b of kindBtns) {
+      b.addEventListener('click', () => setKind(b.dataset.kind ?? 'auto'));
+    }
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLES.auto,
+      onInput: (v) => runText(v),
+    });
+  }
+  initEmailAuth();
+  document.addEventListener('astro:page-load', initEmailAuth);
+</script>

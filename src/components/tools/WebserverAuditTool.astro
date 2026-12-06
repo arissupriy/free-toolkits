@@ -1,0 +1,201 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="webserver-audit">
+  <div class="dev-grid">
+    <section aria-label="Input konfigurasi server">
+      <div class="dev-field">
+        <span class="dev-seg" role="group" aria-label="Format konfigurasi">
+          <button type="button" class="dev-seg-btn" data-format="auto" aria-pressed="true">Otomatis</button>
+          <button type="button" class="dev-seg-btn" data-format="nginx" aria-pressed="false">Nginx</button>
+          <button type="button" class="dev-seg-btn" data-format="headers" aria-pressed="false">_headers</button>
+          <button type="button" class="dev-seg-btn" data-format="vercel" aria-pressed="false">vercel.json</button>
+        </span>
+      </div>
+      <CodePane id="webserver-input" label="Konfigurasi Nginx / _headers / vercel.json" placeholder={'Tempel konfigurasi — contoh Nginx:\nserver {\n  server_tokens on;\n}'} rows={12} />
+      <p class="dev-pane-meta">Klik sebuah temuan untuk lompat ke barisnya di input. vercel.json dinormalisasi di browser menjadi format _headers sebelum diaudit — tidak ada yang diunggah. Diproses lokal.</p>
+      <button id="webserver-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil audit">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="webserver-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLES: Record<string, string> = {
+    nginx: [
+      'server {',
+      '  listen 443 ssl;',
+      '  server_name contoh.com;',
+      '  server_tokens on;',
+      '  ssl_protocols TLSv1 TLSv1.1 TLSv1.2;',
+      '  ssl_ciphers HIGH:!aNULL:!MD5;',
+      '  add_header X-Frame-Options DENY always;',
+      '  add_header X-Content-Type-Options nosniff always;',
+      '  location / {',
+      '    autoindex on;',
+      '    root /var/www/html;',
+      '  }',
+      '  location /static/ {',
+      '    alias /var/www/static;',
+      '  }',
+      '}',
+    ].join('\n'),
+    headers: [
+      '/*',
+      '  X-Frame-Options: DENY',
+      '  X-Content-Type-Options: nosniff',
+      '  Content-Security-Policy: default-src \'self\'',
+    ].join('\n'),
+    vercel: JSON.stringify({
+      headers: [
+        {
+          source: '/(.*)',
+          headers: [
+            { key: 'X-Frame-Options', value: 'DENY' },
+            { key: 'X-Content-Type-Options', value: 'nosniff' },
+          ],
+        },
+      ],
+    }, null, 2),
+    auto: [
+      'server {',
+      '  listen 443 ssl;',
+      '  server_name contoh.com;',
+      '  server_tokens on;',
+      '  ssl_protocols TLSv1 TLSv1.1 TLSv1.2;',
+      '  add_header X-Frame-Options DENY always;',
+      '  add_header X-Content-Type-Options nosniff always;',
+      '  location / {',
+      '    autoindex on;',
+      '  }',
+      '  location /static/ {',
+      '    alias /var/www/static;',
+      '  }',
+      '}',
+    ].join('\n'),
+  };
+
+  // Normalisasi vercel.json -> teks _headers (di browser saja).
+  function vercelToHeaders(jsonText: string): string | null {
+    try {
+      const parsed = JSON.parse(jsonText) as { headers?: Array<{ source?: string; headers?: Array<{ key?: string; value?: string }> }> };
+      if (!Array.isArray(parsed.headers)) return null;
+      const out: string[] = [];
+      for (const entry of parsed.headers) {
+        const src = (entry.source ?? '/*').replace(/\(\.\*\)/g, '*').replace(/:[a-zA-Z]+\*/g, '*');
+        out.push(src);
+        for (const h of entry.headers ?? []) {
+          if (h.key && h.value !== undefined) out.push(`  ${h.key}: ${h.value}`);
+        }
+      }
+      return out.join('\n');
+    } catch {
+      return null;
+    }
+  }
+
+  function initWebserverAudit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="webserver-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#webserver-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const formatBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-format]')];
+    const manualBtn = root.querySelector<HTMLButtonElement>('#webserver-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastInput = '';
+    let format = 'auto';
+
+    const runner = createSecRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Audit gagal.');
+        showEmpty(res.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderFindings(findingsBox, res.report, {
+        onFindingClick: (f) => {
+          if (f.location?.line) pane.focusLine(f.location.line, f.location.column ?? 1);
+        },
+      });
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => {
+        if (format === 'vercel') {
+          const normalized = vercelToHeaders(input);
+          if (normalized === null) {
+            return Promise.resolve({ jobId: '', ok: false, code: 'VALIDATION_FAILED', message: 'vercel.json tidak valid — pastikan ada array headers.' } as SecJobResponse);
+          }
+          return runner.run('webserver-audit', normalized, { format: 'headers' });
+        }
+        return runner.run('webserver-audit', input, { format });
+      },
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      lastInput = input;
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel konfigurasi untuk diaudit.');
+        lastReport = undefined;
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    function setFormat(f: string) {
+      format = f;
+      for (const b of formatBtns) b.setAttribute('aria-pressed', String(b.dataset.format === f));
+      pane.setValue(SAMPLES[f] ?? SAMPLES.auto);
+    }
+    for (const b of formatBtns) {
+      b.addEventListener('click', () => setFormat(b.dataset.format ?? 'auto'));
+    }
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLES.auto,
+      onInput: (v) => runText(v),
+    });
+  }
+  initWebserverAudit();
+  document.addEventListener('astro:page-load', initWebserverAudit);
+</script>

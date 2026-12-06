@@ -1,0 +1,197 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="x509-audit">
+  <div class="dev-grid">
+    <section aria-label="Input sertifikat PEM">
+      <CodePane id="x509-input" label="Sertifikat PEM (leaf + intermediate + root)" placeholder={'Tempel satu atau beberapa blok PEM — leaf dulu, lalu intermediate, lalu root (fullchain).'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="x509-drop" aria-label="Jatuhkan berkas .pem/.crt atau klik untuk memilih berkas">Jatuhkan berkas .pem/.crt di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="x509-file" accept=".pem,.crt,.cer,.txt" hidden tabindex="-1" aria-hidden="true" />
+        <span id="x509-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <p class="dev-pane-meta">Memeriksa rantai (tanda tangan antar-sertifikat), kekuatan kunci, SAN, dan masa berlaku (UTC &amp; WIB) — termasuk sertifikat ML-DSA dan Ed25519. Validasi rantai di sini memeriksa tanda tangan, bukan trust store sistem (tidak tersedia di browser). Inspeksi sertifikat ML-DSA didukung penuh; tool ini tidak mengklaim dukungan ML-DSA pada TLS handshake. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
+      <button id="x509-run" type="button" class="btn btn-primary mt-3">Periksa sertifikat</button>
+    </section>
+    <section aria-label="Hasil audit sertifikat">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="x509-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Linimasa kedaluwarsa">
+          <h3 class="sec-findings-head">Linimasa kedaluwarsa</h3>
+          <div data-x509-timeline><p class="sec-empty">Belum ada hasil — tempel sertifikat PEM lalu tekan Periksa.</p></div>
+        </section>
+        <section class="sec-card" aria-label="Rantai sertifikat">
+          <h3 class="sec-findings-head">Rantai sertifikat</h3>
+          <div data-x509-chain><p class="sec-empty">Belum ada hasil — tempel sertifikat PEM lalu tekan Periksa.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecCoreRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderCertChain, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = `-----BEGIN CERTIFICATE-----
+MIIDYjCCAkqgAwIBAgIIHfyq2heB/pAwDQYJKoZIhvcNAQELBQAwNDEPMA0GA1UE
+ChMGQ29udG9oMSEwHwYDVQQDExhjb250b2guZnJlZS10b29sa2l0cy5kZXYwHhcN
+MjYxMjA1MTAxNTIxWhcNMjcwMzA2MTAxNTIxWjA0MQ8wDQYDVQQKEwZDb250b2gx
+ITAfBgNVBAMTGGNvbnRvaC5mcmVlLXRvb2xraXRzLmRldjCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAK1z0VfbKWmMEkrlD9UXjyLKZym8pTpPLzzmlEnd
+p+xPeFFib+r31YIdumKgbLE0d94XQ1GK+PHP9mhdFvAICm73nrJFodajJMGWRGUf
+fis2YfHTFtDK+39zzyoxBS4wRnbeyGBKG6QS1UqZbyWN7i7cjAfDWD5ePRNGCJ8G
+Nd7aiHIDhmOs1dRZRkWB72Dthj75BwTgtHTxA8NOIiitrjjGGMcuYKCbwcsXAc80
+EMGrz5MDdd7lR+HoxuUW3+uWvnmfaXy0vI1D56RN5PyhIjaQVHtJ5CJsfkUd6QB5
+5j0U1DPnfLDQyc0mZHyw4NQ6XRwPmx4yGBr+gdZjZY0Qs5ECAwEAAaN4MHYwDgYD
+VR0PAQH/BAQDAgWgMBMGA1UdJQQMMAoGCCsGAQUFBwMBMAwGA1UdEwEB/wQCMAAw
+QQYDVR0RBDowOIIYY29udG9oLmZyZWUtdG9vbGtpdHMuZGV2ghx3d3cuY29udG9o
+LmZyZWUtdG9vbGtpdHMuZGV2MA0GCSqGSIb3DQEBCwUAA4IBAQARMrg+T4EOAS1O
+uywU7WgsBZAlyZ2XhpQnIwIgY2F1IdLxr8uA26loP2hifk4zroV0Pd43adumizBH
+Y7mCp/bQ1To430f9ZwEyKYtPszOfpTVZ5ZJrdr9uGzl6s1gmxosxi95bX6XSzJHD
+ipClUnvORyYaqq/T5oAuVQ1dFsD36xcR1GPA0xjzrcbZ6JPhlvDD99JDcrQQc2j5
+Hr4zhtS0iM/pvHKc3C+P89+2THHO8KYEURLvSvkjmLdSdmHyfDFrBVzVST4fWE/F
+b2DGi0usfZI5kl6gDhWQPMX6qwZ0RCoCaHZ8H9z+v6vt5QFbDoIK3qDad8+P6MBG
+/R/xKqa/
+-----END CERTIFICATE-----`;
+
+  function initX509Audit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="x509-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#x509-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const chainBox = root.querySelector<HTMLElement>('[data-x509-chain]')!;
+    const timelineBox = root.querySelector<HTMLElement>('[data-x509-timeline]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#x509-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#x509-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#x509-file-meta')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('#x509-run')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastBytes: Uint8Array | null = null;
+
+    const runner = createSecCoreRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, chainBox, timelineBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function renderTimeline(report: SecAuditReport) {
+      timelineBox.replaceChildren();
+      const certs = Array.isArray(report.metadata?.certs) ? (report.metadata.certs as Array<Record<string, unknown>>) : [];
+      if (certs.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = 'Tidak ada sertifikat untuk ditampilkan.';
+        timelineBox.appendChild(p);
+        return;
+      }
+      for (const c of certs) {
+        const days = typeof c.daysLeft === 'number' ? c.daysLeft : null;
+        const row = document.createElement('div');
+        row.className = 'sec-tl-row';
+        const name = document.createElement('span');
+        name.className = 'sec-tl-name';
+        name.textContent = String(c.subject ?? '—');
+        row.appendChild(name);
+        const daysEl = document.createElement('span');
+        daysEl.className = 'sec-tl-days';
+        daysEl.textContent = days === null ? '—' : days < 0 ? `kedaluwarsa ${-days} hari lalu` : days === 0 ? 'kedaluwarsa hari ini' : `${days} hari lagi`;
+        row.appendChild(daysEl);
+        const track = document.createElement('div');
+        track.className = 'sec-tl-track';
+        const fill = document.createElement('div');
+        fill.className = 'sec-tl-fill';
+        const pct = days === null ? 0 : Math.max(0, Math.min(100, (days / 365) * 100));
+        fill.style.width = `${pct}%`;
+        fill.style.background = days !== null && days < 0 ? '#dc2626' : days !== null && days < 30 ? '#d97706' : '#059669';
+        track.appendChild(fill);
+        row.appendChild(track);
+        timelineBox.appendChild(row);
+      }
+    }
+    function onResult(res: SecJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.report) {
+        setStatus('err', res?.message ?? 'Audit gagal.');
+        showEmpty(res?.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const total = typeof res.report.metadata?.total === 'number' ? res.report.metadata.total : 0;
+      setStatus('ok', `${total} sertifikat · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderTimeline(res.report);
+      renderCertChain(chainBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    function runAudit() {
+      setStatus('idle', 'Memproses…');
+      runBtn.disabled = true;
+      if (lastBytes) {
+        void runner.runBytes('x509-audit', lastBytes, {}).then(onResult);
+        return;
+      }
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel sertifikat PEM lalu tekan Periksa.');
+        runBtn.disabled = false;
+        return;
+      }
+      void runner.run('x509-audit', text, {}).then(onResult);
+    }
+    runBtn.addEventListener('click', runAudit);
+    dropBtn.addEventListener('click', () => fileInput.click());
+    const loadFile = async (f: File) => {
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa sertifikat.]`);
+    };
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      await loadFile(f);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await loadFile(f);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+    });
+  }
+  initX509Audit();
+  document.addEventListener('astro:page-load', initX509Audit);
+</script>

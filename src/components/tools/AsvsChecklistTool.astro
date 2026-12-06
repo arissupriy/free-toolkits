@@ -1,0 +1,424 @@
+---
+import asvsData from '../../data/asvs-5.0.0.json';
+---
+<div data-sec-tool="owasp-asvs-checklist">
+  <section class="sec-card" aria-label="Ringkasan progres ASVS">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 class="sec-findings-head">OWASP ASVS 5.0.0 — Interactive Checklist</h3>
+        <p class="sec-empty" data-asvs-meta>Memuat dataset…</p>
+        <p class="sec-empty mt-1">Based on OWASP ASVS 5.0.0 (CC BY-SA 4.0) · Sumber: <a href="https://github.com/OWASP/ASVS/raw/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv" target="_blank" rel="noopener">CSV resmi OWASP/ASVS tag v5.0.0</a></p>
+      </div>
+      <div class="flex gap-2">
+        <button id="asvs-export-json" type="button" class="btn btn-sm sec-copy">Ekspor JSON</button>
+        <button id="asvs-export-md" type="button" class="btn btn-sm sec-copy">Ekspor Markdown</button>
+        <button id="asvs-export-csv" type="button" class="btn btn-sm sec-copy">Ekspor CSV</button>
+        <button id="asvs-reset-all" type="button" class="btn btn-sm btn-ghost">Reset semua</button>
+      </div>
+    </div>
+    <div class="mt-3" data-asvs-progress></div>
+  </section>
+
+  <div class="asvs-layout mt-4">
+    <aside aria-label="Bab ASVS">
+      <div class="sec-card">
+        <h3 class="sec-findings-head">Bab (V1–V17)</h3>
+        <div class="asvs-chapters" data-asvs-chapters></div>
+      </div>
+      <div class="sec-card mt-3">
+        <h3 class="sec-findings-head">Tentang penyimpanan</h3>
+        <p class="sec-empty">Status tiap item (Lulus/Gagal/N/A) tersimpan <strong>lokal di perangkat ini</strong> (localStorage) — satu-satunya data yang disimpan tool ini. Catatan bukti hanya tersimpan selama sesi ini dan ikut diekspor, tidak pernah diunggah.</p>
+      </div>
+    </aside>
+    <section aria-label="Daftar persyaratan ASVS">
+      <div class="dev-field">
+        <label>Cari persyaratan
+          <input id="asvs-search" type="search" class="field-input" placeholder="Cari kata kunci atau ID (mis. v5.0.0-10.1.1)…" aria-label="Cari persyaratan" />
+        </label>
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Filter level">
+          <button type="button" class="dev-seg-btn" data-asvs-level="1" aria-pressed="false">L1</button>
+          <button type="button" class="dev-seg-btn" data-asvs-level="2" aria-pressed="false">L2</button>
+          <button type="button" class="dev-seg-btn" data-asvs-level="3" aria-pressed="false">L3</button>
+          <button type="button" class="dev-seg-btn" data-asvs-level="all" aria-pressed="true">Semua level</button>
+        </span>
+        <span class="dev-seg" role="group" aria-label="Filter status">
+          <button type="button" class="dev-seg-btn" data-asvs-status="all" aria-pressed="true">Semua status</button>
+          <button type="button" class="dev-seg-btn" data-asvs-status="unassessed" aria-pressed="false">Belum dinilai</button>
+          <button type="button" class="dev-seg-btn" data-asvs-status="pass" aria-pressed="false">Lulus</button>
+          <button type="button" class="dev-seg-btn" data-asvs-status="fail" aria-pressed="false">Gagal</button>
+          <button type="button" class="dev-seg-btn" data-asvs-status="na" aria-pressed="false">N/A</button>
+        </span>
+      </div>
+      <p class="dev-pane-meta"><span data-asvs-count></span></p>
+      <div data-asvs-list class="flex flex-col gap-4 mt-3"></div>
+      <nav class="asvs-pager" aria-label="Navigasi halaman daftar" data-asvs-pager>
+        <button type="button" class="dev-seg-btn" data-asvs-prev>← Sebelumnya</button>
+        <span class="asvs-pager-info" data-asvs-pageinfo></span>
+        <button type="button" class="dev-seg-btn" data-asvs-next>Berikutnya →</button>
+      </nav>
+    </section>
+  </div>
+</div>
+<script>
+  import asvs from '../../data/asvs-5.0.0.json';
+
+  type AsvsStatus = 'pass' | 'fail' | 'na';
+  type Item = { id: string; displayId: string; description: string; level: number };
+  type Section = { id: string; name: string; items: Item[] };
+  type Chapter = { id: string; name: string; sections: Section[] };
+
+  const STORE_KEY = 'free.asvs-checklist.v1';
+  const STATUS_LABEL: Record<AsvsStatus, string> = { pass: 'Lulus', fail: 'Gagal', na: 'N/A' };
+  const STATUS_CLASS: Record<AsvsStatus, string> = { pass: 'asvs-status-pass', fail: 'asvs-status-fail', na: 'asvs-status-na' };
+
+  const DATA = asvs as unknown as { version: string; attribution: string; chapters: Chapter[] };
+  const ALL_ITEMS: Array<Item & { chapterId: string; chapterName: string; sectionId: string; sectionName: string }> = [];
+  for (const ch of DATA.chapters) {
+    for (const sec of ch.sections) {
+      for (const it of sec.items) {
+        ALL_ITEMS.push({ ...it, chapterId: ch.id, chapterName: ch.name, sectionId: sec.id, sectionName: sec.name });
+      }
+    }
+  }
+
+  function loadStatuses(): Record<string, AsvsStatus> {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw) as { version?: number; status?: Record<string, string> };
+      if (parsed.version !== 1 || !parsed.status) return {};
+      const out: Record<string, AsvsStatus> = {};
+      for (const [k, v] of Object.entries(parsed.status)) {
+        if (v === 'pass' || v === 'fail' || v === 'na') out[k] = v;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  function saveStatuses(s: Record<string, AsvsStatus>) {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, status: s }));
+    } catch {
+      // localStorage penuh/diblokir: status tetap jalan di memori sesi ini.
+    }
+  }
+
+  function download(filename: string, content: string, mime: string) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function csvCell(v: string): string {
+    return `"${v.replace(/"/g, '""')}"`;
+  }
+
+  function initAsvsChecklist() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="owasp-asvs-checklist"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const metaEl = root.querySelector<HTMLElement>('[data-asvs-meta]')!;
+    const progressEl = root.querySelector<HTMLElement>('[data-asvs-progress]')!;
+    const chaptersEl = root.querySelector<HTMLElement>('[data-asvs-chapters]')!;
+    const listEl = root.querySelector<HTMLElement>('[data-asvs-list]')!;
+    const countEl = root.querySelector<HTMLElement>('[data-asvs-count]')!;
+    const pagerEl = root.querySelector<HTMLElement>('[data-asvs-pager]')!;
+    const pageInfoEl = root.querySelector<HTMLElement>('[data-asvs-pageinfo]')!;
+    const prevBtn = root.querySelector<HTMLButtonElement>('[data-asvs-prev]')!;
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-asvs-next]')!;
+    const searchInput = root.querySelector<HTMLInputElement>('#asvs-search')!;
+
+    const statuses = loadStatuses();
+    const notes = new Map<string, string>(); // sesi saja — TIDAK disimpan
+    // Pagination: daftar dirender 25 item per halaman agar halaman tidak
+    // setinggi ~64.000 px (semua 345 item sekaligus membuat headless shell
+    // gagal melukis halaman) dan tetap ringan di browser nyata.
+    const PAGE_SIZE = 25;
+    let page = 0;
+    let chapterFilter: string | null = null;
+    let levelFilter: number | null = null;
+    let statusFilter: 'all' | 'unassessed' | AsvsStatus = 'all';
+    let query = '';
+
+    metaEl.textContent = `${ALL_ITEMS.length} persyaratan · ${DATA.chapters.length} bab (V1–V17) · Level L1/L2/L3 · ${DATA.attribution}`;
+
+    function counts() {
+      let assessed = 0;
+      let pass = 0;
+      let fail = 0;
+      let na = 0;
+      for (const it of ALL_ITEMS) {
+        const s = statuses[it.id];
+        if (!s) continue;
+        assessed++;
+        if (s === 'pass') pass++;
+        else if (s === 'fail') fail++;
+        else na++;
+      }
+      return { assessed, pass, fail, na };
+    }
+
+    function renderProgress() {
+      const c = counts();
+      const pct = Math.round((c.assessed / ALL_ITEMS.length) * 100);
+      progressEl.replaceChildren();
+      const bar = document.createElement('div');
+      bar.className = 'asvs-progress-track';
+      const fill = document.createElement('div');
+      fill.className = 'asvs-progress-fill';
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+      progressEl.appendChild(bar);
+      const p = document.createElement('p');
+      p.className = 'sec-score-sub';
+      p.textContent = `Dinilai ${c.assessed}/${ALL_ITEMS.length} (${pct}%) · Lulus ${c.pass} · Gagal ${c.fail} · N/A ${c.na} · Belum dinilai ${ALL_ITEMS.length - c.assessed}`;
+      progressEl.appendChild(p);
+    }
+
+    function renderChapters() {
+      chaptersEl.replaceChildren();
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = `asvs-chapter${chapterFilter === null ? ' asvs-chapter-active' : ''}`;
+      allBtn.textContent = `Semua bab (${ALL_ITEMS.length})`;
+      allBtn.addEventListener('click', () => { chapterFilter = null; page = 0; renderChapters(); renderList(); });
+      chaptersEl.appendChild(allBtn);
+      for (const ch of DATA.chapters) {
+        const total = ch.sections.reduce((n, s) => n + s.items.length, 0);
+        const done = ch.sections.reduce((n, s) => n + s.items.filter((i) => statuses[i.id]).length, 0);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `asvs-chapter${chapterFilter === ch.id ? ' asvs-chapter-active' : ''}`;
+        const title = document.createElement('span');
+        title.textContent = `${ch.id} — ${ch.name}`;
+        const cnt = document.createElement('span');
+        cnt.className = 'asvs-chapter-count';
+        cnt.textContent = `${done}/${total}`;
+        btn.appendChild(title);
+        btn.appendChild(cnt);
+        btn.addEventListener('click', () => { chapterFilter = ch.id; page = 0; renderChapters(); renderList(); });
+        chaptersEl.appendChild(btn);
+      }
+    }
+
+    function setStatus(id: string, s: AsvsStatus | null) {
+      if (s) statuses[id] = s;
+      else delete statuses[id];
+      saveStatuses(statuses);
+      renderProgress();
+      renderChapters();
+      renderList();
+    }
+
+    function renderList() {
+      const q = query.trim().toLowerCase();
+      const visible = ALL_ITEMS.filter((it) => {
+        if (chapterFilter && it.chapterId !== chapterFilter) return false;
+        if (levelFilter !== null && it.level !== levelFilter) return false;
+        const st = statuses[it.id];
+        if (statusFilter === 'unassessed' && st) return false;
+        if (statusFilter !== 'all' && statusFilter !== 'unassessed' && st !== statusFilter) return false;
+        if (q && !(it.description.toLowerCase().includes(q) || it.displayId.toLowerCase().includes(q) || it.id.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      countEl.textContent = `Menampilkan ${visible.length} dari ${ALL_ITEMS.length} persyaratan.`;
+      listEl.replaceChildren();
+      const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+      if (page >= totalPages) page = totalPages - 1;
+      const pageItems = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+      const shownStart = visible.length ? page * PAGE_SIZE + 1 : 0;
+      const shownEnd = Math.min(visible.length, (page + 1) * PAGE_SIZE);
+      pageInfoEl.textContent = `Halaman ${page + 1} dari ${totalPages} · Item ${shownStart}–${shownEnd} dari ${visible.length}`;
+      prevBtn.disabled = page === 0;
+      nextBtn.disabled = page >= totalPages - 1;
+      pagerEl.style.display = visible.length ? '' : 'none';
+      if (!visible.length) {
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = 'Tidak ada persyaratan yang cocok dengan filter.';
+        listEl.appendChild(p);
+        return;
+      }
+      // Kelompokkan per seksi agar konteks bab/seksi tetap terlihat.
+      let currentSection = '';
+      for (const it of pageItems) {
+        const sectionKey = `${it.chapterId} ${it.sectionId}`;
+        if (sectionKey !== currentSection) {
+          currentSection = sectionKey;
+          const h = document.createElement('h3');
+          h.className = 'sec-findings-head';
+          h.textContent = `${it.chapterId} · ${it.sectionId} ${it.sectionName}`;
+          listEl.appendChild(h);
+        }
+        const card = document.createElement('article');
+        card.className = 'asvs-item';
+        const head = document.createElement('div');
+        head.className = 'asvs-item-head';
+        const idEl = document.createElement('code');
+        idEl.className = 'asvs-item-id';
+        idEl.textContent = it.displayId;
+        head.appendChild(idEl);
+        const lvl = document.createElement('span');
+        lvl.className = 'asvs-level';
+        lvl.textContent = `L${it.level}`;
+        head.appendChild(lvl);
+        const st = statuses[it.id];
+        if (st) {
+          const badge = document.createElement('span');
+          badge.className = `asvs-status-badge ${STATUS_CLASS[st]}`;
+          badge.textContent = STATUS_LABEL[st];
+          head.appendChild(badge);
+        }
+        card.appendChild(head);
+        const desc = document.createElement('p');
+        desc.className = 'asvs-item-desc';
+        desc.textContent = it.description;
+        card.appendChild(desc);
+        const actions = document.createElement('div');
+        actions.className = 'asvs-item-actions';
+        for (const s of ['pass', 'fail', 'na'] as const) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `btn btn-sm${st === s ? ' asvs-status-active' : ' btn-ghost'}`;
+          b.setAttribute('aria-pressed', String(st === s));
+          b.textContent = STATUS_LABEL[s];
+          b.addEventListener('click', () => setStatus(it.id, st === s ? null : s));
+          actions.appendChild(b);
+        }
+        const noteBtn = document.createElement('button');
+        noteBtn.type = 'button';
+        noteBtn.className = 'btn btn-sm btn-ghost';
+        noteBtn.textContent = notes.has(it.id) ? 'Edit catatan bukti' : 'Catatan bukti';
+        noteBtn.addEventListener('click', () => {
+          const existing = notes.get(it.id) ?? '';
+          const area = card.querySelector<HTMLTextAreaElement>('textarea');
+          if (area) {
+            area.focus();
+            return;
+          }
+          const wrap = document.createElement('div');
+          wrap.className = 'dev-field mt-2';
+          const ta = document.createElement('textarea');
+          ta.className = 'field-input';
+          ta.rows = 2;
+          ta.value = existing;
+          ta.placeholder = 'Catatan bukti (mis. file/konfigurasi yang diperiksa) — hanya tersimpan selama sesi ini.';
+          ta.setAttribute('aria-label', `Catatan bukti untuk ${it.displayId}`);
+          ta.addEventListener('input', () => {
+            if (ta.value.trim()) notes.set(it.id, ta.value);
+            else notes.delete(it.id);
+          });
+          wrap.appendChild(ta);
+          card.appendChild(wrap);
+          ta.focus();
+        });
+        actions.appendChild(noteBtn);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      }
+    }
+
+    function exportJson() {
+      const out = {
+        tool: 'owasp-asvs-checklist',
+        version: DATA.version,
+        attribution: DATA.attribution,
+        exportedAt: new Date().toISOString(),
+        summary: counts(),
+        items: ALL_ITEMS.map((it) => ({
+          id: it.displayId, chapter: it.chapterId, section: it.sectionId, level: it.level,
+          status: statuses[it.id] ?? 'unassessed', note: notes.get(it.id) ?? '',
+          description: it.description,
+        })),
+      };
+      download('asvs-5.0.0-checklist.json', JSON.stringify(out, null, 2), 'application/json');
+    }
+
+    function exportMarkdown() {
+      const c = counts();
+      const lines = [
+        '# OWASP ASVS 5.0.0 — Checklist',
+        '',
+        `Based on OWASP ASVS 5.0.0 (CC BY-SA 4.0) · Dinilai ${c.assessed}/${ALL_ITEMS.length} · Lulus ${c.pass} · Gagal ${c.fail} · N/A ${c.na}`,
+        '',
+      ];
+      for (const ch of DATA.chapters) {
+        lines.push(`## ${ch.id} — ${ch.name}`, '');
+        for (const sec of ch.sections) {
+          lines.push(`### ${sec.id} ${sec.name}`, '');
+          for (const it of sec.items) {
+            const st = statuses[it.id];
+            const mark = st === 'pass' ? '[x] Lulus' : st === 'fail' ? '[!] Gagal' : st === 'na' ? '[-] N/A' : '[ ] Belum dinilai';
+            lines.push(`- ${mark} **v5.0.0-${it.id.slice(1)}** (L${it.level}): ${it.description}`);
+            const note = notes.get(it.id);
+            if (note) lines.push(`  - Catatan: ${note}`);
+          }
+          lines.push('');
+        }
+      }
+      download('asvs-5.0.0-checklist.md', lines.join('\n'), 'text/markdown');
+    }
+
+    function exportCsv() {
+      const rows = [['id', 'chapter', 'section', 'level', 'status', 'note', 'description']];
+      for (const it of ALL_ITEMS) {
+        rows.push([
+          `v5.0.0-${it.id.slice(1)}`, it.chapterId, it.sectionId, String(it.level),
+          statuses[it.id] ?? 'unassessed', notes.get(it.id) ?? '', it.description,
+        ]);
+      }
+      download('asvs-5.0.0-checklist.csv', rows.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv');
+    }
+
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-asvs-level]')) {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.asvsLevel!;
+        levelFilter = v === 'all' ? null : Number(v);
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-asvs-level]')) {
+          b.setAttribute('aria-pressed', String(b === btn));
+        }
+        page = 0;
+        renderList();
+      });
+    }
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-asvs-status]')) {
+      btn.addEventListener('click', () => {
+        statusFilter = btn.dataset.asvsStatus as typeof statusFilter;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-asvs-status]')) {
+          b.setAttribute('aria-pressed', String(b === btn));
+        }
+        page = 0;
+        renderList();
+      });
+    }
+    searchInput.addEventListener('input', () => { query = searchInput.value; page = 0; renderList(); });
+    prevBtn.addEventListener('click', () => { page = Math.max(0, page - 1); renderList(); listEl.scrollIntoView(); });
+    nextBtn.addEventListener('click', () => { page = page + 1; renderList(); listEl.scrollIntoView(); });
+    root.querySelector<HTMLButtonElement>('#asvs-export-json')!.addEventListener('click', exportJson);
+    root.querySelector<HTMLButtonElement>('#asvs-export-md')!.addEventListener('click', exportMarkdown);
+    root.querySelector<HTMLButtonElement>('#asvs-export-csv')!.addEventListener('click', exportCsv);
+    root.querySelector<HTMLButtonElement>('#asvs-reset-all')!.addEventListener('click', () => {
+      if (!confirm('Hapus semua status checklist yang tersimpan di perangkat ini?')) return;
+      for (const k of Object.keys(statuses)) delete statuses[k];
+      notes.clear();
+      saveStatuses(statuses);
+      renderProgress();
+      renderChapters();
+      renderList();
+    });
+
+    renderProgress();
+    renderChapters();
+    renderList();
+  }
+  initAsvsChecklist();
+  document.addEventListener('astro:page-load', initAsvsChecklist);
+</script>

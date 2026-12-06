@@ -1,0 +1,149 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="lockfile-audit">
+  <div class="dev-grid">
+    <section aria-label="Input lockfile">
+      <CodePane id="lockfile-input" label="Berkas lockfile" placeholder={'Tempel isi package-lock.json, yarn.lock, pnpm-lock.yaml, go.sum, atau requirements.txt — atau jatuhkan berkas di bawah.'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="lockfile-drop" aria-label="Jatuhkan berkas lockfile atau klik untuk memilih berkas">Jatuhkan berkas lockfile di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="lockfile-file" accept=".json,.lock,.yaml,.yml,.txt,.sum" hidden tabindex="-1" aria-hidden="true" />
+        <span id="lockfile-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <p class="dev-pane-meta">Memeriksa URL resolved yang bukan HTTPS, paket tanpa hash integrity, versi duplikat dari paket yang sama, registry non-resmi, dan (untuk pip) dependensi tanpa pin versi. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
+      <button id="lockfile-run" type="button" class="btn btn-primary mt-3">Periksa Lockfile</button>
+    </section>
+    <section aria-label="Hasil audit lockfile">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="lockfile-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Paket lockfile">
+          <h3 class="sec-findings-head">Paket</h3>
+          <div data-lockfile-table><p class="sec-empty">Belum ada hasil — tempel atau jatuhkan berkas lockfile lalu tekan Periksa.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecCoreRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderLockfileTable, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    '{',
+    '  "name": "contoh",',
+    '  "lockfileVersion": 3,',
+    '  "packages": {',
+    '    "": { "name": "contoh", "version": "1.0.0" },',
+    '    "node_modules/lodash": { "version": "4.17.21", "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz", "integrity": "sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==" },',
+    '    "node_modules/left-pad": { "version": "1.3.0", "resolved": "http://registry.internal.example.com/left-pad/-/left-pad-1.3.0.tgz" },',
+    '    "node_modules/vue": { "version": "3.4.0", "resolved": "https://registry.npmjs.org/vue/-/vue-3.4.0.tgz", "integrity": "sha512-abc123==" },',
+    '    "node_modules/dep/node_modules/vue": { "version": "2.7.0", "resolved": "https://registry.npmjs.org/vue/-/vue-2.7.0.tgz", "integrity": "sha512-def456==" }',
+    '  }',
+    '}',
+  ].join('\n');
+
+  function initLockfileAudit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="lockfile-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#lockfile-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const tableBox = root.querySelector<HTMLElement>('[data-lockfile-table]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#lockfile-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#lockfile-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#lockfile-file-meta')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('#lockfile-run')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastBytes: Uint8Array | null = null;
+
+    const runner = createSecCoreRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, tableBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.report) {
+        setStatus('err', res?.message ?? 'Audit gagal.');
+        showEmpty(res?.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const total = typeof res.report.metadata?.total === 'number' ? res.report.metadata.total : 0;
+      setStatus('ok', `${total} paket · ${String(res.report.metadata?.kind ?? '')} · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderLockfileTable(tableBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    function runAudit() {
+      setStatus('idle', 'Memproses…');
+      runBtn.disabled = true;
+      if (lastBytes) {
+        void runner.runBytes('lockfile-audit', lastBytes, {}).then(onResult);
+        return;
+      }
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel atau jatuhkan berkas lockfile lalu tekan Periksa.');
+        runBtn.disabled = false;
+        return;
+      }
+      void runner.run('lockfile-audit', text, {}).then(onResult);
+    }
+    runBtn.addEventListener('click', runAudit);
+    dropBtn.addEventListener('click', () => fileInput.click());
+    const loadFile = async (f: File) => {
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa Lockfile.]`);
+    };
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      await loadFile(f);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await loadFile(f);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+    });
+  }
+  initLockfileAudit();
+  document.addEventListener('astro:page-load', initLockfileAudit);
+</script>

@@ -1,0 +1,107 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="cookie-audit">
+  <div class="dev-grid">
+    <section aria-label="Input Set-Cookie">
+      <CodePane id="cookie-input" label="Set-Cookie (satu cookie per baris)" placeholder={'Tempel baris Set-Cookie, contoh:\nSet-Cookie: session=abc; Secure; HttpOnly; SameSite=Strict; Path=/'} rows={10} />
+      <p class="dev-pane-meta">Nilai cookie tidak pernah ditampilkan di laporan — hanya nama dan status flag yang dinilai. Diproses lokal.</p>
+      <button id="cookie-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil audit">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="cookie-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Matriks flag cookie">
+          <h3 class="sec-findings-head">Matriks flag per cookie</h3>
+          <div data-cookie-matrix><p class="sec-empty">Belum ada cookie — jalankan audit.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderCookieMatrix, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    'Set-Cookie: session=abc123; Secure; HttpOnly; SameSite=Strict; Path=/',
+    'Set-Cookie: preferensi=gelap; SameSite=Lax',
+    '__Host-token=xyz789; Secure; HttpOnly; SameSite=Strict; Domain=contoh.com',
+  ].join('\n');
+
+  function initCookieAudit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="cookie-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#cookie-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const matrixBox = root.querySelector<HTMLElement>('[data-cookie-matrix]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#cookie-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+
+    const runner = createSecRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, matrixBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Audit gagal.');
+        showEmpty(res.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const count = typeof res.report.metadata?.count === 'number' ? res.report.metadata.count : 0;
+      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${count} cookie · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderCookieMatrix(matrixBox, res.report.metadata?.cookies);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('cookie-audit', input, {}),
+      onResult,
+      manualButton: manualBtn,
+    });
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => {
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          showEmpty('Belum ada hasil — jalankan audit untuk melihat nilai.');
+          lastReport = undefined;
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+  }
+  initCookieAudit();
+  document.addEventListener('astro:page-load', initCookieAudit);
+</script>

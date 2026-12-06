@@ -1,0 +1,195 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="security-txt">
+  <div class="dev-grid">
+    <section aria-label="Generator security.txt">
+      <div class="flex flex-col gap-3">
+        <div class="dev-field">
+          <label>Contact (wajib, satu per baris)
+            <textarea id="st-contact" class="field-input font-mono" rows="2">mailto:security@contoh.com</textarea>
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Expires (wajib, maks 1 tahun ke depan)
+            <input id="st-expires" type="date" class="field-input" value="2027-06-01" />
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Canonical
+            <input id="st-canonical" type="text" class="field-input" value="https://contoh.com/.well-known/security.txt" placeholder="https://domain-anda/.well-known/security.txt" />
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Preferred-Languages
+            <input id="st-lang" type="text" class="field-input" value="id, en" placeholder="id, en" />
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Acknowledgments
+            <input id="st-ack" type="text" class="field-input" placeholder="https://contoh.com/hall-of-fame" />
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Hiring
+            <input id="st-hiring" type="text" class="field-input" placeholder="https://contoh.com/karier" />
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Policy
+            <input id="st-policy" type="text" class="field-input" placeholder="https://contoh.com/kebijakan-keamanan" />
+          </label>
+        </div>
+        <div class="dev-field">
+          <label>Encryption
+            <input id="st-encryption" type="text" class="field-input" placeholder="https://contoh.com/pgp-key.txt" />
+          </label>
+        </div>
+      </div>
+      <div class="mt-3">
+        <CodePane id="security-txt-input" label="Dokumen security.txt (pratinjau langsung — bisa diedit)" placeholder={'Contact: mailto:security@contoh.com\nExpires: 2027-06-01T00:00:00Z'} rows={8} />
+      </div>
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-primary" id="st-download">Unduh security.txt</button>
+        <span class="dev-pane-meta">Simpan sebagai /.well-known/security.txt di situs Anda. Dokumen yang ditandatangani PGP terdeteksi otomatis dari isi.</span>
+      </div>
+      <button id="st-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil validasi">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil validasi</span>
+        <span id="st-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Status kedaluwarsa">
+          <h3 class="sec-findings-head">Status Expires &amp; tanda tangan</h3>
+          <div data-st-status-box><p class="sec-empty">Belum ada hasil — isi formulir atau tempel dokumen.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderSecurityTxtStatus, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    'Contact: mailto:security@contoh.com',
+    'Expires: 2027-06-01T00:00:00Z',
+    'Canonical: https://contoh.com/.well-known/security.txt',
+    'Preferred-Languages: id, en',
+  ].join('\n');
+
+  function initSecurityTxt() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="security-txt"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#st-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const statusBox = root.querySelector<HTMLElement>('[data-st-status-box]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#st-run-manual')!;
+    const downloadBtn = root.querySelector<HTMLButtonElement>('#st-download')!;
+    const fields = {
+      contact: root.querySelector<HTMLTextAreaElement>('#st-contact')!,
+      expires: root.querySelector<HTMLInputElement>('#st-expires')!,
+      canonical: root.querySelector<HTMLInputElement>('#st-canonical')!,
+      lang: root.querySelector<HTMLInputElement>('#st-lang')!,
+      ack: root.querySelector<HTMLInputElement>('#st-ack')!,
+      hiring: root.querySelector<HTMLInputElement>('#st-hiring')!,
+      policy: root.querySelector<HTMLInputElement>('#st-policy')!,
+      encryption: root.querySelector<HTMLInputElement>('#st-encryption')!,
+    };
+    let lastReport: SecAuditReport | undefined;
+
+    const runner = createSecRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, statusBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Validasi gagal.');
+        showEmpty(res.message ?? 'Validasi gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderSecurityTxtStatus(statusBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('security-txt-validate', input, {}),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — isi formulir atau tempel dokumen.');
+        lastReport = undefined;
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    function buildDoc(): string {
+      const lines: string[] = [];
+      for (const c of fields.contact.value.split('\n')) {
+        const v = c.trim();
+        if (v) lines.push(`Contact: ${v}`);
+      }
+      if (fields.expires.value) lines.push(`Expires: ${fields.expires.value}T00:00:00Z`);
+      if (fields.canonical.value.trim()) lines.push(`Canonical: ${fields.canonical.value.trim()}`);
+      if (fields.lang.value.trim()) lines.push(`Preferred-Languages: ${fields.lang.value.trim()}`);
+      if (fields.ack.value.trim()) lines.push(`Acknowledgments: ${fields.ack.value.trim()}`);
+      if (fields.hiring.value.trim()) lines.push(`Hiring: ${fields.hiring.value.trim()}`);
+      if (fields.policy.value.trim()) lines.push(`Policy: ${fields.policy.value.trim()}`);
+      if (fields.encryption.value.trim()) lines.push(`Encryption: ${fields.encryption.value.trim()}`);
+      return lines.join('\n');
+    }
+    for (const el of Object.values(fields)) {
+      el.addEventListener('input', () => pane.setValue(buildDoc()));
+    }
+    downloadBtn.addEventListener('click', () => {
+      const blob = new Blob([pane.getValue()], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'security.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => runText(v),
+    });
+  }
+  initSecurityTxt();
+  document.addEventListener('astro:page-load', initSecurityTxt);
+</script>

@@ -1,0 +1,123 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="pii-redact">
+  <div class="dev-grid">
+    <section aria-label="Input log atau konfigurasi">
+      <CodePane id="pii-input" label="Log / konfigurasi" placeholder={'Tempel log atau konfigurasi — contoh:\nuser aris@contoh.com login dari 203.0.113.42'} rows={10} />
+      <div class="dev-field mt-3">
+        <label for="pii-custom">Pola kustom (satu per baris, format NAMA=REGEX)
+          <textarea id="pii-custom" class="field-input font-mono" rows="2" placeholder={'KODE_INTERNAL=\\d{4}-\\d{4}\nNO_TIKET=TKT-[A-Z0-9]{6}'} aria-label="Pola kustom redaksi"></textarea>
+        </label>
+        <p class="dev-pane-meta">Pola kustom memakai RE2 (tanpa backreference). Pola yang tidak valid diabaikan dan dihitung di laporan.</p>
+      </div>
+      <p class="dev-pane-meta">Redaksi RE2 linear: email, IP, nomor telepon, kartu kredit (terverifikasi Luhn), JWT, kunci PEM, dan kredensial. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
+      <button id="pii-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil redaksi">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil redaksi</span>
+        <span id="pii-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Diff preview redaksi">
+          <h3 class="sec-findings-head">Diff Preview — asli vs teredaksi</h3>
+          <div data-pii-diff><p class="sec-empty">Belum ada hasil — tempel log untuk melihat redaksi.</p></div>
+        </section>
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderRedactResult, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    '2026-12-06T10:15:22Z INFO user aris@contoh.com login dari 203.0.113.42',
+    '2026-12-06T10:16:01Z WARN token kadaluarsa: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsQ',
+    '2026-12-06T10:16:45Z ERROR pembayaran gagal kartu 4111 1111 1111 1111, hubungi +62 812-3456-7890',
+  ].join('\n');
+
+  function initPiiRedact() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="pii-redact"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#pii-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const diffBox = root.querySelector<HTMLElement>('[data-pii-diff]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const customInput = root.querySelector<HTMLTextAreaElement>('#pii-custom')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#pii-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastInput = '';
+
+    const runner = createSecRunner();
+    function options() {
+      return { custom: customInput.value.trim() };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, diffBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Redaksi gagal.');
+        showEmpty(res.message ?? 'Redaksi gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const total = typeof res.report.metadata?.totalRedactions === 'number' ? res.report.metadata.totalRedactions : 0;
+      setStatus('ok', `${total} redaksi · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderRedactResult(diffBox, res.report, lastInput);
+      renderScoreCard(scoreBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('pii-redact', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      lastInput = input;
+      if (!input.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel log untuk melihat redaksi.');
+        lastReport = undefined;
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    customInput.addEventListener('input', () => {
+      if (lastInput.trim()) runText(lastInput);
+    });
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => runText(v),
+    });
+  }
+  initPiiRedact();
+  document.addEventListener('astro:page-load', initPiiRedact);
+</script>

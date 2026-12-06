@@ -1,0 +1,153 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="csp-evaluator">
+  <div class="dev-grid">
+    <section aria-label="Input Content-Security-Policy">
+      <CodePane id="csp-input" label="Content-Security-Policy" placeholder={"Tempel nilai CSP (tanpa nama header), contoh:\ndefault-src 'self'; script-src 'self' 'unsafe-inline'; object-src 'none'"} rows={6} />
+      <div class="dev-field mt-3">
+        <label title="Menilai dengan aturan Strict CSP (nonce + strict-dynamic).">
+          <input id="csp-strict" type="checkbox" /> Mode ketat (Strict CSP)
+        </label>
+      </div>
+      <p class="dev-pane-meta">Dinilai oleh Google csp_evaluator di worker lokal — CSP tidak pernah diunggah.</p>
+      <button id="csp-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil evaluasi">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil evaluasi</span>
+        <span id="csp-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Pohon direktif">
+          <h3 class="sec-findings-head">Direktif yang terurai</h3>
+          <div data-csp-tree><p class="sec-empty">Belum ada direktif — jalankan evaluasi.</p></div>
+        </section>
+        <FindingsList />
+        <section class="sec-card" aria-label="CSP ketat yang disarankan" data-csp-suggest hidden>
+          <h3 class="sec-findings-head">CSP ketat yang disarankan (nonce acak baru tiap penilaian)</h3>
+          <div class="sec-fix-wrap">
+            <pre class="sec-fix" data-csp-suggest-text></pre>
+            <button type="button" class="btn btn-sm sec-copy" data-csp-suggest-copy>Salin CSP</button>
+          </div>
+        </section>
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCspRunner } from '../../lib/sec-pipeline/csp-client';
+  import { formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderDirectiveTree, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.contoh.com https://ajax.googleapis.com; style-src 'self' 'unsafe-inline'; object-src 'none'";
+
+  function stripHeaderName(v: string): string {
+    return v.replace(/^content-security-policy\s*:\s*/i, '').trim();
+  }
+
+  function initCspEvaluator() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="csp-evaluator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#csp-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const treeBox = root.querySelector<HTMLElement>('[data-csp-tree]')!;
+    const suggestBox = root.querySelector<HTMLElement>('[data-csp-suggest]')!;
+    const suggestText = root.querySelector<HTMLElement>('[data-csp-suggest-text]')!;
+    const suggestCopy = root.querySelector<HTMLButtonElement>('[data-csp-suggest-copy]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const strictChk = root.querySelector<HTMLInputElement>('#csp-strict')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#csp-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastInput = '';
+
+    const runner = createCspRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      treeBox.replaceChildren();
+      const tp = document.createElement('p');
+      tp.className = 'sec-empty';
+      tp.textContent = message;
+      treeBox.appendChild(tp);
+      suggestBox.hidden = true;
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Evaluasi gagal.');
+        showEmpty(res.message ?? 'Evaluasi gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderDirectiveTree(treeBox, res.report.metadata?.directives);
+      renderFindings(findingsBox, res.report);
+      const suggested = res.report.metadata?.suggestedStrict;
+      if (typeof suggested === 'string' && suggested) {
+        suggestText.textContent = suggested;
+        suggestBox.hidden = false;
+      } else {
+        suggestBox.hidden = true;
+      }
+      initExportBar(exportBox, () => lastReport);
+    }
+    function run(input: string) {
+      const csp = stripHeaderName(input);
+      if (!csp) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — jalankan evaluasi untuk melihat nilai.');
+        lastReport = undefined;
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      void runner.run(csp, { strict: strictChk.checked }).then((res) => { if (res) onResult(res); });
+    }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    function schedule(input: string) {
+      lastInput = input;
+      if (timer) clearTimeout(timer);
+      const bytes = new TextEncoder().encode(input).length;
+      if (bytes > 2 * 1024 * 1024) {
+        manualBtn.hidden = false;
+        return;
+      }
+      manualBtn.hidden = true;
+      timer = setTimeout(() => run(input), bytes < 100 * 1024 ? 80 : 250);
+    }
+    manualBtn.addEventListener('click', () => run(lastInput));
+    strictChk.addEventListener('change', () => { if (lastInput.trim()) run(lastInput); });
+    suggestCopy.addEventListener('click', async () => {
+      const ok = await copyText(suggestText.textContent ?? '');
+      suggestCopy.textContent = ok ? 'Disalin ✓' : 'Gagal menyalin';
+      setTimeout(() => { suggestCopy.textContent = 'Salin CSP'; }, 1500);
+    });
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => schedule(v),
+    });
+  }
+  initCspEvaluator();
+  document.addEventListener('astro:page-load', initCspEvaluator);
+</script>

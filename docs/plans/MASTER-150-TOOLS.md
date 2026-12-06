@@ -3,6 +3,8 @@
 Status: PLAN (disetujui Aris, 2026-12-05). Konsep production-grade per kategori dikirim Aris bertahap.
 Konsep yang sudah diterima: Kategori 1 (docs/plans/01-image-and-graphics.md). Kategori 2-11: menunggu konsep dari Aris.
 
+**Perluasan roadmap (2026-12-06): Kategori 12 "Audit Keamanan Defensif & AppSec" (#151–170) diterima dari Aris — roadmap menjadi 170 tools / 12 kategori. Pertanyaan terbuka: apakah file ini diganti nama (mis. `MASTER-170-TOOLS.md`)? Menunggu keputusan pemilik — jangan ganti nama sepihak.**
+
 Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar untuk pustaka berat.
 
 ## Status yang sudah terbangun
@@ -215,3 +217,28 @@ Engine: [JS] Browser API/DOM, [TinyGo] Wasm ringan <500 KB, [Go] Go 1.27 standar
 | 148 | Video Metadata & Codec Inspector | TinyGo | plan |
 | 149 | Subtitle (SRT to VTT) Converter & Time Shifter | TinyGo | plan |
 | 150 | Tone / Frequency & White Noise Generator | JS | plan |
+
+## 12. Audit Keamanan Defensif & AppSec (151-170)
+
+| # | Tool | Engine | Status |
+|---|------|--------|--------|
+| 151 | HTTP Security Headers Auditor & Grader | sec-lite (TinyGo) | done |
+| 152 | CSP Evaluator & Bypass Checker | JS (csp_evaluator) | done |
+| 153 | HAR File Security & Secret Auditor | sec-core (Go) | done |
+| 154 | Set-Cookie Security Flag Auditor | sec-lite (TinyGo) | done |
+| 155 | CORS Simulator & Misconfig Checker | sec-lite (TinyGo) | done |
+| 156 | SRI Hash Generator & Verifier | sec-lite (TinyGo) | done |
+| 157 | Local Secret & API Key Scanner | sec-lite (TinyGo) | done |
+| 158 | JS Bundle & Source Map Inspector | JS (trace-mapping) + sec-lite (TinyGo) | done |
+| 159 | SBOM (CycloneDX & SPDX) Auditor | sec-core (Go) | done |
+| 160 | Dependency Lockfile Hygiene Inspector | sec-core (Go) | done |
+| 161 | Log & Config PII / Secret Redactor | sec-lite (TinyGo) | done |
+| 162 | X.509 / PEM Certificate & Chain Auditor | sec-core (Go) | done |
+| 163 | SPF, DMARC (RFC 9989), DKIM & MTA-STS Auditor | sec-lite (TinyGo) | done |
+| 164 | SAML 2.0 XML Decoder & Inspector | sec-core (Go) | done |
+| 165 | OAuth 2.0 / OIDC & PKCE Inspector | JS (WebCrypto) | done |
+| 166 | security.txt (RFC 9116) Generator & Validator | sec-lite (TinyGo) | done |
+| 167 | CVSS v4.0 Official Score & Vector Calculator | sec-lite (TinyGo) | done |
+| 168 | OWASP ASVS 5.0.0 Interactive Checklist | JS (ASVS dataset) | done |
+| 169 | Web Server & Edge Config Auditor | sec-lite (TinyGo) | done |
+| 170 | Dockerfile & Compose Hardening Auditor | sec-lite (TinyGo) | done |

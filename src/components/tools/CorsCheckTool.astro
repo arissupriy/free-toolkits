@@ -1,0 +1,145 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="cors-check">
+  <div class="dev-grid">
+    <section aria-label="Input permintaan dan respons CORS">
+      <CodePane id="cors-input" label="Response headers (Access-Control-*)" placeholder={'Tempel header respons, contoh:\nAccess-Control-Allow-Origin: *\nAccess-Control-Allow-Credentials: true'} rows={8} />
+      <div class="dev-field mt-3">
+        <label>Origin permintaan
+          <input id="cors-origin" type="text" class="field-input" value="https://app.contoh.com" placeholder="https://app.contoh.com" aria-label="Origin permintaan" />
+        </label>
+      </div>
+      <div class="dev-field mt-3">
+        <label>Metode
+          <select id="cors-method" class="field-select" aria-label="Metode HTTP">
+            <option value="GET" selected>GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="DELETE">DELETE</option>
+            <option value="OPTIONS">OPTIONS</option>
+          </select>
+        </label>
+        <label title="Permintaan memakai kredensial (cookie / Authorization).">
+          <input id="cors-credentials" type="checkbox" checked /> Dengan kredensial
+        </label>
+        <label title="Simulasikan preflight (OPTIONS) untuk metode non-sederhana.">
+          <input id="cors-preflight" type="checkbox" /> Preflight
+        </label>
+      </div>
+      <p class="dev-pane-meta">Penilaian memakai header respons + origin permintaan. Diproses lokal — tidak ada permintaan jaringan yang dikirim.</p>
+      <button id="cors-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil pemeriksaan">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil pemeriksaan</span>
+        <span id="cors-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <div data-cors-verdict></div>
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, createSecLivePipe, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderVerdictBanner, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = [
+    'Access-Control-Allow-Origin: *',
+    'Access-Control-Allow-Credentials: true',
+  ].join('\n');
+
+  function initCorsCheck() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="cors-check"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#cors-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const verdictBox = root.querySelector<HTMLElement>('[data-cors-verdict]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const originInput = root.querySelector<HTMLInputElement>('#cors-origin')!;
+    const methodSel = root.querySelector<HTMLSelectElement>('#cors-method')!;
+    const credChk = root.querySelector<HTMLInputElement>('#cors-credentials')!;
+    const preflightChk = root.querySelector<HTMLInputElement>('#cors-preflight')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#cors-run-manual')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastInput = '';
+
+    const runner = createSecRunner();
+    function options() {
+      return {
+        origin: originInput.value.trim(),
+        method: methodSel.value,
+        credentials: credChk.checked ? 'true' : 'false',
+        preflight: preflightChk.checked ? 'true' : 'false',
+      };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      verdictBox.replaceChildren();
+      for (const box of [scoreBox, findingsBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Pemeriksaan gagal.');
+        showEmpty(res.message ?? 'Pemeriksaan gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const verdict = typeof res.report.metadata?.verdict === 'string' ? res.report.metadata.verdict : 'perhatian';
+      renderVerdictBanner(verdictBox, verdict);
+      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    const pipe = createSecLivePipe({
+      run: (input) => runner.run('cors-check', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const rerun = () => { if (lastInput.trim()) { setStatus('idle', 'Memproses…'); pipe.schedule(lastInput); } };
+    for (const el of [originInput, methodSel, credChk, preflightChk]) {
+      el.addEventListener('change', rerun);
+      if (el === originInput) el.addEventListener('input', rerun);
+    }
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => {
+        lastInput = v;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          showEmpty('Belum ada hasil — jalankan pemeriksaan untuk melihat putusan.');
+          lastReport = undefined;
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    });
+  }
+  initCorsCheck();
+  document.addEventListener('astro:page-load', initCorsCheck);
+</script>

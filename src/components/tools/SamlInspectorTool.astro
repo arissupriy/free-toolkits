@@ -1,0 +1,176 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="saml-inspect">
+  <div class="dev-grid">
+    <section aria-label="Input respons SAML">
+      <CodePane id="saml-input" label="Respons SAML (XML, Base64, atau deflate)" placeholder={'Tempel respons SAML — XML mentah, string Base64 (SAMLResponse POST binding), atau payload deflate (Redirect binding).'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="saml-drop" aria-label="Jatuhkan berkas .xml atau klik untuk memilih berkas">Jatuhkan berkas .xml di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="saml-file" accept=".xml,.txt" hidden tabindex="-1" aria-hidden="true" />
+        <span id="saml-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <p class="dev-pane-meta">Format terdeteksi otomatis (XML / Base64 / raw deflate). Dekompresi dibatasi 2 MB; deklarasi &lt;!DOCTYPE / &lt;!ENTITY ditolak. Tool ini memeriksa <em>keberadaan</em> tanda tangan, <strong>bukan</strong> memverifikasi tanda tangan secara kriptografis — validasi itu harus dilakukan service provider Anda dengan kunci publik IdP. NameID tersamar secara default. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
+      <button id="saml-run" type="button" class="btn btn-primary mt-3">Periksa SAML</button>
+    </section>
+    <section aria-label="Hasil pemeriksaan SAML">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil pemeriksaan</span>
+        <span id="saml-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Ringkasan assertion">
+          <h3 class="sec-findings-head">Ringkasan assertion</h3>
+          <div data-saml-summary><p class="sec-empty">Belum ada hasil — tempel respons SAML lalu tekan Periksa.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecCoreRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderSamlSummary, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  // Respons contoh (sintetis — jendela Conditions sengaja lebar agar tetap
+  // berlaku saat demo; respons SAML asli memakai jendela ±5 menit).
+  const SAMPLE = `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" ID="_resp-contoh" Version="2.0" IssueInstant="2026-12-06T09:00:00Z" Destination="https://sp.contoh.dev/saml/acs">
+  <saml:Issuer>https://idp.contoh.dev/saml</saml:Issuer>
+  <samlp:Status>
+    <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success" />
+  </samlp:Status>
+  <saml:Assertion ID="_assert-contoh" Version="2.0" IssueInstant="2026-12-06T09:00:00Z">
+    <saml:Issuer>https://idp.contoh.dev/saml</saml:Issuer>
+    <ds:Signature>
+      <ds:SignedInfo>
+        <ds:CanonicalizationMethod Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#" />
+        <ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" />
+        <ds:Reference URI="#_assert-contoh">
+          <ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256" />
+          <ds:DigestValue>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</ds:DigestValue>
+        </ds:Reference>
+      </ds:SignedInfo>
+      <ds:SignatureValue>AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=</ds:SignatureValue>
+    </ds:Signature>
+    <saml:Subject>
+      <saml:NameID Format="urn:oasis:names:tc:SAML:2.0:nameid-format:persistent">user-contoh-12345</saml:NameID>
+    </saml:Subject>
+    <saml:Conditions NotBefore="2026-12-06T08:55:00Z" NotOnOrAfter="2027-12-06T09:05:00Z">
+      <saml:AudienceRestriction>
+        <saml:Audience>https://sp.contoh.dev/saml</saml:Audience>
+      </saml:AudienceRestriction>
+    </saml:Conditions>
+    <saml:AuthnStatement AuthnInstant="2026-12-06T09:00:00Z" />
+    <saml:AttributeStatement>
+      <saml:Attribute Name="email">
+        <saml:AttributeValue>user@contoh.dev</saml:AttributeValue>
+      </saml:Attribute>
+      <saml:Attribute Name="groups">
+        <saml:AttributeValue>admin</saml:AttributeValue>
+        <saml:AttributeValue>dev</saml:AttributeValue>
+      </saml:Attribute>
+    </saml:AttributeStatement>
+  </saml:Assertion>
+</samlp:Response>`;
+
+  function initSamlInspector() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="saml-inspect"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#saml-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const summaryBox = root.querySelector<HTMLElement>('[data-saml-summary]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#saml-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#saml-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#saml-file-meta')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('#saml-run')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastBytes: Uint8Array | null = null;
+
+    const runner = createSecCoreRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, summaryBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.report) {
+        setStatus('err', res?.message ?? 'Pemeriksaan gagal.');
+        showEmpty(res?.message ?? 'Pemeriksaan gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const enc = String(res.report.metadata?.encoding ?? '');
+      setStatus('ok', `Encoding: ${enc} · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderSamlSummary(summaryBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    function runAudit() {
+      setStatus('idle', 'Memproses…');
+      runBtn.disabled = true;
+      if (lastBytes) {
+        void runner.runBytes('saml-inspect', lastBytes, {}).then(onResult);
+        return;
+      }
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel respons SAML lalu tekan Periksa.');
+        runBtn.disabled = false;
+        return;
+      }
+      void runner.run('saml-inspect', text, {}).then(onResult);
+    }
+    runBtn.addEventListener('click', runAudit);
+    dropBtn.addEventListener('click', () => fileInput.click());
+    const loadFile = async (f: File) => {
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa SAML.]`);
+    };
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      await loadFile(f);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await loadFile(f);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+    });
+  }
+  initSamlInspector();
+  document.addEventListener('astro:page-load', initSamlInspector);
+</script>

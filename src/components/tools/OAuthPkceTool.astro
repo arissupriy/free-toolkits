@@ -1,0 +1,254 @@
+---
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="oauth-pkce-inspector">
+  <div class="dev-grid">
+    <section aria-label="Generator dan pemeriksa PKCE">
+      <section class="sec-card" aria-label="Generator pasangan PKCE">
+        <h3 class="sec-findings-head">Generator pasangan PKCE (RFC 7636)</h3>
+        <div class="dev-field">
+          <label>Panjang code_verifier
+            <select id="pkce-length" class="field-select" aria-label="Panjang code_verifier">
+              <option value="43">43 karakter (minimum)</option>
+              <option value="64" selected>64 karakter</option>
+              <option value="96">96 karakter</option>
+              <option value="128">128 karakter (maksimum)</option>
+            </select>
+          </label>
+        </div>
+        <button id="pkce-generate" type="button" class="btn btn-primary mt-2">Buat pasangan PKCE baru</button>
+        <div class="dev-field mt-3">
+          <label>code_verifier — rahasia, hanya untuk disalin
+            <input id="pkce-verifier" type="text" class="field-input font-mono" readonly aria-label="code_verifier" />
+          </label>
+          <div class="flex gap-2 mt-2">
+            <button id="pkce-copy-verifier" type="button" class="btn btn-sm sec-copy">Salin verifier</button>
+          </div>
+        </div>
+        <div class="dev-field mt-3">
+          <label>code_challenge (S256) — aman dibagikan
+            <input id="pkce-challenge" type="text" class="field-input font-mono" readonly aria-label="code_challenge" />
+          </label>
+          <div class="flex gap-2 mt-2">
+            <button id="pkce-copy-challenge" type="button" class="btn btn-sm sec-copy">Salin challenge</button>
+            <button id="pkce-use-challenge" type="button" class="btn btn-sm btn-ghost">Pakai di URL builder</button>
+          </div>
+        </div>
+        <p class="dev-pane-meta">Verifier dibuat acak di perangkat ini (WebCrypto) dan <strong>tidak pernah disimpan atau dikirim ke mana pun</strong> — tampil di sini sekali untuk disalin. Challenge adalah hash SHA-256 dari verifier, aman disertakan pada authorization request.</p>
+      </section>
+
+      <section class="sec-card mt-4" aria-label="Verifikasi pasangan PKCE">
+        <h3 class="sec-findings-head">Verifikasi verifier terhadap challenge</h3>
+        <div class="dev-field">
+          <label>code_verifier
+            <input id="pkce-check-verifier" type="text" class="field-input font-mono" placeholder="Tempel code_verifier…" aria-label="code_verifier untuk diverifikasi" />
+          </label>
+        </div>
+        <div class="dev-field mt-3">
+          <label>code_challenge (S256)
+            <input id="pkce-check-challenge" type="text" class="field-input font-mono" placeholder="Tempel code_challenge…" aria-label="code_challenge untuk diverifikasi" />
+          </label>
+        </div>
+        <button id="pkce-check" type="button" class="btn btn-primary mt-2">Verifikasi pasangan</button>
+        <div data-pkce-verdict class="mt-3"><p class="sec-empty">Belum ada verifikasi.</p></div>
+      </section>
+
+      <section class="sec-card mt-4" aria-label="Pembuat authorization URL">
+        <h3 class="sec-findings-head">Pembuat authorization URL</h3>
+        <div class="dev-field">
+          <label>Authorization endpoint
+            <input id="pkce-endpoint" type="text" class="field-input" value="https://idp.contoh.com/oauth/authorize" aria-label="Authorization endpoint" />
+          </label>
+        </div>
+        <div class="dev-field mt-3">
+          <label>client_id
+            <input id="pkce-client" type="text" class="field-input" value="contoh-client" aria-label="client_id" />
+          </label>
+        </div>
+        <div class="dev-field mt-3">
+          <label>redirect_uri
+            <input id="pkce-redirect" type="text" class="field-input" value="https://app.contoh.com/callback" aria-label="redirect_uri" />
+          </label>
+        </div>
+        <div class="dev-field mt-3">
+          <label>scope
+            <input id="pkce-scope" type="text" class="field-input" value="openid profile email" aria-label="scope" />
+          </label>
+        </div>
+        <div class="dev-field mt-3">
+          <label>state
+            <input id="pkce-state" type="text" class="field-input font-mono" aria-label="state" />
+          </label>
+          <button id="pkce-state-new" type="button" class="btn btn-sm btn-ghost mt-2">Buat state acak</button>
+        </div>
+        <div class="dev-field mt-3">
+          <label>nonce (OIDC)
+            <input id="pkce-nonce" type="text" class="field-input font-mono" aria-label="nonce" />
+          </label>
+          <button id="pkce-nonce-new" type="button" class="btn btn-sm btn-ghost mt-2">Buat nonce acak</button>
+        </div>
+        <div class="dev-field mt-3">
+          <label>code_challenge (S256)
+            <input id="pkce-builder-challenge" type="text" class="field-input font-mono" placeholder="Dari generator di atas, atau tempel…" aria-label="code_challenge untuk URL" />
+          </label>
+        </div>
+        <button id="pkce-build" type="button" class="btn btn-primary mt-2">Bangun authorization URL</button>
+        <div class="dev-field mt-3">
+          <label>Authorization URL
+            <input id="pkce-url-out" type="text" class="field-input font-mono" readonly aria-label="Authorization URL hasil" />
+          </label>
+          <div class="flex gap-2 mt-2">
+            <button id="pkce-copy-url" type="button" class="btn btn-sm sec-copy">Salin URL</button>
+            <button id="pkce-audit-built" type="button" class="btn btn-sm btn-ghost">Audit URL ini</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec-card mt-4" aria-label="Alur authorization code dengan PKCE">
+        <h3 class="sec-findings-head">Alur authorization code + PKCE</h3>
+        <ol class="sec-flow">
+          <li><strong>Buat pasangan.</strong> Aplikasi membuat <code>code_verifier</code> acak dan <code>code_challenge = BASE64URL(SHA-256(verifier))</code>.</li>
+          <li><strong>Redirect.</strong> Aplikasi mengarahkan browser ke authorization endpoint dengan <code>response_type=code</code>, <code>state</code>, <code>nonce</code>, dan <code>code_challenge</code> (S256).</li>
+          <li><strong>Pengguna login.</strong> IdP mengautentikasi pengguna, lalu mengembalikan <code>code</code> ke <code>redirect_uri</code> bersama <code>state</code> yang sama.</li>
+          <li><strong>Tukar code.</strong> Aplikasi menukar <code>code</code> + <code>code_verifier</code> (asli) ke token endpoint. IdP menghitung ulang challenge dan membandingkannya — cocok berarti code tidak dicuri di tengah jalan.</li>
+        </ol>
+      </section>
+      <p class="dev-pane-meta">Semua proses lokal (WebCrypto) — tidak ada yang diunggah. Verifier tidak pernah disimpan di localStorage.</p>
+    </section>
+
+    <section aria-label="Audit authorization URL">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Audit URL</span>
+        <span id="pkce-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu URL</span></span>
+      </div>
+      <div class="dev-field mt-3">
+        <label>Authorization URL untuk diaudit
+          <input id="pkce-audit-input" type="text" class="field-input font-mono" placeholder="https://idp.contoh.com/oauth/authorize?response_type=code&client_id=…&state=…&code_challenge=…&code_challenge_method=S256" aria-label="Authorization URL untuk diaudit" />
+        </label>
+      </div>
+      <div class="flex gap-2 mt-2">
+        <button id="pkce-audit-run" type="button" class="btn btn-primary">Audit URL</button>
+        <button id="pkce-audit-sample" type="button" class="btn btn-ghost">Contoh</button>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { generateVerifier, isValidVerifier, codeChallengeS256, verifyChallenge, randomTokenHex, buildAuthUrl, auditAuthUrl } from '../../lib/sec-pipeline/oauth-pkce';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE_URL = 'https://idp.contoh.com/oauth/authorize?response_type=code&client_id=contoh-client&redirect_uri=https%3A%2F%2Fapp.contoh.com%2Fcallback&scope=openid%20profile&state=abc123&nonce=xyz789&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256';
+
+  function initOAuthPkce() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="oauth-pkce-inspector"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#pkce-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const verdictBox = root.querySelector<HTMLElement>('[data-pkce-verdict]')!;
+    const lengthSel = root.querySelector<HTMLSelectElement>('#pkce-length')!;
+    const verifierOut = root.querySelector<HTMLInputElement>('#pkce-verifier')!;
+    const challengeOut = root.querySelector<HTMLInputElement>('#pkce-challenge')!;
+    const checkVerifier = root.querySelector<HTMLInputElement>('#pkce-check-verifier')!;
+    const checkChallenge = root.querySelector<HTMLInputElement>('#pkce-check-challenge')!;
+    const endpointInput = root.querySelector<HTMLInputElement>('#pkce-endpoint')!;
+    const clientInput = root.querySelector<HTMLInputElement>('#pkce-client')!;
+    const redirectInput = root.querySelector<HTMLInputElement>('#pkce-redirect')!;
+    const scopeInput = root.querySelector<HTMLInputElement>('#pkce-scope')!;
+    const stateInput = root.querySelector<HTMLInputElement>('#pkce-state')!;
+    const nonceInput = root.querySelector<HTMLInputElement>('#pkce-nonce')!;
+    const builderChallenge = root.querySelector<HTMLInputElement>('#pkce-builder-challenge')!;
+    const urlOut = root.querySelector<HTMLInputElement>('#pkce-url-out')!;
+    const auditInput = root.querySelector<HTMLInputElement>('#pkce-audit-input')!;
+    let lastReport: SecAuditReport | undefined;
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+
+    async function generate() {
+      const verifier = generateVerifier(Number(lengthSel.value));
+      verifierOut.value = verifier;
+      challengeOut.value = await codeChallengeS256(verifier);
+      checkVerifier.value = verifier;
+      checkChallenge.value = challengeOut.value;
+      builderChallenge.value = challengeOut.value;
+    }
+
+    function showVerdict(ok: boolean, text: string) {
+      verdictBox.replaceChildren();
+      const p = document.createElement('p');
+      p.className = ok ? 'sec-verdict-ok' : 'sec-verdict-bad';
+      p.textContent = text;
+      verdictBox.appendChild(p);
+    }
+
+    function runAudit(url: string) {
+      if (!url.trim()) {
+        setStatus('idle', 'Tempel authorization URL terlebih dahulu.');
+        return;
+      }
+      const report = auditAuthUrl(url);
+      lastReport = report;
+      setStatus(report.score >= 90 ? 'ok' : 'err', `Audit selesai · nilai ${report.grade} ${report.score}/100`);
+      renderScoreCard(scoreBox, report);
+      renderFindings(findingsBox, report);
+      initExportBar(exportBox, () => lastReport);
+    }
+
+    root.querySelector<HTMLButtonElement>('#pkce-generate')!.addEventListener('click', () => void generate());
+    root.querySelector<HTMLButtonElement>('#pkce-copy-verifier')!.addEventListener('click', async () => { await copyText(verifierOut.value); setStatus('ok', 'Verifier disalin — simpan di tempat aman, jangan dibagikan.'); });
+    root.querySelector<HTMLButtonElement>('#pkce-copy-challenge')!.addEventListener('click', async () => { await copyText(challengeOut.value); setStatus('ok', 'Challenge disalin.'); });
+    root.querySelector<HTMLButtonElement>('#pkce-use-challenge')!.addEventListener('click', () => { builderChallenge.value = challengeOut.value; setStatus('ok', 'Challenge dipakai di URL builder.'); });
+    root.querySelector<HTMLButtonElement>('#pkce-check')!.addEventListener('click', async () => {
+      const v = checkVerifier.value.trim();
+      const c = checkChallenge.value.trim();
+      if (!v || !c) { showVerdict(false, 'Isi verifier dan challenge terlebih dahulu.'); return; }
+      if (!isValidVerifier(v)) { showVerdict(false, 'Verifier tidak valid: harus 43–128 karakter dari [A-Za-z0-9-._~].'); return; }
+      const ok = await verifyChallenge(v, c);
+      showVerdict(ok, ok ? 'Cocok — challenge ini adalah SHA-256 dari verifier tersebut.' : 'Tidak cocok — challenge bukan hash dari verifier ini.');
+    });
+    root.querySelector<HTMLButtonElement>('#pkce-state-new')!.addEventListener('click', () => { stateInput.value = randomTokenHex(16); });
+    root.querySelector<HTMLButtonElement>('#pkce-nonce-new')!.addEventListener('click', () => { nonceInput.value = randomTokenHex(16); });
+    root.querySelector<HTMLButtonElement>('#pkce-build')!.addEventListener('click', () => {
+      const res = buildAuthUrl({
+        endpoint: endpointInput.value, clientId: clientInput.value, redirectUri: redirectInput.value,
+        scope: scopeInput.value, state: stateInput.value, nonce: nonceInput.value,
+        challenge: builderChallenge.value, method: 'S256',
+      });
+      if ('error' in res) { setStatus('err', res.error); return; }
+      urlOut.value = res.url;
+      setStatus('ok', 'Authorization URL dibangun.');
+    });
+    root.querySelector<HTMLButtonElement>('#pkce-copy-url')!.addEventListener('click', async () => { await copyText(urlOut.value); setStatus('ok', 'URL disalin.'); });
+    root.querySelector<HTMLButtonElement>('#pkce-audit-built')!.addEventListener('click', () => {
+      if (!urlOut.value) { setStatus('idle', 'Bangun URL terlebih dahulu.'); return; }
+      auditInput.value = urlOut.value;
+      runAudit(urlOut.value);
+    });
+    root.querySelector<HTMLButtonElement>('#pkce-audit-run')!.addEventListener('click', () => runAudit(auditInput.value));
+    root.querySelector<HTMLButtonElement>('#pkce-audit-sample')!.addEventListener('click', () => {
+      auditInput.value = SAMPLE_URL;
+      runAudit(SAMPLE_URL);
+    });
+
+    stateInput.value = randomTokenHex(16);
+    nonceInput.value = randomTokenHex(16);
+    void generate();
+  }
+  initOAuthPkce();
+  document.addEventListener('astro:page-load', initOAuthPkce);
+</script>

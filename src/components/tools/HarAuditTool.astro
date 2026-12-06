@@ -1,0 +1,175 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="har-audit">
+  <div class="dev-grid">
+    <section aria-label="Input HAR">
+      <CodePane id="har-input" label="Berkas HAR" placeholder={'Tempel isi berkas .har (JSON) — atau jatuhkan berkas di bawah.'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="har-drop" aria-label="Jatuhkan berkas .har atau klik untuk memilih berkas">Jatuhkan berkas .har di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="har-file" accept=".har,application/json" hidden tabindex="-1" aria-hidden="true" />
+        <span id="har-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <label class="dev-check mt-3">
+        <input type="checkbox" id="har-inspect-bodies" />
+        <span>Periksa isi respons juga (maks. 512 KB per entri) — cari secret/token di body</span>
+      </label>
+      <p class="dev-pane-meta">Dipindai streaming: isi respons (response.content.text) dilewati secara default agar HAR 20–150 MB tidak membebani memori. Cookie, header Authorization, dan PII di URL tetap diperiksa. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
+      <button id="har-run" type="button" class="btn btn-primary mt-3">Periksa HAR</button>
+    </section>
+    <section aria-label="Hasil audit HAR">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="har-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Entri HAR">
+          <h3 class="sec-findings-head">Entri</h3>
+          <div data-har-entries><p class="sec-empty">Belum ada hasil — tempel atau jatuhkan berkas .har lalu tekan Periksa.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecCoreRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderHarTable, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = JSON.stringify({
+    log: {
+      version: '1.2',
+      creator: { name: 'contoh', version: '1.0' },
+      entries: [
+        {
+          startedDateTime: '2026-12-06T09:00:00.000+07:00',
+          time: 123,
+          request: {
+            method: 'GET',
+            url: 'https://api.contoh.com/profil?token=rahasia123456',
+            httpVersion: 'HTTP/1.1',
+            headers: [
+              { name: 'Authorization', value: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0' },
+            ],
+            cookies: [],
+            queryString: [],
+          },
+          response: {
+            status: 200,
+            statusText: 'OK',
+            headers: [
+              { name: 'Set-Cookie', value: 'sid=abc123; Path=/; HttpOnly' },
+              { name: 'Content-Type', value: 'application/json' },
+            ],
+            cookies: [],
+            content: { size: 42, mimeType: 'application/json', text: '{"ok":true}' },
+          },
+          timings: { wait: 100 },
+        },
+      ],
+    },
+  }, null, 2);
+
+  function initHarAudit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="har-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#har-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const entriesBox = root.querySelector<HTMLElement>('[data-har-entries]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#har-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#har-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#har-file-meta')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('#har-run')!;
+    const inspectBodies = root.querySelector<HTMLInputElement>('#har-inspect-bodies')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastBytes: Uint8Array | null = null;
+
+    const runner = createSecCoreRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, entriesBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return; // hasil usang
+      if (!res.ok || !res.report) {
+        setStatus('err', res?.message ?? 'Audit gagal.');
+        showEmpty(res?.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const entries = typeof res.report.metadata?.entries === 'number' ? res.report.metadata.entries : 0;
+      setStatus('ok', `${entries} entri · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderHarTable(entriesBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    function runAudit() {
+      const opts = { inspectBodies: inspectBodies.checked };
+      setStatus('idle', 'Memproses…');
+      runBtn.disabled = true;
+      if (lastBytes) {
+        void runner.runBytes('har-audit', lastBytes, opts).then(onResult);
+        return;
+      }
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel atau jatuhkan berkas .har lalu tekan Periksa.');
+        runBtn.disabled = false;
+        return;
+      }
+      void runner.run('har-audit', text, opts).then(onResult);
+    }
+    runBtn.addEventListener('click', runAudit);
+    dropBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa HAR.]`);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (!f) return;
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa HAR.]`);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+    });
+  }
+  initHarAudit();
+  document.addEventListener('astro:page-load', initHarAudit);
+</script>

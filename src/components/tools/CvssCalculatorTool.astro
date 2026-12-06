@@ -1,0 +1,300 @@
+---
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="cvss-calculator">
+  <div class="dev-grid">
+    <section aria-label="Pemilih metrik CVSS">
+      <div class="dev-field">
+        <span class="dev-seg" role="group" aria-label="Versi CVSS">
+          <button type="button" class="dev-seg-btn" id="cvss-ver-40" aria-pressed="true">CVSS v4.0</button>
+          <button type="button" class="dev-seg-btn" id="cvss-ver-31" aria-pressed="false">CVSS v3.1</button>
+        </span>
+        <span class="dev-seg" role="group" aria-label="Mode input">
+          <button type="button" class="dev-seg-btn" id="cvss-mode-build" aria-pressed="true">Bangun vektor</button>
+          <button type="button" class="dev-seg-btn" id="cvss-mode-paste" aria-pressed="false">Tempel vektor</button>
+        </span>
+      </div>
+      <div id="cvss-paste-field" class="dev-field mt-3" hidden>
+        <label>String vektor CVSS
+          <input id="cvss-vector-input" type="text" class="field-input font-mono" placeholder="CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H" aria-label="String vektor CVSS" />
+        </label>
+        <button id="cvss-apply-vector" type="button" class="btn btn-primary mt-2">Terapkan ke pemilih metrik</button>
+        <p class="dev-pane-meta">Vektor harus dalam urutan metrik kanonis FIRST — pemilih di bawah selalu menyusunnya dengan benar.</p>
+      </div>
+      <div id="cvss-metric-groups" class="flex flex-col gap-4 mt-3"></div>
+      <div class="dev-field mt-3">
+        <label>String vektor (dibangun otomatis)
+          <input id="cvss-vector-out" type="text" class="field-input font-mono" readonly aria-label="String vektor hasil" />
+        </label>
+        <div class="flex gap-2 mt-2">
+          <button id="cvss-copy-vector" type="button" class="btn btn-sm sec-copy">Salin vektor</button>
+          <button id="cvss-copy-md" type="button" class="btn btn-sm sec-copy">Salin ringkasan Markdown</button>
+          <button id="cvss-reset" type="button" class="btn btn-sm btn-ghost">Contoh skor maksimum</button>
+        </div>
+      </div>
+      <p class="dev-pane-meta">Skor dihitung lokal oleh pustaka resmi pandatix/go-cvss v0.6.4 (WebAssembly TinyGo) — rumus CVSS tidak ditulis ulang. Tidak ada yang diunggah.</p>
+      <button id="cvss-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil CVSS">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="cvss-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Skor CVSS">
+          <h3 class="sec-findings-head">Skor CVSS</h3>
+          <div data-cvss-gauge><p class="sec-empty">Pilih metrik di sebelah kiri — skor dihitung langsung.</p></div>
+        </section>
+        <AuditScoreCard />
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
+  import { CVSS40_DEFAULT_VECTOR, CVSS31_DEFAULT_VECTOR, metricsFor, buildVector, parseVectorToValues, GROUP_LABEL } from '../../lib/sec-pipeline/cvss-metrics';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  type Version = '40' | '31';
+
+  const RATING_CLASS: Record<string, string> = {
+    NONE: 'sec-grade-a', LOW: 'sec-grade-b', MEDIUM: 'sec-grade-c', HIGH: 'sec-grade-d', CRITICAL: 'sec-grade-f',
+  };
+  const RATING_LABEL: Record<string, string> = {
+    NONE: 'Tidak ada', LOW: 'Rendah', MEDIUM: 'Sedang', HIGH: 'Tinggi', CRITICAL: 'Kritis',
+  };
+
+  function initCvssCalculator() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="cvss-calculator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#cvss-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const gaugeBox = root.querySelector<HTMLElement>('[data-cvss-gauge]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const groupsBox = root.querySelector<HTMLElement>('#cvss-metric-groups')!;
+    const vectorOut = root.querySelector<HTMLInputElement>('#cvss-vector-out')!;
+    const vectorInput = root.querySelector<HTMLInputElement>('#cvss-vector-input')!;
+    const pasteField = root.querySelector<HTMLElement>('#cvss-paste-field')!;
+    const ver40Btn = root.querySelector<HTMLButtonElement>('#cvss-ver-40')!;
+    const ver31Btn = root.querySelector<HTMLButtonElement>('#cvss-ver-31')!;
+    const modeBuildBtn = root.querySelector<HTMLButtonElement>('#cvss-mode-build')!;
+    const modePasteBtn = root.querySelector<HTMLButtonElement>('#cvss-mode-paste')!;
+    const applyBtn = root.querySelector<HTMLButtonElement>('#cvss-apply-vector')!;
+    const copyVectorBtn = root.querySelector<HTMLButtonElement>('#cvss-copy-vector')!;
+    const copyMdBtn = root.querySelector<HTMLButtonElement>('#cvss-copy-md')!;
+    const resetBtn = root.querySelector<HTMLButtonElement>('#cvss-reset')!;
+
+    let version: Version = '40';
+    let values: Record<string, string> = {};
+    let lastReport: SecAuditReport | undefined;
+    let lastVector = '';
+    const runner = createSecRunner();
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+
+    function defaultsFor(v: Version): Record<string, string> {
+      const vec = v === '40' ? CVSS40_DEFAULT_VECTOR : CVSS31_DEFAULT_VECTOR;
+      return parseVectorToValues(v, vec) ?? {};
+    }
+
+    function renderGroups() {
+      groupsBox.replaceChildren();
+      const groups: Array<'base' | 'threat' | 'temporal' | 'environmental' | 'supplemental'> =
+        version === '40'
+          ? ['base', 'threat', 'environmental', 'supplemental']
+          : ['base', 'temporal', 'environmental'];
+      for (const g of groups) {
+        const metrics = metricsFor(version).filter((m) => m.group === g);
+        if (!metrics.length) continue;
+        const card = document.createElement('section');
+        card.className = 'sec-card';
+        card.setAttribute('aria-label', GROUP_LABEL[g]);
+        const head = document.createElement('h3');
+        head.className = 'sec-findings-head';
+        head.textContent = GROUP_LABEL[g];
+        card.appendChild(head);
+        for (const m of metrics) {
+          const field = document.createElement('div');
+          field.className = 'dev-field';
+          const label = document.createElement('label');
+          label.textContent = `${m.abbr} — ${m.name}`;
+          const select = document.createElement('select');
+          select.className = 'field-select';
+          select.setAttribute('aria-label', `${m.abbr} ${m.name}`);
+          select.dataset.metric = m.abbr;
+          for (const opt of m.options) {
+            const o = document.createElement('option');
+            o.value = opt.value;
+            o.textContent = `${opt.value} — ${opt.label}`;
+            if (opt.hint) o.title = opt.hint;
+            select.appendChild(o);
+          }
+          select.value = values[m.abbr] ?? (m.required ? m.options[0].value : 'X');
+          select.addEventListener('change', () => {
+            values[m.abbr] = select.value;
+            void compute();
+          });
+          label.appendChild(select);
+          field.appendChild(label);
+          const hint = m.options.find((o) => o.value === select.value)?.hint;
+          if (hint) {
+            const p = document.createElement('p');
+            p.className = 'dev-pane-meta';
+            p.textContent = hint;
+            field.appendChild(p);
+          }
+          card.appendChild(field);
+        }
+        groupsBox.appendChild(card);
+      }
+    }
+
+    function renderGauge(report: SecAuditReport) {
+      gaugeBox.replaceChildren();
+      const meta = report.metadata as Record<string, unknown>;
+      const score = String(meta.score ?? '—');
+      const rating = String(meta.rating ?? 'NONE');
+      const vector = String(meta.vector ?? lastVector);
+      const wrap = document.createElement('div');
+      wrap.className = 'sec-score';
+      const badge = document.createElement('div');
+      badge.className = `sec-grade ${RATING_CLASS[rating] ?? 'sec-grade-f'}`;
+      badge.textContent = score;
+      wrap.appendChild(badge);
+      const m = document.createElement('div');
+      m.className = 'sec-score-meta';
+      const num = document.createElement('div');
+      num.className = 'sec-score-num';
+      num.textContent = `${score} / 10.0 — ${RATING_LABEL[rating] ?? rating}`;
+      m.appendChild(num);
+      const sub = document.createElement('div');
+      sub.className = 'sec-score-sub';
+      const nom = meta.nomenclature ? `Nomenklatur ${String(meta.nomenclature)} · ` : '';
+      sub.textContent = `${nom}CVSS v${String(meta.version ?? (version === '40' ? '4.0' : '3.1'))} · dihitung pustaka resmi pandatix/go-cvss v0.6.4`;
+      m.appendChild(sub);
+      const vec = document.createElement('div');
+      vec.className = 'sec-score-sub font-mono';
+      vec.style.wordBreak = 'break-all';
+      vec.textContent = vector;
+      m.appendChild(vec);
+      wrap.appendChild(m);
+      gaugeBox.appendChild(wrap);
+    }
+
+    function showEmpty(message: string) {
+      gaugeBox.replaceChildren();
+      const p = document.createElement('p');
+      p.className = 'sec-empty';
+      p.textContent = message;
+      gaugeBox.appendChild(p);
+      for (const box of [scoreBox, findingsBox]) {
+        box.replaceChildren();
+        const q = document.createElement('p');
+        q.className = 'sec-empty';
+        q.textContent = message;
+        box.appendChild(q);
+      }
+      exportBox.replaceChildren();
+    }
+
+    function markdownSummary(report: SecAuditReport): string {
+      const meta = report.metadata as Record<string, unknown>;
+      const lines = [
+        `**CVSS v${String(meta.version ?? '')} — Skor ${String(meta.score ?? '')} (${String(meta.rating ?? '')})**`,
+        '',
+        `- Vektor: \`${String(meta.vector ?? '')}\``,
+      ];
+      if (meta.nomenclature) lines.push(`- Nomenklatur: ${String(meta.nomenclature)}`);
+      lines.push(`- Rating: ${String(meta.rating ?? '')} (${RATING_LABEL[String(meta.rating ?? '')] ?? ''})`);
+      lines.push('', '_Dihitung lokal dengan pustaka resmi pandatix/go-cvss v0.6.4 (free-toolkits)._');
+      return lines.join('\n');
+    }
+
+    function onResult(res: SecJobResponse) {
+      if (!res.ok || !res.report) {
+        setStatus('err', res.message ?? 'Gagal menghitung skor.');
+        showEmpty(res.message ?? 'Gagal menghitung skor.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      setStatus('ok', `Skor dihitung · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderGauge(res.report);
+      renderScoreCard(scoreBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+
+    async function compute() {
+      const vector = buildVector(version, values);
+      lastVector = vector;
+      vectorOut.value = vector;
+      setStatus('idle', 'Memproses…');
+      const res = await runner.run('cvss-calc', vector, { version });
+      if (res) onResult(res);
+    }
+
+    function setVersion(v: Version) {
+      version = v;
+      ver40Btn.setAttribute('aria-pressed', String(v === '40'));
+      ver31Btn.setAttribute('aria-pressed', String(v === '31'));
+      values = defaultsFor(v);
+      renderGroups();
+      void compute();
+    }
+
+    function setMode(paste: boolean) {
+      modeBuildBtn.setAttribute('aria-pressed', String(!paste));
+      modePasteBtn.setAttribute('aria-pressed', String(paste));
+      pasteField.hidden = !paste;
+      if (paste) vectorInput.value = lastVector;
+    }
+
+    ver40Btn.addEventListener('click', () => setVersion('40'));
+    ver31Btn.addEventListener('click', () => setVersion('31'));
+    modeBuildBtn.addEventListener('click', () => setMode(false));
+    modePasteBtn.addEventListener('click', () => setMode(true));
+    applyBtn.addEventListener('click', () => {
+      const parsed = parseVectorToValues(version, vectorInput.value);
+      if (!parsed) {
+        setStatus('err', 'Vektor tidak valid — periksa awalan (CVSS:4.0 / CVSS:3.1), urutan metrik kanonis, dan nilai tiap metrik.');
+        return;
+      }
+      values = parsed;
+      renderGroups();
+      void compute();
+    });
+    copyVectorBtn.addEventListener('click', async () => {
+      await copyText(lastVector);
+      setStatus('ok', 'Vektor disalin.');
+    });
+    copyMdBtn.addEventListener('click', async () => {
+      if (!lastReport) return;
+      await copyText(markdownSummary(lastReport));
+      setStatus('ok', 'Ringkasan Markdown disalin.');
+    });
+    resetBtn.addEventListener('click', () => {
+      values = defaultsFor(version);
+      renderGroups();
+      void compute();
+    });
+
+    values = defaultsFor('40');
+    renderGroups();
+    void compute();
+  }
+  initCvssCalculator();
+  document.addEventListener('astro:page-load', initCvssCalculator);
+</script>

@@ -15,6 +15,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Keuangan': ['#14b8a6', '#059669'], // teal-500 -> emerald-600
   'Audio & Media': ['#8b5cf6', '#9333ea'], // violet-500 -> purple-600
   'Developer, Kode & Format Data': ['#475569', '#1e40af'], // slate-600 -> blue-800 (editor kode)
+  'Audit Keamanan Defensif & AppSec': ['#b91c1c', '#9f1239'], // red-700 -> rose-700 (perisai keamanan)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -97,6 +98,26 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'json-toml': ['#f59e0b', '#84cc16'], // amber-500 -> lime-500 (konfigurasi kunci-nilai)
   'json-schema-validator': ['#db2777', '#9333ea'], // pink-600 -> purple-600 (segel validasi)
   'openapi-validator': ['#059669', '#0284c7'], // emerald-600 -> sky-600 (peta endpoint)
+  'headers-audit': ['#dc2626', '#991b1b'], // red-600 -> red-800 (perisai header)
+  'csp-evaluator': ['#7c3aed', '#be185d'], // violet-600 -> pink-700 (kebijakan skrip)
+  'cookie-audit': ['#b45309', '#92400e'], // amber-700 -> amber-800 (kuki panggang)
+  'cors-check': ['#1d4ed8', '#1e3a8a'], // blue-700 -> blue-900 (jaringan lintas origin)
+  'sri-hash': ['#15803d', '#166534'], // green-700 -> green-800 (segel integritas)
+  'secret-scan': ['#be123c', '#881337'], // rose-700 -> rose-900 (kunci tersembunyi)
+  'pii-redact': ['#0f766e', '#134e4a'], // teal-700 -> teal-900 (sensor hitam)
+  'email-auth': ['#1e40af', '#172554'], // blue-800 -> blue-950 (surat tersegel)
+  'security-txt': ['#a16207', '#713f12'], // yellow-700 -> yellow-900 (papan pengumuman)
+  'webserver-audit': ['#9f1239', '#4c0519'], // rose-800 -> rose-950 (menara server)
+  'dockerfile-audit': ['#0369a1', '#0c4a6e'], // sky-700 -> sky-900 (lapisan kontainer)
+  'har-security-auditor': ['#831843', '#500724'], // pink-900 -> pink-950 (rekaman lalu lintas)
+  'sourcemap-exposure-inspector': ['#365314', '#1a2e05'], // lime-900 -> lime-950 (peta kode)
+  'sbom-hygiene-auditor': ['#312e81', '#1e1b4b'], // indigo-900 -> indigo-950 (daftar komponen)
+  'lockfile-hygiene-inspector': ['#581c87', '#3b0764'], // purple-900 -> purple-950 (rantai dependensi)
+  'x509-cert-auditor': ['#14532d', '#052e16'], // green-900 -> green-950 (segel sertifikat)
+  'saml-xml-inspector': ['#7c2d12', '#431407'], // orange-900 -> orange-950 (identitas federasi)
+  'oauth-pkce-inspector': ['#1e1b4b', '#0f172a'], // indigo-950 -> slate-900 (kunci identitas)
+  'cvss-v4-calculator': ['#7f1d1d', '#450a0a'], // red-900 -> red-950 (skor risiko)
+  'owasp-asvs-checklist': ['#064e3b', '#022c22'], // emerald-900 -> emerald-950 (daftar periksa)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -137,8 +158,12 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
     'File tidak pernah diunggah: hash dihitung di perangkatmu dan hasilnya bisa langsung disalin.',
   ],
   'Developer, Kode & Format Data': [
-    '16 tool gratis untuk bekerja dengan JSON, SQL, regex, JWT, Markdown, dan teks kode langsung di browser: format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; uji kueri JSONPath RFC 9535; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; encode/decode HTML entities; format SQL 19 dialek; rapikan HTML, CSS, JS, dan TS dengan Prettier; uji regex dua mesin (ECMAScript dan RE2); decode dan verifikasi JWT; bandingkan teks, uraikan cron, dan konversi cURL; serta tulis Markdown dengan pratinjau HTML langsung.',
-    'Semua tool di kategori ini diproses secara lokal — WebAssembly TinyGo (dev-lite) untuk JSON, regex RE2, dan diff; sql-formatter, Prettier, jose, marked, dan DOMPurify berjalan di Web Worker — data yang kamu tempel tidak pernah diunggah ke server mana pun.',
+    '20 tool gratis untuk bekerja dengan JSON, YAML, TOML, SQL, regex, JWT, Markdown, dan teks kode langsung di browser: format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; konversi JSON↔YAML dan JSON↔TOML; validasi JSON Schema dan dokumen OpenAPI; uji kueri JSONPath RFC 9535; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; encode/decode HTML entities; format SQL 19 dialek; rapikan HTML, CSS, JS, dan TS dengan Prettier; uji regex dua mesin (ECMAScript dan RE2); decode dan verifikasi JWT; bandingkan teks, uraikan cron, dan konversi cURL; serta tulis Markdown dengan pratinjau HTML langsung.',
+    'Semua tool di kategori ini diproses secara lokal — WebAssembly TinyGo (dev-lite) untuk JSON, regex RE2, dan diff; modul Go (dev-schema dan dev-openapi) untuk YAML, TOML, JSON Schema, minify, dan OpenAPI; sql-formatter, Prettier, jose, marked, dan DOMPurify berjalan di Web Worker — data yang kamu tempel tidak pernah diunggah ke server mana pun.',
+  ],
+  'Audit Keamanan Defensif & AppSec': [
+    '20 tool gratis untuk mengaudit keamanan aplikasi web langsung di browser: nilai header keamanan respons HTTP (CSP, HSTS, X-Content-Type-Options, dan lainnya) dengan skor A+ sampai F; evaluasi Content-Security-Policy dengan mesin Google csp_evaluator lengkap dengan peringatan bypass allowlist; periksa flag Secure, HttpOnly, dan SameSite pada cookie beserta aturan prefix __Host- dan __Secure-; simulasikan konfigurasi CORS dan deteksi misconfig berbahaya; buat dan verifikasi hash Subresource Integrity (SHA-256/384/512) untuk skrip dan stylesheet pihak ketiga; pindai kode dan file .env untuk 70+ pola secret dengan nilai tersamar; redaksi PII dan secret dari log dengan pratinjau diff; audit record SPF, DMARC (RFC 9989), DKIM, dan MTA-STS; buat dan validasi security.txt (RFC 9116); audit konfigurasi Nginx, _headers, dan vercel.json; audit Dockerfile dan Compose dengan CIS Docker Bench; audit berkas .har secara streaming; petakan stack trace ke kode sumber lewat .map; audit SBOM CycloneDX dan SPDX; periksa lockfile npm, pnpm, go.sum, dan requirements.txt; periksa sertifikat dan rantai X.509/PEM; dekode dan periksa respons SAML 2.0; audit URL authorization OAuth 2.0/OIDC dan buat pasangan PKCE S256; hitung skor CVSS v4.0 dan v3.1 resmi; serta kerjakan checklist OWASP ASVS 5.0.0 (345 item, 17 bab).',
+    'Semua tool di kategori ini bersifat defensif — mengaudit konfigurasi milikmu sendiri, bukan menyerang situs orang lain — dan diproses sepenuhnya lokal: header, cookie, dan konten yang kamu tempel tidak pernah diunggah ke server mana pun. Laporan bisa diekspor sebagai JSON, Markdown, atau CSV.',
   ],
 };
 

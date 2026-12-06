@@ -1,0 +1,147 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="sbom-audit">
+  <div class="dev-grid">
+    <section aria-label="Input SBOM">
+      <CodePane id="sbom-input" label="Berkas SBOM (CycloneDX / SPDX)" placeholder={'Tempel isi berkas SBOM (JSON atau XML) — atau jatuhkan berkas di bawah.'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="sbom-drop" aria-label="Jatuhkan berkas SBOM atau klik untuk memilih berkas">Jatuhkan berkas SBOM di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="sbom-file" accept=".json,.xml,.spdx,.cdx" hidden tabindex="-1" aria-hidden="true" />
+        <span id="sbom-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <p class="dev-pane-meta">Mendukung CycloneDX (JSON/XML), SPDX 2.x (JSON/Tag-Value), dan SPDX 3.0 (JSON-LD). Memeriksa lisensi hilang/copyleft, hash hilang/lemah (MD5/SHA-1), dan duplikat komponen. Tanpa pemeriksaan CVE live — semua offline. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
+      <button id="sbom-run" type="button" class="btn btn-primary mt-3">Periksa SBOM</button>
+    </section>
+    <section aria-label="Hasil audit SBOM">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil audit</span>
+        <span id="sbom-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <AuditScoreCard />
+        <section class="sec-card" aria-label="Komponen SBOM">
+          <h3 class="sec-findings-head">Komponen &amp; lisensi</h3>
+          <div data-sbom-tree><p class="sec-empty">Belum ada hasil — tempel atau jatuhkan berkas SBOM lalu tekan Periksa.</p></div>
+        </section>
+        <FindingsList />
+        <ExportReportBar />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecCoreRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderScoreCard, renderFindings, renderSbomTree, initExportBar } from '../../lib/sec-pipeline/render';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE = JSON.stringify({
+    bomFormat: 'CycloneDX',
+    specVersion: '1.6',
+    version: 1,
+    metadata: { timestamp: '2026-12-06T09:00:00Z' },
+    components: [
+      { type: 'library', 'bom-ref': 'pkg:npm/lodash@4.17.21', name: 'lodash', version: '4.17.21', purl: 'pkg:npm/lodash@4.17.21', licenses: [{ license: { id: 'MIT' } }], hashes: [{ alg: 'SHA-256', content: '679591c8b76f5c33c5b6b3b1b2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2' }] },
+      { type: 'library', 'bom-ref': 'pkg:npm/left-pad@1.3.0', name: 'left-pad', version: '1.3.0', purl: 'pkg:npm/left-pad@1.3.0', licenses: [{ license: { id: 'WTFPL' } }], hashes: [{ alg: 'MD5', content: 'd41d8cd98f00b204e9800998ecf8427e' }] },
+      { type: 'library', 'bom-ref': 'pkg:npm/vue@3.4.0', name: 'vue', version: '3.4.0', purl: 'pkg:npm/vue@3.4.0', licenses: [{ license: { id: 'MIT' } }] },
+    ],
+  }, null, 2);
+
+  function initSbomAudit() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="sbom-audit"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#sbom-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const treeBox = root.querySelector<HTMLElement>('[data-sbom-tree]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#sbom-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#sbom-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#sbom-file-meta')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('#sbom-run')!;
+    let lastReport: SecAuditReport | undefined;
+    let lastBytes: Uint8Array | null = null;
+
+    const runner = createSecCoreRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      for (const box of [scoreBox, findingsBox, treeBox]) {
+        box.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = message;
+        box.appendChild(p);
+      }
+      exportBox.replaceChildren();
+    }
+    function onResult(res: SecJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.report) {
+        setStatus('err', res?.message ?? 'Audit gagal.');
+        showEmpty(res?.message ?? 'Audit gagal.');
+        lastReport = undefined;
+        return;
+      }
+      lastReport = res.report;
+      const total = typeof res.report.metadata?.total === 'number' ? res.report.metadata.total : 0;
+      setStatus('ok', `${total} komponen · ${String(res.report.metadata?.format ?? '')} · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderScoreCard(scoreBox, res.report);
+      renderSbomTree(treeBox, res.report);
+      renderFindings(findingsBox, res.report);
+      initExportBar(exportBox, () => lastReport);
+    }
+    function runAudit() {
+      setStatus('idle', 'Memproses…');
+      runBtn.disabled = true;
+      if (lastBytes) {
+        void runner.runBytes('sbom-audit', lastBytes, {}).then(onResult);
+        return;
+      }
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel atau jatuhkan berkas SBOM lalu tekan Periksa.');
+        runBtn.disabled = false;
+        return;
+      }
+      void runner.run('sbom-audit', text, {}).then(onResult);
+    }
+    runBtn.addEventListener('click', runAudit);
+    dropBtn.addEventListener('click', () => fileInput.click());
+    const loadFile = async (f: File) => {
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa SBOM.]`);
+    };
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      await loadFile(f);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await loadFile(f);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+    });
+  }
+  initSbomAudit();
+  document.addEventListener('astro:page-load', initSbomAudit);
+</script>

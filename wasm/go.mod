@@ -3,19 +3,23 @@ module fee-toolkits/wasm
 go 1.27
 
 require (
+	github.com/CycloneDX/cyclonedx-go v0.12.0
 	github.com/adhocore/gronx v1.20.14
+	github.com/pandatix/go-cvss v0.6.4
 	github.com/pb33f/libopenapi v0.45.0
 	github.com/pb33f/libopenapi-validator v0.16.2
 	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/sergi/go-diff v1.4.5
+	github.com/spdx/tools-golang v0.5.7
 	github.com/tdewolff/minify/v2 v2.25.0
 	github.com/theory/jsonpath v0.13.1
 	go.yaml.in/yaml/v4 v4.0.0
 )
 
 require (
+	github.com/anchore/go-struct-converter v0.1.0 // indirect
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/basgys/goxml2json v1.1.1-0.20231018121955-e66ee54ceaad // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect

@@ -1,0 +1,276 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import AuditScoreCard from '../security/AuditScoreCard.astro';
+import FindingsList from '../security/FindingsList.astro';
+import ExportReportBar from '../security/ExportReportBar.astro';
+---
+<div data-sec-tool="sourcemap-inspector">
+  <div class="dev-grid">
+    <section aria-label="Input stack trace dan source map">
+      <CodePane id="trace-input" label="Stack trace (hasil build)" placeholder={'Tempel stack trace dari konsol atau log error — mis. "at fetchProfil (https://contoh.dev/app.min.js:2:15)".'} rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="trace-map-drop" aria-label="Jatuhkan berkas .map atau klik untuk memilih berkas">Jatuhkan berkas .map di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="trace-map-file" accept=".map,application/json" hidden tabindex="-1" aria-hidden="true" />
+        <span id="trace-map-meta" class="dev-pane-meta"></span>
+      </div>
+      <section class="sec-card mt-3" aria-label="Berkas sumber di dalam .map">
+        <h3 class="sec-findings-head">Berkas sumber di dalam .map</h3>
+        <div data-trace-sources><p class="sec-empty">Belum ada .map — unggah berkas .map atau klik Contoh.</p></div>
+      </section>
+      <p class="dev-pane-meta">Source map dibaca lokal dengan @jridgewell/trace-mapping (lazy, 0 KB di halaman lain). Kode sumber yang diekstrak dari .map ikut dipindai secret-nya dengan sec-lite (RE2 + entropi Shannon); nilai tersamar secara default. Tidak ada yang diunggah atau disimpan.</p>
+      <button id="trace-run" type="button" class="btn btn-primary mt-3">Petakan stack trace</button>
+    </section>
+    <section aria-label="Hasil pemetaan">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil pemetaan</span>
+        <span id="trace-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Frame yang terpetakan">
+          <h3 class="sec-findings-head">Frame yang terpetakan</h3>
+          <div data-trace-frames><p class="sec-empty">Belum ada hasil — tempel stack trace, unggah .map, lalu tekan Petakan.</p></div>
+        </section>
+        <section class="sec-card" aria-label="Cuplikan kode sumber">
+          <h3 class="sec-findings-head">Cuplikan kode sumber</h3>
+          <div data-trace-snippet><p class="sec-empty">Klik lokasi asli pada tabel frame untuk melihat cuplikan kode sumbernya.</p></div>
+        </section>
+        <section class="sec-card" aria-label="Secret di kode sumber">
+          <h3 class="sec-findings-head">Secret di kode sumber (sec-lite)</h3>
+          <div data-trace-secrets><p class="sec-empty">Kode sumber dari .map dipindai secret-nya saat pemetaan berjalan.</p></div>
+          <div class="mt-3"><AuditScoreCard /></div>
+          <div class="mt-3"><FindingsList /></div>
+          <div class="mt-3"><ExportReportBar /></div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSecRunner, formatMs } from '../../lib/sec-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderTraceFrames, renderSecretMatches, renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
+  import { parseStackFrames, loadTraceMap, mapFrames, getSourceContent } from '../../lib/sec-pipeline/sourcemap-client';
+  import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
+
+  const SAMPLE_TRACE = [
+    'Error: Gagal memuat data',
+    '    at fetchProfil (https://contoh.dev/app.min.js:2:15)',
+    '    at muatHalaman (https://contoh.dev/app.min.js:3:8)',
+    '    at HTMLButtonElement.onclick (https://contoh.dev/app.min.js:4:3)',
+  ].join('\n');
+
+  // .map contoh (sintetis): mappings "AAAA;AACA;…" memetakan baris hasil
+  // build 1–5 ke baris sumber 1–5 (VLQ: A=0, C=+1 pada original line).
+  const SAMPLE_MAP = {
+    version: 3,
+    file: 'app.min.js',
+    sources: ['src/app.ts'],
+    sourcesContent: [[
+      'async function fetchProfil() {',
+      "  const res = await fetch('/api/profil');",
+      '  return res.json();',
+      '}',
+      '',
+      'function muatHalaman() {',
+      '  fetchProfil().then(tampilkan);',
+      '}',
+      '',
+      "button.addEventListener('click', muatHalaman);",
+    ].join('\n')],
+    names: [],
+    mappings: 'AAAA;AACA;AACA;AACA;AACA',
+  };
+
+  function initTraceInspector() {
+    const root = document.querySelector<HTMLElement>('[data-sec-tool="sourcemap-inspector"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#trace-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const framesBox = root.querySelector<HTMLElement>('[data-trace-frames]')!;
+    const snippetBox = root.querySelector<HTMLElement>('[data-trace-snippet]')!;
+    const secretsBox = root.querySelector<HTMLElement>('[data-trace-secrets]')!;
+    const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
+    const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
+    const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const sourcesBox = root.querySelector<HTMLElement>('[data-trace-sources]')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#trace-map-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#trace-map-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#trace-map-meta')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('#trace-run')!;
+    let lastReport: SecAuditReport | undefined;
+    let mapHandle: { handle: import('../../lib/sec-pipeline/sourcemap-client').TraceMapHandle; map: unknown } | null = null;
+    let lastScanInput = '';
+
+    const liteRunner = createSecRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(box: HTMLElement, message: string) {
+      box.replaceChildren();
+      const p = document.createElement('p');
+      p.className = 'sec-empty';
+      p.textContent = message;
+      box.appendChild(p);
+    }
+    function renderSources() {
+      sourcesBox.replaceChildren();
+      if (!mapHandle) {
+        showEmpty(sourcesBox, 'Belum ada .map — unggah berkas .map atau klik Contoh.');
+        return;
+      }
+      const list = document.createElement('div');
+      list.className = 'sec-tree';
+      for (const s of mapHandle.handle.sources) {
+        const row = document.createElement('div');
+        row.className = 'sec-tree-row';
+        const name = document.createElement('span');
+        name.className = 'sec-tree-dir';
+        name.textContent = s.source;
+        row.appendChild(name);
+        const vals = document.createElement('span');
+        vals.className = 'sec-tree-vals';
+        vals.textContent = s.hasContent ? `sumber tersedia (${s.contentLength.toLocaleString('id-ID')} karakter)` : 'tanpa sourcesContent';
+        row.appendChild(vals);
+        list.appendChild(row);
+      }
+      sourcesBox.appendChild(list);
+    }
+    async function loadMapText(text: string, label: string) {
+      try {
+        mapHandle = await loadTraceMap(text);
+        fileMeta.textContent = label;
+        renderSources();
+      } catch {
+        mapHandle = null;
+        fileMeta.textContent = 'Berkas .map tidak valid.';
+        renderSources();
+      }
+    }
+    function showSnippet(source: string, line: number, column: number) {
+      void (async () => {
+        if (!mapHandle) return;
+        const content = await getSourceContent(mapHandle.map, source);
+        snippetBox.replaceChildren();
+        if (content === null) {
+          showEmpty(snippetBox, `Sumber "${source}" tidak menyertakan sourcesContent di .map.`);
+          return;
+        }
+        const lines = content.split('\n');
+        const head = document.createElement('div');
+        head.className = 'sec-findings-head';
+        head.textContent = `${source}:${line}:${column}`;
+        snippetBox.appendChild(head);
+        const pre = document.createElement('div');
+        pre.className = 'sec-snippet';
+        const start = Math.max(1, line - 3);
+        const end = Math.min(lines.length, line + 3);
+        for (let i = start; i <= end; i++) {
+          const row = document.createElement('div');
+          row.className = 'sec-snippet-line' + (i === line ? ' sec-snippet-hl' : '');
+          const no = document.createElement('span');
+          no.className = 'sec-snippet-no';
+          no.textContent = String(i);
+          row.appendChild(no);
+          const code = document.createElement('span');
+          code.textContent = lines[i - 1] ?? '';
+          row.appendChild(code);
+          pre.appendChild(row);
+        }
+        snippetBox.appendChild(pre);
+      })();
+    }
+    async function runMapping() {
+      const trace = pane.getValue();
+      const frames = parseStackFrames(trace);
+      if (frames.length === 0) {
+        setStatus('err', 'Tidak ada frame stack trace yang dikenali.');
+        showEmpty(framesBox, 'Tempel stack trace dengan format "at nama (url:baris:kolom)" lalu tekan Petakan.');
+        runBtn.disabled = false;
+        return;
+      }
+      if (!mapHandle) {
+        setStatus('err', 'Belum ada .map — unggah berkas .map atau klik Contoh.');
+        showEmpty(framesBox, 'Unggah berkas .map (.js.map) agar frame bisa dipetakan ke kode sumber.');
+        runBtn.disabled = false;
+        return;
+      }
+      setStatus('idle', 'Memetakan…');
+      runBtn.disabled = true;
+      const started = Date.now();
+      try {
+        const mapped = await mapFrames(mapHandle.map, frames);
+        const count = mapped.filter((f) => f.mapped).length;
+        setStatus('ok', `${mapped.length} frame · ${count} terpetakan · ${formatMs(Date.now() - started)}`);
+        renderTraceFrames(framesBox, mapped, ({ source, line, column }) => showSnippet(source, line, column));
+      } catch {
+        setStatus('err', 'Pemetaan gagal — periksa isi .map.');
+        showEmpty(framesBox, 'Pemetaan gagal. Pastikan berkas .map valid (JSON Source Map v3).');
+        runBtn.disabled = false;
+        return;
+      }
+      // Pindai secret di kode sumber yang diekstrak dari .map (sec-lite).
+      try {
+        const parts: string[] = [];
+        let total = 0;
+        for (const s of mapHandle.handle.sources) {
+          if (!s.hasContent) continue;
+          const content = await getSourceContent(mapHandle.map, s.source);
+          if (!content) continue;
+          if (total + content.length > 2 * 1024 * 1024) break;
+          total += content.length;
+          parts.push(`// ===== ${s.source} =====\n${content}`);
+        }
+        if (parts.length === 0) {
+          showEmpty(secretsBox, 'Tidak ada sourcesContent di .map — tidak ada kode sumber untuk dipindai.');
+        } else {
+          lastScanInput = parts.join('\n');
+          const res: SecJobResponse | null = await liteRunner.run('secret-scan', lastScanInput, {});
+          if (res?.ok && res.report) {
+            lastReport = res.report;
+            renderSecretMatches(secretsBox, res.report, lastScanInput);
+            renderScoreCard(scoreBox, res.report);
+            renderFindings(findingsBox, res.report);
+            initExportBar(exportBox, () => lastReport);
+          } else {
+            showEmpty(secretsBox, res?.message ?? 'Pemindaian secret gagal.');
+          }
+        }
+      } catch {
+        showEmpty(secretsBox, 'Pemindaian secret gagal.');
+      }
+      runBtn.disabled = false;
+    }
+    runBtn.addEventListener('click', () => { void runMapping(); });
+    dropBtn.addEventListener('click', () => fileInput.click());
+    const loadFile = async (f: File) => {
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      await loadMapText(await f.text(), `${f.name} · ${f.size.toLocaleString('id-ID')} B`);
+    };
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      await loadFile(f);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await loadFile(f);
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE_TRACE,
+      onInput: () => {},
+    });
+    // Tombol Contoh CodePane mengisi trace; muat juga .map contohnya.
+    root.querySelector('[data-action="sample"]')?.addEventListener('click', () => {
+      void loadMapText(JSON.stringify(SAMPLE_MAP), 'app.min.js.map (contoh)');
+    });
+  }
+  initTraceInspector();
+  document.addEventListener('astro:page-load', initTraceInspector);
+</script>
