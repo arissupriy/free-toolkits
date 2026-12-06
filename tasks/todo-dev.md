@@ -51,13 +51,13 @@ verifikasi ulang di awal tiap sprint sebelum pin.
 - [x] Smoke §7: ReDoS → TIMEOUT_REDOS ≤1,5 dtk; XSS #53 → 0 eksekusi; JWT alg:none ditolak; Network 0 request keluar; build hijau
 
 ## Sprint DEV-4 — Modul dev-schema (Go 1.27.4)
-- [ ] Pin Go (verifikasi ulang go list -m -versions): go.yaml.in/yaml/v4 v4.0.0, pelletier/go-toml/v2 v2.4.3, santhosh-tekuri/jsonschema/v6 v6.0.3, tdewolff/minify/v2 v2.25.0, pb33f/libopenapi v0.45.0, pb33f/libopenapi-validator v0.16.2 (fork pb33f/jsonschema TIDAK di-pin langsung)
-- [ ] wasm/pkg/devschema/: yaml_ops.go, toml_ops.go, schema_ops.go, minify_ops.go, openapi_ops.go + devschema_test.go
-- [ ] wasm/tools/dev-schema/: main.go Go standar + tool.json (go, domain, gateMiB 18, wasmOpt Os)
-- [ ] src/workers/dev-schema-worker.ts (wasm_exec_go.js, lazy hanya saat tool Tier-2 dibuka)
-- [ ] #38 JSON↔YAML (multi-doc → JSON array, kunci numerik → string, tolak .nan/.inf)
-- [ ] #41 JSON↔TOML (TOML v1.1.0, DecodeError baris/kolom)
-- [ ] #44 JSON Schema Validator (Draft 2020-12/2019-09/7/6/4, format, depth limit)
-- [ ] #46 Code Minifier (tdewolff/minify/v2; HTML/CSS/JS; indikator hemat byte)
-- [ ] #55 OpenAPI Validator (3.0/3.1/3.2 + Swagger 2.0, endpoint tree, $ref remote → warning, pre-konversi YAML→JSON)
-- [ ] Tes: go test -race ./wasm/pkg/devschema/... (kasus §7 DEV-4); build hijau; dev-schema mentah < 18 MiB; smoke per alat + audit Network final 0 eksternal
+- [x] Pin Go (verifikasi ulang go list -m -versions): go.yaml.in/yaml/v4 v4.0.0, pelletier/go-toml/v2 v2.4.3, santhosh-tekuri/jsonschema/v6 v6.0.3, tdewolff/minify/v2 v2.25.0, pb33f/libopenapi v0.45.0, pb33f/libopenapi-validator v0.16.2 (fork pb33f/jsonschema TIDAK di-pin langsung)
+- [x] wasm/pkg/devschema/: yaml_ops.go, toml_ops.go, schema_ops.go, minify_ops.go, openapi_ops.go + devschema_test.go
+- [x] wasm/tools/dev-schema/: main.go Go standar + tool.json (go, domain, gateMiB 18, wasmOpt Os)
+- [x] src/workers/dev-schema-worker.ts (wasm_exec_go.js, lazy hanya saat tool Tier-2 dibuka)
+- [x] #38 JSON↔YAML (multi-doc → JSON array, kunci numerik → string, tolak .nan/.inf)
+- [x] #41 JSON↔TOML (TOML v1.1.0, DecodeError baris/kolom)
+- [x] #44 JSON Schema Validator (Draft 2020-12/2019-09/7/6/4, format, depth limit)
+- [x] #46 Code Minifier (tdewolff/minify/v2; HTML/CSS/JS; indikator hemat byte)
+- [x] #55 OpenAPI Validator (3.0/3.1/3.2 + Swagger 2.0, endpoint tree, $ref remote → warning, pre-konversi YAML→JSON)
+- [x] Tes: go test -race ./wasm/pkg/devschema/... (kasus §7 DEV-4); build hijau; dev-schema mentah < 18 MiB; smoke per alat + audit Network final 0 eksternal

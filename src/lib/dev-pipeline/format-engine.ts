@@ -55,6 +55,11 @@ export function formatSqlText(input: string, dialect: string, keywordCase: Keywo
 
 export type BeautifyLanguage = 'html' | 'css' | 'js' | 'ts';
 
+// MinifyLanguage: bahasa yang didukung tdewolff/minify di dev-schema.
+// TypeScript sengaja tidak ada — minifier JS tidak memahami sintaks TS;
+// pengguna TS diarahkan ke Beautify (DEV-4).
+export type MinifyLanguage = 'html' | 'css' | 'js';
+
 export const BEAUTIFY_LANGUAGES: { id: BeautifyLanguage; label: string; parser: string }[] = [
   { id: 'html', label: 'HTML', parser: 'html' },
   { id: 'css', label: 'CSS', parser: 'css' },

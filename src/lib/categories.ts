@@ -93,6 +93,10 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'regex-tester': ['#f97316', '#dc2626'], // orange-500 -> red-600 (pola membara)
   'jwt-decoder': ['#14b8a6', '#0f766e'], // teal-500 -> teal-700 (segel token)
   'markdown-editor': ['#64748b', '#0ea5e9'], // slate-500 -> sky-500 (tinta menjadi halaman)
+  'json-yaml': ['#0ea5e9', '#06b6d4'], // sky-500 -> cyan-500 (dokumen mengalir)
+  'json-toml': ['#f59e0b', '#84cc16'], // amber-500 -> lime-500 (konfigurasi kunci-nilai)
+  'json-schema-validator': ['#db2777', '#9333ea'], // pink-600 -> purple-600 (segel validasi)
+  'openapi-validator': ['#059669', '#0284c7'], // emerald-600 -> sky-600 (peta endpoint)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */

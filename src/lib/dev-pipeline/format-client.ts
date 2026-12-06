@@ -2,7 +2,8 @@
 // persisten (prettier-worker.ts) + stale-job discard, mengikuti pola
 // dev-client.ts. Input dibatasi 25 MB seperti tool dev lainnya.
 import { MAX_INPUT_BYTES } from './client';
-import type { BeautifyLanguage, KeywordCase } from './format-engine';
+import { runSchemaJob } from './schema-client';
+import type { BeautifyLanguage, KeywordCase, MinifyLanguage } from './format-engine';
 
 export type FormatJobResponse =
   | { ok: true; output: string; elapsedMs: number }
@@ -56,6 +57,16 @@ export function formatSql(input: string, dialect: string, keywordCase: KeywordCa
 
 export function beautify(code: string, language: BeautifyLanguage): Promise<FormatJobResponse> {
   return runJob({ kind: 'prettier', input: code, language });
+}
+
+// minifyText (DEV-4): minify lewat dev-schema.wasm (tdewolff/minify/v2).
+// Mengembalikan FormatJobResponse yang sama dengan beautify agar halaman
+// #46 bisa memakai satu runner untuk kedua mode.
+export async function minifyText(code: string, language: MinifyLanguage): Promise<FormatJobResponse> {
+  const started = Date.now();
+  const res = await runSchemaJob('code-minify', code, { language });
+  if (!res.ok) return { ok: false, error: res.message, elapsedMs: Date.now() - started };
+  return { ok: true, output: res.output, elapsedMs: res.elapsedMs };
 }
 
 // createFormatRunner: tiap run() baru membatalkan hasil run() sebelumnya.

@@ -1,0 +1,159 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-schema-validator">
+  <div class="dev-grid">
+    <section aria-label="Skema JSON">
+      <CodePane id="schema-input" label="Skema JSON" placeholder='Tempel skema JSON di sini, contoh: {"type":"object","properties":{...}}' rows={14} />
+    </section>
+    <section aria-label="Data JSON">
+      <CodePane id="data-input" label="Data JSON" placeholder='Tempel data JSON yang akan divalidasi di sini' rows={14} />
+    </section>
+  </div>
+  <button id="schema-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+  <section class="mt-3" aria-label="Hasil validasi">
+    <div class="dev-col-head">
+      <span class="dev-col-title">Hasil validasi</span>
+      <span id="schema-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu skema dan data</span></span>
+    </div>
+    <div id="schema-empty" class="dev-empty">Isi skema dan data — hasil validasi akan muncul di sini.</div>
+    <div id="schema-valid" class="dev-empty" hidden></div>
+    <DiagnosticsPanel id="schema-diag" title="Pohon error" />
+    <p id="schema-note" class="dev-note" hidden></p>
+    <p id="schema-stats" class="dev-stats" aria-live="polite"></p>
+    <div class="dev-actions">
+      <button id="schema-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin laporan</button>
+    </div>
+    <p class="dev-note">Draft terdeteksi dari <code>$schema</code> (2020-12, 2019-09, 7, 6, 4). Format <code>email</code>, <code>uuid</code>, <code>uri</code>, dan <code>date-time</code> ditegakkan; kedalaman struktur dibatasi 100 level. Klik sebuah error untuk menyorot lokasinya di data.</p>
+  </section>
+</div>
+<script>
+  import { createSchemaRunner, formatMs } from '../../lib/dev-pipeline/schema-client';
+  import { initCodePane, renderDiagnostics, copyText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE_SCHEMA = JSON.stringify({
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    type: 'object',
+    required: ['nama', 'email'],
+    properties: {
+      nama: { type: 'string', minLength: 1 },
+      email: { type: 'string', format: 'email' },
+      umur: { type: 'integer', minimum: 0 },
+    },
+  }, null, 2);
+  const SAMPLE_DATA = JSON.stringify({ nama: 'Aris', email: 'bukan-email', umur: -1 }, null, 2);
+
+  function initJsonSchemaValidator() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-schema-validator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#schema-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#schema-empty')!;
+    const validBox = root.querySelector<HTMLElement>('#schema-valid')!;
+    const diagBox = root.querySelector<HTMLElement>('#schema-diag')!;
+    const noteEl = root.querySelector<HTMLElement>('#schema-note')!;
+    const stats = root.querySelector<HTMLElement>('#schema-stats')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#schema-copy')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#schema-run-manual')!;
+    let lastReport = '';
+
+    const runner = createSchemaRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        const diags = res.diagnostics ?? [];
+        if (res.code === 'VALIDATION_FAILED' && diags.length > 0) {
+          setStatus('err', res.message);
+          renderDiagnostics(diagBox, diags, (line, col) => dataPane.focusLine(line, col));
+          empty.hidden = true;
+          validBox.hidden = true;
+          noteEl.hidden = true;
+          stats.textContent = '';
+          lastReport = `TIDAK VALID — ${diags.length} kesalahan:\n` + diags.map((d) => `${d.path ?? ''} (baris ${d.line ?? '-'}) — ${d.message}`).join('\n');
+        } else {
+          setStatus('err', res.message);
+          renderDiagnostics(diagBox, diags, (line, col) => dataPane.focusLine(line, col));
+          empty.hidden = true;
+          validBox.hidden = true;
+          noteEl.hidden = true;
+          stats.textContent = '';
+          lastReport = `Gagal: ${res.message}`;
+        }
+        copyBtn.disabled = false;
+        return;
+      }
+      const m = res.meta ?? {};
+      setStatus('ok', 'Data valid menurut skema');
+      renderDiagnostics(diagBox, [], () => {});
+      empty.hidden = true;
+      validBox.hidden = false;
+      validBox.textContent = `Data valid menurut skema (Draft ${String(m.draft ?? '2020-12')}). Semua properti, tipe, dan format terpenuhi.`;
+      noteEl.hidden = true;
+      const parts: [string, string][] = [
+        ['Draft', String(m.draft ?? '')],
+        ['Kesalahan', '0'],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      stats.innerHTML = '';
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      lastReport = `VALID — data sesuai skema (Draft ${String(m.draft ?? '2020-12')}).`;
+      copyBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: () => runner.run('json-schema-validate', dataPane.getValue(), {}, schemaPane.getValue()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function handleInput() {
+      const schema = schemaPane.getValue();
+      const data = dataPane.getValue();
+      if (!schema.trim() || !data.trim()) {
+        setStatus('idle', 'Menunggu skema dan data');
+        renderDiagnostics(diagBox, [], () => {});
+        empty.hidden = false;
+        validBox.hidden = true;
+        noteEl.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        lastReport = '';
+        return;
+      }
+      setStatus('idle', 'Memvalidasi…');
+      pipe.schedule(data);
+    }
+    const schemaPane = initCodePane(root.querySelector<HTMLElement>('#schema-input')!.closest('[data-codepane]')!, {
+      sample: SAMPLE_SCHEMA,
+      fileAccept: '.json,application/json',
+      onInput: handleInput,
+    });
+    const dataPane = initCodePane(root.querySelector<HTMLElement>('#data-input')!.closest('[data-codepane]')!, {
+      sample: SAMPLE_DATA,
+      fileAccept: '.json,application/json',
+      onInput: handleInput,
+    });
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastReport)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    schemaPane.setValue(SAMPLE_SCHEMA);
+    dataPane.setValue(SAMPLE_DATA);
+  }
+  initJsonSchemaValidator();
+  document.addEventListener('astro:page-load', initJsonSchemaValidator);
+</script>

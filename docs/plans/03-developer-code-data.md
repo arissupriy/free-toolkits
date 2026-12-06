@@ -184,6 +184,66 @@ KEDUANYA NYATA, dan klaim konsep benar.**
     (#47) yang masuk dev-lite di Sprint DEV-3. Target dicatat di
     `wasm/tools/dev-lite/tool.json` (`brotliTargetKB: 500`,
     `brotliGateKB: 600`) dan diassert di `scripts/build-wasm.mjs`.
+14. **Fork `pb33f/jsonschema` ter-resolve di Sprint DEV-4 (2026-12-06).**
+    `go list -m -versions github.com/pb33f/jsonschema` tetap tidak
+    mengembalikan tag apa pun, tetapi MVS me-resolve fork ini sebagai
+    `github.com/pb33f/jsonschema/v6 v6.0.3` — transitif lewat
+    `libopenapi-validator v0.16.2` (go.mod validator yang mensyaratkannya),
+    tercatat di `wasm/go.mod`/`go.sum` sebagai `// indirect` dan TIDAK
+    PERNAH di-pin langsung. Jangan campur tipenya dengan
+    `santhosh-tekuri/jsonschema/v6` (Jebakan 3). Dua keterbatasan jujur
+    yang ditemukan saat implementasi #55 dan dicatat di kode:
+    (a) `libopenapi-validator.NewValidator` hanya mendukung model v3
+    (memanggil `BuildV3Model`) — Swagger 2.0 divalidasi lewat
+    `BuildV2Model` libopenapi + pemeriksaan field wajib
+    (`info.title`, `info.version`); meta mencatat validator
+    `"libopenapi-v2-model"` untuk v2 vs `"libopenapi-validator"` untuk
+    v3. (b) Pre-konversi YAML→JSON hanya dilakukan bila dokumen memakai
+    `allOf`/`oneOf`/`anyOf` (meta `preconverted: true`); dokumen lain
+    divalidasi apa adanya agar nomor baris `SpecLine` tetap mengacu ke
+    dokumen asli pengguna.
+15. **`/tmp` VM hanya 512 MB tmpfs — `GOTMPDIR` wajib dialihkan untuk
+    build Go besar.** `go vet`/`go test` atas paket yang mengimpor
+    `libopenapi` gagal dengan `no space left on device` saat menulis
+    `$WORK/*.a` karena `$WORK` default ke `/tmp`. Solusi:
+    `export GOTMPDIR="$HOME/.cache/go-tmp"` sebelum perintah Go apa pun
+    yang menyentuh dev-schema (juga berlaku untuk build wasm).
+16. **Pecah #55 ke `dev-openapi.wasm` — gerbang 18 MiB GAGAL untuk modul
+    baru (2026-12-06, keputusan pemilik tertunda).** dev-schema gabungan
+    terukur 27,24 MiB pasca wasm-opt, sehingga #55 dipisah atas perintah
+    pemilik menjadi modul sendiri (`wasm/pkg/devopenapi/` +
+    `wasm/tools/dev-openapi/`, worker + client sendiri, registry
+    `openapi-validator` → `wasm: "dev-openapi"`). Hasil ukur pasca
+    wasm-opt `-Os` (resep repo, diverifikasi independen dari file probe):
+    dev-schema **11,03 MiB** (Brotli 2,29 MiB — LOLOS, margin +6,97 MiB),
+    dev-openapi **24,10 MiB** (Brotli 3,79 MiB — GAGAL, margin −6,10 MiB
+    terhadap gerbang 18 MiB). Estimasi awal ~16,1 MiB SALAH: ukuran modul
+    Go tidak berkurang linear karena runtime Go + stdlib bersama
+    (~8,9 MB) terhitung di KEDUA modul (gabungan 30,50 MB pra-opt =
+    12,43 + 26,93 − 8,86 bersama). dev-openapi 24,10 MiB masih di bawah
+    batas aset Cloudflare 25 MiB, tetapi margin hanya 0,90 MiB —
+    rapuh terhadap pembaruan libopenapi. Pekerjaan BERHENTI di gerbang
+    sesuai aturan eskalasi (tanpa commit, build penuh + smoke + screenshot
+    belum jalan). Diputuskan pemilik 2026-12-06: naikkan gerbang
+    dev-openapi ke 25 MiB — lihat Delta 17.
+17. **Gerbang `dev-openapi` 18 → 25 MiB (keputusan pemilik 2026-12-06,
+    Sprint DEV-4).** dev-openapi terukur **24,10 MiB** pasca wasm-opt
+    `-Os` (25.274.003 B; Brotli 3,79 MiB), di bawah batas keras aset
+    Cloudflare **25 MiB** per file (Individual Static Asset file size,
+    Free maupun Paid — diverifikasi terhadap dokumentasi resmi
+    Cloudflare), sehingga file ini BISA di-deploy; margin 0,90 MiB.
+    Gerbang baru dicatat di `wasm/tools/dev-openapi/tool.json`
+    (`gateMiB: 25`) dan diassert di `scripts/build-wasm.mjs`.
+    `libopenapi` ter-pin di **v0.45.0** di `wasm/go.mod`, jadi margin
+    hanya berkurang bila ada yang sengaja meng-upgrade library-nya —
+    dan bila itu terjadi, asersi gerbang gagal keras di build sebelum
+    apa pun sampai ke deploy. Gerbang ini berlaku untuk dev-openapi
+    SAJA: dev-schema tetap 18 MiB (terukur 11,03 MiB, margin +6,97 MiB),
+    pdf-core tetap 21 MiB. Total Brotli Tier-2 menjadi 6,08 MiB
+    (dev-schema 2,29 + dev-openapi 3,79) — lebih besar dari 4,25 MiB
+    modul gabungan karena runtime Go terduplikasi di kedua modul;
+    per-tool tetap lebih hemat: pengguna YAML/TOML/Schema/Minify hanya
+    mengunduh 2,29 MiB, pengguna OpenAPI 3,79 MiB.
 
 ## Delapan jebakan anti-halusinasi — ringkasan + kait verifikasi
 

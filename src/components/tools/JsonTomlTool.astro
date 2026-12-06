@@ -1,0 +1,151 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-toml">
+  <div class="dev-field mb-3">
+    <div class="dev-seg" role="group" aria-label="Arah konversi">
+      <button type="button" class="dev-seg-btn" data-dir="json-to-toml" aria-pressed="true">JSON → TOML</button>
+      <button type="button" class="dev-seg-btn" data-dir="toml-to-json" aria-pressed="false">TOML → JSON</button>
+    </div>
+  </div>
+  <div class="dev-grid">
+    <section aria-label="Input">
+      <CodePane id="toml-input" label="Input" placeholder='Tempel JSON atau TOML di sini' rows={14} />
+      <DiagnosticsPanel id="toml-diag" />
+      <button id="toml-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="toml-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="toml-empty" class="dev-empty">Hasil konversi akan muncul di sini.</div>
+      <div id="toml-result" class="dev-result" hidden></div>
+      <p id="toml-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="toml-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="toml-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh hasil</button>
+      </div>
+      <p class="dev-note">TOML v1.1.0 — butuh objek JSON di tingkat atas dan tidak mengenal <code>null</code>. Error TOML dilaporkan beserta baris dan kolomnya; klik diagnostik untuk melompat ke baris tersebut.</p>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSchemaRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/schema-client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse, DevSchemaAction } from '../../lib/dev-pipeline/types';
+
+  const SAMPLES: Record<DevSchemaAction, string> = {
+    'json-to-toml': JSON.stringify({ judul: 'demo', versi: 2, aktif: true, server: { host: 'localhost', port: 8080 }, tag: ['web', 'api'] }),
+    'toml-to-json': 'judul = "demo"\nversi = 2\naktif = true\n\n[server]\nhost = "localhost"\nport = 8080\n\ntag = ["web", "api"]\n',
+  };
+
+  function initJsonToml() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-toml"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#toml-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#toml-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#toml-result')!;
+    const stats = root.querySelector<HTMLElement>('#toml-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#toml-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#toml-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#toml-download')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#toml-run-manual')!;
+    let direction: DevSchemaAction = 'json-to-toml';
+    let lastOutput = '';
+    let lastInputBytes = 0;
+
+    const runner = createSchemaRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Terkonversi · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, res.diagnostics ?? [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, direction === 'toml-to-json' ? 'json' : 'text');
+      const m = res.meta ?? {};
+      const inB = lastInputBytes;
+      const outB = new TextEncoder().encode(res.output).length;
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Masuk', formatBytes(inB)],
+        ['Keluar', formatBytes(outB)],
+        ['Baris', String(m.lines ?? '')],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run(direction, input, {}),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const paneOpts = {
+      sample: SAMPLES['json-to-toml'],
+      fileAccept: '.json,.toml,application/json,text/plain',
+      onInput: (v: string) => {
+        lastInputBytes = new TextEncoder().encode(v).length;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    };
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, paneOpts);
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) {
+      btn.addEventListener('click', () => {
+        direction = btn.dataset.dir as DevSchemaAction;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) b.setAttribute('aria-pressed', String(b === btn));
+        paneOpts.sample = SAMPLES[direction];
+        pane.setValue(SAMPLES[direction]);
+      });
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText(direction === 'toml-to-json' ? 'hasil.json' : 'hasil.toml', lastOutput, direction === 'toml-to-json' ? 'application/json' : 'text/plain'));
+    pane.setValue(SAMPLES['json-to-toml']);
+  }
+  initJsonToml();
+  document.addEventListener('astro:page-load', initJsonToml);
+</script>

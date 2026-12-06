@@ -24,8 +24,9 @@ export type DevSchemaAction =
   | 'json-to-toml'
   | 'toml-to-json'
   | 'json-schema-validate'
-  | 'code-minify'
-  | 'openapi-validate';
+  | 'code-minify';
+
+export type DevOpenApiAction = 'openapi-validate';
 
 export interface DevJobRequest {
   jobId: string;

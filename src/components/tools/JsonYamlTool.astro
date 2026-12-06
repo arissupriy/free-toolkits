@@ -1,0 +1,161 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="json-yaml">
+  <div class="dev-field mb-3">
+    <div class="dev-seg" role="group" aria-label="Arah konversi">
+      <button type="button" class="dev-seg-btn" data-dir="json-to-yaml" aria-pressed="true">JSON → YAML</button>
+      <button type="button" class="dev-seg-btn" data-dir="yaml-to-json" aria-pressed="false">YAML → JSON</button>
+    </div>
+    <label>Indentasi YAML
+      <select id="yaml-indent" class="field-select" aria-label="Indentasi YAML">
+        <option value="2" selected>2 spasi</option>
+        <option value="4">4 spasi</option>
+      </select>
+    </label>
+  </div>
+  <div class="dev-grid">
+    <section aria-label="Input">
+      <CodePane id="yaml-input" label="Input" placeholder='Tempel JSON atau YAML di sini' rows={14} />
+      <DiagnosticsPanel id="yaml-diag" />
+      <button id="yaml-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="yaml-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="yaml-empty" class="dev-empty">Hasil konversi akan muncul di sini.</div>
+      <div id="yaml-result" class="dev-result" hidden></div>
+      <p id="yaml-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="yaml-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
+        <button id="yaml-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh hasil</button>
+      </div>
+      <p class="dev-note">Multi-document YAML (dipisah <code>---</code>) menjadi JSON array. Kunci numerik dinormalisasi jadi string; nilai <code>.nan</code>/<code>.inf</code> ditolak karena ilegal di JSON.</p>
+    </section>
+  </div>
+</div>
+<script>
+  import { createSchemaRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/schema-client';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevJobResponse, DevSchemaAction } from '../../lib/dev-pipeline/types';
+
+  const SAMPLES: Record<DevSchemaAction, string> = {
+    'json-to-yaml': JSON.stringify({ nama: 'Aris', proyek: 'free-toolkits', aktif: true, skor: [9.5, 8.0], pengaturan: { tema: 'gelap', notifikasi: false } }),
+    'yaml-to-json': 'nama: Aris\nproyek: free-toolkits\naktif: true\nskor:\n  - 9.5\n  - 8.0\npengaturan:\n  tema: gelap\n  notifikasi: false\n---\nnama: Budi\naktif: false\n',
+  };
+
+  function initJsonYaml() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="json-yaml"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#yaml-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#yaml-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#yaml-result')!;
+    const stats = root.querySelector<HTMLElement>('#yaml-stats')!;
+    const diagBox = root.querySelector<HTMLElement>('#yaml-diag')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#yaml-copy')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('#yaml-download')!;
+    const indentSel = root.querySelector<HTMLSelectElement>('#yaml-indent')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#yaml-run-manual')!;
+    let direction: DevSchemaAction = 'json-to-yaml';
+    let lastOutput = '';
+    let lastInputBytes = 0;
+
+    const runner = createSchemaRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        empty.hidden = false;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        copyBtn.disabled = true;
+        dlBtn.disabled = true;
+        lastOutput = '';
+        return;
+      }
+      lastOutput = res.output;
+      setStatus('ok', `Terkonversi · ${formatMs(res.elapsedMs)}`);
+      renderDiagnostics(diagBox, res.diagnostics ?? [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      renderCodeViewer(resultBox, res.output, direction === 'yaml-to-json' ? 'json' : 'text');
+      const m = res.meta ?? {};
+      const inB = lastInputBytes;
+      const outB = new TextEncoder().encode(res.output).length;
+      const docs = typeof m.documents === 'number' ? m.documents : 1;
+      stats.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Masuk', formatBytes(inB)],
+        ['Keluar', formatBytes(outB)],
+        ['Baris', String(m.lines ?? '')],
+        ['Dokumen', docs > 1 ? String(docs) : ''],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        if (v === '') continue;
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        stats.appendChild(s);
+      }
+      copyBtn.disabled = false;
+      dlBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run(direction, input, { indent: Number(indentSel.value) }),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const paneOpts = {
+      sample: SAMPLES['json-to-yaml'],
+      fileAccept: '.json,.yaml,.yml,application/json,text/yaml',
+      onInput: (v: string) => {
+        lastInputBytes = new TextEncoder().encode(v).length;
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          dlBtn.disabled = true;
+          lastOutput = '';
+          return;
+        }
+        setStatus('idle', 'Memproses…');
+        pipe.schedule(v);
+      },
+    };
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, paneOpts);
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) {
+      btn.addEventListener('click', () => {
+        direction = btn.dataset.dir as DevSchemaAction;
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-dir]')) b.setAttribute('aria-pressed', String(b === btn));
+        paneOpts.sample = SAMPLES[direction];
+        pane.setValue(SAMPLES[direction]);
+      });
+    }
+    indentSel.addEventListener('change', () => pipe.schedule(pane.getValue()));
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastOutput)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    dlBtn.addEventListener('click', () => downloadText(direction === 'yaml-to-json' ? 'hasil.json' : 'hasil.yaml', lastOutput, direction === 'yaml-to-json' ? 'application/json' : 'text/yaml'));
+    pane.setValue(SAMPLES['json-to-yaml']);
+  }
+  initJsonYaml();
+  document.addEventListener('astro:page-load', initJsonYaml);
+</script>

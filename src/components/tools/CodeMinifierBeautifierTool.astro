@@ -12,11 +12,8 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
     </div>
     <div class="dev-seg mt-2" role="group" aria-label="Mode">
       <button type="button" class="dev-seg-btn" data-mode="beautify" aria-pressed="true">Beautify</button>
-      <button type="button" class="dev-seg-btn" data-mode="minify" aria-pressed="false" disabled title="Mode Minify hadir di Sprint DEV-4 (tdewolff)">Minify <span class="dev-badge">Segera</span></button>
+      <button type="button" class="dev-seg-btn" data-mode="minify" aria-pressed="false">Minify</button>
     </div>
-    <!-- DEV-4: tambah mode Minify (tdewolff) di sini — aktifkan tombol di atas
-         + satu cabang minifyText di format-engine/format-client; halaman ini
-         tidak perlu direstruktur. -->
   </div>
   <div class="dev-grid">
     <section aria-label="Kode input">
@@ -24,10 +21,10 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
     </section>
     <section aria-label="Kode hasil">
       <div class="dev-col-head">
-        <span class="dev-col-title">Hasil beautify</span>
+        <span id="fmt-result-title" class="dev-col-title">Hasil beautify</span>
         <span id="fmt-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
       </div>
-      <div id="fmt-empty" class="dev-empty">Kode yang sudah dirapikan akan muncul di sini.</div>
+      <div id="fmt-empty" class="dev-empty">Hasil Beautify/Minify akan muncul di sini.</div>
       <div id="fmt-result" class="dev-result" hidden></div>
       <p id="fmt-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
       <p id="fmt-stats" class="dev-note mt-3" hidden></p>
@@ -35,15 +32,15 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
         <button id="fmt-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
         <button id="fmt-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh file</button>
       </div>
-      <p class="dev-note">Beautify memakai Prettier di Web Worker. Mode Minify (tdewolff) hadir di Sprint DEV-4. File diunduh sesuai bahasa: .html, .css, .js, atau .ts.</p>
+      <p class="dev-note">Beautify memakai Prettier di Web Worker; Minify memakai tdewolff/minify di WebAssembly (mode Minify mendukung HTML, CSS, dan JavaScript — TypeScript diarahkan ke Beautify). File diunduh sesuai bahasa: .html, .css, .js, atau .ts.</p>
     </section>
   </div>
 </div>
 <script>
   import { initCodePane, renderCodeViewer, copyText, downloadText, formatBytesId } from '../../lib/dev-pipeline/workspace';
-  import { beautify, createFormatRunner } from '../../lib/dev-pipeline/format-client';
+  import { beautify, minifyText, createFormatRunner } from '../../lib/dev-pipeline/format-client';
   import { debounceMsFor } from '../../lib/dev-pipeline/client';
-  import type { BeautifyLanguage } from '../../lib/dev-pipeline/format-engine';
+  import type { BeautifyLanguage, MinifyLanguage } from '../../lib/dev-pipeline/format-engine';
 
   const SAMPLES: Record<BeautifyLanguage, string> = {
     html: '<div class="kartu"><h1>Judul</h1><p>Paragraf dengan <a href="#">tautan</a>.</p><ul><li>Satu</li><li>Dua</li></ul></div>',
@@ -61,6 +58,7 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
     root.dataset.bound = '1';
     const status = root.querySelector<HTMLElement>('#fmt-status')!;
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const resultTitle = root.querySelector<HTMLElement>('#fmt-result-title')!;
     const empty = root.querySelector<HTMLElement>('#fmt-empty')!;
     const resultBox = root.querySelector<HTMLElement>('#fmt-result')!;
     const errorEl = root.querySelector<HTMLElement>('#fmt-error')!;
@@ -69,12 +67,30 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
     const dlBtn = root.querySelector<HTMLButtonElement>('#fmt-download')!;
     const runner = createFormatRunner();
     let language: BeautifyLanguage = 'html';
+    let mode: 'beautify' | 'minify' = 'beautify';
     let lastOutput = '';
     let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function setMode(next: 'beautify' | 'minify') {
+      mode = next;
+      resultTitle.textContent = next === 'minify' ? 'Hasil minify' : 'Hasil beautify';
+      for (const b of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === next));
+    }
 
     function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
       status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
       statusText.textContent = text;
+    }
+
+    function showError(msg: string) {
+      errorEl.textContent = msg;
+      errorEl.hidden = false;
+      empty.hidden = true;
+      resultBox.hidden = true;
+      statsEl.hidden = true;
+      copyBtn.disabled = true;
+      dlBtn.disabled = true;
+      setStatus('err', 'Gagal memproses');
     }
 
     async function run(input: string) {
@@ -89,17 +105,18 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
         dlBtn.disabled = true;
         return;
       }
-      const res = await runner.run(() => beautify(input, language));
+      // Minify belum mendukung TypeScript (minifier JS tidak memahami
+      // sintaks TS) — gagalkan dini tanpa memuat wasm.
+      if (mode === 'minify' && language === 'ts') {
+        showError('Mode Minify belum mendukung TypeScript — pakai Beautify untuk TypeScript, atau ubah ke JavaScript.');
+        return;
+      }
+      const res = await runner.run(() =>
+        mode === 'minify' ? minifyText(input, language as MinifyLanguage) : beautify(input, language),
+      );
       if (!res) return; // hasil usang
       if (!res.ok) {
-        errorEl.textContent = res.error;
-        errorEl.hidden = false;
-        empty.hidden = true;
-        resultBox.hidden = true;
-        statsEl.hidden = true;
-        copyBtn.disabled = true;
-        dlBtn.disabled = true;
-        setStatus('err', 'Gagal merapikan');
+        showError(res.error);
         return;
       }
       lastOutput = res.output;
@@ -111,11 +128,16 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
       const outBytes = new TextEncoder().encode(res.output).length;
       const delta = outBytes - inBytes;
       const sign = delta > 0 ? '+' : '';
-      statsEl.textContent = `${res.output.split('\n').length} baris · ${formatBytesId(inBytes)} → ${formatBytesId(outBytes)} (${sign}${formatBytesId(delta)}) · ${res.elapsedMs} ms`;
+      let statsText = `${res.output.split('\n').length} baris · ${formatBytesId(inBytes)} → ${formatBytesId(outBytes)} (${sign}${formatBytesId(delta)}) · ${res.elapsedMs} ms`;
+      if (mode === 'minify' && inBytes > 0 && delta < 0) {
+        const pct = ((inBytes - outBytes) / inBytes * 100).toFixed(1);
+        statsText += ` · hemat ${pct}%`;
+      }
+      statsEl.textContent = statsText;
       statsEl.hidden = false;
       copyBtn.disabled = false;
       dlBtn.disabled = false;
-      setStatus('ok', 'Terrapikan');
+      setStatus('ok', mode === 'minify' ? 'Berhasil di-minify' : 'Terrapikan');
     }
 
     function schedule(input: string) {
@@ -135,7 +157,15 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
       btn.addEventListener('click', () => {
         language = btn.dataset.lang as BeautifyLanguage;
         for (const b of root.querySelectorAll<HTMLButtonElement>('[data-lang]')) b.setAttribute('aria-pressed', String(b === btn));
+        // TypeScript tidak didukung Minify — kembali ke Beautify.
+        if (language === 'ts' && mode === 'minify') setMode('beautify');
         pane.setValue(SAMPLES[language]);
+      });
+    }
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
+      btn.addEventListener('click', () => {
+        setMode(btn.dataset.mode as 'beautify' | 'minify');
+        schedule(pane.getValue());
       });
     }
     copyBtn.addEventListener('click', async () => {

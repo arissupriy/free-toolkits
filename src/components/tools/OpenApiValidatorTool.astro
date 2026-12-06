@@ -1,0 +1,210 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+---
+<div data-dev-tool="openapi-validator">
+  <div class="dev-grid">
+    <section aria-label="Spesifikasi OpenAPI">
+      <CodePane id="openapi-input" label="Spesifikasi (YAML atau JSON)" placeholder="Tempel spesifikasi OpenAPI / Swagger di sini" rows={16} />
+      <DiagnosticsPanel id="openapi-diag" title="Diagnostik" />
+      <button id="openapi-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil validasi">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil validasi</span>
+        <span id="openapi-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div id="openapi-empty" class="dev-empty">Hasil validasi dan daftar endpoint akan muncul di sini.</div>
+      <div id="openapi-result" hidden>
+        <p id="openapi-summary" class="dev-stats" aria-live="polite"></p>
+        <p id="openapi-preconvert-note" class="dev-note" hidden>Catatan: dokumen memakai <code>allOf</code>/<code>oneOf</code>/<code>anyOf</code> sehingga divalidasi setelah dikonversi ke JSON — nomor baris diagnostik mengacu ke hasil konversi, bukan YAML asli.</p>
+        <div class="dev-tree" id="openapi-tree" aria-label="Pohon endpoint"></div>
+      </div>
+      <p id="openapi-stats" class="dev-stats" aria-live="polite"></p>
+      <div class="dev-actions">
+        <button id="openapi-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin ringkasan</button>
+      </div>
+      <p class="dev-note">OpenAPI 3.0/3.1/3.2 dan Swagger 2.0. <code>$ref</code> eksternal atau file tidak pernah diambil (zero-upload) — dilaporkan sebagai peringatan, bukan error. Swagger 2.0 divalidasi lewat model libopenapi (validator aturan penuh hanya untuk v3).</p>
+    </section>
+  </div>
+</div>
+<script>
+  import { createOpenApiRunner, formatMs } from '../../lib/dev-pipeline/openapi-client';
+  import { initCodePane, renderDiagnostics, copyText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import type { DevDiagnostic, DevJobResponse } from '../../lib/dev-pipeline/types';
+
+  const SAMPLE = `openapi: 3.0.3
+info:
+  title: Demo API
+  version: 1.0.0
+paths:
+  /pengguna:
+    get:
+      operationId: listPengguna
+      summary: Daftar pengguna
+      responses:
+        '200':
+          description: OK
+    post:
+      operationId: buatPengguna
+      summary: Buat pengguna baru
+      responses:
+        '201':
+          description: Dibuat
+  /pengguna/{id}:
+    get:
+      operationId: getPengguna
+      responses:
+        '200':
+          description: OK
+    delete:
+      operationId: hapusPengguna
+      responses:
+        '204':
+          description: Dihapus
+`;
+
+  interface EndpointMethod { method: string; operationId?: string; summary?: string }
+  interface EndpointEntry { path: string; methods: EndpointMethod[] }
+
+  function renderEndpointTree(container: HTMLElement, endpoints: EndpointEntry[]) {
+    container.innerHTML = '';
+    if (endpoints.length === 0) {
+      const p = document.createElement('p');
+      p.className = 'dev-note';
+      p.textContent = 'Tidak ada endpoint (bagian paths kosong).';
+      container.appendChild(p);
+      return;
+    }
+    for (const ep of endpoints) {
+      const group = document.createElement('div');
+      group.className = 'dev-tree-group';
+      const pathEl = document.createElement('p');
+      pathEl.className = 'dev-tree-path';
+      pathEl.textContent = ep.path;
+      group.appendChild(pathEl);
+      const list = document.createElement('ul');
+      list.className = 'dev-tree-methods';
+      for (const m of ep.methods) {
+        const li = document.createElement('li');
+        const method = document.createElement('span');
+        method.className = `dev-method dev-method-${m.method.toLowerCase()}`;
+        method.textContent = m.method.toUpperCase();
+        li.appendChild(method);
+        const label = document.createElement('span');
+        label.textContent = m.operationId || m.summary || '';
+        if (m.summary && m.operationId) label.textContent += ` — ${m.summary}`;
+        if (label.textContent) li.appendChild(label);
+        list.appendChild(li);
+      }
+      group.appendChild(list);
+      container.appendChild(group);
+    }
+  }
+
+  function initOpenApiValidator() {
+    const root = document.querySelector<HTMLElement>('[data-dev-tool="openapi-validator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#openapi-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const empty = root.querySelector<HTMLElement>('#openapi-empty')!;
+    const resultBox = root.querySelector<HTMLElement>('#openapi-result')!;
+    const summaryEl = root.querySelector<HTMLElement>('#openapi-summary')!;
+    const preconvertNote = root.querySelector<HTMLElement>('#openapi-preconvert-note')!;
+    const tree = root.querySelector<HTMLElement>('#openapi-tree')!;
+    const diagBox = root.querySelector<HTMLElement>('#openapi-diag')!;
+    const stats = root.querySelector<HTMLElement>('#openapi-stats')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('#openapi-copy')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#openapi-run-manual')!;
+    let lastSummary = '';
+
+    const runner = createOpenApiRunner();
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function onResult(res: DevJobResponse) {
+      if (!res.ok) {
+        const diags: DevDiagnostic[] = res.diagnostics ?? [];
+        setStatus('err', res.message);
+        renderDiagnostics(diagBox, diags, (line, col) => pane.focusLine(line, col));
+        empty.hidden = true;
+        resultBox.hidden = true;
+        stats.textContent = '';
+        lastSummary = res.code === 'UNSUPPORTED_REMOTE_REF'
+          ? `PERINGATAN — $ref eksternal/file tidak didukung:\n` + diags.map((d) => `• ${d.message}`).join('\n')
+          : `TIDAK VALID:\n` + diags.map((d) => `• ${d.path ? `${d.path} — ` : ''}${d.message}`).join('\n');
+        copyBtn.disabled = false;
+        return;
+      }
+      let parsed: { valid: boolean; version: string; format: string; endpoints: EndpointEntry[] };
+      try {
+        parsed = JSON.parse(res.output);
+      } catch {
+        setStatus('err', 'Hasil validasi tidak bisa dibaca.');
+        return;
+      }
+      const m = res.meta ?? {};
+      const methodCount = parsed.endpoints.reduce((n, e) => n + e.methods.length, 0);
+      setStatus('ok', `Valid · OpenAPI ${parsed.version}`);
+      renderDiagnostics(diagBox, res.diagnostics ?? [], () => {});
+      empty.hidden = true;
+      resultBox.hidden = false;
+      preconvertNote.hidden = m.preconverted !== true;
+      summaryEl.innerHTML = '';
+      const parts: [string, string][] = [
+        ['Status', 'Valid'],
+        ['Versi', parsed.version],
+        ['Format', parsed.format],
+        ['Endpoint', String(parsed.endpoints.length)],
+        ['Method', String(methodCount)],
+        ['Waktu', formatMs(res.elapsedMs)],
+      ];
+      for (const [k, v] of parts) {
+        const s = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = k;
+        s.append(b, document.createTextNode(` ${v}`));
+        summaryEl.appendChild(s);
+      }
+      renderEndpointTree(tree, parsed.endpoints);
+      stats.textContent = '';
+      lastSummary = `VALID — OpenAPI ${parsed.version} (${parsed.format}): ${parsed.endpoints.length} endpoint, ${methodCount} method.`;
+      copyBtn.disabled = false;
+    }
+    const pipe = createLivePipe({
+      run: (input) => runner.run('openapi-validate', input, {}),
+      onResult,
+      manualButton: manualBtn,
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.yaml,.yml,.json,text/yaml,application/json',
+      onInput: (v) => {
+        if (!v.trim()) {
+          setStatus('idle', 'Menunggu input');
+          renderDiagnostics(diagBox, [], () => {});
+          empty.hidden = false;
+          resultBox.hidden = true;
+          stats.textContent = '';
+          copyBtn.disabled = true;
+          lastSummary = '';
+          return;
+        }
+        setStatus('idle', 'Memvalidasi…');
+        pipe.schedule(v);
+      },
+    });
+    copyBtn.addEventListener('click', async () => {
+      if (await copyText(lastSummary)) {
+        const old = copyBtn.textContent;
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => { copyBtn.textContent = old; }, 1200);
+      }
+    });
+    pane.setValue(SAMPLE);
+  }
+  initOpenApiValidator();
+  document.addEventListener('astro:page-load', initOpenApiValidator);
+</script>
