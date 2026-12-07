@@ -52,6 +52,7 @@ persetujuan Aris — commit lokal bukan push.
 
 - Build lolos: npm run build (termasuk build:wasm)
 - Perilaku terverifikasi dengan bukti (tes Node untuk wasm, wrangler dev untuk UI)
+- Pekerjaan UI: audit overflow mobile lolos — `node tests/responsive-audit.mjs` (CDP, lebar 390px) menunjukkan 0 halaman meluber (scrollWidth ≤ lebar target); screenshot review wajib menyertakan lebar mobile, bukan desktop saja
 - Guardrail ukuran: TinyGo < 500 KB per modul single / img-lite < 400 KB,
   Go standar < 5 MB / img-pro < 4 MB (sebelum Brotli); > 25 MiB = gagal keras
 - Beranda & katalog tetap tanpa referensi .wasm / wasm_exec.js (lazy loading)

@@ -1,0 +1,156 @@
+---
+// #94 MIME Type & Magic Bytes File Detector (Kategori 6, ARC-3).
+// Tabel tanda tangan milik sendiri: tepat 40 format (delta 06-09) di
+// src/data/magic-signatures.ts — BUKAN http.DetectContentType
+// (Jebakan 15). Membaca maks 4 KiB awal (+ ekor bila perlu). Kontainer
+// ZIP dibedakan dari central directory via ArchiveClient ARC-1.
+// BATASAN WAJIB (spec §4.F): tool ini MENGIDENTIFIKASI format, BUKAN
+// memindai malware — disclaimer permanen di bawah tidak bisa ditutup.
+import FileQueue from '../files/FileQueue.astro';
+---
+<div data-file-tool="file-type-detector">
+  <div class="arc3-disclaimer" role="note">
+    <strong>Penting:</strong> Deteksi tipe bukan jaminan keamanan — tool ini mengidentifikasi format file dari magic bytes-nya, <strong>bukan</strong> memindai malware. File yang terdeteksi sebagai PNG tetap bisa berbahaya. Untuk audit keamanan aplikasi, lihat <a href="/kategori/audit-keamanan-defensif-appsec/">kategori Audit Keamanan Defensif &amp; AppSec</a>.
+  </div>
+
+  <div class="mt-3">
+    <FileQueue prefix="ftd" accept="" label="Jatuhkan satu atau banyak file untuk dideteksi tipenya" />
+  </div>
+  <p class="dev-pane-meta mt-2">Hanya 4 KiB pertama (dan 4 KiB terakhir untuk perburuan polyglot) yang dibaca — isi file tidak diunggah, tidak disimpan.</p>
+
+  <div id="ftd-results" class="arc3-cards mt-3" aria-live="polite"></div>
+  <p class="mt-3"><span class="dev-status" role="status" data-ftd-status><span class="dot"></span><span data-status-text>Siap — 40 format dikenali dari magic bytes; format teks dikenali sebagai tebakan heuristik yang dilabeli.</span></span></p>
+</div>
+
+<script>
+  import { blobByteSource } from '../../lib/file-pipeline/types.ts';
+  import { detectFormat, extensionVerdict, type DetectionResult } from '../../data/magic-signatures.ts';
+  import { ArchiveClient } from '../../lib/file-pipeline/client.ts';
+  import { formatBytes, setStatus, FileQueueManager } from '../../lib/file-pipeline/ui-helpers.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="file-type-detector"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-ftd-status]', msg, kind);
+  const HEAD = 4096;
+  const client = new ArchiveClient();
+
+  const HEURISTIC_LABEL: Record<string, string> = {
+    json: 'Kemungkinan JSON (tebakan heuristik dari isi teks)',
+    svg: 'Kemungkinan SVG (tebakan heuristik dari isi teks)',
+    xml: 'Kemungkinan XML/markup (tebakan heuristik dari isi teks)',
+    csv: 'Kemungkinan CSV (tebakan heuristik dari isi teks)',
+    text: 'Kemungkinan teks polos (tebakan heuristik dari isi)',
+  };
+
+  function el(tag: string, cls: string, text?: string): HTMLElement {
+    const n = document.createElement(tag);
+    n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  async function detectOne(file: File): Promise<DetectionResult> {
+    const src = blobByteSource(file);
+    const head = await src.slice(0, Math.min(file.size, HEAD));
+    const tail = file.size > HEAD ? await src.slice(file.size - HEAD, file.size) : new Uint8Array(0);
+    let result = detectFormat(head, tail);
+    if (result.format?.id === 'zip') {
+      try {
+        const listing = await client.listZip(file);
+        const names = listing.map((e) => e.name);
+        let mimetype: string | undefined;
+        const idx = listing.findIndex((e) => e.name === 'mimetype');
+        if (idx >= 0 && listing[idx].uncompressedSize <= 256) {
+          const chunks: Uint8Array[] = [];
+          await client.extractZip(file, listing, [idx], {
+            onEntryChunk: (_i, chunk) => { chunks.push(chunk); },
+          });
+          const total = chunks.reduce((a, c) => a + c.length, 0);
+          const joined = new Uint8Array(total);
+          let off = 0;
+          for (const c of chunks) { joined.set(c, off); off += c.length; }
+          mimetype = new TextDecoder().decode(joined);
+        }
+        result = detectFormat(head, tail, { zipEntryNames: names, zipMimetypeContent: mimetype });
+      } catch {
+        // Listing gagal (ZIP rusak/terenkripsi): putusan tetap ZIP dari magic.
+      }
+    }
+    return result;
+  }
+
+  function renderCard(file: File, result: DetectionResult) {
+    const card = el('article', 'arc3-card');
+    card.appendChild(el('h3', '', file.name));
+    card.appendChild(el('p', 'fname', `${formatBytes(file.size)} · ekstensi nama: ${extensionVerdict(result, file.name).extension || '(tidak ada)'}`));
+
+    const verdict = result.container
+      ? `${result.container.name} — kontainer ZIP`
+      : result.format
+        ? result.format.name
+        : result.heuristic
+          ? HEURISTIC_LABEL[result.heuristic]
+          : 'Tidak dikenal';
+    const title = document.createElement('p');
+    const strong = document.createElement('strong');
+    strong.textContent = verdict;
+    title.appendChild(strong);
+    card.appendChild(title);
+
+    const dl = document.createElement('dl');
+    dl.className = 'arc3-kv';
+    const addKv = (k: string, v: string) => {
+      dl.appendChild(el('dt', '', k));
+      dl.appendChild(el('dd', '', v));
+    };
+    addKv('MIME', result.container?.mime ?? result.format?.mime ?? '(tidak diketahui)');
+    if (result.format) {
+      addKv('Dasar deteksi', result.basis === 'container'
+        ? `Magic ZIP ${result.matchedHex ?? ''} + isi central directory`
+        : `Magic bytes cocok: ${result.matchedHex ?? ''} (offset sesuai tabel)`);
+    } else if (result.heuristic) {
+      addKv('Dasar deteksi', 'Heuristik isi — format teks tidak punya magic bytes; ini tebakan, bukan kepastian');
+    } else {
+      addKv('Dasar deteksi', 'Tidak ada tanda tangan dari 40 format yang cocok pada 4 KiB pertama');
+    }
+    addKv('Klaim browser', file.type || '(kosong)');
+    card.appendChild(dl);
+
+    const ev = extensionVerdict(result, file.name);
+    if (ev.status === 'tidak-cocok') {
+      card.appendChild(el('p', 'arc3-warn', `Ekstensi .${ev.extension} tidak cocok dengan isi sebenarnya (${result.container?.name ?? result.format?.name}). File bisa saja salah nama — atau sengaja disamarkan.`));
+    } else if (ev.status === 'cocok') {
+      card.appendChild(el('p', 'arc3-ok', `Ekstensi .${ev.extension} cocok dengan magic bytes.`));
+    }
+    if (result.polyglotSuspects.length) {
+      card.appendChild(el('p', 'arc3-warn', `Dugaan polyglot: tanda tangan ${result.polyglotSuspects.join(', ')} ditemukan menempel setelah format utama — satu file bisa dibaca sebagai dua format berbeda. Ini catatan fakta, bukan vonis bahaya.`));
+    }
+    const desc = result.container
+      ? 'Kontainer berbasis ZIP yang dibedakan dari nama entri di central directory-nya.'
+      : result.format?.description;
+    if (desc) card.appendChild(el('p', 'dev-pane-meta', desc));
+    return card;
+  }
+
+  const manager = new FileQueueManager(root);
+  manager.onChange = () => {
+    void (async () => {
+      const files = manager.files.map((i) => i.file);
+      const box = $('ftd-results');
+      box.replaceChildren();
+      if (!files.length) { status('Antrian kosong — tambahkan file untuk dideteksi.'); return; }
+      status(`Mendeteksi ${files.length} file…`);
+      for (const f of files) {
+        try {
+          box.appendChild(renderCard(f, await detectOne(f)));
+        } catch (err) {
+          const card = el('article', 'arc3-card');
+          card.appendChild(el('h3', '', f.name));
+          card.appendChild(el('p', 'arc3-bad', `Gagal membaca file: ${err instanceof Error ? err.message : String(err)}`));
+          box.appendChild(card);
+        }
+      }
+      status(`${files.length} file selesai dideteksi — semua pembacaan terjadi lokal di browser Anda.`, 'ok');
+    })();
+  };
+</script>

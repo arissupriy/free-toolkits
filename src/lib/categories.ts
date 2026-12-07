@@ -18,6 +18,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Audit Keamanan Defensif & AppSec': ['#b91c1c', '#9f1239'], // red-700 -> rose-700 (perisai keamanan)
   'Kriptografi, Keamanan & Privasi': ['#0f766e', '#1e40af'], // teal-700 -> blue-800 (kunci & gembok; dilarang #10b981 -> #0d9488, delta 04-03)
   'Manipulasi Teks & Penulisan': ['#0ea5e9', '#0891b2'], // sky-500 -> cyan-600 (delta 05-03; pasangan sama dengan kunci konsep 'Teks & Penulisan')
+  'Arsip, File, Biner & CSV': ['#f59e0b', '#b45309'], // amber-500 -> amber-700 (delta 06-03; terverifikasi berbeda dari semua pasangan lama)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -151,6 +152,18 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'invisible-character-detector': ['#7c3aed', '#312e81'], // violet-600 -> indigo-900 (mata tersembunyi)
   'unicode-inspector': ['#db2777', '#831843'], // pink-600 -> pink-900 (kaca pembesar karakter)
   'markdown-table-generator': ['#475569', '#0f172a'], // slate-600 -> slate-900 (kisi tabel)
+  'zip-creator-extractor': ['#f59e0b', '#c2410c'], // amber-500 -> orange-700 (delta 06-20)
+  'tar-extractor-creator': ['#b45309', '#7c2d12'], // amber-700 -> orange-900 (delta 06-20)
+  'gzip-brotli-zstd-compressor': ['#f97316', '#c2410c'], // orange-500 -> orange-700 (delta 06-20)
+  'hex-viewer': ['#78716c', '#44403c'], // stone-500 -> stone-700 (delta 06-20)
+  'file-splitter-joiner': ['#eab308', '#a16207'], // yellow-500 -> yellow-700 (delta 06-20)
+  'file-type-detector': ['#a16207', '#854d0e'], // yellow-700 -> yellow-800 (delta 06-20)
+  'file-to-base64': ['#facc15', '#ca8a04'], // yellow-400 -> yellow-600 (delta 06-20)
+  'csv-viewer': ['#22c55e', '#15803d'], // green-500 -> green-700 (delta 06-20)
+  'csv-column-extractor': ['#4ade80', '#16a34a'], // green-400 -> green-600 (delta 06-20)
+  'csv-merger': ['#10b981', '#047857'], // emerald-500 -> emerald-700 (delta 06-20)
+  'qr-code-generator': ['#1f2937', '#111827'], // gray-800 -> gray-900 (delta 06-20)
+  'qr-barcode-scanner': ['#374151', '#030712'], // gray-700 -> gray-950 (delta 06-20)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -205,6 +218,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Manipulasi Teks & Penulisan': [
     'Kategori teks dibuka dengan dua tool gratis yang berjalan langsung di browser: ekstrak email, URL, dan alamat IP dari teks atau log dengan validasi dua tahap — kandidat regex lalu pemeriksaan ketat — lengkap dengan panel kandidat yang ditolak beserta alasannya; serta escape dan unescape string untuk JSON, SQL lima dialek, Go, JavaScript, dan XML dengan aturan persis tiap target dan unescape yang selalu tepat satu lapis per klik.',
     'Keduanya diproses sepenuhnya lokal dengan WebAssembly TinyGo (text-lite) di Web Worker — teks yang kamu tempel tidak pernah diunggah ke server mana pun, tidak pernah disimpan, dan tidak pernah di-log. Tool teks lainnya di kategori ini menyusul bertahap.',
+  ],
+  'Arsip, File, Biner & CSV': [
+    'Kategori arsip dibuka dengan dua tool gratis yang berjalan langsung di browser: buat dan bongkar arsip ZIP dengan daftar isi terlebih dahulu, perlindungan zip-slip, dan anggaran byte aktual anti zip-bomb; serta buat dan bongkar arsip TAR/TAR.GZ (USTAR, PAX, dan GNU) dengan parser streaming yang tidak pernah mengikuti symlink.',
+    'Semua pemrosesan file di kategori ini berjalan sepenuhnya lokal di perangkatmu — streaming per potongan di Web Worker dengan progres dan tombol batal, tanpa unggahan ke server mana pun. Tool file, biner, dan CSV lainnya di kategori ini menyusul bertahap.',
   ],
 };
 

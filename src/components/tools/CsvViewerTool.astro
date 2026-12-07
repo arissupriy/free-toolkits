@@ -1,0 +1,331 @@
+---
+// #91 Large CSV Viewer, Search & Filter (Kategori 6, ARC-4).
+// Parse streaming Papa Parse di csv-worker (model tinggal di Worker);
+// halaman hanya memegang jendela baris grid tervirtualisasi. Batas
+// produk 200 MB dilabeli sebagai batas tool; anggaran memori terlampaui
+// → MODE PRATINJAU berlabel jujur (delta 06-08). Tool ini TIDAK
+// mengedit sel; data tampil apa adanya — sanitasi formula HANYA saat
+// ekspor (Jebakan 10). Transformasi = #92, gabung file = #93,
+// teks tempel kecil = #79.
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+import CsvGrid from '../files/CsvGrid.astro';
+---
+<div data-file-tool="csv-viewer">
+  <UniversalDropzone id="csv91-input" accept=".csv,.tsv,.txt,text/csv" multiple={false} label="Jatuhkan file CSV di sini (hingga 200 MB), atau klik untuk memilih" />
+
+  <div id="csv91-opts" class="arc3-card mt-3" hidden>
+    <h3 id="csv91-fname"></h3>
+    <p class="fname" id="csv91-fmeta"></p>
+    <div class="dev-grid">
+      <label class="dev-field">Delimiter
+        <select id="csv91-delim" class="field-select">
+          <option value="">Otomatis (terdeteksi)</option>
+          <option value=",">Koma (,)</option>
+          <option value=";">Titik koma (;)</option>
+          <option value="tab">Tab</option>
+          <option value="|">Pipa (|)</option>
+        </select>
+      </label>
+      <label class="dev-field">Encoding
+        <select id="csv91-enc" class="field-select">
+          <option value="auto">Otomatis (terdeteksi)</option>
+          <option value="UTF-8">UTF-8</option>
+          <option value="UTF-16LE">UTF-16LE</option>
+          <option value="UTF-16BE">UTF-16BE</option>
+          <option value="windows-1252">Windows-1252</option>
+        </select>
+      </label>
+      <label class="dev-field">Baris pertama
+        <span class="dev-seg" role="group" aria-label="Perlakuan baris pertama">
+          <button type="button" class="dev-seg-btn" id="csv91-hdr-on" aria-pressed="true">Header</button>
+          <button type="button" class="dev-seg-btn" id="csv91-hdr-off" aria-pressed="false">Data biasa</button>
+        </span>
+      </label>
+    </div>
+    <p class="dev-pane-meta" id="csv91-detect"></p>
+    <div class="dev-actions mt-2">
+      <button type="button" id="csv91-reparse" class="btn btn-ghost">Parse ulang dengan pilihan ini</button>
+    </div>
+    <ProgressCancel prefix="csv91prog" label="Progres parse CSV" />
+  </div>
+
+  <p id="csv91-preview-banner" class="arc3-warn mt-3" hidden></p>
+  <p id="csv91-errors" class="arc3-danger mt-3" hidden></p>
+
+  <div id="csv91-work" hidden>
+    <div class="dev-grid mt-3">
+      <label class="dev-field">Cari di semua kolom
+        <input id="csv91-search" class="field-input" type="search" placeholder="Ketik untuk mencari…" />
+      </label>
+      <label class="dev-field">Statistik kolom
+        <select id="csv91-statcol" class="field-select"></select>
+      </label>
+    </div>
+    <p class="dev-pane-meta" id="csv91-statout" role="status"></p>
+
+    <div id="csv91-filters" class="mt-2"></div>
+    <div class="dev-actions mt-2">
+      <button type="button" id="csv91-addfilter" class="btn btn-ghost text-sm">+ Tambah filter kolom</button>
+      <span class="dev-pane-meta" id="csv91-count" role="status"></span>
+    </div>
+    <p id="csv91-filtererr" class="arc3-danger mt-2" hidden></p>
+
+    <div class="mt-3">
+      <CsvGrid prefix="csv91grid" height={420} />
+    </div>
+
+    <div class="dev-grid mt-3">
+      <label class="dev-field">Delimiter ekspor
+        <select id="csv91-expdelim" class="field-select">
+          <option value="file">Sama seperti file sumber</option>
+          <option value=",">Koma (,)</option>
+          <option value=";">Titik koma (;)</option>
+          <option value="tab">Tab</option>
+          <option value="excel">Excel Eropa — baris sep=; + titik koma</option>
+        </select>
+      </label>
+      <div class="dev-field">Ekspor hasil saat ini (setelah cari/filter/sortir)
+        <button type="button" id="csv91-export" class="btn btn-primary">Ekspor CSV tersanitasi</button>
+      </div>
+    </div>
+    <p class="dev-pane-meta mt-2">Ekspor selalu menerapkan sanitasi formula: sel yang diawali <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, Tab, CR, atau varian full-width-nya diberi awalan <code>'</code> agar tidak dieksekusi sebagai formula oleh Excel/Sheets. Angka sah (mis. <code>-5</code>) tidak diubah. Data di layar selalu tampil apa adanya.</p>
+  </div>
+
+  <p class="dev-pane-meta mt-3">Perlu mengubah struktur (pilih/urutan kolom, hapus duplikat)? Pakai <a href="/tools/csv-column-extractor/">#92 CSV Column Extractor &amp; Deduplicator</a>. Menggabungkan banyak file? <a href="/tools/csv-merger/">#93 CSV Merger</a>. Teks CSV kecil yang ditempel langsung? <a href="/tools/delimiter-converter/">#79 Delimiter Converter</a> atau jadikan tabel Markdown lewat <a href="/tools/markdown-table-generator/">#84</a>.</p>
+
+  <p class="mt-3"><span class="dev-status" role="status" data-csv91-status><span class="dot"></span><span data-status-text>Siap. File diparse streaming di Worker — halaman tidak membeku, dan file Anda tidak pernah meninggalkan perangkat.</span></span></p>
+</div>
+
+<script>
+  import { CsvClient, CsvCancelledError } from '../../lib/csv-pipeline/client.ts';
+  import { CsvGridView } from '../../lib/csv-pipeline/grid.ts';
+  import { detectEncoding, ENCODING_LABELS, type CsvEncoding } from '../../lib/csv-pipeline/encoding.ts';
+  import { formatBytes, setStatus, bindSingleDropzone, ProgressController } from '../../lib/file-pipeline/ui-helpers.ts';
+  import type { CsvParsedMeta } from '../../lib/csv-pipeline/types.ts';
+  import type { CsvFilter } from '../../lib/csv-pipeline/model.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="csv-viewer"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-csv91-status]', msg, kind);
+  const CAP_BYTES = 200 * 1024 * 1024; // batas produk #91 (delta 06-08) — batas tool, bukan browser
+
+  const client = new CsvClient();
+  const progress = new ProgressController(root, 'csv91prog');
+  progress.onCancel = () => client.cancel();
+  const grid = new CsvGridView(root.querySelector('[data-csv-grid="csv91grid"]')!);
+
+  let file: File | null = null;
+  let meta: CsvParsedMeta | null = null;
+  let detected: { encoding: CsvEncoding; reason: string } | null = null;
+  let hasHeader = true;
+  let sortState: { col: number; dir: 1 | -1 } | null = null;
+  let viewTotal = 0;
+
+  const delimName = (d: string) => (d === ',' ? 'koma (,)' : d === ';' ? 'titik koma (;)' : d === '\t' ? 'tab' : d === '|' ? 'pipa (|)' : JSON.stringify(d));
+
+  function currentEncoding(): CsvEncoding {
+    const sel = ($('csv91-enc') as unknown as HTMLSelectElement).value;
+    return sel === 'auto' ? (detected?.encoding ?? 'UTF-8') : (sel as CsvEncoding);
+  }
+
+  const source = {
+    get total() { return viewTotal; },
+    fetchWindow: (start: number, count: number) => client.window(start, count),
+  };
+
+  async function applyView() {
+    if (!meta) return;
+    const filters: CsvFilter[] = [];
+    root.querySelectorAll<HTMLElement>('[data-filter-row]').forEach((row) => {
+      const col = Number((row.querySelector('[data-f-col]') as HTMLSelectElement).value);
+      const op = (row.querySelector('[data-f-op]') as HTMLSelectElement).value as CsvFilter['op'];
+      const value = (row.querySelector('[data-f-val]') as HTMLInputElement).value;
+      if (value !== '') filters.push({ col, op, value });
+    });
+    const search = ($('csv91-search') as unknown as HTMLInputElement).value;
+    const res = await client.view(search, filters, sortState);
+    const errBox = $('csv91-filtererr');
+    if (res.regexError) {
+      errBox.hidden = false;
+      errBox.textContent = `Regex filter tidak valid: ${res.regexError}`;
+      viewTotal = 0;
+    } else {
+      errBox.hidden = true;
+      viewTotal = res.total;
+    }
+    $('csv91-count').textContent = meta.preview
+      ? `${viewTotal.toLocaleString('id-ID')} baris cocok — dari ${meta.storedRows.toLocaleString('id-ID')} baris pratinjau yang disimpan`
+      : `${viewTotal.toLocaleString('id-ID')} dari ${meta.totalRows.toLocaleString('id-ID')} baris cocok`;
+    grid.sortState = sortState;
+    grid.setColumns(meta.columns);
+    grid.refresh();
+  }
+
+  let viewTimer: ReturnType<typeof setTimeout> | undefined;
+  const applyViewDebounced = () => { clearTimeout(viewTimer); viewTimer = setTimeout(() => void applyView(), 250); };
+
+  grid.onSort = (col) => {
+    if (!meta) return;
+    sortState = sortState && sortState.col === col
+      ? (sortState.dir === 1 ? { col, dir: -1 } : null)
+      : { col, dir: 1 };
+    void applyView();
+  };
+
+  async function runParse() {
+    if (!file) return;
+    const delimSel = ($('csv91-delim') as unknown as HTMLSelectElement).value;
+    const testBudget = Number(new URLSearchParams(location.search).get('csv-budget'));
+    progress.show('Memparse…');
+    $('csv91-work').hidden = true;
+    try {
+      meta = await client.parse(file, {
+        delimiter: delimSel === 'tab' ? '\t' : delimSel,
+        encoding: currentEncoding(),
+        hasHeader,
+        ...(testBudget > 0 ? { budgetChars: testBudget, previewKeepRows: 50 } : {}),
+      }, {
+        onProgress: (p) => progress.set(p.chunksTotal ? p.chunksDone / p.chunksTotal : -1, `Memparse… ${p.rowsRead.toLocaleString('id-ID')} baris terbaca`),
+      });
+      progress.hide();
+      const m = meta;
+      $('csv91-detect').textContent = `Hasil parse: delimiter ${delimName(m.delimiter)} · encoding ${ENCODING_LABELS[m.encoding]}${detected && ($('csv91-enc') as unknown as HTMLSelectElement).value === 'auto' ? ` (deteksi: ${detected.reason})` : ''} · ${m.elapsedMs.toLocaleString('id-ID')} ms di Worker.`;
+      const banner = $('csv91-preview-banner');
+      if (m.preview) {
+        banner.hidden = false;
+        banner.textContent = `MODE PRATINJAU — file ini memuat ${m.totalRows.toLocaleString('id-ID')} baris, tetapi anggaran memori tool terlampaui sehingga hanya ${m.storedRows.toLocaleString('id-ID')} baris pertama yang disimpan. Pencarian, filter, sortir, dan statistik hanya berlaku atas baris pratinjau itu. Ini batas tool (delta desain), bukan batas browser Anda. Untuk transformasi file utuh, #92/#93 memproses streaming tanpa memuat model penuh.`;
+      } else banner.hidden = true;
+      const errBox = $('csv91-errors');
+      if (m.errorCount > 0) {
+        errBox.hidden = false;
+        const lines = m.errors.slice(0, 10).map((e) => `Baris ${e.row}: ${e.message}`).join(' · ');
+        errBox.textContent = `${m.errorCount.toLocaleString('id-ID')} error parse (tidak disembunyikan): ${lines}${m.errorCount > 10 ? ` · …dan ${(m.errorCount - 10).toLocaleString('id-ID')} error lain` : ''}`;
+      } else errBox.hidden = true;
+      const statSel = $('csv91-statcol') as unknown as HTMLSelectElement;
+      statSel.replaceChildren(...m.columns.map((c, i) => {
+        const o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = c;
+        return o;
+      }));
+      $('csv91-work').hidden = false;
+      sortState = null;
+      viewTotal = m.storedRows;
+      grid.setColumns(m.columns);
+      grid.setSource(source);
+      await applyView();
+      status(`Parse selesai: ${m.totalRows.toLocaleString('id-ID')} baris, ${m.colCount} kolom${m.preview ? ' (mode pratinjau)' : ''}. Klik nama kolom untuk mengurutkan.`, 'ok');
+    } catch (err) {
+      progress.hide();
+      if (err instanceof CsvCancelledError) status('Parse dibatalkan.');
+      else status(`Parse gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  }
+
+  async function onFile(f: File) {
+    if (f.size > CAP_BYTES) {
+      status(`File ${formatBytes(f.size)} melebihi batas produk tool ini (200 MB). Batas ini keputusan desain tool — bukan klaim batas browser. Pecah file dengan #90 File Splitter bila perlu.`, 'err');
+      return;
+    }
+    file = f;
+    const head = new Uint8Array(await f.slice(0, 65536).arrayBuffer());
+    const det = detectEncoding(head);
+    detected = { encoding: det.encoding, reason: det.reason };
+    $('csv91-opts').hidden = false;
+    $('csv91-fname').textContent = f.name;
+    $('csv91-fmeta').textContent = `${formatBytes(f.size)} · encoding terdeteksi: ${ENCODING_LABELS[det.encoding]} (${det.reason})`;
+    await runParse();
+  }
+
+  bindSingleDropzone(root, 'csv91-input', (f) => void onFile(f));
+  $('csv91-reparse').addEventListener('click', () => void runParse());
+  const setHeader = (v: boolean) => {
+    hasHeader = v;
+    $('csv91-hdr-on').setAttribute('aria-pressed', String(v));
+    $('csv91-hdr-off').setAttribute('aria-pressed', String(!v));
+  };
+  $('csv91-hdr-on').addEventListener('click', () => setHeader(true));
+  $('csv91-hdr-off').addEventListener('click', () => setHeader(false));
+  ($('csv91-search') as unknown as HTMLInputElement).addEventListener('input', applyViewDebounced);
+
+  $('csv91-addfilter').addEventListener('click', () => {
+    if (!meta) return;
+    const row = document.createElement('div');
+    row.className = 'dev-grid mt-2';
+    row.dataset.filterRow = '';
+    const colSel = document.createElement('select');
+    colSel.className = 'field-select';
+    colSel.dataset.fCol = '';
+    meta.columns.forEach((c, i) => {
+      const o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = c; // teks — nama kolom XSS inert
+      colSel.appendChild(o);
+    });
+    const opSel = document.createElement('select');
+    opSel.className = 'field-select';
+    opSel.dataset.fOp = '';
+    for (const [v, label] of [['contains', 'mengandung'], ['equals', 'sama persis'], ['regex', 'regex sederhana']] as const) {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = label;
+      opSel.appendChild(o);
+    }
+    const val = document.createElement('input');
+    val.className = 'field-input';
+    val.dataset.fVal = '';
+    val.type = 'text';
+    val.placeholder = 'Nilai filter…';
+    const rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'btn btn-ghost text-sm';
+    rm.textContent = 'Hapus filter';
+    rm.addEventListener('click', () => { row.remove(); void applyView(); });
+    const wrap = (el: HTMLElement, label: string) => {
+      const l = document.createElement('label');
+      l.className = 'dev-field';
+      l.append(document.createTextNode(label), el);
+      return l;
+    };
+    row.append(wrap(colSel, 'Kolom'), wrap(opSel, 'Operator'), wrap(val, 'Nilai'), rm);
+    $('csv91-filters').appendChild(row);
+    for (const el of [colSel, opSel]) el.addEventListener('change', () => void applyView());
+    val.addEventListener('input', applyViewDebounced);
+  });
+
+  ($('csv91-statcol') as unknown as HTMLSelectElement).addEventListener('change', async (e) => {
+    const col = Number((e.target as HTMLSelectElement).value);
+    const out = $('csv91-statout');
+    try {
+      const s = await client.stats(col);
+      const top = s.top.map((t) => `${t.value} (${t.count.toLocaleString('id-ID')}×)`).join(' · ');
+      out.textContent = `Kolom "${meta?.columns[col] ?? ''}": ${s.empty.toLocaleString('id-ID')} sel kosong dari ${s.total.toLocaleString('id-ID')} baris tersimpan${top ? ` · nilai teratas: ${top}` : ''}.`;
+    } catch {
+      out.textContent = '';
+    }
+  });
+
+  $('csv91-export').addEventListener('click', async () => {
+    if (!file || !meta) return;
+    const choice = ($('csv91-expdelim') as unknown as HTMLSelectElement).value;
+    const delimiter = choice === 'file' ? meta.delimiter : choice === 'excel' ? ';' : choice === 'tab' ? '\t' : choice;
+    const base = file.name.replace(/\.[^.]+$/, '');
+    const btn = $('csv91-export') as unknown as HTMLButtonElement;
+    btn.disabled = true;
+    try {
+      const done = await client.runToDownload(
+        { type: 'export-view', delimiter },
+        `${base}-hasil.csv`,
+        {},
+        choice === 'excel' ? { prefix: 'sep=;\r\n' } : {},
+      );
+      status(`Ekspor selesai: ${done.stats.rows.toLocaleString('id-ID')} baris ditulis tersanitasi (jalur unduhan: ${done.tier}).`, 'ok');
+    } catch (err) {
+      if (err instanceof CsvCancelledError) status('Ekspor dibatalkan.');
+      else status(`Ekspor gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>

@@ -1,0 +1,357 @@
+---
+// #92 CSV Column Extractor, Reorder & Deduplicator (Kategori 6, ARC-4).
+// Pipeline streaming Papa di csv-worker: parse per chunk → dedupe
+// (Set kunci \u0000 di Worker) → petakan kolom → tulis per chunk ke
+// tangga unduhan ARC-1 — hasil tidak dibatasi RAM. Normalisasi header
+// hanya atas pilihan pengguna dan dilaporkan. TANPA filter nilai dan
+// TANPA mengubah nilai sel (spec §2 #92).
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+import ResultSummary from '../files/ResultSummary.astro';
+import CsvGrid from '../files/CsvGrid.astro';
+---
+<div data-file-tool="csv-column-extractor">
+  <UniversalDropzone id="csv92-input" accept=".csv,.tsv,.txt,text/csv" multiple={false} label="Jatuhkan satu file CSV, atau klik untuk memilih" />
+  <div class="dev-actions mt-2">
+    <button type="button" id="csv92-example" class="btn btn-ghost text-sm">Muat contoh 1.000 baris (dengan duplikat sengaja)</button>
+  </div>
+
+  <div id="csv92-main" hidden>
+    <div class="arc3-card mt-3">
+      <h3 id="csv92-fname"></h3>
+      <p class="fname" id="csv92-fmeta"></p>
+      <div class="dev-grid">
+        <label class="dev-field">Delimiter
+          <select id="csv92-delim" class="field-select">
+            <option value="">Otomatis (terdeteksi)</option>
+            <option value=",">Koma (,)</option>
+            <option value=";">Titik koma (;)</option>
+            <option value="tab">Tab</option>
+            <option value="|">Pipa (|)</option>
+          </select>
+        </label>
+        <label class="dev-field">Encoding
+          <select id="csv92-enc" class="field-select">
+            <option value="auto">Otomatis (terdeteksi)</option>
+            <option value="UTF-8">UTF-8</option>
+            <option value="UTF-16LE">UTF-16LE</option>
+            <option value="UTF-16BE">UTF-16BE</option>
+            <option value="windows-1252">Windows-1252</option>
+          </select>
+        </label>
+        <label class="dev-field">Baris pertama
+          <span class="dev-seg" role="group" aria-label="Perlakuan baris pertama">
+            <button type="button" class="dev-seg-btn" id="csv92-hdr-on" aria-pressed="true">Header</button>
+            <button type="button" class="dev-seg-btn" id="csv92-hdr-off" aria-pressed="false">Data biasa</button>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <h3 class="mt-4">Kolom — centang untuk mengeluarkan, ↑↓ untuk urutan, centang Kunci untuk dedupe</h3>
+    <ul id="csv92-cols" class="csv92-cols"></ul>
+    <p class="dev-pane-meta">Kolom kunci tidak harus ikut dikeluarkan — dedupe membaca baris sumber utuh. Nama kolom dirender apa adanya sebagai teks.</p>
+
+    <div class="arc3-card mt-3">
+      <h3>Dedupe baris</h3>
+      <label class="dev-field">
+        <span><input type="checkbox" id="csv92-dedupe-on" /> Aktifkan dedupe berdasarkan kolom kunci tercentang</span>
+      </label>
+      <p class="dev-pane-meta">Semantik persis: dua baris adalah duplikat bila nilai gabungan kolom kuncinya <strong>sama persis</strong> setelah opsi di bawah yang Anda aktifkan. Kemunculan <strong>pertama</strong> dipertahankan; sisanya dibuang dan dihitung dalam laporan.</p>
+      <div class="dev-grid">
+        <label class="dev-field">Opsi kunci
+          <span>
+            <label><input type="checkbox" id="csv92-dedupe-trim" /> Trim spasi tepi nilai kunci</label><br />
+            <label><input type="checkbox" id="csv92-dedupe-case" /> Abaikan huruf besar/kecil kunci</label>
+          </span>
+        </label>
+        <label class="dev-field">Sel kunci kosong
+          <select id="csv92-dedupe-empty" class="field-select">
+            <option value="value">Dianggap nilai biasa (kunci kosong yang sama = duplikat)</option>
+            <option value="skip">Baris berkunci kosong tidak pernah dianggap duplikat</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="dev-grid mt-3">
+      <label class="dev-field">Normalisasi nama header keluaran
+        <select id="csv92-norm" class="field-select">
+          <option value="none">Tidak — pakai nama asli / rename manual</option>
+          <option value="trim">Trim spasi tepi</option>
+          <option value="trimcase">Trim + huruf kecil semua</option>
+        </select>
+      </label>
+      <label class="dev-field">Delimiter ekspor
+        <select id="csv92-expdelim" class="field-select">
+          <option value=",">Koma (,)</option>
+          <option value=";">Titik koma (;)</option>
+          <option value="tab">Tab</option>
+          <option value="excel">Excel Eropa — baris sep=; + titik koma</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="dev-actions mt-3">
+      <button type="button" id="csv92-preview" class="btn btn-ghost">Pratinjau 100 baris hasil</button>
+      <button type="button" id="csv92-run" class="btn btn-primary">Proses &amp; unduh CSV</button>
+    </div>
+    <p class="dev-pane-meta" id="csv92-preview-note" hidden>Pratinjau memproses dari awal file sampai 100 baris hasil terkumpul — angka duplikat pratinjau bersifat parsial; angka final ada di laporan Proses &amp; Unduh.</p>
+    <div id="csv92-preview-wrap" class="mt-2" hidden>
+      <CsvGrid prefix="csv92grid" height={300} />
+    </div>
+    <ProgressCancel prefix="csv92prog" label="Progres proses CSV" />
+    <div class="mt-3">
+      <ResultSummary prefix="csv92sum" title="Laporan hasil" />
+    </div>
+    <p class="dev-pane-meta mt-2">Ekspor selalu tersanitasi formula (awalan <code>= + - @</code> Tab CR dan varian full-width diberi <code>'</code>; angka sah tidak diubah). Perlu memfilter baris berdasarkan nilai? Lihat di <a href="/tools/csv-viewer/">#91</a> — tool ini sengaja tidak memfilter nilai dan tidak mengubah nilai sel.</p>
+  </div>
+
+  <p class="mt-3"><span class="dev-status" role="status" data-csv92-status><span class="dot"></span><span data-status-text>Siap. Seluruh pipeline berjalan streaming di Worker; file Anda tidak pernah meninggalkan perangkat.</span></span></p>
+</div>
+
+<style>
+  .csv92-cols { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
+  .csv92-cols li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; border: 1px solid var(--border-hairline); border-radius: 12px; background: var(--bg-surface); padding: 0.5rem 0.75rem; }
+  .csv92-cols .c-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .csv92-cols .c-sample { flex-basis: 100%; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+  .csv92-cols .c-rename { flex: 1 1 140px; min-width: 0; }
+  .csv92-cols label { font-size: 13px; display: inline-flex; align-items: center; gap: 0.3rem; }
+</style>
+
+<script>
+  import { CsvClient, CsvCancelledError } from '../../lib/csv-pipeline/client.ts';
+  import { CsvGridView } from '../../lib/csv-pipeline/grid.ts';
+  import { detectEncoding, ENCODING_LABELS, type CsvEncoding } from '../../lib/csv-pipeline/encoding.ts';
+  import { formatBytes, setStatus, bindSingleDropzone, ProgressController, renderSummary } from '../../lib/file-pipeline/ui-helpers.ts';
+  import type { CsvSchemaInfo } from '../../lib/csv-pipeline/types.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="csv-column-extractor"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-csv92-status]', msg, kind);
+  const client = new CsvClient();
+  const progress = new ProgressController(root, 'csv92prog');
+  progress.onCancel = () => client.cancel();
+  const grid = new CsvGridView(root.querySelector('[data-csv-grid="csv92grid"]')!);
+
+  let file: File | null = null;
+  let schema: CsvSchemaInfo | null = null;
+  let detectedEnc: CsvEncoding = 'UTF-8';
+  let hasHeader = true;
+
+  const delimValue = () => {
+    const v = ($('csv92-delim') as unknown as HTMLSelectElement).value;
+    return v === 'tab' ? '\t' : v;
+  };
+  const encValue = (): CsvEncoding => {
+    const v = ($('csv92-enc') as unknown as HTMLSelectElement).value;
+    return v === 'auto' ? detectedEnc : (v as CsvEncoding);
+  };
+  const normalizeName = (name: string): string => {
+    const mode = ($('csv92-norm') as unknown as HTMLSelectElement).value;
+    if (mode === 'trim') return name.trim();
+    if (mode === 'trimcase') return name.trim().toLowerCase();
+    return name;
+  };
+
+  interface ColState { src: number; out: boolean; key: boolean; rename: string }
+  function readColumns(): ColState[] {
+    const out: ColState[] = [];
+    root.querySelectorAll<HTMLElement>('#csv92-cols > li').forEach((li) => {
+      out.push({
+        src: Number(li.dataset.src),
+        out: (li.querySelector('[data-c-out]') as HTMLInputElement).checked,
+        key: (li.querySelector('[data-c-key]') as HTMLInputElement).checked,
+        rename: (li.querySelector('[data-c-rename]') as HTMLInputElement).value,
+      });
+    });
+    return out;
+  }
+
+  function renderSchema() {
+    if (!schema) return;
+    const list = $('csv92-cols');
+    list.replaceChildren();
+    schema.columns.forEach((name, i) => {
+      const li = document.createElement('li');
+      li.dataset.src = String(i);
+      const outLabel = document.createElement('label');
+      const outCb = document.createElement('input');
+      outCb.type = 'checkbox';
+      outCb.checked = true;
+      outCb.dataset.cOut = '';
+      outLabel.append(outCb, document.createTextNode('Keluarkan'));
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'c-name';
+      nameSpan.textContent = name; // teks — nama kolom XSS inert
+      const rename = document.createElement('input');
+      rename.className = 'field-input c-rename';
+      rename.dataset.cRename = '';
+      rename.type = 'text';
+      rename.placeholder = 'Rename (opsional)…';
+      rename.setAttribute('aria-label', `Nama baru untuk kolom ${name}`);
+      const keyLabel = document.createElement('label');
+      const keyCb = document.createElement('input');
+      keyCb.type = 'checkbox';
+      keyCb.dataset.cKey = '';
+      keyLabel.append(keyCb, document.createTextNode('Kunci'));
+      const mkMove = (dir: -1 | 1, label: string) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn btn-ghost text-sm';
+        b.textContent = label;
+        b.setAttribute('aria-label', `Geser kolom ${name} ${dir === -1 ? 'ke kiri/atas' : 'ke kanan/bawah'}`);
+        b.addEventListener('click', () => {
+          if (dir === -1 && li.previousElementSibling) li.parentElement!.insertBefore(li, li.previousElementSibling);
+          if (dir === 1 && li.nextElementSibling) li.parentElement!.insertBefore(li.nextElementSibling, li);
+        });
+        return b;
+      };
+      const sample = document.createElement('span');
+      sample.className = 'c-sample';
+      const vals = schema!.sampleRows.map((r) => r[i] ?? '').filter((v) => v !== '').slice(0, 3);
+      sample.textContent = vals.length ? `Contoh: ${vals.join(' · ')}` : 'Contoh: (kosong)';
+      li.append(outLabel, nameSpan, rename, keyLabel, mkMove(-1, '↑'), mkMove(1, '↓'), sample);
+      list.appendChild(li);
+    });
+  }
+
+  async function runSchema() {
+    if (!file) return;
+    try {
+      schema = await client.schema(file, { delimiter: delimValue(), encoding: encValue(), hasHeader, countAll: false });
+      $('csv92-fmeta').textContent = `${formatBytes(file.size)} · ${schema.columns.length} kolom terdeteksi · delimiter ${JSON.stringify(schema.delimiter)} · encoding ${ENCODING_LABELS[encValue()]}`;
+      renderSchema();
+      status('Skema terbaca — pilih kolom, atur urutan & kunci dedupe, lalu pratinjau atau proses.', 'ok');
+    } catch (err) {
+      status(`Gagal membaca skema: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  }
+
+  async function onFile(f: File) {
+    file = f;
+    const head = new Uint8Array(await f.slice(0, 65536).arrayBuffer());
+    detectedEnc = detectEncoding(head).encoding;
+    $('csv92-main').hidden = false;
+    $('csv92-fname').textContent = f.name;
+    await runSchema();
+  }
+
+  bindSingleDropzone(root, 'csv92-input', (f) => void onFile(f));
+  for (const id of ['csv92-delim', 'csv92-enc']) $(id).addEventListener('change', () => void runSchema());
+  const setHeader = (v: boolean) => {
+    hasHeader = v;
+    $('csv92-hdr-on').setAttribute('aria-pressed', String(v));
+    $('csv92-hdr-off').setAttribute('aria-pressed', String(!v));
+    void runSchema();
+  };
+  $('csv92-hdr-on').addEventListener('click', () => setHeader(true));
+  $('csv92-hdr-off').addEventListener('click', () => setHeader(false));
+
+  $('csv92-example').addEventListener('click', () => {
+    const lines = ['id,nama,kota,skor'];
+    for (let i = 0; i < 1000; i++) {
+      const id = i % 250; // 250 id unik × 4 kemunculan = 750 duplikat pada kunci id
+      lines.push(`${id},Nama ${id},Kota ${id % 40},${id % 97}`);
+    }
+    void onFile(new File([lines.join('\n')], 'contoh-dedupe.csv', { type: 'text/csv' }));
+    status('Contoh dimuat: 1.000 baris dengan 250 id unik — centang kolom "id" sebagai Kunci dan aktifkan dedupe untuk membuang ±750 duplikat.');
+  });
+
+  function buildJob(previewOnly: boolean) {
+    const cols = readColumns();
+    const chosen = cols.filter((c) => c.out);
+    const keyCols = cols.filter((c) => c.key).map((c) => c.src);
+    const dedupeOn = ($('csv92-dedupe-on') as unknown as HTMLInputElement).checked;
+    const outHeader = chosen.map((c) => (c.rename.trim() !== '' ? c.rename.trim() : normalizeName(schema!.columns[c.src])));
+    return {
+      chosen, keyCols,
+      msg: {
+        type: 'process-columns' as const, file: file!,
+        opts: {
+          delimiter: delimValue(), encoding: encValue(), hasHeader,
+          outColumns: chosen.map((c) => c.src), outHeader,
+          keyCols,
+          dedupe: dedupeOn && keyCols.length ? {
+            trim: ($('csv92-dedupe-trim') as unknown as HTMLInputElement).checked,
+            ignoreCase: ($('csv92-dedupe-case') as unknown as HTMLInputElement).checked,
+            emptyKey: ($('csv92-dedupe-empty') as unknown as HTMLSelectElement).value as 'value' | 'skip',
+          } : null,
+          outDelimiter: exportDelimiter().delimiter,
+          previewOnly,
+        },
+      },
+    };
+  }
+
+  function exportDelimiter(): { delimiter: string; excel: boolean } {
+    const v = ($('csv92-expdelim') as unknown as HTMLSelectElement).value;
+    if (v === 'excel') return { delimiter: ';', excel: true };
+    if (v === 'tab') return { delimiter: '\t', excel: false };
+    return { delimiter: v, excel: false };
+  }
+
+  function reportNotes(chosen: ColState[]): string[] {
+    const notes: string[] = [];
+    const droppedCols = readColumns().filter((c) => !c.out).map((c) => schema!.columns[c.src]);
+    if (droppedCols.length) notes.push(`Kolom dibuang (tidak dikeluarkan): ${droppedCols.join(', ')}.`);
+    for (const c of chosen) {
+      const original = schema!.columns[c.src];
+      const finalName = c.rename.trim() !== '' ? c.rename.trim() : normalizeName(original);
+      if (finalName !== original) notes.push(`Header "${original}" menjadi "${finalName}" (${c.rename.trim() !== '' ? 'rename manual' : 'normalisasi'}).`);
+    }
+    return notes;
+  }
+
+  $('csv92-preview').addEventListener('click', async () => {
+    if (!file || !schema) return;
+    const { chosen, msg } = buildJob(true);
+    if (!chosen.length) { status('Pilih minimal satu kolom untuk dikeluarkan.', 'err'); return; }
+    try {
+      const done = await client.processPreview(msg);
+      const rows = done.previewRows;
+      $('csv92-preview-note').hidden = false;
+      $('csv92-preview-wrap').hidden = false;
+      grid.setColumns(msg.opts.outHeader);
+      grid.setSource({
+        total: rows.length,
+        fetchWindow: async (start, count) => ({ rows: rows.slice(start, start + count), start }),
+      });
+      status(`Pratinjau: ${rows.length} baris hasil pertama (dari ${done.stats.rowsIn.toLocaleString('id-ID')} baris terbaca sejauh ini, ${done.stats.duplicatesRemoved.toLocaleString('id-ID')} duplikat parsial terbuang).`, 'ok');
+    } catch (err) {
+      if (err instanceof CsvCancelledError) status('Pratinjau dibatalkan.');
+      else status(`Pratinjau gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+
+  $('csv92-run').addEventListener('click', async () => {
+    if (!file || !schema) return;
+    const { chosen, keyCols, msg } = buildJob(false);
+    if (!chosen.length) { status('Pilih minimal satu kolom untuk dikeluarkan.', 'err'); return; }
+    if (($('csv92-dedupe-on') as unknown as HTMLInputElement).checked && !keyCols.length) {
+      status('Dedupe aktif tetapi belum ada kolom Kunci tercentang — centang minimal satu kolom kunci, atau matikan dedupe.', 'err');
+      return;
+    }
+    const { excel } = exportDelimiter();
+    const base = file.name.replace(/\.[^.]+$/, '');
+    progress.show('Memproses…');
+    try {
+      const done = await client.runToDownload(msg, `${base}-hasil.csv`, {
+        onProgress: (p) => progress.set(p.chunksTotal ? p.chunksDone / p.chunksTotal : -1, `Memproses… ${p.rowsRead.toLocaleString('id-ID')} baris terbaca`),
+      }, excel ? { prefix: 'sep=;\r\n' } : {});
+      progress.hide();
+      renderSummary(root, 'csv92sum', [
+        ['Baris masuk', done.stats.rowsIn.toLocaleString('id-ID')],
+        ['Baris keluar', done.stats.rowsOut.toLocaleString('id-ID')],
+        ['Duplikat terbuang', done.stats.duplicatesRemoved.toLocaleString('id-ID')],
+        ['Kolom dikeluarkan', `${chosen.length} dari ${schema.columns.length}`],
+        ['Jalur unduhan', done.tier],
+      ], reportNotes(chosen));
+      status('Proses selesai — file hasil terunduh dengan sanitasi formula aktif.', 'ok');
+    } catch (err) {
+      progress.hide();
+      if (err instanceof CsvCancelledError) status('Proses dibatalkan — tidak ada file hasil parsial yang disimpan.');
+      else status(`Proses gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+</script>

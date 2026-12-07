@@ -1,0 +1,158 @@
+// Tes Node unit SEO/discovery: generator robots.txt + sitemap.xml + llms.txt.
+// Jalankan: node --test tests/discovery-files.test.mjs
+// Kebijakan pemilik (2026-12-07): mesin pencari + AI penjawab DIIZINKAN,
+// crawler pelatihan AI DIBLOKIR. lastmod sitemap = tanggal commit git terakhir
+// berkas pendefinisi halaman (bukan tanggal build untuk semua URL).
+// Tes ini menjalankan generator sungguhan lalu memvalidasi artefak di public/.
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  ALLOW_AGENTS, DISALLOW_AGENTS, buildRobotsTxt, buildLlmsTxt,
+} from '../scripts/generate-sitemap.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const site = readFileSync(join(root, 'src/lib/site.ts'), 'utf8')
+  .match(/export const SITE = '([^']+)'/)?.[1];
+const buildDate = new Date().toISOString().slice(0, 10);
+
+const toolsDir = join(root, 'src/content/tools');
+const slugs = readdirSync(toolsDir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort();
+const registry = slugs.map((slug) => ({ slug, ...JSON.parse(readFileSync(join(toolsDir, `${slug}.json`), 'utf8')) }));
+const categories = [...new Set(registry.map((t) => t.category))];
+
+before(() => {
+  execFileSync('node', ['scripts/generate-sitemap.mjs'], { cwd: root, stdio: 'pipe' });
+});
+
+// Parser robots.txt minimal (RFC 9309): grup = 1+ baris User-agent diikuti rules.
+function parseRobots(txt) {
+  const groups = [];
+  let cur = null;
+  for (const raw of txt.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const ua = line.match(/^User-agent:\s*(.+)$/i);
+    if (ua) {
+      if (!cur || cur.rules.length) { cur = { agents: [], rules: [] }; groups.push(cur); }
+      cur.agents.push(ua[1].trim());
+      continue;
+    }
+    const rule = line.match(/^(Allow|Disallow):\s*(\S*)$/i);
+    if (rule && cur) cur.rules.push([rule[1].toLowerCase(), rule[2]]);
+  }
+  return groups;
+}
+const policyOf = (groups, ua) => {
+  const g = groups.find((x) => x.agents.includes(ua));
+  if (!g) return 'unspecified';
+  if (g.rules.some(([k, v]) => k === 'disallow' && v === '/')) return 'blocked';
+  if (g.rules.some(([k, v]) => k === 'allow' && v === '/')) return 'allowed';
+  return 'unspecified';
+};
+
+// ---------- Daftar agen ----------
+
+test('daftar agen: tidak ada nama yang muncul di dua kebijakan', () => {
+  const overlap = ALLOW_AGENTS.filter((a) => DISALLOW_AGENTS.includes(a));
+  assert.deepEqual(overlap, []);
+});
+
+test('daftar agen pelatihan yang wajib diblokir hadir semua', () => {
+  for (const ua of ['GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended',
+    'Meta-ExternalAgent', 'Bytespider', 'Amazonbot', 'cohere-ai', 'Diffbot', 'ImagesiftBot', 'Omgilibot']) {
+    assert.ok(DISALLOW_AGENTS.includes(ua), `${ua} hilang dari daftar blokir`);
+  }
+});
+
+test('daftar agen pencari/penjawab yang wajib diizinkan hadir semua', () => {
+  for (const ua of ['Googlebot', 'Bingbot', 'DuckDuckBot', 'Applebot',
+    'OAI-SearchBot', 'PerplexityBot', 'Perplexity-User', 'Claude-SearchBot', 'Claude-User']) {
+    assert.ok(ALLOW_AGENTS.includes(ua), `${ua} hilang dari daftar izinkan`);
+  }
+});
+
+// ---------- robots.txt ----------
+
+test('robots.txt: pelatihan diblokir, pencari + AI penjawab diizinkan, tanpa agen ganda', () => {
+  const txt = readFileSync(join(root, 'public/robots.txt'), 'utf8');
+  const groups = parseRobots(txt);
+  for (const ua of DISALLOW_AGENTS) assert.equal(policyOf(groups, ua), 'blocked', `${ua} harus blocked`);
+  for (const ua of ALLOW_AGENTS) assert.equal(policyOf(groups, ua), 'allowed', `${ua} harus allowed`);
+  assert.equal(policyOf(groups, '*'), 'allowed', 'grup default harus allowed');
+  const seen = groups.flatMap((g) => g.agents);
+  assert.equal(new Set(seen).size, seen.length, 'satu agen tidak boleh muncul di dua grup');
+  assert.ok(txt.includes(`Sitemap: ${site}/sitemap.xml`), 'baris Sitemap harus menunjuk domain kanonis');
+});
+
+test('buildRobotsTxt memakai domain dari argumen (satu sumber: SITE)', () => {
+  const txt = buildRobotsTxt('https://contoh.invalid');
+  assert.ok(txt.includes('Sitemap: https://contoh.invalid/sitemap.xml'));
+});
+
+// ---------- sitemap.xml ----------
+
+function sitemapEntries() {
+  const xml = readFileSync(join(root, 'public/sitemap.xml'), 'utf8');
+  return [...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>([^<]+)<\/lastmod>/g)]
+    .map((m) => ({ loc: m[1], lastmod: m[2] }));
+}
+const gitDate = (rel) => execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' }).trim();
+
+test('sitemap: jumlah URL tetap 1 beranda + kategori + semua tool', () => {
+  assert.equal(sitemapEntries().length, 1 + categories.length + slugs.length);
+});
+
+test('sitemap: lastmod tool = tanggal commit git berkas JSON-nya (3 sampel lintas era)', () => {
+  const entries = new Map(sitemapEntries().map((e) => [e.loc, e.lastmod]));
+  for (const slug of ['merge-pdf', 'image-compressor', 'qr-code-generator']) {
+    assert.equal(
+      entries.get(`${site}/tools/${slug}/`),
+      gitDate(`src/content/tools/${slug}.json`),
+      `lastmod ${slug} harus sama dengan git`,
+    );
+  }
+});
+
+test('sitemap: tool lama TIDAK memakai tanggal build (lastmod jujur per halaman)', () => {
+  const entries = new Map(sitemapEntries().map((e) => [e.loc, e.lastmod]));
+  assert.equal(entries.get(`${site}/tools/merge-pdf/`), '2026-12-05');
+  assert.notEqual(entries.get(`${site}/tools/merge-pdf/`), buildDate);
+});
+
+test('sitemap: lastmod beranda = commit terakhir src/pages/index.astro', () => {
+  const entries = new Map(sitemapEntries().map((e) => [e.loc, e.lastmod]));
+  assert.equal(entries.get(`${site}/`), gitDate('src/pages/index.astro'));
+});
+
+// ---------- llms.txt ----------
+
+test('llms.txt: format llmstxt.org + semua tool tepat sekali, tergrup per kategori', () => {
+  const txt = readFileSync(join(root, 'public/llms.txt'), 'utf8');
+  const lines = txt.split('\n');
+  assert.equal(lines[0], '# free-toolkits', 'baris pertama harus H1 brand');
+  assert.ok(lines.some((l) => l.startsWith('> ')), 'harus ada blockquote ringkasan');
+  const sections = lines.filter((l) => l.startsWith('## ')).map((l) => l.slice(3));
+  for (const c of categories) assert.ok(sections.includes(c), `seksi kategori "${c}" hilang`);
+  const links = [...txt.matchAll(/^- \[(.+)\]\((https:\/\/[^\s)]+)\): (.+)$/gm)]
+    .map((m) => ({ title: m[1], url: m[2] }));
+  const toolLinks = links.filter((l) => l.url.includes('/tools/'));
+  assert.equal(toolLinks.length, slugs.length, 'jumlah tautan tool harus = jumlah registry');
+  assert.equal(new Set(toolLinks.map((l) => l.url)).size, slugs.length, 'setiap tool tepat satu kali');
+  for (const slug of slugs) {
+    assert.ok(toolLinks.some((l) => l.url === `${site}/tools/${slug}/`), `${slug} hilang dari llms.txt`);
+  }
+});
+
+test('buildLlmsTxt: struktur fixture kecil sesuai format (H1, blockquote, H2, daftar tautan)', () => {
+  const txt = buildLlmsTxt('https://contoh.invalid', [
+    { name: 'Kategori A', tools: [{ slug: 'tool-satu', title: 'Tool Satu', description: 'Deskripsi\n  satu baris.' }] },
+  ]);
+  const lines = txt.split('\n');
+  assert.equal(lines[0], '# free-toolkits');
+  assert.ok(txt.includes('- [Tool Satu](https://contoh.invalid/tools/tool-satu/): Deskripsi satu baris.'));
+});

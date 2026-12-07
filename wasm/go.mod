@@ -5,7 +5,9 @@ go 1.27
 require (
 	github.com/CycloneDX/cyclonedx-go v0.12.0
 	github.com/adhocore/gronx v1.20.14
+	github.com/andybalholm/brotli v1.3.0
 	github.com/google/uuid v1.6.0
+	github.com/klauspost/compress v1.20.5
 	github.com/matoous/go-nanoid/v2 v2.1.0
 	github.com/mr-tron/base58 v1.3.1
 	github.com/oklog/ulid/v2 v2.1.2

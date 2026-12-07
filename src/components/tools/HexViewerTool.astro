@@ -1,0 +1,381 @@
+---
+// #89 Hex Viewer & Binary File Inspector (Kategori 6, ARC-3).
+// Jendela dibaca via Blob.slice (1–16 MiB) — file tidak pernah dimuat
+// utuh; grid tervirtualisasi di dalam jendela; inspector menafsirkan
+// byte terpilih via DataView + Float16 manual; pencarian berjalan di
+// Worker. Hash TIDAK dihitung di sini — itu wilayah #57 (delta 06-15a).
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+<div data-file-tool="hex-viewer">
+  <UniversalDropzone id="hv-input" accept="" multiple={false} label="Jatuhkan file apa pun di sini, atau klik untuk memilih" />
+  <p class="dev-pane-meta mt-2">File dibaca per jendela langsung dari disk — tidak diunggah, tidak disimpan, tidak dimuat utuh ke RAM.</p>
+  <div class="dev-actions mt-2">
+    <button type="button" id="hv-sample" class="btn btn-ghost text-sm">Contoh: file biner buatan browser</button>
+  </div>
+
+  <div id="hv-info" class="hv-info" hidden>
+    <div class="hv-info-main">
+      <span id="hv-name" class="hv-info-name"></span>
+      <span id="hv-meta" class="hv-info-meta"></span>
+    </div>
+    <div class="hv-info-links">
+      <a class="btn btn-ghost" href="/tools/file-type-detector/">Deteksi format file ini → #94</a>
+      <a class="btn btn-ghost" href="/tools/file-checksum-verifier/">Hitung hash file ini → #57</a>
+    </div>
+  </div>
+
+  <div class="dev-grid hv-grid-layout">
+    <section class="dev-pane">
+      <div class="dev-pane-bar">
+        <span class="dev-pane-label">Hex viewer</span>
+        <div class="dev-pane-tools">
+          <label class="hv-tool-label">Jendela
+            <select id="hv-window-size" class="field-select">
+              <option value="1048576">1 MiB</option>
+              <option value="4194304" selected>4 MiB</option>
+              <option value="16777216">16 MiB</option>
+            </select>
+          </label>
+          <button type="button" id="hv-prev" class="btn btn-ghost">← Jendela sebelumnya</button>
+          <button type="button" id="hv-next" class="btn btn-ghost">Jendela berikutnya →</button>
+        </div>
+      </div>
+      <div class="hv-navrow">
+        <span id="hv-window-info" class="dev-pane-meta">Belum ada file</span>
+        <form id="hv-goto-form" class="hv-goto">
+          <label for="hv-goto">Ke offset</label>
+          <input id="hv-goto" class="field-input" type="text" inputmode="numeric" placeholder="1024 atau 0x400" />
+          <button type="submit" class="btn btn-ghost">Pergi</button>
+        </form>
+      </div>
+      <div id="hv-grid" class="hv-grid" tabindex="0" aria-label="Grid hex file">
+        <div id="hv-spacer" class="hv-spacer">
+          <div id="hv-rows" class="hv-rows"></div>
+        </div>
+      </div>
+      <div class="hv-searchbar">
+        <div class="dev-seg" role="group" aria-label="Mode pencarian">
+          <button type="button" class="dev-seg-btn" id="hv-mode-hex" aria-pressed="true">Hex</button>
+          <button type="button" class="dev-seg-btn" id="hv-mode-text" aria-pressed="false">Teks</button>
+        </div>
+        <input id="hv-pattern" class="field-input hv-pattern" type="text" placeholder="Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF" />
+        <select id="hv-encoding" class="field-select" hidden>
+          <option value="ascii">ASCII</option>
+          <option value="utf-16le">UTF-16LE</option>
+          <option value="utf-16be">UTF-16BE</option>
+        </select>
+        <button type="button" id="hv-search" class="btn btn-primary">Cari di seluruh file</button>
+        <button type="button" id="hv-search-cancel" class="btn btn-ghost" hidden>Batal</button>
+      </div>
+      <p id="hv-search-status" class="dev-pane-meta" role="status"></p>
+    </section>
+
+    <section class="dev-pane">
+      <div class="dev-pane-bar"><span class="dev-pane-label">Data inspector</span></div>
+      <div id="hv-inspector" class="hv-inspector">
+        <p class="dev-pane-meta">Klik satu byte pada grid untuk melihat nilainya dalam berbagai tipe data. Seret untuk memilih rentang (maks 16 byte ditafsirkan).</p>
+      </div>
+      <div class="dev-pane-bar hv-hits-bar"><span class="dev-pane-label">Hasil pencarian</span><span id="hv-hits-count" class="dev-pane-meta"></span></div>
+      <div id="hv-hits" class="hv-hits">
+        <p class="dev-pane-meta">Belum ada pencarian. Klik offset hasil untuk melompat ke byte tersebut.</p>
+      </div>
+    </section>
+  </div>
+
+  <p class="mt-3"><span class="dev-status" role="status" data-hv-status><span class="dot"></span><span data-status-text>Siap — pilih file untuk mulai memeriksa byte-nya.</span></span></p>
+</div>
+
+<script>
+  import { blobByteSource } from '../../lib/file-pipeline/types.ts';
+  import { interpretBytes, parseHexPattern, encodeTextPattern, formatOffset, byteHex, type HexPattern } from '../../lib/file-pipeline/hex.ts';
+  import { formatBytes, setStatus, bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+  import type { HexSearchResponse } from '../../workers/hex-search-worker.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="hex-viewer"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const setSt = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-hv-status]', msg, kind);
+  const ROW_BYTES = 16;
+  const ROW_H = 23;
+  const OVERSCAN = 6;
+
+  let file: File | null = null;
+  let windowSize = 4 * 1024 * 1024;
+  let windowStart = 0;
+  let windowBuf: Uint8Array = new Uint8Array(0);
+  let selStart = -1;
+  let selEnd = -1; // eksklusif
+  let dragging = false;
+  let dragAnchor = -1;
+  let searchWorker: Worker | null = null;
+  let hitSet = new Set<number>();
+
+  const grid = $('hv-grid');
+  const spacer = $('hv-spacer');
+  const rowsLayer = $('hv-rows');
+
+  async function loadWindow(start: number) {
+    if (!file) return;
+    windowStart = Math.max(0, Math.min(start, Math.max(0, file.size - 1)));
+    windowStart = Math.floor(windowStart / windowSize) * windowSize;
+    const src = blobByteSource(file);
+    windowBuf = await src.slice(windowStart, Math.min(file.size, windowStart + windowSize));
+    const totalRows = Math.ceil(windowBuf.length / ROW_BYTES);
+    spacer.style.height = `${totalRows * ROW_H}px`;
+    grid.scrollTop = 0;
+    renderRows();
+    const end = windowStart + windowBuf.length;
+    $('hv-window-info').textContent = file.size === 0
+      ? 'File kosong (0 byte)'
+      : `Jendela ${formatOffset(windowStart)} – ${formatOffset(Math.max(windowStart, end - 1))} · ${formatBytes(windowBuf.length)} dari ${formatBytes(file.size)} · ${totalRows.toLocaleString('id-ID')} baris`;
+    ($('hv-prev') as HTMLButtonElement).disabled = windowStart === 0;
+    ($('hv-next') as HTMLButtonElement).disabled = end >= file.size;
+  }
+
+  function renderRows() {
+    if (!file) return;
+    const totalRows = Math.ceil(windowBuf.length / ROW_BYTES);
+    const scrollTop = grid.scrollTop;
+    const viewRows = Math.ceil(grid.clientHeight / ROW_H);
+    const first = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
+    const last = Math.min(totalRows, first + viewRows + OVERSCAN * 2);
+    rowsLayer.style.transform = `translateY(${first * ROW_H}px)`;
+    rowsLayer.replaceChildren();
+    const frag = document.createDocumentFragment();
+    for (let r = first; r < last; r++) {
+      const rowStart = r * ROW_BYTES;
+      const row = document.createElement('div');
+      row.className = 'hv-row';
+      const off = document.createElement('span');
+      off.className = 'hv-off';
+      off.textContent = formatOffset(windowStart + rowStart);
+      row.appendChild(off);
+      const hexBox = document.createElement('span');
+      hexBox.className = 'hv-hexes';
+      const asciiBox = document.createElement('span');
+      asciiBox.className = 'hv-asciis';
+      for (let i = 0; i < ROW_BYTES; i++) {
+        const idx = rowStart + i;
+        const cell = document.createElement('span');
+        cell.className = 'hv-cell';
+        const aCell = document.createElement('span');
+        aCell.className = 'hv-acell';
+        if (idx < windowBuf.length) {
+          const abs = windowStart + idx;
+          const b = windowBuf[idx];
+          cell.textContent = byteHex(b);
+          cell.dataset.off = String(abs);
+          aCell.textContent = b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '·';
+          aCell.dataset.off = String(abs);
+          if (abs >= selStart && abs < selEnd) { cell.classList.add('sel'); aCell.classList.add('sel'); }
+          if (hitSet.has(abs)) { cell.classList.add('hit'); aCell.classList.add('hit'); }
+        } else {
+          cell.textContent = '  ';
+          aCell.textContent = ' ';
+        }
+        hexBox.appendChild(cell);
+        asciiBox.appendChild(aCell);
+      }
+      row.appendChild(hexBox);
+      row.appendChild(asciiBox);
+      frag.appendChild(row);
+    }
+    rowsLayer.appendChild(frag);
+  }
+
+  let scrollRaf = 0;
+  grid.addEventListener('scroll', () => {
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; renderRows(); });
+  });
+
+  async function updateInspector() {
+    const box = $('hv-inspector');
+    if (!file || selStart < 0) return;
+    const len = Math.min(selEnd - selStart, 16);
+    const src = blobByteSource(file);
+    const bytes = await src.slice(selStart, selStart + len);
+    box.replaceChildren();
+    const head = document.createElement('p');
+    head.className = 'hv-insp-head';
+    const b0 = bytes[0];
+    head.textContent = selEnd - selStart === 1
+      ? `Offset ${formatOffset(selStart)} (${selStart}) — byte 0x${byteHex(b0)}${b0 >= 0x20 && b0 < 0x7f ? ` '${String.fromCharCode(b0)}'` : ''}`
+      : `Rentang ${formatOffset(selStart)} – ${formatOffset(selEnd - 1)} (${selEnd - selStart} byte${selEnd - selStart > 16 ? ', 16 pertama ditafsirkan' : ''})`;
+    box.appendChild(head);
+    const table = document.createElement('div');
+    table.className = 'hv-insp-table';
+    for (const row of interpretBytes(bytes)) {
+      const label = document.createElement('span');
+      label.className = 'hv-insp-label';
+      label.textContent = row.label;
+      const value = document.createElement('span');
+      value.className = 'hv-insp-value';
+      value.textContent = row.value;
+      table.appendChild(label);
+      table.appendChild(value);
+    }
+    box.appendChild(table);
+  }
+
+  function selectRange(a: number, b: number) {
+    selStart = Math.min(a, b);
+    selEnd = Math.max(a, b) + 1;
+    renderRows();
+    void updateInspector();
+  }
+
+  grid.addEventListener('mousedown', (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
+    if (!t) return;
+    const off = Number(t.dataset.off);
+    dragging = true;
+    dragAnchor = off;
+    selectRange(off, off);
+    e.preventDefault();
+  });
+  grid.addEventListener('mouseover', (e) => {
+    if (!dragging) return;
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
+    if (!t) return;
+    selectRange(dragAnchor, Number(t.dataset.off));
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+
+  async function seekTo(offset: number) {
+    if (!file) return;
+    if (offset < windowStart || offset >= windowStart + windowBuf.length) {
+      await loadWindow(offset);
+    }
+    const row = Math.floor((offset - windowStart) / ROW_BYTES);
+    grid.scrollTop = Math.max(0, row * ROW_H - grid.clientHeight / 2);
+    renderRows();
+    selectRange(offset, offset);
+  }
+
+  function loadFile(f: File) {
+    file = f;
+    selStart = -1; selEnd = -1; hitSet = new Set();
+    $('hv-hits').replaceChildren();
+    $('hv-hits-count').textContent = '';
+    $('hv-info').hidden = false;
+    $('hv-name').textContent = f.name;
+    $('hv-meta').textContent = `${formatBytes(f.size)} · klaim MIME browser: ${f.type || '(kosong)'} · terakhir diubah ${new Date(f.lastModified).toLocaleString('id-ID')}`;
+    void loadWindow(0).then(() => {
+      if (f.size > 0) selectRange(0, 0);
+      setSt(`${f.name} terbuka — jendela dibaca per potongan, file utuh tidak dimuat ke RAM.`, 'ok');
+    });
+  }
+
+  bindSingleDropzone(root, 'hv-input', loadFile);
+
+  $('hv-sample').addEventListener('click', () => {
+    // Contoh biner buatan browser: header PNG + teks + angka float/int
+    // yang menarik dilihat di inspector.
+    const bytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+      ...new TextEncoder().encode('free-toolkits hex viewer — contoh biner. '),
+      0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x3f,
+      0xde, 0xad, 0xbe, 0xef, 0x00, 0x3c,
+      ...new TextEncoder().encode(' Float16 0x3C00 = 1.0; pola DE AD BE EF bisa dicari.'),
+      0x00, 0x01, 0x02, 0x03, 0xfe, 0xff, 0x7f, 0x80,
+    ]);
+    loadFile(new File([bytes as BlobPart], 'contoh-biner.bin', { type: 'application/octet-stream' }));
+  });
+
+  ($('hv-window-size') as unknown as HTMLSelectElement).addEventListener('change', (e) => {
+    windowSize = Number((e.target as HTMLSelectElement).value);
+    void loadWindow(windowStart);
+  });
+  $('hv-prev').addEventListener('click', () => void loadWindow(windowStart - windowSize));
+  $('hv-next').addEventListener('click', () => void loadWindow(windowStart + windowSize));
+  $('hv-goto-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = ($('hv-goto') as unknown as HTMLInputElement).value.trim();
+    const n = /^0x/i.test(raw) ? parseInt(raw, 16) : parseInt(raw, 10);
+    if (!Number.isFinite(n) || n < 0) { setSt('Offset tidak valid — gunakan desimal (1024) atau hex (0x400).', 'err'); return; }
+    if (file && n >= file.size) { setSt(`Offset ${n} di luar ukuran file (${formatBytes(file.size)}).`, 'err'); return; }
+    void seekTo(n);
+  });
+
+  let searchMode: 'hex' | 'text' = 'hex';
+  const modeHex = $('hv-mode-hex');
+  const modeText = $('hv-mode-text');
+  function setMode(m: 'hex' | 'text') {
+    searchMode = m;
+    modeHex.setAttribute('aria-pressed', String(m === 'hex'));
+    modeText.setAttribute('aria-pressed', String(m === 'text'));
+    ($('hv-encoding') as unknown as HTMLSelectElement).hidden = m === 'hex';
+    ($('hv-pattern') as unknown as HTMLInputElement).placeholder = m === 'hex'
+      ? 'Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF'
+      : 'Teks yang dicari, mis. %PDF- atau ustar';
+  }
+  modeHex.addEventListener('click', () => setMode('hex'));
+  modeText.addEventListener('click', () => setMode('text'));
+
+  function stopSearch() {
+    searchWorker?.terminate();
+    searchWorker = null;
+    ($('hv-search-cancel') as HTMLButtonElement).hidden = true;
+  }
+
+  $('hv-search-cancel').addEventListener('click', () => {
+    stopSearch();
+    $('hv-search-status').textContent = 'Pencarian dibatalkan.';
+  });
+
+  $('hv-search').addEventListener('click', () => {
+    if (!file) { setSt('Buka file dulu sebelum mencari.', 'err'); return; }
+    const raw = ($('hv-pattern') as unknown as HTMLInputElement).value;
+    let pattern: HexPattern;
+    if (searchMode === 'hex') {
+      const parsed = parseHexPattern(raw);
+      if (!parsed.ok) { setSt(`Pola hex tidak valid: ${parsed.error}`, 'err'); return; }
+      pattern = parsed.pattern;
+    } else {
+      if (!raw) { setSt('Teks pencarian kosong.', 'err'); return; }
+      const encSel = ($('hv-encoding') as unknown as HTMLSelectElement).value as 'ascii' | 'utf-16le' | 'utf-16be';
+      const bytes = encodeTextPattern(raw, encSel);
+      pattern = { bytes, mask: new Uint8Array(bytes.length).fill(0xff) };
+    }
+    stopSearch();
+    hitSet = new Set();
+    const status = $('hv-search-status');
+    status.textContent = 'Mencari…';
+    ($('hv-search-cancel') as HTMLButtonElement).hidden = false;
+    searchWorker = new Worker(new URL('../../workers/hex-search-worker.ts', import.meta.url), { type: 'module' });
+    searchWorker.onmessage = (e: MessageEvent<HexSearchResponse>) => {
+      const msg = e.data;
+      if (msg.type === 'progress') {
+        status.textContent = `Mencari… ${formatBytes(msg.scanned)} dari ${formatBytes(msg.total)} terperiksa · ${msg.hits} temuan`;
+      } else if (msg.type === 'done') {
+        stopSearch();
+        hitSet = new Set(msg.hits);
+        renderRows();
+        const hitsBox = $('hv-hits');
+        hitsBox.replaceChildren();
+        $('hv-hits-count').textContent = `${msg.hits.length} temuan${msg.truncated ? ' (dibatasi 10.000)' : ''}`;
+        status.textContent = msg.hits.length
+          ? `Selesai: ${msg.hits.length} temuan${msg.truncated ? ' — hasil dibatasi 10.000 temuan pertama; persempit pola untuk hasil lengkap' : ''}.`
+          : 'Selesai: pola tidak ditemukan di file ini.';
+        for (const h of msg.hits.slice(0, 500)) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hv-hit';
+          btn.textContent = formatOffset(h);
+          btn.addEventListener('click', () => void seekTo(h));
+          hitsBox.appendChild(btn);
+        }
+        if (msg.hits.length > 500) {
+          const note = document.createElement('p');
+          note.className = 'dev-pane-meta';
+          note.textContent = `Menampilkan 500 tombol lompat pertama dari ${msg.hits.length} temuan.`;
+          hitsBox.appendChild(note);
+        }
+      } else {
+        stopSearch();
+        setSt(`Pencarian gagal: ${msg.message}`, 'err');
+      }
+    };
+    searchWorker.postMessage({ type: 'search', file, pattern, windowBytes: 4 * 1024 * 1024, maxHits: 10000 });
+  });
+</script>

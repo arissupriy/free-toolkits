@@ -1,0 +1,389 @@
+---
+// #90 File Splitter & Joiner (Kategori 6, ARC-3).
+// Pecah: ukuran part ATAU jumlah part, penamaan .001/.part1 (konvensi,
+// diterima keduanya saat gabung), manifest JSON berisi SHA-256 per part
+// + keseluruhan — hash dihitung inkremental di Worker (WebCrypto tidak
+// bisa streaming). Gabung: verifikasi urutan/kelengkapan/ukuran/hash
+// dari tabel SEBELUM menulis; keluaran lewat tangga unduhan ARC-1
+// (createDownloadSink: FSA → OPFS → Blob) dengan penolakan jujur di
+// atas ambang Blob 100 MB bila kedua API tidak tersedia (delta 06-11,
+// Jebakan 18); part hilang/rusak = error bernama, keluaran parsial
+// dibuang — tidak pernah file salah yang diam-diam jadi.
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import FileQueue from '../files/FileQueue.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+---
+<div data-file-tool="file-splitter-joiner">
+  <div class="dev-field mb-3">
+    <span class="dev-seg" role="group" aria-label="Mode">
+      <button type="button" class="dev-seg-btn" id="sj-mode-split" aria-pressed="true">Pecah file</button>
+      <button type="button" class="dev-seg-btn" id="sj-mode-join" aria-pressed="false">Gabungkan part</button>
+    </span>
+  </div>
+
+  <section id="sj-split-pane">
+    <UniversalDropzone id="sp-input" accept="" multiple={false} label="Jatuhkan file besar yang ingin dipecah, atau klik untuk memilih" />
+    <p class="dev-pane-meta mt-2">Hash SHA-256 dihitung per potongan di Worker — file tidak dimuat utuh ke RAM dan tidak diunggah.</p>
+    <div id="sj-split-controls" hidden>
+      <div class="dev-grid">
+        <label class="dev-field">Ukuran tiap part
+          <span class="dev-pane-tools">
+            <input id="sj-part-size" class="field-input" type="number" min="1" value="25" />
+            <select id="sj-part-unit" class="field-select">
+              <option value="1024">KiB</option>
+              <option value="1048576" selected>MiB</option>
+              <option value="1073741824">GiB</option>
+            </select>
+          </span>
+        </label>
+        <label class="dev-field">atau jumlah part
+          <input id="sj-part-count" class="field-input" type="number" min="2" placeholder="kosongkan bila memakai ukuran" />
+        </label>
+        <div class="dev-field">Gaya nama part
+          <span class="dev-seg" role="group" aria-label="Gaya nama part">
+            <button type="button" class="dev-seg-btn" id="sj-style-numeric" aria-pressed="true">nama.001, .002, …</button>
+            <button type="button" class="dev-seg-btn" id="sj-style-part" aria-pressed="false">nama.part1, .part2, …</button>
+          </span>
+        </div>
+      </div>
+      <p id="sj-split-plan" class="dev-pane-meta" role="status"></p>
+      <div class="dev-actions mt-2">
+        <button type="button" id="sj-split-go" class="btn btn-primary">Pecah &amp; unduh semua part + manifest</button>
+      </div>
+      <p class="dev-pane-meta mt-2">Setiap part diunduh sebagai file terpisah, diakhiri <span class="mono">.split.json</span> (manifest berisi ukuran + SHA-256 tiap part dan file utuh). Browser mungkin meminta izin untuk unduhan banyak file. Simpan manifest bersama part-nya — tanpanya gabung tetap bisa, tetapi tanpa verifikasi hash.</p>
+      <ProgressCancel prefix="spprog" label="Progres memecah file" />
+    </div>
+  </section>
+
+  <section id="sj-join-pane" hidden>
+    <div id="sj-join-queue">
+      <FileQueue prefix="jn" accept="" label="Jatuhkan semua part (+ manifest .split.json bila ada) di sini" />
+    </div>
+    <p class="dev-pane-meta mt-2">Part boleh dijatuhkan dalam urutan acak — urutan dibaca dari nomor part atau manifest, bukan urutan jatuhan.</p>
+    <div id="sj-join-plan" hidden>
+      <p id="sj-join-summary" class="dev-pane-meta" role="status"></p>
+      <div id="sj-join-problems"></div>
+      <div class="arc3-table-wrap mt-2">
+        <table class="arc3-table">
+          <thead><tr><th>Part</th><th>Ukuran</th><th>SHA-256</th><th>Status</th></tr></thead>
+          <tbody id="sj-join-rows"></tbody>
+        </table>
+      </div>
+      <div class="dev-actions mt-2">
+        <button type="button" id="sj-verify" class="btn btn-ghost">Verifikasi hash semua part</button>
+        <button type="button" id="sj-join-go" class="btn btn-primary" disabled>Gabungkan &amp; unduh</button>
+      </div>
+      <p id="sj-join-tier" class="dev-pane-meta mt-2"></p>
+      <ProgressCancel prefix="jnprog" label="Progres menggabungkan file" />
+    </div>
+  </section>
+
+  <p class="mt-3"><span class="dev-status" role="status" data-sj-status><span class="dot"></span><span data-status-text>Siap. Penamaan .001/.part1 adalah konvensi (HJSplit/Unix), bukan standar — mode gabung menerima keduanya.</span></span></p>
+</div>
+
+<script>
+  import { blobByteSource } from '../../lib/file-pipeline/types.ts';
+  import {
+    planParts, buildManifest, parseManifest, planJoin, chooseOutputTier,
+    type PartStyle, type SplitManifest, type JoinPlan,
+  } from '../../lib/file-pipeline/split-join.ts';
+  import { downloadBlob, createDownloadSink } from '../../lib/file-pipeline/download.ts';
+  import { formatBytes, setStatus, bindSingleDropzone, FileQueueManager, ProgressController } from '../../lib/file-pipeline/ui-helpers.ts';
+  import type { SplitHashResponse } from '../../workers/split-hash-worker.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="file-splitter-joiner"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-sj-status]', msg, kind);
+  const truncHash = (h?: string) => (h ? `${h.slice(0, 12)}…${h.slice(-6)}` : '—');
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------- Mode ----------
+  function setMode(m: 'split' | 'join') {
+    $('sj-mode-split').setAttribute('aria-pressed', String(m === 'split'));
+    $('sj-mode-join').setAttribute('aria-pressed', String(m === 'join'));
+    $('sj-split-pane').hidden = m !== 'split';
+    $('sj-join-pane').hidden = m !== 'join';
+  }
+  $('sj-mode-split').addEventListener('click', () => setMode('split'));
+  $('sj-mode-join').addEventListener('click', () => setMode('join'));
+
+  // ---------- Hash worker helper (Batal = terminate + reject) ----------
+  function runHashWorker<T extends SplitHashResponse>(message: unknown, onProgress: (done: number, total: number) => void): { promise: Promise<T>; cancel: () => void } {
+    const worker = new Worker(new URL('../../workers/split-hash-worker.ts', import.meta.url), { type: 'module' });
+    let rejectFn: (e: Error) => void = () => undefined;
+    const promise = new Promise<T>((resolve, reject) => {
+      rejectFn = reject;
+      worker.onmessage = (e: MessageEvent<SplitHashResponse>) => {
+        const msg = e.data;
+        if (msg.type === 'progress') onProgress(msg.bytesDone, msg.total);
+        else if (msg.type === 'error') { worker.terminate(); reject(new Error(msg.message)); }
+        else { worker.terminate(); resolve(msg as T); }
+      };
+      worker.onerror = () => { worker.terminate(); reject(new Error('Worker hash gagal berjalan')); };
+      worker.postMessage(message);
+    });
+    return { promise, cancel: () => { worker.terminate(); rejectFn(new Error('Dibatalkan')); } };
+  }
+
+  // ---------- Pecah ----------
+  let splitFile: File | null = null;
+  let partStyle: PartStyle = 'numeric';
+  const splitProgress = new ProgressController(root, 'spprog');
+
+  function currentPartSize(): number {
+    const count = Number(($('sj-part-count') as unknown as HTMLInputElement).value);
+    if (splitFile && Number.isFinite(count) && count >= 2) {
+      return Math.ceil(splitFile.size / Math.floor(count));
+    }
+    const size = Number(($('sj-part-size') as unknown as HTMLInputElement).value);
+    const unit = Number(($('sj-part-unit') as unknown as HTMLSelectElement).value);
+    return Math.max(1, Math.floor(size * unit));
+  }
+
+  function refreshSplitPlan() {
+    if (!splitFile) return;
+    const partSize = currentPartSize();
+    const plans = planParts(splitFile.name, splitFile.size, partSize, partStyle);
+    const last = plans[plans.length - 1];
+    $('sj-split-plan').textContent = plans.length === 1
+      ? `Ukuran part lebih besar dari file — hasilnya 1 part utuh (${formatBytes(splitFile.size)}) + manifest.`
+      : `${splitFile.name} (${formatBytes(splitFile.size)}) → ${plans.length} part × ${formatBytes(partSize)} (part terakhir ${formatBytes(last.size)}): ${plans[0].name} … ${last.name}`;
+  }
+
+  for (const id of ['sj-part-size', 'sj-part-unit', 'sj-part-count']) {
+    $(id).addEventListener('input', refreshSplitPlan);
+    $(id).addEventListener('change', refreshSplitPlan);
+  }
+  function setStyle(s: PartStyle) {
+    partStyle = s;
+    $('sj-style-numeric').setAttribute('aria-pressed', String(s === 'numeric'));
+    $('sj-style-part').setAttribute('aria-pressed', String(s === 'part'));
+    refreshSplitPlan();
+  }
+  $('sj-style-numeric').addEventListener('click', () => setStyle('numeric'));
+  $('sj-style-part').addEventListener('click', () => setStyle('part'));
+
+  bindSingleDropzone(root, 'sp-input', (f) => {
+    splitFile = f;
+    $('sj-split-controls').hidden = false;
+    refreshSplitPlan();
+    status(`${f.name} (${formatBytes(f.size)}) siap dipecah — atur ukuran/jumlah part lalu klik Pecah.`);
+  });
+
+  $('sj-split-go').addEventListener('click', async () => {
+    if (!splitFile) return;
+    const file = splitFile;
+    const partSize = currentPartSize();
+    const plans = planParts(file.name, file.size, partSize, partStyle);
+    const job = runHashWorker<Extract<SplitHashResponse, { type: 'done' }>>(
+      { type: 'hash-parts', file, partSize },
+      (done, total) => splitProgress.set(total ? done / total : 0, `Menghitung SHA-256… ${formatBytes(done)} dari ${formatBytes(total)}`),
+    );
+    splitProgress.onCancel = () => job.cancel();
+    splitProgress.show('Menghitung SHA-256…');
+    let hashes: Extract<SplitHashResponse, { type: 'done' }>;
+    try {
+      hashes = await job.promise;
+    } catch (err) {
+      splitProgress.hide();
+      status(`Hash gagal/dibatalkan: ${err instanceof Error ? err.message : String(err)}`, 'err');
+      return;
+    }
+    const manifest: SplitManifest = buildManifest({
+      name: file.name,
+      totalSize: file.size,
+      partSize,
+      style: partStyle,
+      sha256: hashes.wholeHash,
+      parts: plans.map((p, i) => ({ name: p.name, size: p.size, sha256: hashes.partHashes[i] })),
+    });
+    let cancelled = false;
+    splitProgress.onCancel = () => { cancelled = true; };
+    splitProgress.show('Mengunduh part…');
+    for (const [i, p] of plans.entries()) {
+      if (cancelled) { splitProgress.hide(); status('Pengunduhan part dibatalkan di tengah — part yang sudah terunduh tetap valid, tetapi rangkaian belum lengkap.'); return; }
+      downloadBlob(file.slice(p.start, p.start + p.size), p.name);
+      splitProgress.set((i + 1) / plans.length, `Mengunduh ${p.name} (${i + 1} dari ${plans.length})`);
+      await sleep(150);
+    }
+    downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), `${file.name}.split.json`);
+    splitProgress.hide();
+    status(`${file.name} dipecah menjadi ${plans.length} part + manifest. SHA-256 utuh: ${truncHash(manifest.sha256)} — tersimpan lengkap di manifest.`, 'ok');
+  });
+
+  // ---------- Gabung ----------
+  const joinProgress = new ProgressController(root, 'jnprog');
+  let joinFiles: File[] = [];
+  let manifest: SplitManifest | undefined;
+  let plan: JoinPlan | null = null;
+  let hashByName = new Map<string, string>();
+  let wholeHash: string | null = null;
+  let verified = false;
+
+  function orderedPartFiles(): File[] {
+    if (!plan) return [];
+    const byName = new Map(joinFiles.map((f) => [f.name, f]));
+    return plan.parts.filter((p) => p.present).map((p) => byName.get(p.name)).filter((f): f is File => Boolean(f));
+  }
+
+  function currentTier() {
+    const w = window as unknown as { showSaveFilePicker?: unknown };
+    return chooseOutputTier(
+      { hasFSA: typeof w.showSaveFilePicker === 'function', hasOPFS: Boolean(navigator.storage?.getDirectory) },
+      plan?.totalSize ?? 0,
+    );
+  }
+
+  function tierText() {
+    if (!plan) return;
+    const tier = currentTier();
+    const el = $('sj-join-tier');
+    if (tier === 'fsa') el.textContent = `Keluaran ${formatBytes(plan.totalSize)} akan ditulis langsung ke file pilihan Anda (File System Access) — tidak ditampung di RAM.`;
+    else if (tier === 'opfs') el.textContent = `Keluaran ${formatBytes(plan.totalSize)} akan ditulis ke penyimpanan asal (OPFS) lalu diunduh — tidak ditampung di RAM.`;
+    else if (tier === 'blob') el.textContent = `Keluaran ${formatBytes(plan.totalSize)} ≤ 100 MB — aman digabung sebagai Blob di memori.`;
+    else el.textContent = `Keluaran ${formatBytes(plan.totalSize)} melebihi ambang Blob 100 MB dan browser ini tidak menyediakan File System Access maupun OPFS — penggabungan ditolak dengan jujur daripada menumpuk Blob raksasa di RAM. Coba browser berbasis Chromium.`;
+    ($('sj-join-go') as HTMLButtonElement).disabled = !(plan.ready && tier !== 'refused' && (!manifest || verified));
+    if (manifest && plan.ready && !verified && tier !== 'refused') el.textContent += ' Verifikasi hash dulu sebelum menggabungkan.';
+  }
+
+  function renderJoin() {
+    const wrap = $('sj-join-plan');
+    if (!joinFiles.length && !manifest) { wrap.hidden = true; plan = null; return; }
+    wrap.hidden = false;
+    plan = planJoin(joinFiles.map((f) => ({ name: f.name, size: f.size })), manifest);
+    $('sj-join-summary').textContent = manifest
+      ? `Manifest ditemukan untuk "${manifest.name}" (${formatBytes(manifest.totalSize)}, ${manifest.parts.length} part). ${plan.parts.filter((p) => p.present).length} dari ${manifest.parts.length} part hadir.`
+      : `Tanpa manifest: urutan dibaca dari nomor part "${plan.base}". Hash tidak dapat diverifikasi terhadap sumber lain — hasil hanya seaman rangkaian part ini.`;
+    const problemsBox = $('sj-join-problems');
+    problemsBox.replaceChildren();
+    for (const prob of plan.problems) {
+      const p = document.createElement('p');
+      p.className = 'arc3-warn';
+      p.textContent = prob;
+      problemsBox.appendChild(p);
+    }
+    const tbody = $('sj-join-rows');
+    tbody.replaceChildren();
+    for (const p of plan.parts) {
+      const tr = document.createElement('tr');
+      const tdName = document.createElement('td'); tdName.className = 'mono'; tdName.textContent = p.name;
+      const tdSize = document.createElement('td');
+      tdSize.textContent = p.present ? formatBytes(p.size) + (p.expectedSize !== undefined && p.sizeOk === false ? ` (manifest: ${formatBytes(p.expectedSize)})` : '') : '—';
+      const tdHash = document.createElement('td'); tdHash.className = 'mono';
+      const computed = hashByName.get(p.name);
+      tdHash.textContent = computed ? truncHash(computed) : p.expectedSha256 ? `diharapkan ${truncHash(p.expectedSha256)}` : '—';
+      const tdStatus = document.createElement('td');
+      if (!p.present) { tdStatus.textContent = 'HILANG'; tdStatus.className = 'arc3-bad'; }
+      else if (p.sizeOk === false) { tdStatus.textContent = 'UKURAN SALAH'; tdStatus.className = 'arc3-bad'; }
+      else if (computed && p.expectedSha256) {
+        const ok = computed === p.expectedSha256.toLowerCase();
+        tdStatus.textContent = ok ? 'Hash cocok' : 'HASH TIDAK COCOK';
+        tdStatus.className = ok ? 'arc3-ok' : 'arc3-bad';
+      } else if (computed) { tdStatus.textContent = 'Terhitung (tanpa pembanding)'; }
+      else { tdStatus.textContent = 'Hadir'; }
+      tr.append(tdName, tdSize, tdHash, tdStatus);
+      tbody.appendChild(tr);
+    }
+    if (wholeHash && manifest) {
+      const p = document.createElement('p');
+      const ok = wholeHash === manifest.sha256.toLowerCase();
+      p.className = ok ? 'arc3-ok' : 'arc3-bad';
+      p.textContent = ok
+        ? `SHA-256 gabungan cocok dengan manifest (${truncHash(wholeHash)}) — rangkaian utuh dan asli.`
+        : 'SHA-256 gabungan TIDAK cocok dengan manifest — ada part yang berubah. Penggabungan dikunci.';
+      problemsBox.appendChild(p);
+      if (!ok) plan.ready = false;
+    }
+    tierText();
+  }
+
+  async function refreshJoin(files: File[]) {
+    hashByName = new Map();
+    wholeHash = null;
+    verified = false;
+    manifest = undefined;
+    joinFiles = files;
+    // Cari manifest: file .json pertama yang lolos parseManifest.
+    for (const f of files) {
+      if (!/\.json$/i.test(f.name) || f.size > 1024 * 1024) continue;
+      try {
+        manifest = parseManifest(await f.text());
+        joinFiles = files.filter((x) => x !== f);
+        break;
+      } catch { /* bukan manifest — tetap diperlakukan sebagai file antrean */ }
+    }
+    renderJoin();
+    if (manifest) status(`Manifest "${manifest.name}" terbaca — ${manifest.parts.length} part diharapkan.`, 'ok');
+  }
+
+  const joinManager = new FileQueueManager($('sj-join-queue'));
+  joinManager.onChange = () => {
+    void refreshJoin(joinManager.files.map((i) => i.file));
+  };
+
+  $('sj-verify').addEventListener('click', async () => {
+    if (!plan || !plan.ready) { status('Rangkaian belum lengkap — verifikasi menunggu semua part hadir dan ukurannya cocok.', 'err'); return; }
+    const ordered = orderedPartFiles();
+    const job = runHashWorker<Extract<SplitHashResponse, { type: 'done-sequence' }>>(
+      { type: 'hash-sequence', files: ordered },
+      (done, total) => joinProgress.set(total ? done / total : 0, `Memverifikasi hash… ${formatBytes(done)} dari ${formatBytes(total)}`),
+    );
+    joinProgress.onCancel = () => job.cancel();
+    joinProgress.show('Memverifikasi hash…');
+    try {
+      const res = await job.promise;
+      hashByName = new Map(ordered.map((f, i) => [f.name, res.fileHashes[i]]));
+      wholeHash = res.wholeHash;
+      verified = true;
+      joinProgress.hide();
+      renderJoin();
+      if (!manifest) {
+        status('Hash terhitung — tanpa manifest tidak ada pembanding, jadi ini hanya sidik jari rangkaian saat ini, bukan bukti keaslian.', 'ok');
+      } else {
+        const bad = plan.parts.filter((p) => p.expectedSha256 && hashByName.get(p.name) !== p.expectedSha256.toLowerCase());
+        if (bad.length) status(`Verifikasi GAGAL: hash tidak cocok pada ${bad.map((b) => b.name).join(', ')} — penggabungan dikunci.`, 'err');
+        else status('Semua hash part cocok dengan manifest — rangkaian siap digabungkan.', 'ok');
+      }
+    } catch (err) {
+      joinProgress.hide();
+      verified = false;
+      status(`Verifikasi gagal/dibatalkan: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+
+  $('sj-join-go').addEventListener('click', async () => {
+    if (!plan || !plan.ready) return;
+    if (currentTier() === 'refused') { status('Penggabungan ditolak: keluaran melebihi ambang Blob dan tidak ada FSA/OPFS di browser ini.', 'err'); return; }
+    const ordered = orderedPartFiles();
+    const outName = plan.base || 'gabungan.bin';
+    const totalSize = plan.totalSize;
+    let cancelled = false;
+    joinProgress.onCancel = () => { cancelled = true; };
+    joinProgress.show('Menggabungkan…');
+    let sink: Awaited<ReturnType<typeof createDownloadSink>> | null = null;
+    try {
+      sink = await createDownloadSink(outName, { expectedSize: totalSize });
+      let done = 0;
+      for (const f of ordered) {
+        const src = blobByteSource(f);
+        let pos = 0;
+        while (pos < f.size) {
+          if (cancelled) throw new Error('Dibatalkan');
+          const slice = await src.slice(pos, Math.min(f.size, pos + 4 * 1024 * 1024));
+          await sink.write(slice);
+          pos += slice.length;
+          done += slice.length;
+          joinProgress.set(totalSize ? done / totalSize : 0, `Menggabungkan… ${formatBytes(done)} dari ${formatBytes(totalSize)}`);
+        }
+      }
+      await sink.close();
+      joinProgress.hide();
+      status(`${outName} selesai digabungkan (${formatBytes(totalSize)})${manifest ? ' dengan verifikasi manifest' : ''} via tangga ${sink.tier.toUpperCase()}.`, 'ok');
+    } catch (err) {
+      await sink?.abort().catch(() => undefined); // buang keluaran parsial
+      joinProgress.hide();
+      if (cancelled) status('Penggabungan dibatalkan — keluaran parsial dibuang, tidak ada file salah yang disimpan.');
+      else status(`Penggabungan gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+</script>

@@ -1,0 +1,320 @@
+---
+// #86 ZIP Creator & Extractor (fflate 0.8.4 di archive-worker).
+// Buat: antrean file -> ZIP streaming (ZIP64 otomatis) -> unduhan streaming.
+// Bongkar: daftar isi DULU dari central directory -> ekstrak terpilih.
+// Anggaran byte aktual + zip-slip + entri terenkripsi ditegakkan di
+// file-pipeline (diuji di Node), bukan di UI ini.
+import FileQueue from '../files/FileQueue.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+import ArchiveListing from '../files/ArchiveListing.astro';
+import ResultSummary from '../files/ResultSummary.astro';
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+<div data-file-tool="zip-creator-extractor">
+  <div class="dev-field mb-3">
+    <span class="dev-seg" role="group" aria-label="Mode ZIP">
+      <button type="button" class="dev-seg-btn" data-tab="create" aria-pressed="true">Buat ZIP</button>
+      <button type="button" class="dev-seg-btn" data-tab="extract" aria-pressed="false">Bongkar ZIP</button>
+    </span>
+  </div>
+
+  <div data-pane-create>
+    <div class="dev-grid">
+      <section aria-label="Antrean file untuk ZIP">
+        <FileQueue prefix="zipq" label="Jatuhkan file untuk dimasukkan ke ZIP" />
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-ghost text-sm" data-zip-example>Contoh: 3 file buatan browser</button>
+        </div>
+        <p class="dev-pane-meta mt-2">File diproses streaming per potongan 4 MB di Web Worker — tidak dimuat utuh ke memori dan tidak pernah diunggah ke server.</p>
+      </section>
+      <section aria-label="Pengaturan dan hasil ZIP">
+        <div class="dev-col-head">
+          <span class="dev-col-title">Pengaturan</span>
+          <span class="dev-status" role="status" data-zip-create-status><span class="dot"></span><span data-status-text>Siap</span></span>
+        </div>
+        <div class="dev-field">
+          <label>Nama arsip
+            <input type="text" class="field-input" data-zip-name value="arsip.zip" aria-label="Nama arsip ZIP" />
+          </label>
+          <label>Kompresi
+            <select class="field-select" data-zip-level aria-label="Level kompresi">
+              <option value="0">Store — tanpa kompresi (tercepat)</option>
+              <option value="1">DEFLATE 1 — cepat</option>
+              <option value="6" selected>DEFLATE 6 — seimbang</option>
+              <option value="9">DEFLATE 9 — maksimal (paling lambat)</option>
+            </select>
+          </label>
+        </div>
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-primary" data-zip-create>Buat &amp; unduh ZIP</button>
+        </div>
+        <ProgressCancel prefix="zip-create" label="Progres membuat ZIP" />
+        <ResultSummary prefix="zip-create" title="Ringkasan pembuatan" />
+      </section>
+    </div>
+  </div>
+
+  <div data-pane-extract hidden>
+    <div class="dev-grid">
+      <section aria-label="Arsip ZIP untuk dibongkar">
+        <UniversalDropzone id="zip-open-input" accept=".zip,application/zip" multiple={false} label="Jatuhkan arsip .zip di sini, atau klik untuk memilih" />
+        <p class="dev-pane-meta mt-2" data-zip-archive-meta>Belum ada arsip dipilih.</p>
+        <div class="dev-field mt-3" data-zip-encoding-wrap hidden>
+          <label>Encoding nama file lama (entri tanpa flag UTF-8)
+            <select class="field-select" data-zip-encoding aria-label="Encoding nama file">
+              <option value="windows-1252" selected>windows-1252 (Eropa Barat)</option>
+              <option value="shift-jis">shift-jis (Jepang)</option>
+              <option value="ibm437">ibm437 (DOS)</option>
+            </select>
+          </label>
+          <p class="dev-pane-meta">Sebagian nama di arsip ini tidak memakai UTF-8. Bila nama terlihat rusak (mojibake), ganti encoding di sini — nama dibaca ulang apa adanya, tidak ditebak diam-diam.</p>
+        </div>
+        <p class="dev-pane-meta mt-2">Isi arsip ditampilkan dulu sebelum apa pun diekstrak. Entri dengan path berbahaya (keluar folder, absolut, drive letter) ditolak otomatis; entri terenkripsi terdeteksi dan dilaporkan — ZIP berpassword tidak didukung di versi ini. Arsip di dalam arsip tidak dibuka otomatis.</p>
+      </section>
+      <section aria-label="Daftar isi dan ekstraksi">
+        <div class="dev-col-head">
+          <span class="dev-col-title">Daftar isi arsip</span>
+          <span class="dev-status" role="status" data-zip-extract-status><span class="dot"></span><span data-status-text>Menunggu arsip</span></span>
+        </div>
+        <ArchiveListing prefix="zipl" />
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-primary" data-zip-extract-selected>Ekstrak terpilih (per file)</button>
+          <button type="button" class="btn" data-zip-extract-bundle>Ekstrak terpilih sebagai satu ZIP</button>
+        </div>
+        <ProgressCancel prefix="zip-extract" label="Progres ekstraksi ZIP" />
+        <ResultSummary prefix="zip-extract" title="Ringkasan ekstraksi" />
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+  import { ArchiveClient, formatBytes } from '../../lib/file-pipeline/client';
+  import { createDownloadSink, type DownloadSink } from '../../lib/file-pipeline/download';
+  import { sanitizeDownloadName } from '../../lib/file-pipeline/names';
+  import { FileQueueManager, ProgressController, bindSingleDropzone, renderEntryRow, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
+  import type { ZipListingEntry } from '../../lib/file-pipeline/zip-listing';
+
+  function initZipTool() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="zip-creator-extractor"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const client = new ArchiveClient();
+
+    // --- Tab ---
+    const panes: Record<string, HTMLElement> = {
+      create: root.querySelector('[data-pane-create]')!,
+      extract: root.querySelector('[data-pane-extract]')!,
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        root.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== btn.dataset.tab;
+      });
+    });
+
+    // --- Mode Buat ---
+    const queue = new FileQueueManager(root.querySelector('[data-file-queue="zipq"]')!);
+    const createProgress = new ProgressController(root, 'zip-create');
+    createProgress.onCancel = () => client.cancel();
+    root.querySelector('[data-zip-example]')?.addEventListener('click', () => {
+      queue.addGenerated('contoh-1.txt', 'Ini file contoh pertama yang dihasilkan browser.\n');
+      queue.addGenerated('contoh-2.txt', `File contoh kedua — dibuat pada ${new Date().toISOString()}.\n`);
+      queue.addGenerated('data-contoh.bin', new Uint8Array(Array.from({ length: 2048 }, (_, i) => (i * 37) % 251)));
+    });
+    root.querySelector('[data-zip-create]')?.addEventListener('click', async () => {
+      const items = queue.files;
+      if (!items.length) { setStatus(root, '[data-zip-create-status]', 'Antrean masih kosong', 'err'); return; }
+      const nameInput = root.querySelector<HTMLInputElement>('[data-zip-name]')!;
+      let archiveName = sanitizeDownloadName(nameInput.value || 'arsip.zip');
+      if (!/\.zip$/i.test(archiveName)) archiveName += '.zip';
+      const level = Number(root.querySelector<HTMLSelectElement>('[data-zip-level]')!.value);
+      setStatus(root, '[data-zip-create-status]', 'Membuat ZIP…');
+      createProgress.show('Menyiapkan…');
+      let sink: DownloadSink | null = null;
+      let chain: Promise<void> = Promise.resolve();
+      try {
+        sink = await createDownloadSink(archiveName, { expectedSize: queue.totalSize });
+        const res = await client.createZip(
+          items.map((i) => ({ name: i.file.name, blob: i.file, mtime: i.file.lastModified })),
+          level,
+          {
+            onProgress: (processed, total) => createProgress.set(total ? processed / total : -1, `Memproses ${formatBytes(processed)} dari ${formatBytes(total)}…`),
+            onChunk: (chunk) => { chain = chain.then(() => sink!.write(chunk)); },
+          },
+        );
+        await chain;
+        await sink.close();
+        setStatus(root, '[data-zip-create-status]', 'ZIP selesai diunduh', 'ok');
+        renderSummary(root, 'zip-create', [
+          ['File dimasukkan', `${items.length}`],
+          ['Ukuran masukan', formatBytes(queue.totalSize)],
+          ['Ukuran ZIP', formatBytes(res.bytesOut)],
+          ['Jalur unduhan', sink.tier === 'fsa' ? 'File System Access (streaming ke disk)' : sink.tier === 'opfs' ? 'OPFS (staging) lalu unduh' : 'Blob'],
+        ], []);
+      } catch (e) {
+        await sink?.abort().catch(() => {});
+        const msg = e instanceof Error ? e.message : 'Gagal membuat ZIP.';
+        setStatus(root, '[data-zip-create-status]', msg, 'err');
+        renderSummary(root, 'zip-create', [], [msg]);
+      } finally {
+        createProgress.hide();
+      }
+    });
+
+    // --- Mode Bongkar ---
+    const extractProgress = new ProgressController(root, 'zip-extract');
+    extractProgress.onCancel = () => client.cancel();
+    let archiveFile: File | null = null;
+    let listing: ZipListingEntry[] = [];
+    const listingBox = root.querySelector<HTMLElement>('[data-listing="zipl"]')!;
+    const listingBody = listingBox.querySelector<HTMLElement>('[data-listing-body]')!;
+    const listingCount = listingBox.querySelector<HTMLElement>('[data-listing-count]')!;
+    const listingNotes = listingBox.querySelector<HTMLElement>('[data-listing-notes]')!;
+    const encodingWrap = root.querySelector<HTMLElement>('[data-zip-encoding-wrap]')!;
+    const encodingSel = root.querySelector<HTMLSelectElement>('[data-zip-encoding]')!;
+
+    function renderListing() {
+      listingBody.replaceChildren();
+      listing.forEach((entry, i) => {
+        const ratio = entry.compressedSize > 0 ? (entry.uncompressedSize / entry.compressedSize).toFixed(1) : '—';
+        const row = renderEntryRow(entry, i, {
+          infoText: entry.isDirectory ? '—' : `${formatBytes(entry.compressedSize)} · rasio ${ratio}×`,
+          checked: !entry.isDirectory && !entry.encrypted && !entry.rejectedReason,
+        });
+        listingBody.appendChild(row);
+      });
+      listingCount.textContent = `${listing.length} entri · total terdekompresi (header) ${formatBytes(listing.reduce((a, e) => a + e.uncompressedSize, 0))}`;
+      listingNotes.replaceChildren();
+      const rejected = listing.filter((e) => e.rejectedReason).length;
+      const encrypted = listing.filter((e) => e.encrypted).length;
+      const notes: string[] = [];
+      if (rejected) notes.push(`${rejected} entri ditolak karena path-nya berbahaya dan tidak akan diekstrak.`);
+      if (encrypted) notes.push(`${encrypted} entri terenkripsi — tidak didukung di versi ini dan tidak akan diekstrak.`);
+      const totalComp = listing.reduce((a, e) => a + e.compressedSize, 0);
+      const totalUnc = listing.reduce((a, e) => a + e.uncompressedSize, 0);
+      if (totalComp > 0 && totalUnc / totalComp > 100) notes.push('PERINGATAN: rasio agregat menurut header melebihi 100:1 — anggaran byte aktual tetap akan menghentikan ekstraksi yang mengembang berlebihan.');
+      for (const n of notes) {
+        const p = document.createElement('p');
+        p.className = 'dev-pane-meta';
+        p.textContent = n;
+        listingNotes.appendChild(p);
+      }
+      encodingWrap.hidden = !listing.some((e) => !e.utf8Name);
+    }
+
+    async function loadListing() {
+      if (!archiveFile) return;
+      setStatus(root, '[data-zip-extract-status]', 'Membaca daftar isi…');
+      try {
+        listing = await client.listZip(archiveFile, encodingSel.value);
+        listingBox.hidden = false;
+        renderListing();
+        setStatus(root, '[data-zip-extract-status]', `${listing.length} entri terbaca`, 'ok');
+      } catch (e) {
+        listing = [];
+        listingBox.hidden = true;
+        setStatus(root, '[data-zip-extract-status]', e instanceof Error ? e.message : 'Gagal membaca arsip.', 'err');
+      }
+    }
+
+    bindSingleDropzone(root, 'zip-open-input', (file) => {
+      archiveFile = file;
+      const meta = root.querySelector<HTMLElement>('[data-zip-archive-meta]')!;
+      meta.textContent = `${file.name} · ${formatBytes(file.size)}`;
+      void loadListing();
+    });
+    encodingSel.addEventListener('change', () => void loadListing());
+    listingBox.querySelector('[data-listing-all]')?.addEventListener('click', () => {
+      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)').forEach((cb) => { cb.checked = true; });
+    });
+    listingBox.querySelector('[data-listing-none]')?.addEventListener('click', () => {
+      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+    });
+
+    function selectedIndices(): number[] {
+      return [...listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')]
+        .map((cb) => Number(cb.dataset.entryIndex));
+    }
+
+    root.querySelector('[data-zip-extract-selected]')?.addEventListener('click', async () => {
+      if (!archiveFile) { setStatus(root, '[data-zip-extract-status]', 'Pilih arsip dulu', 'err'); return; }
+      const selected = selectedIndices();
+      if (!selected.length) { setStatus(root, '[data-zip-extract-status]', 'Tidak ada entri terpilih', 'err'); return; }
+      setStatus(root, '[data-zip-extract-status]', 'Mengekstrak…');
+      extractProgress.show('Menyiapkan…');
+      const sinks = new Map<number, DownloadSink>();
+      const chains = new Map<number, Promise<void>>();
+      try {
+        const res = await client.extractZip(archiveFile, listing, selected, {
+          onProgress: (bytes) => extractProgress.set(-1, `Terekstrak ${formatBytes(bytes)} (byte aktual)…`),
+          onEntryStart: (index, name) => {
+            const entry = listing[index];
+            chains.set(index, (async () => {
+              const sink = await createDownloadSink(sanitizeDownloadName(name.split('/').pop() ?? name), { expectedSize: entry?.uncompressedSize });
+              sinks.set(index, sink);
+            })());
+          },
+          onEntryChunk: (index, chunk) => {
+            const prev = chains.get(index) ?? Promise.resolve();
+            const next = prev.then(async () => { const s = sinks.get(index); if (s) await s.write(chunk); });
+            chains.set(index, next);
+            return next;
+          },
+          onEntryDone: (index) => {
+            const prev = chains.get(index) ?? Promise.resolve();
+            chains.set(index, prev.then(async () => { await sinks.get(index)?.close(); }));
+          },
+        });
+        await Promise.all(chains.values());
+        setStatus(root, '[data-zip-extract-status]', 'Ekstraksi selesai', 'ok');
+        renderSummary(root, 'zip-extract', [
+          ['Entri terekstrak', `${res.extracted.length}`],
+          ['Total byte aktual', formatBytes(res.totalBytes)],
+          ['Entri dilewati', `${res.skipped.length}`],
+        ], res.skipped.map((s) => `${s.name} — ${s.reason}`));
+      } catch (e) {
+        for (const s of sinks.values()) await s.abort().catch(() => {});
+        const msg = e instanceof Error ? e.message : 'Ekstraksi gagal.';
+        setStatus(root, '[data-zip-extract-status]', msg, 'err');
+        renderSummary(root, 'zip-extract', [], [msg]);
+      } finally {
+        extractProgress.hide();
+      }
+    });
+
+    root.querySelector('[data-zip-extract-bundle]')?.addEventListener('click', async () => {
+      if (!archiveFile) { setStatus(root, '[data-zip-extract-status]', 'Pilih arsip dulu', 'err'); return; }
+      const selected = selectedIndices();
+      if (!selected.length) { setStatus(root, '[data-zip-extract-status]', 'Tidak ada entri terpilih', 'err'); return; }
+      setStatus(root, '[data-zip-extract-status]', 'Mengekstrak ke satu ZIP…');
+      extractProgress.show('Menyiapkan…');
+      let sink: DownloadSink | null = null;
+      let chain: Promise<void> = Promise.resolve();
+      try {
+        const base = archiveFile.name.replace(/\.zip$/i, '');
+        sink = await createDownloadSink(`${base}-terekstrak.zip`);
+        const res = await client.extractZipBundle(archiveFile, listing, selected, {
+          onProgress: (bytes) => extractProgress.set(-1, `Terekstrak ${formatBytes(bytes)} (byte aktual)…`),
+          onChunk: (chunk) => { chain = chain.then(() => sink!.write(chunk)); },
+        }, encodingSel.value);
+        await chain;
+        await sink.close();
+        setStatus(root, '[data-zip-extract-status]', 'ZIP hasil selesai diunduh', 'ok');
+        renderSummary(root, 'zip-extract', [
+          ['Entri dimasukkan', `${res.extracted.length}`],
+          ['Total byte aktual', formatBytes(res.totalBytes)],
+          ['Entri dilewati', `${res.skipped.length}`],
+        ], res.skipped.map((s) => `${s.name} — ${s.reason}`));
+      } catch (e) {
+        await sink?.abort().catch(() => {});
+        const msg = e instanceof Error ? e.message : 'Ekstraksi gagal.';
+        setStatus(root, '[data-zip-extract-status]', msg, 'err');
+        renderSummary(root, 'zip-extract', [], [msg]);
+      } finally {
+        extractProgress.hide();
+      }
+    });
+  }
+  initZipTool();
+  document.addEventListener('astro:page-load', initZipTool);
+</script>

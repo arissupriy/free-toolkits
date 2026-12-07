@@ -169,22 +169,42 @@ invisible tiga tingkat, dan tabel Markdown string-width.
 | 84 | Markdown Table Generator & Formatter | JS | selesai |
 | 85 | String Escape / Unescape (JSON, SQL, Go, JS, XML) | TinyGo | selesai |
 
-## 6. Arsip, File, Biner & CSV (86-97)
+## 6. Arsip, File, Biner & CSV (86-97) — SELESAI
+
+Seluruh 12 tool selesai dibangun & terverifikasi (sprint ARC-1..ARC-5,
+2026-12-07): registry 126 tool, sitemap 135 loc, build 136 halaman.
+
+Konsep: `docs/concepts/kategori-6/spec.md` (2026-12-07, ditulis Muse,
+terverifikasi tanpa asumsi — versi pustaka dari registry, fakta stdlib
+Go dari sumber terpasang, enum WHATWG & data BCD dibaca langsung, dan
+probe build Go→Wasm p-k6 yang dieksekusi di Node; commit `743d554`).
+Delta adaptasi: `docs/plans/06-archives-files-binary-csv.md` · Rencana:
+`tasks/plan-arc.md` + `tasks/todo-arc.md` (5 sprint ARC-1..5).
+Engine: tebakan awal sebagian besar DIBANTAH bukti (§3 spec) — 6 tool
+Go dan 5 tool TinyGo berubah: #86 JS (fflate), #88–#96 JS, #87 menjadi
+**Hybrid** (Compression Streams platform + SATU modul Go `comp-core`
+sebagai fallback Brotli/Zstd; gate per-modul 10 MiB mentah, delta
+06-06), #97 diperhalus menjadi **Hybrid JS** (BarcodeDetector +
+zxing-wasm lazy). **Tidak ada tool TinyGo dan tidak ada tool Go
+sebagai engine utama di kategori ini.** Keputusan §7 konsep diadopsi
+sebagai delta: enkripsi ZIP ditunda dari v1 (06-07), cap CSV #91
+200 MB + mode pratinjau (06-08), tabel magic #94 = 40 format (06-09),
+kamera #97 masuk v1 (06-10), ambang fallback Blob #90 100 MB (06-11).
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 86 | ZIP Creator & Extractor | Go | plan |
-| 87 | GZIP / Brotli / Zstd Compressor & Decompressor | Go | plan |
-| 88 | TAR / TAR.GZ Extractor & Creator | Go | plan |
-| 89 | Hex Viewer & Binary File Inspector | TinyGo | plan |
-| 90 | File Splitter & Joiner | TinyGo | plan |
-| 91 | Large CSV Viewer, Search & Filter | Go | plan |
-| 92 | CSV Column Extractor, Reorder & Deduplicator | Go | plan |
-| 93 | CSV Merger | Go | plan |
-| 94 | MIME Type & Magic Bytes File Detector | TinyGo | plan |
-| 95 | Any File to Base64 / Data URI Converter | TinyGo | plan |
-| 96 | QR Code Generator (URL, Wi-Fi, vCard) | TinyGo | plan |
-| 97 | QR Code & Barcode Scanner | JS | plan |
+| 86 | ZIP Creator & Extractor | JS | selesai |
+| 87 | GZIP / Brotli / Zstd Compressor & Decompressor | Hybrid | selesai |
+| 88 | TAR / TAR.GZ Extractor & Creator | JS | selesai |
+| 89 | Hex Viewer & Binary File Inspector | JS | selesai |
+| 90 | File Splitter & Joiner | JS | selesai |
+| 91 | Large CSV Viewer, Search & Filter | JS | selesai |
+| 92 | CSV Column Extractor, Reorder & Deduplicator | JS | selesai |
+| 93 | CSV Merger | JS | selesai |
+| 94 | MIME Type & Magic Bytes File Detector | JS | selesai |
+| 95 | Any File to Base64 / Data URI Converter | JS | selesai |
+| 96 | QR Code Generator (URL, Wi-Fi, vCard) | JS | selesai |
+| 97 | QR Code & Barcode Scanner | Hybrid JS | selesai |
 
 ## 7. Desain, CSS, Warna & SVG (98-112)
 

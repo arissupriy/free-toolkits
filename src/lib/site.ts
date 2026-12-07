@@ -3,7 +3,7 @@
 // Bila domain berubah, cukup ubah SITE di sini — canonical, OG, sitemap, dan
 // robots.txt semuanya diturunkan dari konstanta ini.
 export const BRAND = 'free-toolkits';
-export const SITE = 'https://free-toolkits.aristengahan.workers.dev';
+export const SITE = 'https://arc.ai.id';
 
 /**
  * Slug tool yang CSP-nya dilonggarkan khusus per-halaman (#171).

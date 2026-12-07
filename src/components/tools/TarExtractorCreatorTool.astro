@@ -1,0 +1,271 @@
+---
+// #88 TAR / TAR.GZ Extractor & Creator (parser/penulis TAR streaming
+// implementasi sendiri di file-pipeline + lapisan .gz fflate, di
+// archive-worker). Pola daftar-isi-dulu yang sama dengan #86.
+// Symlink/hardlink ditampilkan sebagai fakta dan TIDAK pernah diikuti.
+import FileQueue from '../files/FileQueue.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+import ArchiveListing from '../files/ArchiveListing.astro';
+import ResultSummary from '../files/ResultSummary.astro';
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+<div data-file-tool="tar-extractor-creator">
+  <div class="dev-field mb-3">
+    <span class="dev-seg" role="group" aria-label="Mode TAR">
+      <button type="button" class="dev-seg-btn" data-tab="create" aria-pressed="true">Buat TAR</button>
+      <button type="button" class="dev-seg-btn" data-tab="extract" aria-pressed="false">Bongkar TAR</button>
+    </span>
+  </div>
+
+  <div data-pane-create>
+    <div class="dev-grid">
+      <section aria-label="Antrean file untuk TAR">
+        <FileQueue prefix="tarq" label="Jatuhkan file untuk dimasukkan ke TAR" />
+        <p class="dev-pane-meta mt-2">TAR tidak mengompresi — ukuran arsip ≈ total ukuran file. Pilih .tar.gz bila ingin sekaligus terkompresi gzip. File diproses streaming di Web Worker dan tidak pernah diunggah.</p>
+      </section>
+      <section aria-label="Pengaturan dan hasil TAR">
+        <div class="dev-col-head">
+          <span class="dev-col-title">Pengaturan</span>
+          <span class="dev-status" role="status" data-tar-create-status><span class="dot"></span><span data-status-text>Siap</span></span>
+        </div>
+        <div class="dev-field">
+          <label>Nama arsip
+            <input type="text" class="field-input" data-tar-name value="arsip.tar" aria-label="Nama arsip TAR" />
+          </label>
+          <label>Format keluaran
+            <select class="field-select" data-tar-output aria-label="Format keluaran">
+              <option value="tar" selected>.tar (tanpa kompresi)</option>
+              <option value="targz">.tar.gz (gzip)</option>
+            </select>
+          </label>
+          <label>Format header TAR
+            <select class="field-select" data-tar-format aria-label="Format header TAR">
+              <option value="auto" selected>Otomatis (USTAR bila muat, PAX bila perlu)</option>
+              <option value="pax">PAX (paling fleksibel)</option>
+              <option value="ustar">USTAR (paling kompatibel; nama ≤256 byte, file ≤8 GiB)</option>
+            </select>
+          </label>
+        </div>
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-primary" data-tar-create>Buat &amp; unduh TAR</button>
+        </div>
+        <ProgressCancel prefix="tar-create" label="Progres membuat TAR" />
+        <ResultSummary prefix="tar-create" title="Ringkasan pembuatan" />
+      </section>
+    </div>
+  </div>
+
+  <div data-pane-extract hidden>
+    <div class="dev-grid">
+      <section aria-label="Arsip TAR untuk dibongkar">
+        <UniversalDropzone id="tar-open-input" accept=".tar,.tgz,.gz,application/x-tar,application/gzip" multiple={false} label="Jatuhkan arsip .tar / .tar.gz / .tgz di sini, atau klik untuk memilih" />
+        <p class="dev-pane-meta mt-2" data-tar-archive-meta>Belum ada arsip dipilih.</p>
+        <p class="dev-pane-meta mt-2">Format USTAR, PAX, dan GNU (termasuk nama panjang dan file sparse) dibaca transparan. Symlink &amp; hardlink ditampilkan di daftar isi tetapi <strong>tidak pernah diikuti atau diwujudkan</strong> saat ekstraksi. File sparse dimaterialisasi penuh dan tunduk pada anggaran byte yang sama dengan ZIP. Unduhan hasil adalah file biasa — izin &amp; kepemilikan Unix tidak dapat dipertahankan oleh browser dan hanya ditampilkan sebagai informasi.</p>
+      </section>
+      <section aria-label="Daftar isi dan ekstraksi TAR">
+        <div class="dev-col-head">
+          <span class="dev-col-title">Daftar isi arsip</span>
+          <span class="dev-status" role="status" data-tar-extract-status><span class="dot"></span><span data-status-text>Menunggu arsip</span></span>
+        </div>
+        <ArchiveListing prefix="tarl" />
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-primary" data-tar-extract-selected>Ekstrak terpilih (per file)</button>
+        </div>
+        <ProgressCancel prefix="tar-extract" label="Progres ekstraksi TAR" />
+        <ResultSummary prefix="tar-extract" title="Ringkasan ekstraksi" />
+      </section>
+    </div>
+  </div>
+</div>
+<script>
+  import { ArchiveClient, formatBytes } from '../../lib/file-pipeline/client';
+  import { createDownloadSink, type DownloadSink } from '../../lib/file-pipeline/download';
+  import { sanitizeDownloadName } from '../../lib/file-pipeline/names';
+  import { FileQueueManager, ProgressController, bindSingleDropzone, renderEntryRow, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
+  import type { ArchiveEntryInfo } from '../../lib/file-pipeline/types';
+
+  function initTarTool() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="tar-extractor-creator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const client = new ArchiveClient();
+
+    const panes: Record<string, HTMLElement> = {
+      create: root.querySelector('[data-pane-create]')!,
+      extract: root.querySelector('[data-pane-extract]')!,
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        root.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== btn.dataset.tab;
+      });
+    });
+
+    // --- Mode Buat ---
+    const queue = new FileQueueManager(root.querySelector('[data-file-queue="tarq"]')!);
+    const createProgress = new ProgressController(root, 'tar-create');
+    createProgress.onCancel = () => client.cancel();
+    const outputSel = root.querySelector<HTMLSelectElement>('[data-tar-output]')!;
+    const nameInput = root.querySelector<HTMLInputElement>('[data-tar-name]')!;
+    outputSel.addEventListener('change', () => {
+      nameInput.value = outputSel.value === 'targz' ? 'arsip.tar.gz' : 'arsip.tar';
+    });
+    root.querySelector('[data-tar-create]')?.addEventListener('click', async () => {
+      const items = queue.files;
+      if (!items.length) { setStatus(root, '[data-tar-create-status]', 'Antrean masih kosong', 'err'); return; }
+      const gzipped = outputSel.value === 'targz';
+      let archiveName = sanitizeDownloadName(nameInput.value || (gzipped ? 'arsip.tar.gz' : 'arsip.tar'));
+      if (gzipped && !/\.tar\.gz$/i.test(archiveName) && !/\.tgz$/i.test(archiveName)) archiveName += '.tar.gz';
+      if (!gzipped && !/\.tar$/i.test(archiveName)) archiveName += '.tar';
+      const format = root.querySelector<HTMLSelectElement>('[data-tar-format]')!.value as 'auto' | 'ustar' | 'pax';
+      setStatus(root, '[data-tar-create-status]', 'Membuat TAR…');
+      createProgress.show('Menyiapkan…');
+      let sink: DownloadSink | null = null;
+      let chain: Promise<void> = Promise.resolve();
+      try {
+        sink = await createDownloadSink(archiveName, { expectedSize: queue.totalSize });
+        const res = await client.createTar(
+          items.map((i) => ({ name: i.file.name, blob: i.file, mtime: i.file.lastModified })),
+          { format, gzipped },
+          {
+            onProgress: (processed, total) => createProgress.set(total ? processed / total : -1, `Memproses ${formatBytes(processed)} dari ${formatBytes(total)}…`),
+            onChunk: (chunk) => { chain = chain.then(() => sink!.write(chunk)); },
+          },
+        );
+        await chain;
+        await sink.close();
+        setStatus(root, '[data-tar-create-status]', 'TAR selesai diunduh', 'ok');
+        renderSummary(root, 'tar-create', [
+          ['File dimasukkan', `${items.length}`],
+          ['Ukuran masukan', formatBytes(queue.totalSize)],
+          ['Ukuran arsip', formatBytes(res.bytesOut)],
+          ['Format header', format === 'auto' ? 'Otomatis' : format.toUpperCase()],
+        ], []);
+      } catch (e) {
+        await sink?.abort().catch(() => {});
+        const msg = e instanceof Error ? e.message : 'Gagal membuat TAR.';
+        setStatus(root, '[data-tar-create-status]', msg, 'err');
+        renderSummary(root, 'tar-create', [], [msg]);
+      } finally {
+        createProgress.hide();
+      }
+    });
+
+    // --- Mode Bongkar ---
+    const extractProgress = new ProgressController(root, 'tar-extract');
+    extractProgress.onCancel = () => client.cancel();
+    let archiveFile: File | null = null;
+    let archiveGzipped = false;
+    let listing: ArchiveEntryInfo[] = [];
+    const listingBox = root.querySelector<HTMLElement>('[data-listing="tarl"]')!;
+    const listingBody = listingBox.querySelector<HTMLElement>('[data-listing-body]')!;
+    const listingCount = listingBox.querySelector<HTMLElement>('[data-listing-count]')!;
+    const listingNotes = listingBox.querySelector<HTMLElement>('[data-listing-notes]')!;
+
+    function renderListing() {
+      listingBody.replaceChildren();
+      listing.forEach((entry, i) => {
+        const kindLabel = entry.kind === 'dir' ? 'folder' : entry.kind === 'symlink' ? 'symlink' : entry.kind === 'hardlink' ? 'hardlink' : entry.kind === 'file' ? 'file' : entry.kind;
+        const modeLabel = entry.mode !== undefined ? `mode ${entry.mode.toString(8).padStart(4, '0')}` : '';
+        const row = renderEntryRow(entry, i, {
+          infoText: `${kindLabel}${modeLabel ? ` · ${modeLabel}` : ''}`,
+          checked: entry.kind === 'file' && !entry.rejectedReason,
+        });
+        listingBody.appendChild(row);
+      });
+      listingCount.textContent = `${listing.length} entri · total (header) ${formatBytes(listing.reduce((a, e) => a + e.uncompressedSize, 0))}`;
+      listingNotes.replaceChildren();
+      const notes: string[] = [];
+      const links = listing.filter((e) => e.kind === 'symlink' || e.kind === 'hardlink').length;
+      if (links) notes.push(`${links} symlink/hardlink ditampilkan sebagai fakta dan tidak akan diwujudkan saat ekstraksi.`);
+      const rejected = listing.filter((e) => e.rejectedReason).length;
+      if (rejected) notes.push(`${rejected} entri ditolak karena path-nya berbahaya dan tidak akan diekstrak.`);
+      for (const n of notes) {
+        const p = document.createElement('p');
+        p.className = 'dev-pane-meta';
+        p.textContent = n;
+        listingNotes.appendChild(p);
+      }
+    }
+
+    async function loadListing() {
+      if (!archiveFile) return;
+      setStatus(root, '[data-tar-extract-status]', 'Membaca daftar isi…');
+      try {
+        // Deteksi gzip dari magic bytes (1F 8B), bukan hanya ekstensi.
+        const head = new Uint8Array(await archiveFile.slice(0, 2).arrayBuffer());
+        archiveGzipped = head[0] === 0x1f && head[1] === 0x8b;
+        listing = await client.listTar(archiveFile, archiveGzipped);
+        listingBox.hidden = false;
+        renderListing();
+        setStatus(root, '[data-tar-extract-status]', `${listing.length} entri terbaca`, 'ok');
+      } catch (e) {
+        listing = [];
+        listingBox.hidden = true;
+        setStatus(root, '[data-tar-extract-status]', e instanceof Error ? e.message : 'Gagal membaca arsip.', 'err');
+      }
+    }
+
+    bindSingleDropzone(root, 'tar-open-input', (file) => {
+      archiveFile = file;
+      const meta = root.querySelector<HTMLElement>('[data-tar-archive-meta]')!;
+      meta.textContent = `${file.name} · ${formatBytes(file.size)}`;
+      void loadListing();
+    });
+    listingBox.querySelector('[data-listing-all]')?.addEventListener('click', () => {
+      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)').forEach((cb) => { cb.checked = true; });
+    });
+    listingBox.querySelector('[data-listing-none]')?.addEventListener('click', () => {
+      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+    });
+
+    root.querySelector('[data-tar-extract-selected]')?.addEventListener('click', async () => {
+      if (!archiveFile) { setStatus(root, '[data-tar-extract-status]', 'Pilih arsip dulu', 'err'); return; }
+      const selected = [...listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')]
+        .map((cb) => Number(cb.dataset.entryIndex));
+      if (!selected.length) { setStatus(root, '[data-tar-extract-status]', 'Tidak ada entri terpilih', 'err'); return; }
+      setStatus(root, '[data-tar-extract-status]', 'Mengekstrak…');
+      extractProgress.show('Menyiapkan…');
+      const sinks = new Map<number, DownloadSink>();
+      const chains = new Map<number, Promise<void>>();
+      try {
+        const res = await client.extractTar(archiveFile, listing, selected, archiveGzipped, {
+          onProgress: (bytes) => extractProgress.set(-1, `Terekstrak ${formatBytes(bytes)} (byte aktual)…`),
+          onEntryStart: (index, name) => {
+            const entry = listing[index];
+            chains.set(index, (async () => {
+              const sink = await createDownloadSink(sanitizeDownloadName(name.split('/').pop() ?? name), { expectedSize: entry?.uncompressedSize });
+              sinks.set(index, sink);
+            })());
+          },
+          onEntryChunk: (index, chunk) => {
+            const prev = chains.get(index) ?? Promise.resolve();
+            const next = prev.then(async () => { const s = sinks.get(index); if (s) await s.write(chunk); });
+            chains.set(index, next);
+            return next;
+          },
+          onEntryDone: (index) => {
+            const prev = chains.get(index) ?? Promise.resolve();
+            chains.set(index, prev.then(async () => { await sinks.get(index)?.close(); }));
+          },
+        });
+        await Promise.all(chains.values());
+        setStatus(root, '[data-tar-extract-status]', 'Ekstraksi selesai', 'ok');
+        renderSummary(root, 'tar-extract', [
+          ['Entri terekstrak', `${res.extracted.length}`],
+          ['Total byte aktual', formatBytes(res.totalBytes)],
+          ['Entri dilewati', `${res.skipped.length}`],
+        ], res.skipped.map((s) => `${s.name} — ${s.reason}`));
+      } catch (e) {
+        for (const s of sinks.values()) await s.abort().catch(() => {});
+        const msg = e instanceof Error ? e.message : 'Ekstraksi gagal.';
+        setStatus(root, '[data-tar-extract-status]', msg, 'err');
+        renderSummary(root, 'tar-extract', [], [msg]);
+      } finally {
+        extractProgress.hide();
+      }
+    });
+  }
+  initTarTool();
+  document.addEventListener('astro:page-load', initTarTool);
+</script>

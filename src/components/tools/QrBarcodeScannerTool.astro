@@ -1,0 +1,300 @@
+---
+// #97 QR Code & Barcode Scanner (Kategori 6, ARC-5) — dua mode di
+// belakang gestur eksplisit: file gambar dan kamera live (delta
+// 06-10). Engine: BarcodeDetector bila benar-benar tersedia, selain
+// itu zxing-wasm reader lazy self-host di scanner-worker (Jebakan
+// 8/19). Hasil pindai adalah DATA MUSUH (Jebakan 9): selalu tampil
+// sebagai teks dulu; URL hanya terbuka lewat klik tombol yang
+// menampilkan tujuannya; javascript:/data: tidak pernah jadi
+// tautan. Riwayat hanya di memori halaman (delta 06-17).
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+
+<div data-file-tool="qr-barcode-scanner">
+  <div class="arc3-card mb-3">
+    <dl class="arc3-kv">
+      <dt>Engine aktif</dt><dd id="scan-engine">Mendeteksi kemampuan browser…</dd>
+      <dt>Format didukung</dt><dd id="scan-formats">—</dd>
+    </dl>
+    <p class="dev-pane-meta">Gambar dan bingkai kamera diproses lokal di perangkat Anda — tidak ada yang diunggah, dan hasil pindai tidak pernah dibuka otomatis.</p>
+  </div>
+
+  <div class="dev-field mb-3">
+    <span class="dev-seg" role="group" aria-label="Mode pemindaian">
+      <button type="button" class="dev-seg-btn" id="scan-tab-file" aria-pressed="true">Dari gambar</button>
+      <button type="button" class="dev-seg-btn" id="scan-tab-camera" aria-pressed="false">Kamera</button>
+    </span>
+  </div>
+
+  <section id="scan-pane-file">
+    <UniversalDropzone id="scan-input" accept="image/*" multiple={false} label="Jatuhkan gambar berisi QR / barcode, atau klik untuk memilih" />
+    <p class="dev-pane-meta mt-2">PNG, JPG, WebP, dan format gambar lain yang dapat dibuka browser. Gambar besar diperkecil seperlunya hanya untuk dekode — file asli tidak diubah.</p>
+    <img id="scan-thumb" class="arc5-thumb" alt="Gambar yang dipindai" hidden />
+  </section>
+
+  <section id="scan-pane-camera" hidden>
+    <p class="dev-pane-meta">Kamera hanya menyala setelah Anda menekan tombol di bawah — browser lalu meminta izin kamera untuk situs ini. Bingkai video tidak direkam, tidak disimpan, dan tidak dikirim ke mana pun; dekode berjalan lokal. Mengalihkan mode atau meninggalkan halaman mematikan kamera.</p>
+    <div class="dev-actions">
+      <button type="button" id="scan-cam-start" class="btn btn-primary">Mulai kamera</button>
+      <button type="button" id="scan-cam-stop" class="btn btn-ghost" disabled>Berhenti</button>
+    </div>
+    <p id="scan-cam-error" class="arc3-danger mt-2" hidden></p>
+    <div id="scan-viewfinder" class="arc5-viewfinder" hidden>
+      <video id="scan-video" playsinline muted autoplay></video>
+      <div class="arc5-guide" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section class="mt-4">
+    <div class="dev-pane-bar">
+      <span class="dev-pane-label">Hasil pindai (sesi ini)</span>
+      <button type="button" id="scan-clear" class="btn btn-ghost" disabled>Bersihkan riwayat</button>
+    </div>
+    <p id="scan-empty" class="dev-pane-meta">Belum ada hasil. Pindai gambar atau arahkan kamera ke QR/barcode.</p>
+    <div id="scan-results" class="arc5-results"></div>
+  </section>
+
+  <p class="dev-pane-meta mt-3">Hasil berupa QR yang ingin Anda buat sendiri? Pakai <a href="/tools/qr-code-generator/">#96 QR Code Generator</a>.</p>
+  <p class="mt-3"><span class="dev-status" role="status" data-scan-status><span class="dot"></span><span data-status-text>Siap memindai — semua dekode terjadi lokal.</span></span></p>
+</div>
+
+<script>
+  import { detectScannerEngine, decodeScanSource, disposeScannerWorker } from '../../lib/qr-pipeline/scanner-client.ts';
+  import { parseScanResult, type ParsedScan } from '../../lib/qr-pipeline/scan-parse.ts';
+  import { bindSingleDropzone, setStatus } from '../../lib/file-pipeline/ui-helpers.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="qr-barcode-scanner"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-scan-status]', msg, kind);
+
+  interface HistoryEntry { format: string; text: string; parsed: ParsedScan; at: Date }
+  const history: HistoryEntry[] = [];
+  let lastKey = '';
+
+  // ---------- Info engine (tidak memuat wasm; worker dibuat saat dekode pertama) ----------
+  void detectScannerEngine().then((engine) => {
+    $('scan-engine').textContent = engine.label;
+    $('scan-formats').textContent = engine.formats.join(', ');
+  });
+
+  // ---------- Render hasil (SEMUA teks via textContent — Jebakan 9) ----------
+  function renderHistory() {
+    const box = $('scan-results');
+    box.replaceChildren();
+    $('scan-empty').hidden = history.length > 0;
+    ($('scan-clear') as unknown as HTMLButtonElement).disabled = history.length === 0;
+    for (const entry of history) {
+      const card = document.createElement('article');
+      card.className = 'arc3-card arc5-result-card';
+
+      const head = document.createElement('div');
+      head.className = 'arc5-result-head';
+      const title = document.createElement('h3');
+      title.textContent = entry.parsed.title;
+      const badge = document.createElement('span');
+      badge.className = 'arc5-badge';
+      badge.textContent = entry.format;
+      const time = document.createElement('span');
+      time.className = 'arc5-time';
+      time.textContent = entry.at.toLocaleTimeString('id-ID');
+      head.append(title, badge, time);
+      card.appendChild(head);
+
+      if (entry.parsed.fields.length) {
+        const dl = document.createElement('dl');
+        dl.className = 'arc3-kv';
+        for (const f of entry.parsed.fields) {
+          const dt = document.createElement('dt');
+          dt.textContent = f.label;
+          const dd = document.createElement('dd');
+          dd.textContent = f.value;
+          dl.append(dt, dd);
+        }
+        card.appendChild(dl);
+      }
+
+      const rawLabel = document.createElement('p');
+      rawLabel.className = 'dev-pane-meta';
+      rawLabel.textContent = 'Teks mentah hasil pindai:';
+      const raw = document.createElement('pre');
+      raw.className = 'arc5-payload';
+      raw.textContent = entry.text;
+      card.append(rawLabel, raw);
+
+      const actions = document.createElement('div');
+      actions.className = 'dev-actions';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn btn-ghost';
+      copyBtn.textContent = 'Salin teks';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(entry.text);
+          status('Teks hasil pindai tersalin.', 'ok');
+        } catch {
+          status('Clipboard tidak tersedia di browser ini.', 'err');
+        }
+      });
+      actions.appendChild(copyBtn);
+
+      if (entry.parsed.action) {
+        const open = document.createElement('a');
+        open.className = 'btn btn-primary';
+        open.href = entry.parsed.action.href;
+        open.target = '_blank';
+        open.rel = 'noopener noreferrer';
+        open.textContent = entry.parsed.action.label;
+        actions.appendChild(open);
+        const dest = document.createElement('span');
+        dest.className = 'dev-pane-meta';
+        dest.textContent = `Tujuan: ${entry.parsed.action.href}`;
+        actions.appendChild(dest);
+      }
+      if (entry.parsed.kind === 'unsafe-url') {
+        const warn = document.createElement('p');
+        warn.className = 'arc3-danger';
+        warn.textContent = 'Skema tautan ini (mis. javascript:/data:) tidak aman untuk dibuka, jadi hanya ditampilkan sebagai teks — tidak ada tombol buka.';
+        card.appendChild(warn);
+      }
+      if (entry.parsed.kind === 'wifi') {
+        const note = document.createElement('p');
+        note.className = 'dev-pane-meta';
+        note.textContent = 'Browser tidak dapat menyambungkan Wi-Fi dari halaman web — salin rinciannya dan sambungkan lewat pengaturan perangkat Anda bila Anda mempercayai jaringan ini.';
+        card.appendChild(note);
+      }
+      card.appendChild(actions);
+      box.appendChild(card);
+    }
+  }
+
+  function addResults(hits: Array<{ format: string; text: string }>, source: string) {
+    let added = 0;
+    for (const hit of hits) {
+      const key = `${hit.format}\n${hit.text}`;
+      if (key === lastKey) continue; // kamera: abaikan duplikat beruntun
+      lastKey = key;
+      history.unshift({ format: hit.format, text: hit.text, parsed: parseScanResult(hit.text, hit.format), at: new Date() });
+      added++;
+    }
+    if (added > 0) {
+      renderHistory();
+      status(`${added} kode terbaca dari ${source}. Periksa isinya sebelum menindaklanjuti.`, 'ok');
+    }
+    return added;
+  }
+
+  $('scan-clear').addEventListener('click', () => {
+    history.length = 0;
+    lastKey = '';
+    renderHistory();
+    status('Riwayat sesi dibersihkan.');
+  });
+
+  // ---------- Mode file ----------
+  async function onFile(file: File) {
+    status('Memindai gambar…');
+    const thumb = $('scan-thumb') as unknown as HTMLImageElement;
+    const url = URL.createObjectURL(file);
+    thumb.src = url;
+    thumb.hidden = false;
+    thumb.onload = () => URL.revokeObjectURL(url);
+    try {
+      const hits = await decodeScanSource(file);
+      if (hits.length === 0) status('Tidak ada QR/barcode yang terbaca dari gambar ini. Coba gambar yang lebih tajam atau lebih besar.', 'err');
+      else addResults(hits, `gambar ${file.name}`);
+    } catch (err) {
+      status(`Pemindaian gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  }
+  bindSingleDropzone(root, 'scan-input', (f) => void onFile(f));
+
+  // ---------- Mode kamera ----------
+  let stream: MediaStream | null = null;
+  let camTimer = 0;
+  let camBusy = false;
+  const frameCanvas = document.createElement('canvas');
+
+  function stopCamera() {
+    window.clearInterval(camTimer);
+    camTimer = 0;
+    if (stream) {
+      for (const track of stream.getTracks()) track.stop();
+      stream = null;
+    }
+    const video = $('scan-video') as unknown as HTMLVideoElement;
+    video.srcObject = null;
+    $('scan-viewfinder').hidden = true;
+    ($('scan-cam-start') as unknown as HTMLButtonElement).disabled = false;
+    ($('scan-cam-stop') as unknown as HTMLButtonElement).disabled = true;
+  }
+
+  async function scanFrame() {
+    if (!stream || camBusy) return;
+    camBusy = true;
+    try {
+      const engine = await detectScannerEngine();
+      const video = $('scan-video') as unknown as HTMLVideoElement;
+      let hits;
+      if (engine.kind === 'barcode-detector') {
+        hits = await decodeScanSource(video);
+      } else {
+        if (video.videoWidth === 0) return;
+        frameCanvas.width = video.videoWidth;
+        frameCanvas.height = video.videoHeight;
+        const ctx = frameCanvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0);
+        hits = await decodeScanSource(ctx.getImageData(0, 0, frameCanvas.width, frameCanvas.height));
+      }
+      if (hits.length) addResults(hits, 'kamera');
+    } catch {
+      // Frame sesekali gagal didekode adalah hal biasa — loop lanjut.
+    } finally {
+      camBusy = false;
+    }
+  }
+
+  $('scan-cam-start').addEventListener('click', async () => {
+    const errBox = $('scan-cam-error');
+    errBox.hidden = true;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      errBox.hidden = false;
+      errBox.textContent = 'Browser ini tidak menyediakan akses kamera (getUserMedia). Mode "Dari gambar" tetap dapat dipakai.';
+      return;
+    }
+    try {
+      // Gestur eksplisit: getUserMedia HANYA dipanggil dari klik ini.
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    } catch (err) {
+      errBox.hidden = false;
+      errBox.textContent = err instanceof DOMException && err.name === 'NotAllowedError'
+        ? 'Izin kamera ditolak. Izinkan kamera untuk situs ini di pengaturan browser bila ingin memakai mode kamera — mode "Dari gambar" tetap berfungsi tanpa kamera.'
+        : 'Kamera tidak dapat dibuka di perangkat ini. Mode "Dari gambar" tetap dapat dipakai.';
+      return;
+    }
+    const video = $('scan-video') as unknown as HTMLVideoElement;
+    video.srcObject = stream;
+    $('scan-viewfinder').hidden = false;
+    ($('scan-cam-start') as unknown as HTMLButtonElement).disabled = true;
+    ($('scan-cam-stop') as unknown as HTMLButtonElement).disabled = false;
+    status('Kamera menyala — arahkan ke QR/barcode. Hasil tampil di bawah dan tidak pernah dibuka otomatis.', 'ok');
+    camTimer = window.setInterval(() => void scanFrame(), 350);
+  });
+  $('scan-cam-stop').addEventListener('click', () => {
+    stopCamera();
+    status('Kamera dimatikan.');
+  });
+
+  // ---------- Ganti mode & keluar halaman: kamera WAJIB mati ----------
+  function setMode(mode: 'file' | 'camera') {
+    $('scan-tab-file').setAttribute('aria-pressed', String(mode === 'file'));
+    $('scan-tab-camera').setAttribute('aria-pressed', String(mode === 'camera'));
+    $('scan-pane-file').hidden = mode !== 'file';
+    $('scan-pane-camera').hidden = mode !== 'camera';
+    if (mode === 'file') stopCamera();
+  }
+  $('scan-tab-file').addEventListener('click', () => setMode('file'));
+  $('scan-tab-camera').addEventListener('click', () => setMode('camera'));
+  document.addEventListener('astro:before-swap', () => { stopCamera(); disposeScannerWorker(); }, { once: true });
+  window.addEventListener('pagehide', () => { stopCamera(); disposeScannerWorker(); });
+</script>

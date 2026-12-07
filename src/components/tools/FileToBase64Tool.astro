@@ -1,0 +1,297 @@
+---
+// #95 Any File to Base64 / Data URI Converter (Kategori 6, ARC-3).
+// Encode CHUNKED per kelipatan 3 byte (Jebakan 19: spread
+// String.fromCharCode dilarang); matematika ukuran ditampilkan SEBELUM
+// konversi; string hasil ≤ ±25 MB ditampilkan utuh, di atas itu ditawari
+// unduhan .b64. Decode memvalidasi per posisi dan melaporkan posisi
+// karakter ilegal pertama. Batas wilayah vs #64 (spec §4.B): #64 = teks
+// + file kecil ≤25 MB multi-varian; #95 = workspace file-first ini.
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+---
+<div data-file-tool="file-to-base64">
+  <div class="dev-field mb-3">
+    <span class="dev-seg" role="group" aria-label="Arah konversi">
+      <button type="button" class="dev-seg-btn" id="b64-mode-enc" aria-pressed="true">File → Base64</button>
+      <button type="button" class="dev-seg-btn" id="b64-mode-dec" aria-pressed="false">Base64 → File</button>
+    </span>
+  </div>
+
+  <section id="b64-enc-pane">
+    <UniversalDropzone id="b64e-input" accept="" multiple={false} label="Jatuhkan file apa pun untuk diubah menjadi Base64, atau klik untuk memilih" />
+    <p class="dev-pane-meta mt-2">Konversi berjalan chunked di browser — file besar tidak meledakkan RAM dan tidak diunggah ke mana pun.</p>
+    <div id="b64-enc-info" class="arc3-card mt-3" hidden>
+      <h3 id="b64-enc-name"></h3>
+      <dl class="arc3-kv">
+        <dt>Ukuran file</dt><dd id="b64-enc-size"></dd>
+        <dt>MIME</dt><dd id="b64-enc-mime"></dd>
+        <dt>Perkiraan hasil Base64</dt><dd id="b64-enc-est"></dd>
+      </dl>
+      <p id="b64-enc-warn" class="arc3-warn" hidden></p>
+      <div class="dev-pane-tools">
+        <span class="dev-seg" role="group" aria-label="Format keluaran">
+          <button type="button" class="dev-seg-btn" id="b64-fmt-raw" aria-pressed="true">Mentah</button>
+          <button type="button" class="dev-seg-btn" id="b64-fmt-uri" aria-pressed="false">Data URI</button>
+          <button type="button" class="dev-seg-btn" id="b64-fmt-wrap" aria-pressed="false">Wrap 76 kolom</button>
+        </span>
+        <button type="button" id="b64-convert" class="btn btn-primary">Konversi</button>
+      </div>
+      <ProgressCancel prefix="b64prog" label="Progres konversi Base64" />
+      <div id="b64-enc-result" hidden>
+        <label class="dev-field">Hasil (<span id="b64-enc-outmeta"></span>)
+          <textarea id="b64-enc-output" class="arc3-output" readonly rows="8"></textarea>
+        </label>
+        <div class="dev-pane-tools">
+          <button type="button" id="b64-copy" class="btn btn-ghost">Salin hasil</button>
+          <button type="button" id="b64-download" class="btn btn-ghost">Unduh sebagai .txt</button>
+        </div>
+      </div>
+      <div id="b64-enc-big" hidden>
+        <p class="arc3-warn">Hasil Base64 file ini lebih besar dari ±25 MB sehingga tidak ditampilkan sebagai teks (tab bisa berat). Unduh langsung sebagai file .b64 — konversi tetap berjalan chunked.</p>
+        <button type="button" id="b64-download-big" class="btn btn-primary">Konversi &amp; unduh .b64</button>
+      </div>
+    </div>
+    <p class="dev-pane-meta mt-3">Butuh varian Base32/Base58/Base64URL atau mengonversi teks &amp; file kecil (≤25 MB)? Pakai <a href="/tools/base-encoder-decoder/">#64 Base Encoder/Decoder</a> — tool ini adalah workspace file-first untuk file besar dan Data URI.</p>
+  </section>
+
+  <section id="b64-dec-pane" hidden>
+    <label class="dev-field">Tempel Base64 atau Data URI
+      <textarea id="b64-dec-input" class="arc3-output" rows="8" placeholder="data:image/png;base64,iVBORw0KGgo… atau Base64 mentah"></textarea>
+    </label>
+    <div class="dev-actions mt-2">
+      <button type="button" id="b64-dec-load" class="btn btn-ghost text-sm">…atau muat dari file .b64/.txt</button>
+      <input id="b64-dec-file" type="file" accept=".b64,.txt,text/plain" hidden />
+    </div>
+    <p id="b64-dec-info" class="dev-pane-meta" role="status"></p>
+    <p id="b64-dec-error" class="arc3-danger" hidden></p>
+    <div class="dev-grid">
+      <label class="dev-field">Nama file hasil
+        <input id="b64-dec-name" class="field-input" type="text" value="hasil-dekode.bin" />
+      </label>
+      <label class="dev-field">MIME (dari Data URI bila ada)
+        <input id="b64-dec-mime" class="field-input" type="text" value="application/octet-stream" />
+      </label>
+    </div>
+    <div class="dev-actions mt-2">
+      <button type="button" id="b64-decode" class="btn btn-primary">Dekode &amp; unduh file</button>
+    </div>
+    <p class="dev-pane-meta mt-2">Validasi berjalan per karakter: karakter ilegal pertama dilaporkan posisinya secara persis sebelum dekode dimulai.</p>
+  </section>
+
+  <p class="mt-3"><span class="dev-status" role="status" data-b64-status><span class="dot"></span><span data-status-text>Siap. Base64 selalu mengembang ±33% (4 karakter untuk setiap 3 byte) — ukuran hasil ditampilkan sebelum Anda mengonversi.</span></span></p>
+</div>
+
+<script>
+  import { blobByteSource } from '../../lib/file-pipeline/types.ts';
+  import {
+    estimateBase64Size, encodeChunk, encodeBase64Chunked, validateBase64, decodeBase64,
+    parseDataUri, buildDataUri, wrap76, extensionForMime,
+  } from '../../lib/file-pipeline/base64-file.ts';
+  import { detectFormat } from '../../data/magic-signatures.ts';
+  import { downloadBlob } from '../../lib/file-pipeline/download.ts';
+  import { formatBytes, setStatus, bindSingleDropzone, ProgressController } from '../../lib/file-pipeline/ui-helpers.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="file-to-base64"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-b64-status]', msg, kind);
+  const SHOW_LIMIT = 25 * 1024 * 1024; // ±25 MB string ditampilkan utuh (spec §2 #95)
+  const WARN_LIMIT = 10 * 1024 * 1024; // peringatan keras mulai 10 MB (spec §2 #95)
+
+  // ---------- Mode ----------
+  function setMode(m: 'enc' | 'dec') {
+    $('b64-mode-enc').setAttribute('aria-pressed', String(m === 'enc'));
+    $('b64-mode-dec').setAttribute('aria-pressed', String(m === 'dec'));
+    $('b64-enc-pane').hidden = m !== 'enc';
+    $('b64-dec-pane').hidden = m !== 'dec';
+  }
+  $('b64-mode-enc').addEventListener('click', () => setMode('enc'));
+  $('b64-mode-dec').addEventListener('click', () => setMode('dec'));
+
+  // ---------- Encode ----------
+  let encFile: File | null = null;
+  let encMime = 'application/octet-stream';
+  let encFormat: 'raw' | 'uri' | 'wrap' = 'raw';
+  let lastOutput = '';
+  const progress = new ProgressController(root, 'b64prog');
+  let abortConvert: AbortController | null = null;
+  progress.onCancel = () => abortConvert?.abort();
+
+  function setFormat(f: 'raw' | 'uri' | 'wrap') {
+    encFormat = f;
+    for (const [id, v] of [['b64-fmt-raw', 'raw'], ['b64-fmt-uri', 'uri'], ['b64-fmt-wrap', 'wrap']] as const) {
+      $(id).setAttribute('aria-pressed', String(v === f));
+    }
+  }
+  $('b64-fmt-raw').addEventListener('click', () => setFormat('raw'));
+  $('b64-fmt-uri').addEventListener('click', () => setFormat('uri'));
+  $('b64-fmt-wrap').addEventListener('click', () => setFormat('wrap'));
+
+  async function onEncFile(f: File) {
+    encFile = f;
+    lastOutput = '';
+    $('b64-enc-result').hidden = true;
+    const src = blobByteSource(f);
+    const head = await src.slice(0, Math.min(f.size, 4096));
+    const detected = detectFormat(head, new Uint8Array(0));
+    encMime = f.type || detected.format?.mime || 'application/octet-stream';
+    const est = estimateBase64Size(f.size);
+    $('b64-enc-info').hidden = false;
+    $('b64-enc-name').textContent = f.name;
+    $('b64-enc-size').textContent = `${formatBytes(f.size)} (${f.size.toLocaleString('id-ID')} byte)`;
+    $('b64-enc-mime').textContent = f.type
+      ? `${encMime} (klaim browser)`
+      : `${encMime} (dari deteksi magic bytes #94${detected.format ? `: ${detected.format.name}` : ''})`;
+    $('b64-enc-est').textContent = `${formatBytes(est)} (${est.toLocaleString('id-ID')} karakter, +33% dari aslinya)`;
+    const warn = $('b64-enc-warn');
+    if (f.size >= WARN_LIMIT) {
+      warn.hidden = false;
+      warn.textContent = `File ini ${formatBytes(f.size)} — hasil Base64-nya ≈ ${formatBytes(est)}. Konversi tetap aman (chunked), tetapi hasil sebesar ini lebih baik diunduh sebagai file daripada ditampilkan sebagai teks.`;
+    } else warn.hidden = true;
+    $('b64-enc-big').hidden = est <= SHOW_LIMIT;
+    ($('b64-convert') as HTMLButtonElement).disabled = est > SHOW_LIMIT;
+    status(est > SHOW_LIMIT
+      ? 'Hasil terlalu besar untuk ditampilkan — gunakan tombol unduh .b64.'
+      : 'Siap dikonversi — pilih format lalu klik Konversi.');
+  }
+
+  bindSingleDropzone(root, 'b64e-input', (f) => void onEncFile(f));
+
+  $('b64-convert').addEventListener('click', async () => {
+    if (!encFile) return;
+    abortConvert = new AbortController();
+    progress.show('Mengonversi…');
+    try {
+      const raw = await encodeBase64Chunked(blobByteSource(encFile), {
+        signal: abortConvert.signal,
+        onProgress: (p) => progress.set(p.totalBytes ? p.bytesDone / p.totalBytes : 0, `Mengonversi… ${formatBytes(p.bytesDone)} dari ${formatBytes(p.totalBytes)}`),
+      });
+      lastOutput = encFormat === 'uri' ? buildDataUri(encMime, raw) : encFormat === 'wrap' ? wrap76(raw) : raw;
+      ($('b64-enc-output') as unknown as HTMLTextAreaElement).value = lastOutput;
+      $('b64-enc-outmeta').textContent = `${lastOutput.length.toLocaleString('id-ID')} karakter · format ${encFormat === 'uri' ? 'Data URI' : encFormat === 'wrap' ? 'wrap 76 kolom' : 'mentah'}`;
+      $('b64-enc-result').hidden = false;
+      progress.hide();
+      status('Konversi selesai — hasil ditampilkan utuh dan siap disalin atau diunduh.', 'ok');
+    } catch (err) {
+      progress.hide();
+      if ((err as Error).name === 'AbortError') status('Konversi dibatalkan.');
+      else status(`Konversi gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+
+  $('b64-download-big').addEventListener('click', async () => {
+    if (!encFile) return;
+    const file = encFile;
+    abortConvert = new AbortController();
+    progress.show('Mengonversi ke .b64…');
+    try {
+      const src = blobByteSource(file);
+      const CHUNK = 3 * 1024 * 1024; // kelipatan 3 byte
+      const parts: string[] = [];
+      let done = 0;
+      while (done < file.size) {
+        if (abortConvert.signal.aborted) throw new DOMException('Dibatalkan', 'AbortError');
+        const slice = await src.slice(done, Math.min(file.size, done + CHUNK));
+        parts.push(encodeChunk(slice));
+        done += slice.length;
+        progress.set(done / file.size, `Mengonversi… ${formatBytes(done)} dari ${formatBytes(file.size)}`);
+      }
+      downloadBlob(new Blob(parts, { type: 'text/plain' }), `${file.name}.b64`);
+      progress.hide();
+      status(`${file.name}.b64 diunduh (${formatBytes(estimateBase64Size(file.size))} Base64).`, 'ok');
+    } catch (err) {
+      progress.hide();
+      if ((err as Error).name === 'AbortError') status('Konversi dibatalkan.');
+      else status(`Konversi gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+
+  $('b64-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(lastOutput);
+      status('Hasil tersalin ke clipboard.', 'ok');
+    } catch {
+      ($('b64-enc-output') as unknown as HTMLTextAreaElement).select();
+      status('Clipboard tidak tersedia — hasil sudah dipilih, tekan Ctrl+C.');
+    }
+  });
+  $('b64-download').addEventListener('click', () => {
+    if (!encFile || !lastOutput) return;
+    const name = encFormat === 'uri' ? `${encFile.name}.datauri.txt` : `${encFile.name}.b64.txt`;
+    downloadBlob(new Blob([lastOutput], { type: 'text/plain' }), name);
+    status(`${name} diunduh.`, 'ok');
+  });
+
+  // ---------- Decode ----------
+  $('b64-dec-load').addEventListener('click', () => ($('b64-dec-file') as unknown as HTMLInputElement).click());
+  ($('b64-dec-file') as unknown as HTMLInputElement).addEventListener('change', async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    ($('b64-dec-input') as unknown as HTMLTextAreaElement).value = await f.text();
+    $('b64-dec-info').textContent = `Dimuat dari ${f.name} (${formatBytes(f.size)}).`;
+    analyzeDecodeInput();
+  });
+
+  function analyzeDecodeInput() {
+    const raw = ($('b64-dec-input') as unknown as HTMLTextAreaElement).value;
+    const errBox = $('b64-dec-error');
+    errBox.hidden = true;
+    if (!raw.trim()) { $('b64-dec-info').textContent = ''; return; }
+    const uri = parseDataUri(raw);
+    const payload = uri ? uri.payload : raw;
+    if (uri) {
+      ($('b64-dec-mime') as unknown as HTMLInputElement).value = uri.mime;
+      const nameInput = $('b64-dec-name') as unknown as HTMLInputElement;
+      if (nameInput.value === 'hasil-dekode.bin' || !nameInput.value) {
+        nameInput.value = `hasil-dekode.${extensionForMime(uri.mime)}`;
+      }
+    }
+    if (uri && !uri.isBase64) {
+      $('b64-dec-info').textContent = `Data URI tanpa ;base64 (percent-encoded), MIME ${uri.mime} — akan didekode sebagai teks URL-encoded.`;
+      return;
+    }
+    const v = validateBase64(payload);
+    if (!v.ok) {
+      errBox.hidden = false;
+      errBox.textContent = `Karakter ilegal pertama pada posisi ${v.errorPosition}${v.errorChar !== undefined ? ` ('${v.errorChar}')` : ''}: ${v.errorReason ?? 'tidak valid'}. Perbaiki karakter tersebut lalu coba lagi.`;
+      $('b64-dec-info').textContent = '';
+      return;
+    }
+    const outSize = Math.floor((v.cleaned.length / 4) * 3) - (v.cleaned.endsWith('==') ? 2 : v.cleaned.endsWith('=') ? 1 : 0);
+    $('b64-dec-info').textContent = `${uri ? `Data URI · MIME ${uri.mime} · ` : ''}Base64 valid: ${v.cleaned.length.toLocaleString('id-ID')} karakter → file hasil ≈ ${formatBytes(Math.max(0, outSize))}.`;
+  }
+  ($('b64-dec-input') as unknown as HTMLTextAreaElement).addEventListener('input', analyzeDecodeInput);
+
+  $('b64-decode').addEventListener('click', async () => {
+    const raw = ($('b64-dec-input') as unknown as HTMLTextAreaElement).value;
+    if (!raw.trim()) { status('Tempel Base64 atau Data URI dulu.', 'err'); return; }
+    const uri = parseDataUri(raw);
+    const mime = ($('b64-dec-mime') as unknown as HTMLInputElement).value.trim() || 'application/octet-stream';
+    const name = ($('b64-dec-name') as unknown as HTMLInputElement).value.trim() || 'hasil-dekode.bin';
+    try {
+      let bytes: Uint8Array;
+      if (uri && !uri.isBase64) {
+        bytes = new TextEncoder().encode(decodeURIComponent(uri.payload));
+      } else {
+        const v = validateBase64(uri ? uri.payload : raw);
+        if (!v.ok) { analyzeDecodeInput(); status('Dekode dibatalkan — perbaiki karakter ilegal yang ditandai.', 'err'); return; }
+        // Dekode per potongan ±1 juta karakter agar string raksasa tidak
+        // dialokasikan sebagai satu array sekaligus.
+        const GROUP = 999_996; // kelipatan 4
+        if (v.cleaned.length <= GROUP) {
+          bytes = decodeBase64(v.cleaned);
+        } else {
+          const chunks: Uint8Array[] = [];
+          for (let i = 0; i < v.cleaned.length; i += GROUP) chunks.push(decodeBase64(v.cleaned.slice(i, i + GROUP)));
+          const total = chunks.reduce((a, c) => a + c.length, 0);
+          bytes = new Uint8Array(total);
+          let off = 0;
+          for (const c of chunks) { bytes.set(c, off); off += c.length; }
+        }
+      }
+      downloadBlob(new Blob([bytes as BlobPart], { type: mime }), name);
+      status(`${name} diunduh (${formatBytes(bytes.length)}) — semua dekode terjadi lokal di browser Anda.`, 'ok');
+    } catch (err) {
+      status(`Dekode gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+</script>

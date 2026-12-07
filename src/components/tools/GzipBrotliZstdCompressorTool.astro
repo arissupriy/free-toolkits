@@ -1,0 +1,407 @@
+---
+// #87 GZIP / Brotli / Zstd Compressor & Decompressor (HYBRID, konsep §2 #87).
+// Perutean jujur per format: Compression Streams platform bila browser
+// mendukungnya; modul Go Wasm comp-core untuk Zstd (selalu), Brotli (bila
+// platform absen), dan gzip/deflate/zlib (bila platform absen total).
+// Setiap kartu format menampilkan jalur yang AKAN dipakai; ringkasan
+// menampilkan mesin yang BENAR-BENAR dipakai. Dekompresi ditegakkan oleh
+// anggaran byte aktual 2 GiB (delta 06-12) di kedua jalur.
+import ProgressCancel from '../files/ProgressCancel.astro';
+import ResultSummary from '../files/ResultSummary.astro';
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+
+const FORMATS = [
+  { id: 'gzip', name: 'GZIP', ext: '.gz', note: 'Paling umum — server, log, backup' },
+  { id: 'brotli', name: 'Brotli', ext: '.br', note: 'Rasio lebih baik untuk teks & web' },
+  { id: 'zstd', name: 'Zstd', ext: '.zst', note: 'Cepat dengan rasio tinggi (format RFC 8878)' },
+  { id: 'deflate', name: 'DEFLATE mentah', ext: '.deflate', note: 'Format lanjutan — tanpa header (RFC 1951)' },
+  { id: 'zlib', name: 'zlib', ext: '.zlib', note: 'Format lanjutan — DEFLATE + header zlib (RFC 1950)' },
+] as const;
+---
+<div data-file-tool="gzip-brotli-zstd-compressor">
+  <div class="dev-field mb-3">
+    <span class="dev-seg" role="group" aria-label="Mode kompresi">
+      <button type="button" class="dev-seg-btn" data-tab="compress" aria-pressed="true">Kompresi</button>
+      <button type="button" class="dev-seg-btn" data-tab="decompress" aria-pressed="false">Dekompresi</button>
+    </span>
+  </div>
+
+  <div data-pane-compress>
+    <div class="dev-grid">
+      <section aria-label="File untuk dikompresi">
+        <UniversalDropzone id="comp-open-input" multiple={false} label="Jatuhkan satu file di sini, atau klik untuk memilih" />
+        <p class="dev-pane-meta mt-2" data-comp-file-meta>Belum ada file dipilih.</p>
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-ghost text-sm" data-comp-example>Contoh: file teks buatan browser</button>
+        </div>
+        <p class="dev-pane-meta mt-2">Satu file per operasi — untuk banyak file sekaligus, buat arsip di <a href="/tools/zip-creator-extractor/">ZIP Creator</a> atau <a href="/tools/tar-extractor-creator/">TAR Creator</a> lalu kompres arsipnya di sini. File diproses streaming di perangkatmu dan tidak pernah diunggah ke server.</p>
+      </section>
+      <section aria-label="Format tujuan dan hasil kompresi">
+        <div class="dev-col-head">
+          <span class="dev-col-title">Format tujuan</span>
+          <span class="dev-status" role="status" data-comp-status><span class="dot"></span><span data-status-text>Siap</span></span>
+        </div>
+        <div class="format-cards" role="radiogroup" aria-label="Format kompresi">
+          {FORMATS.map((f, i) => (
+            <button type="button" class="format-card" role="radio" aria-checked={i === 0 ? 'true' : 'false'} data-format-card={f.id}>
+              <span class="format-card-main"><strong>{f.name}</strong> <span class="format-ext">{f.ext}</span></span>
+              <span class="format-note">{f.note}</span>
+              <span class="format-route" data-route-badge={f.id}>Memeriksa mesin…</span>
+            </button>
+          ))}
+        </div>
+        <div class="dev-field mt-3">
+          <label>Level kompresi
+            <select class="field-select" data-comp-level aria-label="Level kompresi"></select>
+          </label>
+          <label>Nama hasil
+            <input type="text" class="field-input" data-comp-outname aria-label="Nama file hasil kompresi" placeholder="nama-file.gz" />
+          </label>
+        </div>
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-primary" data-comp-run>Kompres &amp; unduh</button>
+        </div>
+        <ProgressCancel prefix="comp-run" label="Progres kompresi" />
+        <ResultSummary prefix="comp-run" title="Ringkasan kompresi" />
+      </section>
+    </div>
+  </div>
+
+  <div data-pane-decompress hidden>
+    <div class="dev-grid">
+      <section aria-label="File terkompresi untuk didekompresi">
+        <UniversalDropzone id="decomp-open-input" multiple={false} label="Jatuhkan file .gz / .br / .zst di sini, atau klik untuk memilih" />
+        <p class="dev-pane-meta mt-2" data-decomp-file-meta>Belum ada file dipilih.</p>
+        <div class="dev-field mt-3">
+          <span class="dev-col-title">Deteksi format</span>
+          <ul class="detect-list" data-decomp-detect>
+            <li>Pilih file untuk melihat hasil deteksi dari magic bytes dan ekstensi.</li>
+          </ul>
+          <label>Format (timpa deteksi bila perlu)
+            <select class="field-select" data-decomp-format aria-label="Format dekompresi">
+              <option value="auto" selected>Otomatis (hasil deteksi)</option>
+              <option value="gzip">GZIP (.gz)</option>
+              <option value="brotli">Brotli (.br)</option>
+              <option value="zstd">Zstd (.zst)</option>
+              <option value="deflate">DEFLATE mentah (.deflate)</option>
+              <option value="zlib">zlib (.zlib)</option>
+            </select>
+          </label>
+          <p class="dev-pane-meta">Brotli dan DEFLATE mentah <strong>tidak memiliki magic bytes</strong> — keduanya dikenali dari ekstensi atau pilihan manual di atas. Bila magic bytes dan ekstensi tidak cocok, magic bytes yang dipercaya dan ketidakcocokannya ditandai.</p>
+        </div>
+      </section>
+      <section aria-label="Hasil dekompresi">
+        <div class="dev-col-head">
+          <span class="dev-col-title">Dekompresi</span>
+          <span class="dev-status" role="status" data-decomp-status><span class="dot"></span><span data-status-text>Menunggu file</span></span>
+        </div>
+        <p class="dev-pane-meta" data-decomp-route>Mesin yang akan dipakai tampil di sini setelah format diketahui.</p>
+        <div class="dev-field">
+          <label>Nama hasil
+            <input type="text" class="field-input" data-decomp-outname aria-label="Nama file hasil dekompresi" placeholder="nama-file-asli" />
+          </label>
+        </div>
+        <div class="dev-actions mt-3">
+          <button type="button" class="btn btn-primary" data-decomp-run>Dekompres &amp; unduh</button>
+        </div>
+        <ProgressCancel prefix="decomp-run" label="Progres dekompresi" />
+        <ResultSummary prefix="decomp-run" title="Ringkasan dekompresi" />
+        <p class="dev-pane-meta mt-2">Perlindungan bom dekompresi: hasil dibatasi maks 2 GiB per operasi, dihitung dari byte aktual yang mengalir — file kecil yang mengembang berlebihan dihentikan di anggaran, bukan setelah memori habis. Rasio di atas 100:1 memunculkan peringatan selama proses.</p>
+      </section>
+    </div>
+  </div>
+
+  <p class="dev-pane-meta mt-3">Kejujuran mesin: GZIP/DEFLATE/zlib memakai mesin kompresi bawaan browser (Compression Streams) bila tersedia. Zstd <strong>selalu</strong> memakai modul lokal (Wasm) karena browser tidak menyediakan Zstd sama sekali; Brotli memakai modul lokal bila browsermu belum mendukungnya. Modul lokal hanya dimuat saat benar-benar dibutuhkan.</p>
+</div>
+<style>
+  .format-cards { display: grid; gap: 0.5rem; }
+  .format-card { display: grid; gap: 0.15rem; text-align: left; padding: 0.6rem 0.75rem; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 0.75rem; background: transparent; cursor: pointer; color: inherit; }
+  .format-card[aria-checked="true"] { border-color: var(--btn); box-shadow: 0 0 0 1px var(--btn); }
+  .format-card-main { font-size: 0.95rem; }
+  .format-ext { color: var(--text-muted); font-family: var(--font-mono, monospace); font-size: 0.85em; }
+  .format-note { font-size: 0.8rem; color: var(--text-muted); }
+  .format-route { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.01em; }
+  .detect-list { margin: 0.25rem 0 0.75rem; padding-left: 1.1rem; font-size: 0.85rem; color: var(--text-muted); }
+</style>
+<script>
+  import { CompClient } from '../../lib/file-pipeline/comp-client';
+  import {
+    compExtension, detectFormat, platformCompress, platformDecompress, routeFor, stripCompExtension,
+    type CompFormat,
+  } from '../../lib/file-pipeline/compress';
+  import { createDownloadSink, type DownloadSink } from '../../lib/file-pipeline/download';
+  import { sanitizeDownloadName } from '../../lib/file-pipeline/names';
+  import { formatBytes } from '../../lib/file-pipeline/client';
+  import { ProgressController, bindSingleDropzone, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
+
+  const LEVELS: Record<CompFormat, Array<{ v: number; t: string }>> = {
+    gzip: [
+      { v: -1, t: 'Default — seimbang (± level 6)' },
+      { v: 0, t: '0 — tanpa kompresi (tercepat)' },
+      { v: 1, t: '1 — tercepat' },
+      { v: 6, t: '6 — seimbang' },
+      { v: 9, t: '9 — terkecil (paling lambat)' },
+    ],
+    zlib: [
+      { v: -1, t: 'Default — seimbang (± level 6)' },
+      { v: 0, t: '0 — tanpa kompresi (tercepat)' },
+      { v: 1, t: '1 — tercepat' },
+      { v: 6, t: '6 — seimbang' },
+      { v: 9, t: '9 — terkecil (paling lambat)' },
+    ],
+    deflate: [
+      { v: -1, t: 'Default — seimbang (± level 6)' },
+      { v: 0, t: '0 — tanpa kompresi (tercepat)' },
+      { v: 1, t: '1 — tercepat' },
+      { v: 6, t: '6 — seimbang' },
+      { v: 9, t: '9 — terkecil (paling lambat)' },
+    ],
+    brotli: [
+      { v: 1, t: '1 — tercepat' },
+      { v: 4, t: '4 — cepat' },
+      { v: 6, t: '6 — seimbang' },
+      { v: 9, t: '9 — kecil' },
+      { v: 11, t: '11 — terkecil (paling lambat)' },
+    ],
+    zstd: [
+      { v: 1, t: 'Preset tercepat' },
+      { v: 2, t: 'Preset default — seimbang' },
+      { v: 3, t: 'Preset lebih baik' },
+      { v: 4, t: 'Preset terbaik (paling lambat)' },
+    ],
+  };
+  const DEFAULT_LEVEL: Record<CompFormat, number> = { gzip: -1, zlib: -1, deflate: -1, brotli: 6, zstd: 2 };
+  const FORMAT_LABEL: Record<CompFormat, string> = { gzip: 'GZIP', zlib: 'zlib', deflate: 'DEFLATE mentah', brotli: 'Brotli', zstd: 'Zstd' };
+
+  function routeLabel(format: CompFormat): string {
+    return routeFor(format) === 'platform' ? 'Mesin browser (Compression Streams)' : 'Modul lokal (Wasm)';
+  }
+
+  function initCompTool() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="gzip-brotli-zstd-compressor"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const compClient = new CompClient();
+
+    // --- Tab ---
+    const panes: Record<string, HTMLElement> = {
+      compress: root.querySelector('[data-pane-compress]')!,
+      decompress: root.querySelector('[data-pane-decompress]')!,
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        root.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== btn.dataset.tab;
+      });
+    });
+
+    // --- Lencana jalur per kartu format (dihitung dari feature-detect nyata) ---
+    root.querySelectorAll<HTMLElement>('[data-route-badge]').forEach((badge) => {
+      const format = badge.dataset.routeBadge as CompFormat;
+      badge.textContent = routeFor(format) === 'platform'
+        ? 'Jalur: Mesin browser (Compression Streams)'
+        : format === 'zstd'
+          ? 'Jalur: Modul lokal (Wasm) — browser tidak menyediakan Zstd'
+          : 'Jalur: Modul lokal (Wasm)';
+    });
+
+    // --- Panel Kompresi ---
+    let compFile: File | null = null;
+    let compFormat: CompFormat = 'gzip';
+    const levelSel = root.querySelector<HTMLSelectElement>('[data-comp-level]')!;
+    const compOutName = root.querySelector<HTMLInputElement>('[data-comp-outname]')!;
+    const compProgress = new ProgressController(root, 'comp-run');
+    let compAbort: AbortController | null = null;
+    compProgress.onCancel = () => { compAbort?.abort(); compClient.cancel(); };
+
+    function refreshLevels() {
+      levelSel.replaceChildren();
+      for (const opt of LEVELS[compFormat]) {
+        const o = document.createElement('option');
+        o.value = String(opt.v);
+        o.textContent = opt.t;
+        if (opt.v === DEFAULT_LEVEL[compFormat]) o.selected = true;
+        levelSel.appendChild(o);
+      }
+    }
+    refreshLevels();
+
+    function refreshCompOutName() {
+      if (compFile) compOutName.value = sanitizeDownloadName(compFile.name + compExtension(compFormat));
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-format-card]').forEach((card) => {
+      card.addEventListener('click', () => {
+        compFormat = card.dataset.formatCard as CompFormat;
+        root.querySelectorAll('[data-format-card]').forEach((c) => c.setAttribute('aria-checked', String(c === card)));
+        refreshLevels();
+        refreshCompOutName();
+      });
+    });
+
+    bindSingleDropzone(root, 'comp-open-input', (file) => {
+      compFile = file;
+      root.querySelector('[data-comp-file-meta]')!.textContent = `${file.name} · ${formatBytes(file.size)}`;
+      refreshCompOutName();
+    });
+    root.querySelector('[data-comp-example]')?.addEventListener('click', () => {
+      const text = ('Ini file contoh yang dihasilkan browser untuk mencoba kompresi GZIP, Brotli, dan Zstd. '.repeat(2200)) + '\n';
+      compFile = new File([text], 'contoh-teks.txt', { type: 'text/plain' });
+      root.querySelector('[data-comp-file-meta]')!.textContent = `${compFile.name} · ${formatBytes(compFile.size)} (contoh)`;
+      refreshCompOutName();
+    });
+
+    root.querySelector('[data-comp-run]')?.addEventListener('click', async () => {
+      if (!compFile) { setStatus(root, '[data-comp-status]', 'Pilih file dulu', 'err'); return; }
+      const level = Number(levelSel.value);
+      const outName = sanitizeDownloadName(compOutName.value || compFile.name + compExtension(compFormat));
+      await runStream({
+        root, statusSel: '[data-comp-status]', summaryPrefix: 'comp-run', progress: compProgress,
+        file: compFile, format: compFormat, mode: 'compress', level, outName,
+        getAbort: () => compAbort, setAbort: (a) => { compAbort = a; },
+        compClient,
+      });
+    });
+
+    // --- Panel Dekompresi ---
+    let decompFile: File | null = null;
+    let detection = detectFormat('', new Uint8Array(0));
+    const decompProgress = new ProgressController(root, 'decomp-run');
+    let decompAbort: AbortController | null = null;
+    decompProgress.onCancel = () => { decompAbort?.abort(); compClient.cancel(); };
+    const formatSel = root.querySelector<HTMLSelectElement>('[data-decomp-format]')!;
+    const decompOutName = root.querySelector<HTMLInputElement>('[data-decomp-outname]')!;
+
+    function effectiveFormat(): CompFormat | null {
+      const v = formatSel.value;
+      return v === 'auto' ? detection.effective : (v as CompFormat);
+    }
+    function refreshDecompRoute() {
+      const f = effectiveFormat();
+      const el = root.querySelector('[data-decomp-route]')!;
+      el.textContent = f
+        ? `Format efektif: ${FORMAT_LABEL[f]} — mesin yang akan dipakai: ${routeLabel(f)}.`
+        : 'Format belum diketahui — pilih format secara manual di sebelah kiri.';
+      if (f && decompFile) {
+        const stripped = stripCompExtension(decompFile.name);
+        decompOutName.value = sanitizeDownloadName(stripped !== decompFile.name ? stripped : `${decompFile.name}.out`);
+      }
+    }
+    formatSel.addEventListener('change', refreshDecompRoute);
+
+    bindSingleDropzone(root, 'decomp-open-input', async (file) => {
+      decompFile = file;
+      root.querySelector('[data-decomp-file-meta]')!.textContent = `${file.name} · ${formatBytes(file.size)}`;
+      const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      detection = detectFormat(file.name, head);
+      const list = root.querySelector('[data-decomp-detect]')!;
+      list.replaceChildren();
+      const rows: string[] = [
+        `Dari magic bytes: ${detection.magic ? FORMAT_LABEL[detection.magic] : 'tidak dikenali (Brotli & DEFLATE mentah memang tanpa magic)'}`,
+        `Dari ekstensi: ${detection.extension ? FORMAT_LABEL[detection.extension] : 'tidak dikenali'}`,
+        `Format efektif: ${detection.effective ? FORMAT_LABEL[detection.effective] : 'belum diketahui — pilih manual'}`,
+      ];
+      if (detection.mismatch) rows.push(`PERINGATAN: ekstensi menyarankan ${FORMAT_LABEL[detection.extension!]} tetapi magic bytes membuktikan ${FORMAT_LABEL[detection.magic!]} — magic bytes yang dipakai.`);
+      for (const r of rows) {
+        const li = document.createElement('li');
+        li.textContent = r;
+        list.appendChild(li);
+      }
+      refreshDecompRoute();
+      setStatus(root, '[data-decomp-status]', 'File siap didekompresi');
+    });
+
+    root.querySelector('[data-decomp-run]')?.addEventListener('click', async () => {
+      if (!decompFile) { setStatus(root, '[data-decomp-status]', 'Pilih file dulu', 'err'); return; }
+      const format = effectiveFormat();
+      if (!format) { setStatus(root, '[data-decomp-status]', 'Format tidak terdeteksi — pilih format manual dulu', 'err'); return; }
+      const outName = sanitizeDownloadName(decompOutName.value || 'hasil.out');
+      await runStream({
+        root, statusSel: '[data-decomp-status]', summaryPrefix: 'decomp-run', progress: decompProgress,
+        file: decompFile, format, mode: 'decompress', outName,
+        getAbort: () => decompAbort, setAbort: (a) => { decompAbort = a; },
+        compClient,
+        extraNotes: detection.mismatch ? [`Ekstensi file tidak cocok dengan magic bytes (${FORMAT_LABEL[detection.magic!]}); magic bytes yang dipakai.`] : [],
+      });
+    });
+  }
+
+  interface RunArgs {
+    root: HTMLElement;
+    statusSel: string;
+    summaryPrefix: string;
+    progress: ProgressController;
+    file: File;
+    format: CompFormat;
+    mode: 'compress' | 'decompress';
+    level?: number;
+    outName: string;
+    getAbort: () => AbortController | null;
+    setAbort: (a: AbortController | null) => void;
+    compClient: CompClient;
+    extraNotes?: string[];
+  }
+
+  /** Jalankan satu operasi streaming ke tangga unduhan ARC-1. */
+  async function runStream(args: RunArgs): Promise<void> {
+    const { root, file, format, mode } = args;
+    const route = routeFor(format);
+    setStatus(root, args.statusSel, mode === 'compress' ? 'Mengompresi…' : 'Mendekompresi…');
+    args.progress.show('Menyiapkan…');
+    let sink: DownloadSink | null = null;
+    let chain: Promise<void> = Promise.resolve();
+    let outSoFar = 0;
+    let ratioWarned = false;
+    const notes: string[] = [...(args.extraNotes ?? [])];
+    try {
+      sink = await createDownloadSink(args.outName, { expectedSize: file.size });
+      const onChunk = (chunk: Uint8Array) => {
+        outSoFar += chunk.length;
+        chain = chain.then(() => sink!.write(chunk));
+      };
+      const onProgress = (processed: number, total: number) => {
+        const frac = total > 0 ? processed / total : -1;
+        args.progress.set(frac, mode === 'compress'
+          ? `Mengompresi ${formatBytes(processed)} dari ${formatBytes(total)}…`
+          : `Mendekompresi — masukan ${formatBytes(processed)}, keluaran ${formatBytes(outSoFar)} (byte aktual)…`);
+        if (mode === 'decompress' && !ratioWarned && processed > 0 && outSoFar / processed > 100) {
+          ratioWarned = true;
+          notes.push('PERINGATAN: rasio keluaran:masukan aktual melewati 100:1 selama proses — ciri khas file yang sangat terkompresi (atau bom dekompresi); anggaran byte tetap berlaku.');
+        }
+      };
+      let res: { inBytes: number; outBytes: number };
+      if (route === 'platform') {
+        const abort = new AbortController();
+        args.setAbort(abort);
+        const cb = { onChunk, onProgress: (_i: number, out: number) => onProgress(Math.min(file.size, _i), file.size), onRatioWarning: () => {} };
+        res = mode === 'compress'
+          ? await platformCompress(file, format, cb, abort.signal)
+          : await platformDecompress(file, format, cb, abort.signal);
+        args.setAbort(null);
+      } else {
+        res = await args.compClient.run(file, { format, mode, level: args.level }, { onChunk, onProgress });
+      }
+      await chain;
+      await sink.close();
+      setStatus(root, args.statusSel, mode === 'compress' ? 'Kompresi selesai diunduh' : 'Dekompresi selesai diunduh', 'ok');
+      const ratio = res.inBytes > 0 ? (res.outBytes / res.inBytes) : 0;
+      renderSummary(root, args.summaryPrefix, [
+        ['Format', FORMAT_LABEL[format]],
+        ['Mesin yang dipakai', route === 'platform' ? 'Mesin browser (Compression Streams)' : 'Modul lokal (Wasm comp-core)'],
+        ['Ukuran masukan', formatBytes(res.inBytes)],
+        ['Ukuran keluaran', formatBytes(res.outBytes)],
+        [mode === 'compress' ? 'Rasio keluaran:masukan' : 'Rasio keluaran:masukan', ratio ? `${ratio.toFixed(3)}×` : '—'],
+        ['Jalur unduhan', sink.tier === 'fsa' ? 'File System Access (streaming ke disk)' : sink.tier === 'opfs' ? 'OPFS (staging) lalu unduh' : 'Blob'],
+      ], notes);
+    } catch (e) {
+      await sink?.abort().catch(() => {});
+      const msg = e instanceof Error ? e.message : 'Operasi gagal.';
+      setStatus(root, args.statusSel, msg, 'err');
+      renderSummary(root, args.summaryPrefix, [], [...notes, msg]);
+    } finally {
+      args.progress.hide();
+    }
+  }
+
+  initCompTool();
+  document.addEventListener('astro:page-load', initCompTool);
+</script>

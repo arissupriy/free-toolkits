@@ -1,16 +1,120 @@
-// Generator sitemap.xml + robots.txt — dijalankan saat build, SEBELUM astro build
-// (agar public/sitemap.xml ikut tersalin ke dist).
+// Generator sitemap.xml + robots.txt + llms.txt — dijalankan saat build,
+// SEBELUM astro build (agar berkas di public/ ikut tersalin ke dist).
 // URL berasal dari SATU sumber kebenaran: SITE di src/lib/site.ts.
 // Daftar halaman diturunkan dari registry tool (src/content/tools/*.json):
 // beranda + 1 halaman per kategori + 1 halaman per tool. 404 dikecualikan.
+// lastmod sitemap = tanggal commit git terakhir berkas pendefinisi halaman
+// (tool: JSON-nya; kategori: commit terakhir di antara templat kategori dan
+// JSON anggotanya; beranda: src/pages/index.astro). Bila git tidak tersedia
+// atau berkas belum ter-commit, URL itu saja yang jatuh ke tanggal build.
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const siteTs = readFileSync(join(root, 'src/lib/site.ts'), 'utf8');
-const site = siteTs.match(/export const SITE = '([^']+)'/)?.[1];
-if (!site) throw new Error('SITE tidak ditemukan di src/lib/site.ts');
+// Agen yang DIIZINKAN (Allow: /): mesin pencari umum + crawler pencarian dan
+// jawaban AI. Nama = token robots.txt resmi dari dokumentasi vendor masing-
+// masing (Google, Microsoft, DuckDuckGo, Apple, OpenAI, Perplexity, Anthropic).
+export const ALLOW_AGENTS = [
+  'Googlebot', 'Bingbot', 'DuckDuckBot', 'Applebot',
+  'OAI-SearchBot', 'ChatGPT-User',
+  'PerplexityBot', 'Perplexity-User',
+  'Claude-SearchBot', 'Claude-User',
+];
+
+// Agen yang DIBLOKIR (Disallow: /): crawler pengumpul data pelatihan AI.
+// Token resmi vendor (OpenAI GPTBot, Anthropic ClaudeBot, Google-Extended,
+// Applebot-Extended, Meta-ExternalAgent) dan crawler pelatihan terdokumentasi
+// (CCBot/Common Crawl, Bytespider/ByteDance, Amazonbot, cohere-ai, Diffbot,
+// ImagesiftBot, Omgilibot/Webz.io). Satu agen hanya boleh di SATU daftar.
+export const DISALLOW_AGENTS = [
+  'GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended',
+  'Meta-ExternalAgent', 'Bytespider', 'Amazonbot', 'cohere-ai', 'Diffbot',
+  'ImagesiftBot', 'Omgilibot',
+];
+
+export function buildRobotsTxt(site) {
+  const group = (agents, rule) => [...agents.map((a) => `User-agent: ${a}`), rule].join('\n');
+  return [
+    '# free-toolkits — kebijakan crawler (dibangkitkan saat build; jangan edit manual).',
+    '# Mesin pencari & AI penjawab: diizinkan. Crawler pelatihan AI: diblokir.',
+    group(ALLOW_AGENTS, 'Allow: /'),
+    '',
+    group(DISALLOW_AGENTS, 'Disallow: /'),
+    '',
+    'User-agent: *',
+    'Allow: /',
+    '',
+    `Sitemap: ${site}/sitemap.xml`,
+    '',
+  ].join('\n');
+}
+
+export function buildSitemapXml(site, pages) {
+  const esc = (s) => s.replace(/&/g, '&amp;');
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  ];
+  for (const p of pages) {
+    lines.push(`  <url><loc>${esc(site + p.path)}</loc><lastmod>${p.lastmod}</lastmod><changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`);
+  }
+  lines.push('</urlset>', '');
+  return lines.join('\n');
+}
+
+// Format llmstxt.org: H1, blockquote ringkasan, paragraf pengantar, lalu satu
+// seksi H2 per kategori berisi daftar tautan "- [Judul](url): deskripsi",
+// ditutup seksi "Optional" untuk sumber sekunder.
+export function buildLlmsTxt(site, cats) {
+  const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
+  const total = cats.reduce((n, c) => n + c.tools.length, 0);
+  const lines = [
+    '# free-toolkits',
+    '',
+    `> Kumpulan ${total} alat web gratis yang berjalan 100% client-side di browser — tanpa unggah, tanpa akun, tanpa server. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
+    '',
+    'Setiap tautan di bawah membuka halaman alat yang bersangkutan. Deskripsi diringkas dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs.',
+    '',
+  ];
+  for (const c of cats) {
+    lines.push(`## ${c.name}`, '');
+    for (const t of c.tools) {
+      lines.push(`- [${t.title}](${site}/tools/${t.slug}/): ${oneLine(t.description)}`);
+    }
+    lines.push('');
+  }
+  lines.push(
+    '## Optional',
+    '',
+    `- [Sitemap](${site}/sitemap.xml): Peta situs lengkap format XML untuk mesin pencari.`,
+    '',
+  );
+  return lines.join('\n');
+}
+
+// Satu lintasan `git log --name-only` untuk semua berkas yang dipetakan:
+// kemunculan pertama sebuah berkas = commit terakhirnya. Kegagalan git
+// (repo absen, dll.) tidak menggagalkan build — peta kosong, semua URL
+// memakai fallback tanggal build, dan peringatan dicetak.
+function gitFileDates(root) {
+  const map = new Map();
+  try {
+    const out = execFileSync(
+      'git',
+      ['log', '--format=@@@%cs', '--name-only', '--', 'src/content/tools', 'src/pages'],
+      { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    );
+    let date = null;
+    for (const line of out.split('\n')) {
+      if (line.startsWith('@@@')) date = line.slice(3).trim();
+      else if (line && date && !map.has(line)) map.set(line, date);
+    }
+  } catch {
+    console.warn('generate-sitemap: git tidak tersedia — lastmod memakai tanggal build untuk semua URL.');
+  }
+  return map;
+}
 
 function categorySlug(name) {
   return name
@@ -20,33 +124,44 @@ function categorySlug(name) {
     .replace(/^-+|-+$/g, '');
 }
 
-const toolsDir = join(root, 'src/content/tools');
-const slugs = readdirSync(toolsDir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort();
-const cats = new Set();
-for (const slug of slugs) {
-  const data = JSON.parse(readFileSync(join(toolsDir, `${slug}.json`), 'utf8'));
-  cats.add(categorySlug(data.category));
+function main() {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const siteTs = readFileSync(join(root, 'src/lib/site.ts'), 'utf8');
+  const site = siteTs.match(/export const SITE = '([^']+)'/)?.[1];
+  if (!site) throw new Error('SITE tidak ditemukan di src/lib/site.ts');
+
+  const toolsDir = join(root, 'src/content/tools');
+  const slugs = readdirSync(toolsDir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort();
+  const tools = slugs.map((slug) => ({ slug, ...JSON.parse(readFileSync(join(toolsDir, `${slug}.json`), 'utf8')) }));
+
+  const buildDate = new Date().toISOString().slice(0, 10);
+  const dates = gitFileDates(root);
+  const fileDate = (rel) => dates.get(rel) ?? buildDate;
+
+  const byCat = new Map();
+  for (const t of tools) {
+    if (!byCat.has(t.category)) byCat.set(t.category, []);
+    byCat.get(t.category).push(t);
+  }
+  const cats = [...byCat.entries()]
+    .map(([name, items]) => ({ name, slug: categorySlug(name), tools: items }))
+    .sort((a, b) => (a.slug < b.slug ? -1 : 1));
+  const catDate = (c) => [
+    fileDate('src/pages/kategori/[slug].astro'),
+    ...c.tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)),
+  ].sort().at(-1);
+
+  const pages = [
+    { path: '/', lastmod: fileDate('src/pages/index.astro'), changefreq: 'daily', priority: '1.0' },
+    ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8' })),
+    ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: '0.7' })),
+  ];
+
+  writeFileSync(join(root, 'public/sitemap.xml'), buildSitemapXml(site, pages));
+  writeFileSync(join(root, 'public/robots.txt'), buildRobotsTxt(site));
+  writeFileSync(join(root, 'public/llms.txt'), buildLlmsTxt(site, cats));
+
+  console.log(`sitemap.xml: 1 beranda + ${cats.length} kategori + ${tools.length} tool; robots.txt + llms.txt dibangkitkan dari ${site}`);
 }
 
-const date = new Date().toISOString().slice(0, 10);
-const esc = (s) => s.replace(/&/g, '&amp;');
-const url = (loc, priority, changefreq = 'weekly') =>
-  `  <url><loc>${esc(site + loc)}</loc><lastmod>${date}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
-
-const lines = [
-  '<?xml version="1.0" encoding="UTF-8"?>',
-  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-  url('/', '1.0', 'daily'),
-  ...[...cats].sort().map((c) => url(`/kategori/${c}/`, '0.8')),
-  ...slugs.map((s) => url(`/tools/${s}/`, '0.7')),
-  '</urlset>',
-  '',
-];
-writeFileSync(join(root, 'public/sitemap.xml'), lines.join('\n'));
-
-writeFileSync(
-  join(root, 'public/robots.txt'),
-  `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`,
-);
-
-console.log(`sitemap.xml: 1 beranda + ${cats.size} kategori + ${slugs.length} tool (${date})`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

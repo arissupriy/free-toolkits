@@ -1,0 +1,254 @@
+---
+// #93 CSV Merger (Kategori 6, ARC-4). Penggabungan BERDASARKAN NAMA
+// HEADER — tidak pernah posisi. Per file: delimiter & encoding
+// dideteksi sendiri-sendiri (file campuran ; dan , dapat digabung).
+// Union = urutan kemunculan pertama; Intersection membuang kolom tak
+// bersama dan DAFTARnya masuk laporan. Keluaran streaming tersanitasi
+// via tangga ARC-1. TANPA join relasional & TANPA dedupe lintas file
+// (gabung di sini, dedupe di #92 — spec §2 #93).
+import FileQueue from '../files/FileQueue.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+import ResultSummary from '../files/ResultSummary.astro';
+import CsvGrid from '../files/CsvGrid.astro';
+---
+<div data-file-tool="csv-merger">
+  <FileQueue prefix="csv93q" accept=".csv,.tsv,.txt,text/csv" label="Jatuhkan file-file CSV untuk digabungkan, atau klik untuk memilih" />
+
+  <div id="csv93-main" hidden>
+    <div class="dev-grid mt-3">
+      <label class="dev-field">Mode skema
+        <span class="dev-seg" role="group" aria-label="Mode skema gabungan">
+          <button type="button" class="dev-seg-btn" id="csv93-mode-union" aria-pressed="true">Union — semua kolom</button>
+          <button type="button" class="dev-seg-btn" id="csv93-mode-inter" aria-pressed="false">Intersection — kolom bersama saja</button>
+        </span>
+      </label>
+      <label class="dev-field">Normalisasi header
+        <select id="csv93-norm" class="field-select">
+          <option value="none">Tidak — nama harus persis sama</option>
+          <option value="trim">Trim spasi tepi</option>
+          <option value="trimcase">Trim + abaikan huruf besar/kecil</option>
+        </select>
+      </label>
+      <label class="dev-field">Delimiter ekspor
+        <select id="csv93-expdelim" class="field-select">
+          <option value=",">Koma (,)</option>
+          <option value=";">Titik koma (;)</option>
+          <option value="tab">Tab</option>
+        </select>
+      </label>
+    </div>
+    <label class="dev-field mt-2">
+      <span><input type="checkbox" id="csv93-sourcecol" /> Tambahkan kolom <code>_source_file</code> (nama file asal tiap baris)</span>
+    </label>
+
+    <h3 class="mt-4">Skema gabungan — kolom × file</h3>
+    <div class="csv93-matrix-wrap">
+      <table class="csv93-matrix" id="csv93-matrix" aria-label="Matriks kolom per file"></table>
+    </div>
+    <p class="dev-pane-meta" id="csv93-plan-note" role="status"></p>
+
+    <div class="dev-actions mt-3">
+      <button type="button" id="csv93-preview" class="btn btn-ghost">Pratinjau gabungan</button>
+      <button type="button" id="csv93-run" class="btn btn-primary">Gabungkan &amp; unduh CSV</button>
+    </div>
+    <div id="csv93-preview-wrap" class="mt-2" hidden>
+      <CsvGrid prefix="csv93grid" height={300} />
+    </div>
+    <ProgressCancel prefix="csv93prog" label="Progres penggabungan CSV" />
+    <div class="mt-3">
+      <ResultSummary prefix="csv93sum" title="Laporan penggabungan" />
+    </div>
+    <p class="dev-pane-meta mt-2">Baris yang kolomnya tidak dimiliki file sumbernya diisi sel kosong pada mode Union — tidak ada baris yang dibuang diam-diam. Perlu menghapus duplikat lintas file hasil gabungan? Unduh hasil di sini lalu proses di <a href="/tools/csv-column-extractor/">#92 CSV Column Extractor &amp; Deduplicator</a>. Ekspor selalu tersanitasi formula.</p>
+  </div>
+
+  <p class="mt-3"><span class="dev-status" role="status" data-csv93-status><span class="dot"></span><span data-status-text>Siap. Penggabungan berjalan streaming per file di Worker; file Anda tidak pernah meninggalkan perangkat.</span></span></p>
+</div>
+
+<style>
+  .csv93-matrix-wrap { overflow-x: auto; border: 1px solid var(--border-hairline); border-radius: 12px; }
+  .csv93-matrix { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+  .csv93-matrix th, .csv93-matrix td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-hairline); text-align: left; white-space: nowrap; }
+  .csv93-matrix th { background: var(--bg-surface); font-weight: 700; }
+  .csv93-matrix td.miss { color: var(--text-muted); }
+</style>
+
+<script>
+  import { CsvClient, CsvCancelledError } from '../../lib/csv-pipeline/client.ts';
+  import { CsvGridView } from '../../lib/csv-pipeline/grid.ts';
+  import { detectEncoding, ENCODING_LABELS, type CsvEncoding } from '../../lib/csv-pipeline/encoding.ts';
+  import { planMerge, type MergePlan } from '../../lib/csv-pipeline/merge-schema.ts';
+  import { FileQueueManager, setStatus, ProgressController, renderSummary } from '../../lib/file-pipeline/ui-helpers.ts';
+  import type { CsvSchemaInfo } from '../../lib/csv-pipeline/types.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="csv-merger"]')!;
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
+  const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-csv93-status]', msg, kind);
+  const client = new CsvClient();
+  const progress = new ProgressController(root, 'csv93prog');
+  progress.onCancel = () => client.cancel();
+  const grid = new CsvGridView(root.querySelector('[data-csv-grid="csv93grid"]')!);
+  const queue = new FileQueueManager(root.querySelector('[data-file-queue="csv93q"]')!);
+
+  interface FileInfo { queueId: number; file: File; info: CsvSchemaInfo; encoding: CsvEncoding }
+  const infos = new Map<number, FileInfo>();
+  let mode: 'union' | 'intersection' = 'union';
+  let plan: MergePlan | null = null;
+  let schemaBusy = false;
+
+  const normOpts = () => {
+    const v = ($('csv93-norm') as unknown as HTMLSelectElement).value;
+    return { trim: v !== 'none', ignoreCase: v === 'trimcase' };
+  };
+  const outDelimiter = () => {
+    const v = ($('csv93-expdelim') as unknown as HTMLSelectElement).value;
+    return v === 'tab' ? '\t' : v;
+  };
+
+  function orderedInfos(): FileInfo[] {
+    return queue.files.map((q) => infos.get(q.id)).filter((x): x is FileInfo => Boolean(x));
+  }
+
+  function computePlan() {
+    const list = orderedInfos();
+    if (list.length < 1) { plan = null; $('csv93-main').hidden = true; return; }
+    $('csv93-main').hidden = false;
+    plan = planMerge(list.map((f) => ({ name: f.file.name, columns: f.info.columns })), mode, normOpts());
+    // Matriks kolom × file — semua teks via textContent.
+    const table = $('csv93-matrix');
+    table.replaceChildren();
+    const head = document.createElement('tr');
+    const th0 = document.createElement('th');
+    th0.textContent = 'Kolom hasil';
+    head.appendChild(th0);
+    for (const f of list) {
+      const th = document.createElement('th');
+      th.textContent = f.file.name; // teks — nama file XSS inert
+      head.appendChild(th);
+    }
+    table.appendChild(head);
+    plan.columns.forEach((colName, outIdx) => {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.textContent = colName; // teks — nama kolom XSS inert
+      tr.appendChild(td);
+      list.forEach((f, fi) => {
+        const cell = document.createElement('td');
+        const has = plan!.maps[fi][outIdx] >= 0;
+        cell.textContent = has ? 'ada' : '— kosong';
+        if (!has) cell.className = 'miss';
+        tr.appendChild(cell);
+      });
+      table.appendChild(tr);
+    });
+    const totalRows = list.reduce((a, f) => a + f.info.totalRows, 0);
+    const notes: string[] = [
+      `${list.length} file · total ${totalRows.toLocaleString('id-ID')} baris data · ${plan.columns.length} kolom hasil (mode ${mode === 'union' ? 'Union' : 'Intersection'}).`,
+    ];
+    if (plan.dropped.length) notes.push(`Kolom dibuang: ${plan.dropped.map((d) => `${d.column} (${d.file})`).join(', ')}.`);
+    if (plan.renames.length) notes.push(`Normalisasi menyatukan: ${plan.renames.map((r) => `"${r.from}" → "${r.to}" (${r.file})`).join('; ')}.`);
+    $('csv93-plan-note').textContent = notes.join(' ');
+  }
+
+  async function ensureSchemas() {
+    if (schemaBusy) return;
+    schemaBusy = true;
+    try {
+      for (const item of queue.files) {
+        if (infos.has(item.id)) continue;
+        queue.setStatus(item.id, 'proses', 'menghitung baris…');
+        const head = new Uint8Array(await item.file.slice(0, 65536).arrayBuffer());
+        const enc = detectEncoding(head).encoding;
+        const info = await client.schema(item.file, { delimiter: '', encoding: enc, hasHeader: true, countAll: true });
+        infos.set(item.id, { queueId: item.id, file: item.file, info, encoding: enc });
+        queue.setStatus(item.id, 'selesai', `${info.totalRows.toLocaleString('id-ID')} baris · ${info.columns.length} kolom · delimiter ${JSON.stringify(info.delimiter)} · ${ENCODING_LABELS[enc]}`);
+      }
+      // Buang info file yang sudah dihapus dari antrean.
+      const alive = new Set(queue.files.map((q) => q.id));
+      for (const id of [...infos.keys()]) if (!alive.has(id)) infos.delete(id);
+      computePlan();
+    } catch (err) {
+      status(`Gagal membaca skema file: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    } finally {
+      schemaBusy = false;
+    }
+  }
+
+  queue.onChange = () => void ensureSchemas();
+  const setMode = (m: 'union' | 'intersection') => {
+    mode = m;
+    $('csv93-mode-union').setAttribute('aria-pressed', String(m === 'union'));
+    $('csv93-mode-inter').setAttribute('aria-pressed', String(m === 'intersection'));
+    computePlan();
+  };
+  $('csv93-mode-union').addEventListener('click', () => setMode('union'));
+  $('csv93-mode-inter').addEventListener('click', () => setMode('intersection'));
+  ($('csv93-norm') as unknown as HTMLSelectElement).addEventListener('change', computePlan);
+  ($('csv93-sourcecol') as unknown as HTMLInputElement).addEventListener('change', computePlan);
+
+  function buildMsg(previewOnly: boolean) {
+    const list = orderedInfos();
+    const sourceCol = ($('csv93-sourcecol') as unknown as HTMLInputElement).checked;
+    const outHeader = [...plan!.columns, ...(sourceCol ? ['_source_file'] : [])];
+    return {
+      outHeader,
+      msg: {
+        type: 'process-merge' as const,
+        files: list.map((f) => f.file),
+        perFile: list.map((f) => ({ delimiter: f.info.delimiter, encoding: f.encoding })),
+        maps: plan!.maps,
+        outHeader: plan!.columns,
+        sourceFileCol: sourceCol,
+        outDelimiter: outDelimiter(),
+        previewOnly,
+      },
+    };
+  }
+
+  $('csv93-preview').addEventListener('click', async () => {
+    if (!plan || !orderedInfos().length) return;
+    const { outHeader, msg } = buildMsg(true);
+    try {
+      const done = await client.processPreview(msg);
+      $('csv93-preview-wrap').hidden = false;
+      grid.setColumns(outHeader);
+      grid.setSource({
+        total: done.previewRows.length,
+        fetchWindow: async (start, count) => ({ rows: done.previewRows.slice(start, start + count), start }),
+      });
+      status(`Pratinjau gabungan: ${done.previewRows.length} baris pertama hasil.`, 'ok');
+    } catch (err) {
+      if (err instanceof CsvCancelledError) status('Pratinjau dibatalkan.');
+      else status(`Pratinjau gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+
+  $('csv93-run').addEventListener('click', async () => {
+    const list = orderedInfos();
+    if (!plan || list.length < 2) { status('Tambahkan minimal dua file CSV untuk digabungkan.', 'err'); return; }
+    const { msg } = buildMsg(false);
+    progress.show('Menggabungkan…');
+    try {
+      const done = await client.runToDownload(msg, 'gabungan.csv', {
+        onProgress: (p) => progress.set(-1, `Menggabungkan… ${p.label ? `${p.label}: ` : ''}${p.rowsRead.toLocaleString('id-ID')} baris terbaca dari file aktif`),
+      });
+      progress.hide();
+      const stats: Array<[string, string]> = [
+        ['Total baris hasil', done.stats.totalRows.toLocaleString('id-ID')],
+        ...list.map((f, i) => [`Baris dari ${f.file.name}`, (done.stats[`file${i}`] ?? 0).toLocaleString('id-ID')] as [string, string]),
+        ['Kolom hasil', `${plan.columns.length} (mode ${mode === 'union' ? 'Union' : 'Intersection'})`],
+        ['Jalur unduhan', done.tier],
+      ];
+      const notes = [
+        ...plan.dropped.map((d) => `Kolom "${d.column}" dari ${d.file} dibuang — ${d.reason}.`),
+        ...plan.renames.map((r) => `Header "${r.from}" di ${r.file} disatukan sebagai "${r.to}".`),
+        ...plan.notes,
+      ];
+      renderSummary(root, 'csv93sum', stats, notes);
+      status('Penggabungan selesai — file gabungan.csv terunduh dengan sanitasi formula aktif.', 'ok');
+    } catch (err) {
+      progress.hide();
+      if (err instanceof CsvCancelledError) status('Penggabungan dibatalkan — tidak ada file hasil parsial yang disimpan.');
+      else status(`Penggabungan gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    }
+  });
+</script>
