@@ -128,23 +128,46 @@ sitemap 106 loc (99 tool + 6 kategori + beranda).
 
 ## 5. Manipulasi Teks & Penulisan (71-85)
 
+Konsep: `docs/concepts/kategori-5/spec.md` (2026-12-07, ditulis Muse,
+terverifikasi tanpa asumsi — versi Unicode & pustaka, perilaku
+case-mapping/regex, dan kompatibilitas TinyGo dibuktikan terhadap
+sumber primer + probe TinyGo yang dieksekusi; commit `1363919`).
+Delta adaptasi: `docs/plans/05-text-and-writing.md` · Rencana:
+`tasks/plan-text.md` + `tasks/todo-text.md` (4 sprint TXT-1..4).
+Engine: 4 tool diubah TinyGo → JS per bukti (§3 spec) — #75, #77,
+#80, #81; 2 tool menjadi hybrid — #73, #74. Arsitektur: SATU modul
+TinyGo (`text-lite`: #73 mode code point, #74 mode RE2, #83, #85;
+Brotli target 450 KB / keras 550 KB), sisanya Tier-3 JS (API
+platform + chunk lazy) — **tanpa modul Go standar**. Overlap
+diputuskan: #74 produksi vs #47 eksplorasi; #80 beropini vs #81
+netral; #85 tanpa target HTML (→ #52) dan URL (→ #51) (delta
+05-11). Dataset #81 dipin ke UCD 18.0.0 + lapisan
+DerivedCoreProperties masuk v1 (delta 05-09); default waktu baca
+#71 = 238 wpm berlabel Brysbaert 2019 (delta 05-07).
+**Status: SELESAI 2026-12-07** — 15/15 tool terbangun dan
+terverifikasi (Sprint TXT-1..TXT-4); situs mencapai 114 tool dan
+sitemap 122 loc (114 tool + 7 kategori + beranda). TXT-4 menutup
+kategori: dataset UCD 18.0.0 di-vendor dengan asersi hash saat
+build, graf Faker lazy per locale, slug tiga mode, detektor
+invisible tiga tingkat, dan tabel Markdown string-width.
+
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 71 | Word, Character, Sentence & Reading Time Counter | JS | plan |
-| 72 | Case Converter | JS | plan |
-| 73 | Remove Duplicate Lines & Sort Lines | TinyGo | plan |
-| 74 | Bulk Find & Replace (Regex Support) | TinyGo | plan |
-| 75 | Lorem Ipsum & Fake JSON/CSV Data Generator | TinyGo | plan |
-| 76 | URL Slug Generator | JS | plan |
-| 77 | Text to Binary / Hex / Octal / ASCII / Morse | TinyGo | plan |
-| 78 | Whitespace, Empty Line & Line Break Cleaner | JS | plan |
-| 79 | List Prefix/Suffix Adder & Delimiter Converter | JS | plan |
-| 80 | Invisible / Zero-Width Character Detector & Cleaner | TinyGo | plan |
-| 81 | Unicode Inspector & Escaper | TinyGo | plan |
-| 82 | Text Reverser & Upside-Down Text | JS | plan |
-| 83 | Extract Emails, URLs, or IPs from Text | TinyGo | plan |
-| 84 | Markdown Table Generator & Formatter | JS | plan |
-| 85 | String Escape / Unescape (JSON, SQL, HTML, Go, JS) | TinyGo | plan |
+| 71 | Word, Character, Sentence & Reading Time Counter | JS | selesai |
+| 72 | Case Converter | JS | selesai |
+| 73 | Remove Duplicate Lines & Sort Lines | Hybrid (TinyGo + JS) | selesai |
+| 74 | Bulk Find & Replace (Regex Support) | Hybrid (TinyGo + JS) | selesai |
+| 75 | Lorem Ipsum & Fake JSON/CSV Data Generator | JS | selesai |
+| 76 | URL Slug Generator | JS | selesai |
+| 77 | Text to Binary / Hex / Octal / ASCII / Morse | JS | selesai |
+| 78 | Whitespace, Empty Line & Line Break Cleaner | JS | selesai |
+| 79 | List Prefix/Suffix Adder & Delimiter Converter | JS | selesai |
+| 80 | Invisible / Zero-Width Character Detector & Cleaner | JS | selesai |
+| 81 | Unicode Inspector & Escaper | JS | selesai |
+| 82 | Text Reverser & Upside-Down Text | JS | selesai |
+| 83 | Extract Emails, URLs, or IPs from Text | TinyGo | selesai |
+| 84 | Markdown Table Generator & Formatter | JS | selesai |
+| 85 | String Escape / Unescape (JSON, SQL, Go, JS, XML) | TinyGo | selesai |
 
 ## 6. Arsip, File, Biner & CSV (86-97)
 

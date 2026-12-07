@@ -1,0 +1,277 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-text-tool="unicode-inspector">
+  <p class="ucd-badge" role="note">Data: <strong>Unicode 18.0.0</strong> — dataset nama/blok/skrip di-vendor dari unicode.org dan dimuat malas. Nama algoritmik (CJK, Hangul, Tangut, Jurchen, aksara segel) dihitung dari code point, bukan disimpan per baris.</p>
+  <div class="dev-grid">
+    <section aria-label="Input dan daftar karakter">
+      <CodePane id="uni-input" label="Teks yang diperiksa" placeholder="Ketik atau tempel teks — setiap gugus grafem menjadi kartu…" rows={5} />
+      <ul class="text-notices" data-uni-notices></ul>
+      <div class="dev-field mt-3">
+        <label class="dev-field-label" for="uni-search">Cari karakter berdasarkan nama (dataset 18.0.0)</label>
+        <input id="uni-search" data-uni-search type="text" class="field-input w-full" placeholder="mis. grinning, panah, kopi…" autocomplete="off" />
+        <div data-uni-search-results class="mt-2"></div>
+      </div>
+      <section class="sec-card mt-3" aria-label="Escape seluruh teks">
+        <h3 class="sec-findings-head">Escaper · seluruh teks</h3>
+        <div class="text-num-grid">
+          <div>
+            <label class="dev-pane-label" for="uni-esc-mode">Mode escape</label>
+            <select id="uni-esc-mode" data-esc-mode class="field-select">
+              <option value="unicode-brace" selected>\u{} — code point</option>
+              <option value="u-escape">\uXXXX — UTF-16 (pasangan surrogate)</option>
+              <option value="html-dec">&amp;#…; — HTML desimal</option>
+              <option value="html-hex">&amp;#x…; — HTML heksadesimal</option>
+              <option value="percent">%XX — URL, per byte UTF-8</option>
+              <option value="css">CSS — \XXXXXX + spasi</option>
+            </select>
+          </div>
+          <div>
+            <span class="dev-pane-label">Cakupan</span>
+            <div class="dev-flags">
+              <label><input type="checkbox" data-esc-ascii /> escape juga karakter ASCII</label>
+            </div>
+          </div>
+        </div>
+        <div data-esc-output class="mt-2"><p class="sec-empty">Hasil escape mengikuti teks input.</p></div>
+        <div class="dev-actions">
+          <button type="button" class="btn btn-ghost text-sm" data-esc-copy hidden>Salin hasil escape</button>
+        </div>
+      </section>
+      <p class="dev-pane-meta mt-2">
+        Menemukan karakter tak kasat mata yang mencurigakan? Periksa tingkat bahayanya di <a href="/tools/invisible-character-detector/">Invisible / Zero-Width Character Detector (#80)</a>.
+      </p>
+    </section>
+    <section aria-label="Kartu grafem dan detail">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil · Per Gugus Grafem</span>
+        <span data-uni-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Siap</span></span>
+      </div>
+      <div data-uni-cards><p class="sec-empty">Belum ada input.</p></div>
+      <section class="sec-card mt-3" aria-label="Detail code point">
+        <h3 class="sec-findings-head">Detail code point</h3>
+        <div data-uni-detail><p class="sec-empty">Klik baris code point pada kartu untuk melihat nama, blok, skrip, byte UTF-8/16, dan semua bentuk escape-nya.</p></div>
+      </section>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, setStatus, h } from '../../lib/text-pipeline/render';
+  import { renderNotices } from '../../lib/text-pipeline/workspace';
+  import { graphemeList } from '../../lib/text-pipeline/segment';
+  import { loadUcdCore, loadUcdDcp, lookupChar, representations, escapeString, searchByName, isDefaultIgnorable } from '../../lib/text-pipeline/unicode-data';
+  import type { UcdCore, CharInfo, EscapeMode } from '../../lib/text-pipeline/unicode-data';
+
+  const CATEGORY_LABEL: Record<string, string> = {
+    Lu: 'Huruf kapital (Lu)', Ll: 'Huruf kecil (Ll)', Lt: 'Huruf titlecase (Lt)', Lm: 'Huruf pengubah (Lm)', Lo: 'Huruf lain (Lo)',
+    Mn: 'Tanda non-spacing (Mn)', Mc: 'Tanda spacing (Mc)', Me: 'Tanda pelingkup (Me)',
+    Nd: 'Angka desimal (Nd)', Nl: 'Angka huruf (Nl)', No: 'Angka lain (No)',
+    Pc: 'Tanda hubung (Pc)', Pd: 'Tanda pisah (Pd)', Ps: 'Kurung buka (Ps)', Pe: 'Kurung tutup (Pe)', Pi: 'Kutip awal (Pi)', Pf: 'Kutip akhir (Pf)', Po: 'Tanda baca lain (Po)',
+    Sm: 'Simbol matematika (Sm)', Sc: 'Simbol mata uang (Sc)', Sk: 'Simbol pengubah (Sk)', So: 'Simbol lain (So)',
+    Zs: 'Spasi pemisah (Zs)', Zl: 'Pemisah baris (Zl)', Zp: 'Pemisah paragraf (Zp)',
+    Cc: 'Kontrol (Cc)', Cf: 'Format (Cf)', Cs: 'Surrogate (Cs)', Co: 'Pemakaian privat (Co)', Cn: 'Tidak ditetapkan (Cn)',
+  };
+  const NAME_KIND_LABEL: Record<string, string> = {
+    tersimpan: 'nama tersimpan di UnicodeData',
+    algoritmik: 'nama algoritmik (dihitung)',
+    'tidak-ada': 'tanpa nama resmi',
+  };
+  const MAX_CLUSTERS = 120;
+
+  function initUnicodeInspector() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="unicode-inspector"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-uni-status]')!;
+    const notices = root.querySelector<HTMLUListElement>('[data-uni-notices]')!;
+    const cardsEl = root.querySelector<HTMLElement>('[data-uni-cards]')!;
+    const detailEl = root.querySelector<HTMLElement>('[data-uni-detail]')!;
+    const searchInput = root.querySelector<HTMLInputElement>('[data-uni-search]')!;
+    const searchResults = root.querySelector<HTMLElement>('[data-uni-search-results]')!;
+    const escOutput = root.querySelector<HTMLElement>('[data-esc-output]')!;
+    const escCopy = root.querySelector<HTMLButtonElement>('[data-esc-copy]')!;
+    let input = '';
+    let core: UcdCore | null = null;
+    let coreLoading: Promise<UcdCore> | null = null;
+    let escapedText = '';
+
+    function ensureCore(): Promise<UcdCore> {
+      if (core) return Promise.resolve(core);
+      if (!coreLoading) {
+        setStatus(status, 'idle', 'Memuat dataset UCD 18.0.0…');
+        coreLoading = loadUcdCore().then((c) => {
+          core = c;
+          return c;
+        });
+      }
+      return coreLoading;
+    }
+
+    function showDetail(cp: number) {
+      if (!core) return;
+      const info: CharInfo = lookupChar(core, cp);
+      const reps = representations(cp);
+      detailEl.replaceChildren();
+      const head = h('p', 'uni-detail-head');
+      head.appendChild(h('span', 'uni-detail-glyph', String.fromCodePoint(cp)));
+      const title = h('span', 'uni-detail-title', `${reps.codePoint} · ${info.name ?? '(tanpa nama resmi)'}`);
+      head.appendChild(title);
+      detailEl.appendChild(head);
+      const meta = h('ul', 'text-group-list');
+      const rows: Array<[string, string]> = [
+        ['Jenis nama', NAME_KIND_LABEL[info.nameKind]],
+        ['Kategori umum', CATEGORY_LABEL[info.category] ?? info.category],
+        ['Blok', info.block ?? '(di luar blok bernama — “No Block”)'],
+        ['Skrip', info.script ?? '(tidak diketahui)'],
+      ];
+      for (const [k, v] of rows) {
+        const li = h('li', 'text-item');
+        li.appendChild(h('span', 'text-item-value', `${k}: ${v}`));
+        meta.appendChild(li);
+      }
+      detailEl.appendChild(meta);
+      const tableRows: Array<[string, string]> = [
+        ['UTF-8 (byte)', reps.utf8Bytes],
+        ['UTF-16 (unit)', reps.utf16Units],
+        ['Escape code point', reps.escUnicodeBrace],
+        ['Escape UTF-16', reps.escU],
+        ['Escape byte \\xXX', reps.escX],
+        ['Entitas HTML desimal', reps.htmlDec],
+        ['Entitas HTML heks', reps.htmlHex],
+        ['Percent-encoding', reps.percent],
+        ['CSS content', reps.css],
+      ];
+      const list = h('ul', 'text-group-list');
+      for (const [label, value] of tableRows) {
+        const li = h('li', 'text-item');
+        const val = h('span', 'text-item-value', `${label}: ${value}`);
+        li.appendChild(val);
+        const btn = h('button', 'btn btn-ghost text-sm text-item-copy', 'Salin') as HTMLButtonElement;
+        btn.type = 'button';
+        btn.addEventListener('click', async () => {
+          const ok = await copyText(value);
+          btn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+          setTimeout(() => { btn.textContent = 'Salin'; }, 1200);
+        });
+        li.appendChild(btn);
+        list.appendChild(li);
+      }
+      detailEl.appendChild(list);
+      const dcpNote = h('p', 'dev-pane-meta', 'Memuat lapisan properti turunan (DerivedCoreProperties)…');
+      detailEl.appendChild(dcpNote);
+      void loadUcdDcp().then((dcp) => {
+        const hit = isDefaultIgnorable(dcp, cp);
+        dcpNote.textContent = `Default_Ignorable_Code_Point: ${hit ? 'ya — karakter ini dapat diabaikan renderer secara bawaan' : 'tidak'}. (Lapisan kedua, dimuat terpisah hanya saat detail dibuka.)`;
+      }).catch(() => {
+        dcpNote.textContent = 'Lapisan DerivedCoreProperties gagal dimuat.';
+      });
+    }
+
+    function renderCards() {
+      if (!input) {
+        emptyState(cardsEl, 'Belum ada input.');
+        return;
+      }
+      if (!core) {
+        void ensureCore().then(renderCards).catch(() => setStatus(status, 'err', 'Dataset gagal dimuat'));
+        emptyState(cardsEl, 'Memuat dataset UCD 18.0.0…');
+        return;
+      }
+      cardsEl.replaceChildren();
+      const clusters = graphemeList(input, 'id');
+      const shown = clusters.slice(0, MAX_CLUSTERS);
+      const wrap = h('div', 'uni-cards');
+      for (const g of shown) {
+        const card = h('div', 'uni-card');
+        card.appendChild(h('div', 'uni-card-glyph', g));
+        const list = h('ul', 'text-group-list');
+        for (const ch of g) {
+          const cp = ch.codePointAt(0)!;
+          const info = lookupChar(core, cp);
+          const li = h('li', 'text-item uni-cp-row');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'uni-cp-btn';
+          btn.textContent = `${representations(cp).codePoint} ${info.name ?? '(tanpa nama)'} · ${info.category}`;
+          btn.addEventListener('click', () => showDetail(cp));
+          li.appendChild(btn);
+          list.appendChild(li);
+        }
+        card.appendChild(list);
+        wrap.appendChild(card);
+      }
+      cardsEl.appendChild(wrap);
+      if (clusters.length > MAX_CLUSTERS) {
+        cardsEl.appendChild(h('p', 'dev-pane-meta', `Dibatasi ${MAX_CLUSTERS} gugus pertama dari ${clusters.length} gugus.`));
+      }
+      setStatus(status, 'ok', `${clusters.length} gugus grafem`);
+    }
+
+    function renderEscaper() {
+      const mode = root!.querySelector<HTMLSelectElement>('[data-esc-mode]')!.value as EscapeMode;
+      const asciiOnly = root!.querySelector<HTMLInputElement>('[data-esc-ascii]')!.checked;
+      escapedText = escapeString(input, mode, asciiOnly);
+      escOutput.replaceChildren();
+      if (!input) {
+        emptyState(escOutput, 'Hasil escape mengikuti teks input.');
+        escCopy.hidden = true;
+        return;
+      }
+      escOutput.appendChild(h('pre', 'text-result-pre', escapedText));
+      escCopy.hidden = false;
+    }
+
+    function render() {
+      renderNotices(notices, []);
+      renderCards();
+      renderEscaper();
+    }
+
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: '',
+      fileAccept: '.txt,text/plain',
+      onInput: (raw) => {
+        input = raw;
+        render();
+      },
+    });
+    root.querySelector('[data-esc-mode]')!.addEventListener('change', renderEscaper);
+    root.querySelector('[data-esc-ascii]')!.addEventListener('change', renderEscaper);
+    escCopy.addEventListener('click', async () => {
+      const ok = await copyText(escapedText);
+      escCopy.textContent = ok ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { escCopy.textContent = 'Salin hasil escape'; }, 1500);
+    });
+    let searchTimer: ReturnType<typeof setTimeout> | null = null;
+    searchInput.addEventListener('input', () => {
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        const q = searchInput.value.trim();
+        searchResults.replaceChildren();
+        if (q.length < 2) return;
+        const c = await ensureCore();
+        const found = searchByName(c, q, 20);
+        if (found.length === 0) {
+          searchResults.appendChild(h('p', 'dev-pane-meta', 'Tidak ada karakter bernama cocok.'));
+          return;
+        }
+        const list = h('ul', 'text-group-list');
+        for (const f of found) {
+          const li = h('li', 'text-item');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'uni-cp-btn';
+          btn.textContent = `${String.fromCodePoint(f.cp)} ${representations(f.cp).codePoint} ${f.name}`;
+          btn.addEventListener('click', () => showDetail(f.cp));
+          li.appendChild(btn);
+          list.appendChild(li);
+        }
+        searchResults.appendChild(list);
+      }, 250);
+    });
+    render();
+  }
+  initUnicodeInspector();
+  document.addEventListener('astro:page-load', initUnicodeInspector);
+</script>

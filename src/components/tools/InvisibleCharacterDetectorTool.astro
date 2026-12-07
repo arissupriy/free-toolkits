@@ -1,0 +1,238 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import StatsStrip from '../text/StatsStrip.astro';
+---
+<div data-text-tool="invisible-character-detector">
+  <div class="dev-grid">
+    <section aria-label="Input teks">
+      <CodePane id="inv-input" label="Teks yang diperiksa" placeholder="Tempel teks yang dicurigai mengandung karakter tak kasat mata…" rows={8} />
+      <ul class="text-notices" data-inv-notices></ul>
+      <div class="mt-3">
+        <span class="dev-pane-label">Contoh</span>
+        <div class="text-examples">
+          <button type="button" class="text-example-btn" data-inv-example="mix">Campuran: berbahaya + fungsional sah</button>
+          <button type="button" class="text-example-btn" data-inv-example="trojan">Trojan Source (bidi override)</button>
+          <button type="button" class="text-example-btn" data-inv-example="persian">Persia sah (ZWNJ fungsional)</button>
+          <button type="button" class="text-example-btn" data-inv-example="family">Emoji keluarga (ZWJ fungsional)</button>
+        </div>
+      </div>
+      <div class="text-warn mt-3" role="note">
+        Karakter <strong>fungsional</strong> (ZWJ/ZWNJ, pemilih variasi) menopang emoji dan pembentukan huruf Persia/Arab/Indic — menghapusnya merusak teks. Karena itu tingkat itu <strong>tidak pernah</strong> dibersihkan secara bawaan; setiap grup harus disetujui sadar. Karakter <strong>berbahaya</strong> (kontrol bidi = Trojan Source CVE-2021-42574, karakter tag = kanal steganografi/injeksi prompt) tidak pernah dihapus alat ini — periksa dan tangani manual.
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-field-label">Pembersihan</span>
+        <div class="dev-flags">
+          <label><input type="checkbox" data-clean-safe checked /> bersihkan tingkat <strong>aman-dihapus</strong> (ZWSP, word joiner, BOM di tengah, format usang)</label>
+        </div>
+        <div data-clean-groups class="dev-flags mt-2"></div>
+        <div class="dev-actions mt-2">
+          <button type="button" class="btn" data-clean-run>Buat teks bersih</button>
+        </div>
+      </div>
+      <p class="dev-pane-meta mt-2">
+        Telusuri per karakter di <a href="/tools/unicode-inspector/">Unicode Inspector &amp; Escaper (#81)</a> untuk nama, blok, dan bentuk escape setiap code point.
+      </p>
+    </section>
+    <section aria-label="Hasil pemindaian">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil · Pemindaian</span>
+        <span data-inv-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Siap</span></span>
+      </div>
+      <StatsStrip />
+      <section class="sec-card" aria-label="Pratinjau tersorot">
+        <h3 class="sec-findings-head">Pratinjau (karakter tak kasat mata ditandai)</h3>
+        <div data-inv-preview><p class="sec-empty">Belum ada input.</p></div>
+      </section>
+      <section class="sec-card" aria-label="Temuan per karakter">
+        <h3 class="sec-findings-head">Temuan per karakter</h3>
+        <div data-inv-findings><p class="sec-empty">Belum ada temuan.</p></div>
+      </section>
+      <section class="sec-card" aria-label="Hasil bersih">
+        <h3 class="sec-findings-head">Hasil bersih</h3>
+        <div data-inv-cleaned><p class="sec-empty">Belum dibersihkan.</p></div>
+        <div class="dev-actions">
+          <button type="button" class="btn btn-ghost text-sm" data-inv-copy hidden>Salin hasil bersih</button>
+          <button type="button" class="btn btn-ghost text-sm" data-inv-download hidden>Unduh (.txt)</button>
+        </div>
+      </section>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, setStatus, renderStats, h } from '../../lib/text-pipeline/render';
+  import { renderNotices } from '../../lib/text-pipeline/workspace';
+  import { downloadText } from '../../lib/text-pipeline/client';
+  import { scanInvisible, cleanInvisible } from '../../lib/text-pipeline/invisible';
+  import type { InvisibleFinding } from '../../lib/text-pipeline/invisible';
+
+  const EXAMPLES: Record<string, string> = {
+    mix: 'Dokumen resmi\u202Egpj.exe\u200B dan kata Persia می\u200Cخواهم serta emoji keluarga 👨\u200D👩\u200D👧',
+    trojan: 'if (akses == "user\u202E") { /* admin */ }',
+    persian: 'می\u200Cخواهم و نیم\u200Cفاصله',
+    family: 'Keluarga 👨\u200D👩\u200D👧\u200D👦 dan bendera 🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}',
+  };
+  const TIER_LABEL: Record<string, string> = {
+    bahaya: 'Berbahaya — tandai saja',
+    bersih: 'Aman dihapus',
+    tanya: 'Fungsional — tanya dulu',
+  };
+  const GROUP_LABEL: Record<string, string> = {
+    'zwj-zwnj': 'ZWJ/ZWNJ (penyambung emoji & huruf Arab/Persia/Indic)',
+    'variation-selector': 'Pemilih variasi (VS1–16 & pemilih suplementer)',
+    'bidi-mark': 'Tanda dwiarah LRM/RLM/ALM',
+    'mongolian': 'Pemisah vokal & pemilih variasi Mongol',
+    'soft-hyphen': 'Soft hyphen (U+00AD)',
+    'combining': 'CGJ & vokal inherent Khmer',
+    'khmer': 'Vokal inherent Khmer',
+    'hangul-filler': 'Pengisi Hangul (filler jamo & braille blank terkait)',
+    'braille-blank': 'Braille Pattern Blank',
+  };
+  const cpLabel = (cp: number) => 'U+' + cp.toString(16).toUpperCase().padStart(4, '0');
+
+  function initInvisible() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="invisible-character-detector"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-inv-status]')!;
+    const statsEl = root.querySelector<HTMLElement>('[data-stats]')!;
+    const notices = root.querySelector<HTMLUListElement>('[data-inv-notices]')!;
+    const preview = root.querySelector<HTMLElement>('[data-inv-preview]')!;
+    const findingsEl = root.querySelector<HTMLElement>('[data-inv-findings]')!;
+    const cleanedEl = root.querySelector<HTMLElement>('[data-inv-cleaned]')!;
+    const groupsBox = root.querySelector<HTMLElement>('[data-clean-groups]')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-inv-copy]')!;
+    const dlBtn = root.querySelector<HTMLButtonElement>('[data-inv-download]')!;
+    let input = '';
+    let cleanedText = '';
+
+    function renderPreview(findings: InvisibleFinding[]) {
+      preview.replaceChildren();
+      if (!input) {
+        emptyState(preview, 'Belum ada input.');
+        return;
+      }
+      const pre = h('div', 'inv-preview');
+      const byIndex = new Map(findings.map((x) => [x.cpIndex, x]));
+      let cpIndex = 0;
+      let buf = '';
+      const flush = () => {
+        if (buf) {
+          pre.appendChild(document.createTextNode(buf));
+          buf = '';
+        }
+      };
+      for (const ch of input) {
+        const hit = byIndex.get(cpIndex);
+        if (hit) {
+          flush();
+          const chip = h('span', `inv-chip inv-tier-${hit.tier}`, cpLabel(hit.cp));
+          chip.title = `${hit.name} (${cpLabel(hit.cp)}) — ${TIER_LABEL[hit.tier]}`;
+          pre.appendChild(chip);
+        } else {
+          buf += ch;
+        }
+        cpIndex++;
+      }
+      flush();
+      preview.appendChild(pre);
+    }
+
+    function render() {
+      const findings = scanInvisible(input);
+      renderNotices(notices, input && findings.length === 0 ? ['Tidak ada karakter tak kasat mata/format yang dikenal dataset pada teks ini.'] : []);
+      renderPreview(findings);
+      const counts = { bahaya: 0, bersih: 0, tanya: 0 };
+      for (const x of findings) counts[x.tier]++;
+      renderStats(statsEl, [
+        ['Total temuan', String(findings.length)],
+        ['Berbahaya', String(counts.bahaya)],
+        ['Aman dihapus', String(counts.bersih)],
+        ['Fungsional', String(counts.tanya)],
+      ]);
+      findingsEl.replaceChildren();
+      if (!input) {
+        emptyState(findingsEl, 'Belum ada temuan.');
+      } else if (findings.length === 0) {
+        emptyState(findingsEl, 'Bersih — tidak ada temuan.');
+      } else {
+        const list = h('ul', 'text-group-list');
+        const byCp = new Map<number, InvisibleFinding[]>();
+        for (const f of findings) {
+          const arr = byCp.get(f.cp) ?? [];
+          arr.push(f);
+          byCp.set(f.cp, arr);
+        }
+        for (const [cp, group] of byCp) {
+          const first = group[0];
+          const li = h('li', 'text-item');
+          const val = h('span', 'text-item-value');
+          val.appendChild(h('span', `inv-tier-badge inv-tier-${first.tier}`, TIER_LABEL[first.tier]));
+          val.appendChild(document.createTextNode(`${cpLabel(cp)} ${first.name}${first.isBom ? ' (BOM di awal teks)' : ''}${first.isFlagTag ? ' (bagian bendera subdivisi yang sah)' : ''}`));
+          val.appendChild(h('span', 'text-item-sub', first.note));
+          val.appendChild(h('span', 'text-item-sub', `Konteks: …${first.context.replace(/\n/g, '⏎')}…`));
+          li.appendChild(val);
+          li.appendChild(h('span', 'text-item-count', `${group.length}×`));
+          list.appendChild(li);
+        }
+        findingsEl.appendChild(list);
+      }
+      // Checkbox grup fungsional yang benar-benar hadir di teks.
+      groupsBox.replaceChildren();
+      const groups = new Map<string, number>();
+      for (const x of findings) {
+        if (x.tier !== 'tanya') continue;
+        groups.set(x.group, (groups.get(x.group) ?? 0) + 1);
+      }
+      for (const [id, count] of groups) {
+        const label = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.dataset.cleanGroup = id;
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(` setujui hapus grup fungsional: ${GROUP_LABEL[id] ?? id} (${count}×)`));
+        groupsBox.appendChild(label);
+      }
+      setStatus(status, findings.some((x) => x.tier === 'bahaya') ? 'err' : 'ok', findings.length ? `${findings.length} temuan` : 'Bersih');
+    }
+
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: '',
+      fileAccept: '.txt,text/plain',
+      onInput: (raw) => {
+        input = raw;
+        render();
+      },
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-inv-example]').forEach((b) => {
+      b.addEventListener('click', () => pane.setValue(EXAMPLES[b.dataset.invExample!] ?? ''));
+    });
+    root.querySelector('[data-clean-run]')!.addEventListener('click', () => {
+      const approved = new Set(
+        [...groupsBox.querySelectorAll<HTMLInputElement>('input[data-clean-group]:checked')].map((cb) => cb.dataset.cleanGroup!),
+      );
+      const includeSafe = root.querySelector<HTMLInputElement>('[data-clean-safe]')!.checked;
+      const { result, removed } = cleanInvisible(input, { cleanSafe: includeSafe, approvedGroups: approved });
+      cleanedText = result;
+      cleanedEl.replaceChildren();
+      cleanedEl.appendChild(h('pre', 'text-result-pre', result || '(hasil kosong)'));
+      const agg = new Map<string, number>();
+      for (const r of removed) agg.set(`${cpLabel(r.cp)} ${r.name}`, (agg.get(`${cpLabel(r.cp)} ${r.name}`) ?? 0) + 1);
+      const removedDesc = removed.length
+        ? [...agg.entries()].map(([k, n]) => `${k} — ${n}×`).join(' · ')
+        : 'tidak ada yang dihapus';
+      cleanedEl.appendChild(h('p', 'dev-pane-meta', `Dihapus: ${removedDesc}. Karakter berbahaya & BOM di awal tidak pernah dihapus alat ini.`));
+      copyBtn.hidden = false;
+      dlBtn.hidden = false;
+    });
+    copyBtn.addEventListener('click', async () => {
+      const ok = await copyText(cleanedText);
+      copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { copyBtn.textContent = 'Salin hasil bersih'; }, 1500);
+    });
+    dlBtn.addEventListener('click', () => downloadText('teks-bersih.txt', cleanedText));
+    render();
+  }
+  initInvisible();
+  document.addEventListener('astro:page-load', initInvisible);
+</script>

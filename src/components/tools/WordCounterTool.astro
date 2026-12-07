@@ -1,0 +1,229 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import StatsStrip from '../text/StatsStrip.astro';
+---
+<div data-text-tool="word-counter">
+  <div class="dev-grid">
+    <section aria-label="Teks yang dihitung">
+      <div class="dev-field">
+        <label class="dev-field-label" for="wc-locale">Bahasa segmentasi</label>
+        <select id="wc-locale" data-locale class="field-select">
+          <option value="id" selected>Bahasa Indonesia</option>
+          <option value="en">English</option>
+          <option value="zh">中文 (Mandarin)</option>
+          <option value="ja">日本語 (Jepang)</option>
+          <option value="th">ไทย (Thai)</option>
+        </select>
+        <p class="dev-pane-meta">Segmentasi kata/kalimat mengikuti aturan bahasa ini (ICU/UAX #29). Untuk aksara tanpa spasi seperti Mandarin, Jepang, dan Thai, kata dihitung per segmen kamus oleh engine — bukan per karakter.</p>
+      </div>
+      <div class="mt-3">
+        <CodePane id="wc-input" label="Teks" placeholder="Tempel atau ketik teks — statistik diperbarui langsung" rows={14} />
+        <ul class="text-notices" data-notices hidden></ul>
+      </div>
+      <div class="mt-3">
+        <p class="sec-findings-head">Contoh satu klik</p>
+        <div class="text-examples">
+          <button type="button" class="text-example-btn" data-demo="id">Paragraf Bahasa Indonesia</button>
+          <button type="button" class="text-example-btn" data-demo="en">English paragraph</button>
+          <button type="button" class="text-example-btn" data-demo="mix">Campuran emoji + CJK</button>
+        </div>
+      </div>
+      <div class="dev-actions mt-3">
+        <button data-run-manual type="button" class="btn btn-primary" hidden>Hitung sekarang</button>
+      </div>
+      <section class="sec-card mt-3" aria-label="Metode penghitungan">
+        <h3 class="sec-findings-head">Metode — dibaca dulu sebelum mengutip angka</h3>
+        <p class="dev-pane-meta">Kata dan kalimat dihitung dengan <strong>Intl.Segmenter</strong> (aturan segmentasi Unicode UAX #29 + kamus ICU), berjalan di Web Worker agar tempelan besar tidak membekukan halaman. Penghitungan kalimat <strong>tidak punya daftar singkatan</strong>: “Mr. Smith went to Washington.” terhitung 3 kalimat, bukan 2, karena “Mr.” dianggap akhir kalimat — keterbatasan yang diakui, bukan disembunyikan. Empat angka karakter memang berbeda dengan sengaja: code unit menghitung sel UTF-16, code point menghitung karakter Unicode, grapheme cluster menghitung karakter “yang terlihat” (emoji keluarga = 1), dan byte UTF-8 menghitung ukuran penyimpanan.</p>
+      </section>
+    </section>
+    <section aria-label="Statistik teks">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Statistik</span>
+        <span data-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <StatsStrip label="Statistik utama" />
+      <section class="sec-card" aria-label="Empat hitungan karakter">
+        <h3 class="sec-findings-head">Karakter — empat cara menghitung</h3>
+        <div data-charcounts><p class="sec-empty">Belum ada teks.</p></div>
+      </section>
+      <section class="sec-card mt-4" aria-label="Waktu baca dan bicara">
+        <h3 class="sec-findings-head">Waktu baca &amp; bicara</h3>
+        <div class="dev-field">
+          <span class="dev-field-label">Preset kecepatan</span>
+          <span class="dev-seg" role="group" aria-label="Preset kecepatan baca">
+            <button type="button" class="dev-seg-btn" data-wpm-preset="238" aria-pressed="true">Non-fiksi · 238</button>
+            <button type="button" class="dev-seg-btn" data-wpm-preset="260" aria-pressed="false">Fiksi · 260</button>
+            <button type="button" class="dev-seg-btn" data-wpm-preset="183" aria-pressed="false">Berbicara · 183</button>
+          </span>
+        </div>
+        <div class="dev-field mt-3">
+          <label class="dev-field-label" for="wc-wpm">Kecepatan baca: <span data-wpm-value>238</span> kata/menit</label>
+          <input id="wc-wpm" data-wpm type="range" min="100" max="400" step="1" value="238" class="w-full" />
+        </div>
+        <div data-reading><p class="sec-empty">Belum ada teks.</p></div>
+        <p class="dev-pane-meta">Angka preset berasal dari meta-analisis Brysbaert (2019): 238 kata/menit = rata-rata orang dewasa membaca <em>Bahasa Inggris</em> non-fiksi dalam hati, 260 untuk fiksi, 183 untuk membaca lisan/berbicara. Kecepatan baca orang Indonesia belum terverifikasi penelitiannya — tool ini sengaja tidak mengklaimnya; geser slider ke kecepatanmu sendiri bila perlu.</p>
+      </section>
+      <section class="sec-card mt-4" aria-label="Rata-rata dan keragaman">
+        <h3 class="sec-findings-head">Rata-rata &amp; keragaman</h3>
+        <div data-averages><p class="sec-empty">Belum ada teks.</p></div>
+      </section>
+    </section>
+  </div>
+</div>
+<script>
+  import { prepareInput, renderNotices } from '../../lib/text-pipeline/workspace';
+  import { h, emptyState, setStatus, renderStats } from '../../lib/text-pipeline/render';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { debounceMsFor } from '../../lib/text-pipeline/client';
+  import { runCountJob } from '../../lib/text-pipeline/count-client';
+  import { readingSeconds, formatDuration } from '../../lib/text-pipeline/count';
+  import type { TextCounts } from '../../lib/text-pipeline/count';
+
+  const DEMOS: Record<string, string> = {
+    id: 'Menulis adalah pekerjaan berpikir. Kalimat yang baik lahir dari gagasan yang jernih, bukan dari kata yang berlimpah. Karena itu, penulis yang tekun selalu menyisihkan waktu untuk membaca ulang, memotong, dan menulis kembali.\n\nParagraf kedua ini sengaja ditambah agar kamu bisa melihat bagaimana penghitung memperlakukan jeda paragraf, tanda tanya, dan seruan! Apakah semuanya terhitung dengan benar? Semoga ya.',
+    en: 'Mr. Smith went to Washington. He stayed for three days, meeting editors and old friends. The trip was short, but the city left a lasting impression on him.',
+    mix: 'Keluarga kami 👨‍👩‍👧‍👦 bepergian ke Yogyakarta. Bendera 🇮🇩 berkibar di stasiun. 我喜欢学习中文，每天练习。สวัสดีชาวโลก ยินดีที่ได้รู้จัก!',
+  };
+
+  function initWordCounter() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="word-counter"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const notices = root.querySelector<HTMLElement>('[data-notices]')!;
+    const stats = root.querySelector<HTMLElement>('[data-stats]')!;
+    const localeSel = root.querySelector<HTMLSelectElement>('[data-locale]')!;
+    const charBox = root.querySelector<HTMLElement>('[data-charcounts]')!;
+    const readingBox = root.querySelector<HTMLElement>('[data-reading]')!;
+    const avgBox = root.querySelector<HTMLElement>('[data-averages]')!;
+    const wpmRange = root.querySelector<HTMLInputElement>('[data-wpm]')!;
+    const wpmValue = root.querySelector<HTMLElement>('[data-wpm-value]')!;
+    const presetBtns = root.querySelectorAll<HTMLButtonElement>('[data-wpm-preset]');
+    const manualBtn = root.querySelector<HTMLButtonElement>('[data-run-manual]')!;
+    let lastText = '';
+    let lastCounts: TextCounts | undefined;
+    let paneApi: { setValue: (v: string) => void } | undefined;
+    let seq = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function fmt(n: number): string {
+      return n.toLocaleString('id-ID');
+    }
+
+    function statList(rows: Array<[string, string, string]>): HTMLElement {
+      const ul = h('ul', 'text-group-list');
+      for (const [label, value, sub] of rows) {
+        const li = h('li', 'text-item');
+        const val = h('span', 'text-item-value');
+        val.appendChild(document.createTextNode(label));
+        val.appendChild(h('span', 'text-item-sub', sub));
+        li.appendChild(val);
+        li.appendChild(h('span', 'text-item-count', value));
+        ul.appendChild(li);
+      }
+      return ul;
+    }
+
+    function paintReading() {
+      if (!lastCounts) return;
+      const wpm = Number(wpmRange.value);
+      wpmValue.textContent = String(wpm);
+      const read = readingSeconds(lastCounts.words, wpm);
+      const speak = readingSeconds(lastCounts.words, 183);
+      readingBox.replaceChildren(statList([
+        ['Waktu baca', formatDuration(read), `pada ${fmt(wpm)} kata/menit`],
+        ['Waktu bicara / baca lisan', formatDuration(speak), 'pada 183 kata/menit (Brysbaert 2019)'],
+      ]));
+    }
+
+    function renderCounts(c: TextCounts, elapsedMs: number) {
+      lastCounts = c;
+      setStatus(status, 'ok', `Terhitung di Worker · ${elapsedMs.toLocaleString('id-ID')} ms`);
+      renderStats(stats, [
+        ['Kata', fmt(c.words)],
+        ['Kalimat', fmt(c.sentences)],
+        ['Paragraf', fmt(c.paragraphs)],
+        ['Baris', fmt(c.lines)],
+      ]);
+      charBox.replaceChildren(statList([
+        ['Grapheme cluster', fmt(c.graphemes), 'karakter “yang terlihat” — emoji keluarga/ZWJ dihitung 1'],
+        ['Code point', fmt(c.codePoints), 'karakter Unicode; emoji astral dihitung 1'],
+        ['Code unit (UTF-16)', fmt(c.codeUnits), 'satuan string JavaScript; emoji astral dihitung 2'],
+        ['Byte UTF-8', fmt(c.bytesUtf8), 'ukuran teks bila disimpan sebagai UTF-8'],
+      ]));
+      avgBox.replaceChildren(statList([
+        ['Kata unik', fmt(c.uniqueWords), 'bentuk kata berbeda (peka huruf besar/kecil tidak dibedakan)'],
+        ['Rata-rata panjang kata', `${c.avgWordLength.toLocaleString('id-ID', { maximumFractionDigits: 1 })} grapheme`, 'panjang dihitung per grapheme cluster'],
+        ['Rata-rata kata per kalimat', c.avgWordsPerSentence.toLocaleString('id-ID', { maximumFractionDigits: 1 }), 'kata ÷ kalimat'],
+      ]));
+      paintReading();
+    }
+
+    async function fire() {
+      if (!lastText) return;
+      const my = ++seq;
+      setStatus(status, 'idle', 'Menghitung di Worker…');
+      const res = await runCountJob(lastText, localeSel.value);
+      if (my !== seq) return;
+      if (!res.ok || !res.counts) {
+        setStatus(status, 'err', res.error ?? 'Gagal menghitung.');
+        return;
+      }
+      renderCounts(res.counts, res.elapsedMs);
+    }
+
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      if (!lastText) return;
+      const ms = debounceMsFor(new TextEncoder().encode(lastText).length);
+      if (ms === null) {
+        manualBtn.hidden = false;
+        setStatus(status, 'idle', 'Input besar (>2 MB) — klik “Hitung sekarang”.');
+        return;
+      }
+      manualBtn.hidden = true;
+      timer = setTimeout(() => void fire(), ms);
+    }
+
+    function onInput(raw: string) {
+      const prep = prepareInput(raw, 'normalize');
+      lastText = prep.text;
+      renderNotices(notices, prep.notices);
+      if (!prep.text) {
+        seq++;
+        if (timer) clearTimeout(timer);
+        lastCounts = undefined;
+        setStatus(status, 'idle', 'Menunggu input');
+        renderStats(stats, []);
+        emptyState(charBox, 'Belum ada teks.');
+        emptyState(readingBox, 'Belum ada teks.');
+        emptyState(avgBox, 'Belum ada teks.');
+        manualBtn.hidden = true;
+        return;
+      }
+      schedule();
+    }
+
+    localeSel.addEventListener('change', schedule);
+    wpmRange.addEventListener('input', () => {
+      for (const b of presetBtns) b.setAttribute('aria-pressed', String(Number(b.dataset.wpmPreset) === Number(wpmRange.value)));
+      paintReading();
+    });
+    presetBtns.forEach((b) => b.addEventListener('click', () => {
+      wpmRange.value = b.dataset.wpmPreset!;
+      for (const x of presetBtns) x.setAttribute('aria-pressed', String(x === b));
+      paintReading();
+    }));
+    manualBtn.addEventListener('click', () => { manualBtn.hidden = true; void fire(); });
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-demo]')) {
+      btn.addEventListener('click', () => paneApi?.setValue(DEMOS[btn.dataset.demo!]));
+    }
+    paneApi = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: DEMOS.id,
+      fileAccept: '.txt,.md,.log,text/plain',
+      onInput,
+    });
+  }
+  initWordCounter();
+  document.addEventListener('astro:page-load', initWordCounter);
+</script>

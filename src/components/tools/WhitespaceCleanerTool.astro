@@ -1,0 +1,237 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import StatsStrip from '../text/StatsStrip.astro';
+---
+<div data-text-tool="whitespace-cleaner">
+  <div class="dev-grid">
+    <section aria-label="Teks sumber dan opsi pembersihan">
+      <div>
+        <CodePane id="ws-input" label="Teks sumber" placeholder="Tempel teks kotor — panel sumber tidak pernah diubah tool" rows={12} />
+        <ul class="text-notices" data-notices hidden></ul>
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-field-label">Definisi “spasi” (preset)</span>
+        <span class="dev-seg" role="group" aria-label="Preset whitespace">
+          <button type="button" class="dev-seg-btn" data-preset="unicode" aria-pressed="true">Unicode White_Space</button>
+          <button type="button" class="dev-seg-btn" data-preset="ascii" aria-pressed="false">ASCII saja</button>
+        </span>
+        <p class="dev-pane-meta" data-preset-note></p>
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-field-label">Operasi (urutan tetap: tab → gabung run → pangkas → baris kosong)</span>
+        <div class="dev-flags" role="group" aria-label="Operasi pembersihan">
+          <label><input type="checkbox" data-opt="trimLineEnds" checked /> pangkas ujung baris</label>
+          <label><input type="checkbox" data-opt="trimLineStarts" /> pangkas awal baris</label>
+          <label><input type="checkbox" data-opt="collapseSpaces" /> gabungkan run spasi jadi satu</label>
+          <label><input type="checkbox" data-opt="collapseTabs" checked /> sertakan tab dalam run yang digabungkan</label>
+          <label><input type="checkbox" data-opt="stripBom" checked /> buang BOM (U+FEFF) di awal</label>
+        </div>
+      </div>
+      <div class="dev-field mt-3">
+        <label class="dev-field-label" for="ws-tab">Aksi tab</label>
+        <select id="ws-tab" data-tabaction class="field-select">
+          <option value="keep" selected>Biarkan tab apa adanya</option>
+          <option value="expand">Kembangkan tab menjadi spasi (sadar kolom)</option>
+          <option value="spacesToTabs">Spasi di awal baris menjadi tab</option>
+        </select>
+        <label class="dev-field-label mt-2" for="ws-tabstop">Tab stop</label>
+        <select id="ws-tabstop" data-tabstop class="field-select">
+          <option value="2">2</option>
+          <option value="4" selected>4</option>
+          <option value="8">8</option>
+        </select>
+      </div>
+      <div class="dev-field mt-3">
+        <label class="dev-field-label" for="ws-empty">Baris kosong beruntun</label>
+        <select id="ws-empty" data-empty class="field-select">
+          <option value="off" selected>Biarkan</option>
+          <option value="0">Hapus semua baris kosong</option>
+          <option value="1">Sisakan maks. 1</option>
+          <option value="2">Sisakan maks. 2 (3+ jeda baris menjadi 2)</option>
+        </select>
+        <label class="dev-field-label mt-2" for="ws-eol">Akhir baris keluaran</label>
+        <select id="ws-eol" data-eol class="field-select">
+          <option value="keep" selected>Ikuti input (disatukan ke LF bila campuran)</option>
+          <option value="lf">LF (Unix/macOS)</option>
+          <option value="crlf">CRLF (Windows)</option>
+        </select>
+      </div>
+      <div class="dev-field mt-3">
+        <div class="dev-flags">
+          <label><input type="checkbox" data-join /> gabung semua baris menjadi satu</label>
+        </div>
+        <label class="dev-field-label mt-2" for="ws-joinsep">Pemisah gabungan baris</label>
+        <input id="ws-joinsep" data-joinsep type="text" class="field-input w-full" value=" " maxlength="12" spellcheck="false" />
+      </div>
+      <p class="dev-pane-meta mt-3">Karakter zero-width (U+200B, U+FEFF di tengah teks, soft hyphen) <strong>bukan</strong> whitespace dan tidak dibersihkan di sini — pakai <a href="/tools/invisible-character-inspector/">Invisible Character Inspector &amp; Cleaner (#80)</a> agar setiap karakter tak terlihat diperiksa satu per satu.</p>
+    </section>
+    <section aria-label="Hasil pembersihan">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span data-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <StatsStrip />
+      <section class="sec-card" aria-label="Operasi yang diterapkan">
+        <h3 class="sec-findings-head">Yang dilakukan tool — tidak ada pembersihan diam-diam</h3>
+        <div data-ops><p class="sec-empty">Belum ada operasi.</p></div>
+      </section>
+      <section class="sec-card mt-4" aria-label="Teks hasil">
+        <h3 class="sec-findings-head">Teks hasil</h3>
+        <div data-result><p class="sec-empty">Belum ada hasil.</p></div>
+        <div class="dev-actions">
+          <button type="button" class="btn btn-ghost text-sm" data-copy-result hidden>Salin hasil</button>
+          <button type="button" class="btn btn-ghost text-sm" data-download-result hidden>Unduh hasil (.txt)</button>
+        </div>
+      </section>
+    </section>
+  </div>
+</div>
+<script>
+  import { renderNotices } from '../../lib/text-pipeline/workspace';
+  import { h, emptyState, setStatus, renderStats } from '../../lib/text-pipeline/render';
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { debounceMsFor, downloadText } from '../../lib/text-pipeline/client';
+  import { cleanWhitespace, WHITE_SPACE_CPS } from '../../lib/text-pipeline/whitespace';
+  import type { CleanOptions, CleanResult, WsPreset } from '../../lib/text-pipeline/whitespace';
+
+  const PRESET_NOTES: Record<WsPreset, string> = {
+    unicode: `Preset Unicode: tepat ${WHITE_SPACE_CPS.length} code point properti White_Space (daftar PropList resmi) — termasuk NBSP (U+00A0) dan spasi ideografik (U+3000) — ditambah U+FEFF yang ditangani eksplisit oleh opsi BOM. U+180E BUKAN whitespace (sudah direklasifikasi sejak Unicode 6.3) dan tidak pernah dibersihkan di sini.`,
+    ascii: 'Preset ASCII: hanya TAB, LF, FF, CR, dan spasi biasa (U+0020) yang dianggap whitespace. NBSP dan spasi Unicode lain tidak disentuh.',
+  };
+  const SAMPLE = 'Baris pertama dengan spasi berlebih   \n\n\n\n\tBaris\tkedua dengan tab\t\nBaris ketiga rapat';
+
+  function initWhitespaceTool() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="whitespace-cleaner"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const notices = root.querySelector<HTMLElement>('[data-notices]')!;
+    const stats = root.querySelector<HTMLElement>('[data-stats]')!;
+    const presetNote = root.querySelector<HTMLElement>('[data-preset-note]')!;
+    const presetBtns = root.querySelectorAll<HTMLButtonElement>('[data-preset]');
+    const opsBox = root.querySelector<HTMLElement>('[data-ops]')!;
+    const resultBox = root.querySelector<HTMLElement>('[data-result]')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy-result]')!;
+    const downloadBtn = root.querySelector<HTMLButtonElement>('[data-download-result]')!;
+    let preset: WsPreset = 'unicode';
+    let lastText = '';
+    let lastResult: CleanResult | undefined;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function readOptions(): CleanOptions {
+      const cb = (name: string) => root.querySelector<HTMLInputElement>(`[data-opt="${name}"]`)!.checked;
+      const emptyVal = root.querySelector<HTMLSelectElement>('[data-empty]')!.value;
+      return {
+        preset,
+        trimLineEnds: cb('trimLineEnds'),
+        trimLineStarts: cb('trimLineStarts'),
+        collapseSpaces: cb('collapseSpaces'),
+        collapseTabs: cb('collapseTabs'),
+        stripBom: cb('stripBom'),
+        tabAction: root.querySelector<HTMLSelectElement>('[data-tabaction]')!.value as CleanOptions['tabAction'],
+        tabStop: Number(root.querySelector<HTMLSelectElement>('[data-tabstop]')!.value),
+        emptyLineLimit: emptyVal === 'off' ? null : Number(emptyVal),
+        joinLines: root.querySelector<HTMLInputElement>('[data-join]')!.checked,
+        joinSeparator: root.querySelector<HTMLInputElement>('[data-joinsep]')!.value,
+        outputEol: root.querySelector<HTMLSelectElement>('[data-eol]')!.value as CleanOptions['outputEol'],
+      };
+    }
+
+    function render() {
+      if (!lastText) return;
+      const out = cleanWhitespace(lastText, readOptions());
+      lastResult = out;
+      const changed = out.result !== lastText;
+      setStatus(status, 'ok', changed ? 'Hasil diperbarui' : 'Sudah bersih — tidak ada perubahan');
+      renderStats(stats, [
+        ['Karakter', `${out.charsBefore.toLocaleString('id-ID')} → ${out.charsAfter.toLocaleString('id-ID')}`],
+        ['Baris', `${out.linesBefore.toLocaleString('id-ID')} → ${out.linesAfter.toLocaleString('id-ID')}`],
+        ['Karakter dibuang', Math.max(0, out.charsBefore - out.charsAfter).toLocaleString('id-ID')],
+      ]);
+      opsBox.replaceChildren();
+      if (out.ops.length === 0) {
+        emptyState(opsBox, 'Tidak ada operasi yang mengubah teks dengan opsi saat ini.');
+      } else {
+        const ul = h('ul', 'text-group-list');
+        for (const op of out.ops) {
+          const li = h('li', 'text-item');
+          const val = h('span', 'text-item-value');
+          val.appendChild(document.createTextNode(op.label));
+          val.appendChild(h('span', 'text-item-sub', op.detail));
+          li.appendChild(val);
+          ul.appendChild(li);
+        }
+        opsBox.appendChild(ul);
+      }
+      resultBox.replaceChildren(h('pre', 'text-result-pre', out.result));
+      copyBtn.hidden = false;
+      downloadBtn.hidden = false;
+    }
+
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      if (!lastText) return;
+      const ms = debounceMsFor(new TextEncoder().encode(lastText).length);
+      if (ms === null) {
+        setStatus(status, 'idle', 'Input besar (>2 MB) — hasil diperbarui saat opsi berubah.');
+        render();
+        return;
+      }
+      timer = setTimeout(render, ms);
+    }
+
+    function onInput(raw: string) {
+      // Tool ini TIDAK memakai prepareInput: BOM dan CRLF adalah
+      // justru bahan pekerjaannya — keduanya ditangani opsi tool
+      // sendiri dan dilaporkan di panel operasi, bukan dinormalisasi
+      // lebih dulu oleh lapisan bersama.
+      lastText = raw;
+      const own: string[] = [];
+      if (raw.charCodeAt(0) === 0xfeff) {
+        own.push('Input diawali BOM (U+FEFF) — nasibnya mengikuti opsi “buang BOM” dan tercatat di panel operasi.');
+      }
+      renderNotices(notices, own);
+      if (!lastText) {
+        if (timer) clearTimeout(timer);
+        lastResult = undefined;
+        setStatus(status, 'idle', 'Menunggu input');
+        renderStats(stats, []);
+        emptyState(opsBox, 'Belum ada operasi.');
+        emptyState(resultBox, 'Belum ada hasil.');
+        copyBtn.hidden = true;
+        downloadBtn.hidden = true;
+        return;
+      }
+      schedule();
+    }
+
+    presetBtns.forEach((b) => b.addEventListener('click', () => {
+      preset = b.dataset.preset as WsPreset;
+      for (const x of presetBtns) x.setAttribute('aria-pressed', String(x === b));
+      presetNote.textContent = PRESET_NOTES[preset];
+      render();
+    }));
+    for (const el of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-opt], [data-tabaction], [data-tabstop], [data-empty], [data-eol], [data-join], [data-joinsep]')) {
+      el.addEventListener('change', render);
+      if (el instanceof HTMLInputElement && el.type === 'text') el.addEventListener('input', schedule);
+    }
+    copyBtn.addEventListener('click', async () => {
+      if (!lastResult) return;
+      const ok = await copyText(lastResult.result);
+      copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { copyBtn.textContent = 'Salin hasil'; }, 1500);
+    });
+    downloadBtn.addEventListener('click', () => {
+      if (lastResult) downloadText('teks-bersih.txt', lastResult.result);
+    });
+
+    presetNote.textContent = PRESET_NOTES[preset];
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,.md,.log,.csv,text/plain',
+      onInput,
+    });
+  }
+  initWhitespaceTool();
+  document.addEventListener('astro:page-load', initWhitespaceTool);
+</script>

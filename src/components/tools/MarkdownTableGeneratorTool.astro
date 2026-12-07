@@ -1,0 +1,321 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-text-tool="markdown-table-generator">
+  <div class="dev-grid">
+    <section aria-label="Editor grid dan impor">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Editor Grid</span>
+        <span class="dev-status" data-mdt-status role="status"><span class="dot"></span><span data-status-text>Siap</span></span>
+      </div>
+      <div data-grid-wrap class="mdt-grid-wrap"></div>
+      <div class="dev-actions mt-2">
+        <button type="button" class="btn btn-ghost text-sm" data-grid-add-row>+ Baris</button>
+        <button type="button" class="btn btn-ghost text-sm" data-grid-add-col>+ Kolom</button>
+        <button type="button" class="btn btn-ghost text-sm" data-grid-del-row>− Baris terakhir</button>
+        <button type="button" class="btn btn-ghost text-sm" data-grid-del-col>− Kolom terakhir</button>
+      </div>
+      <p class="dev-pane-meta">Perataan per kolom diatur lewat pemilih di bawah header. Sel boleh berisi <code>|</code> (otomatis di-escape <code>\|</code>) dan baris baru (menjadi <code>&lt;br&gt;</code>).</p>
+      <div class="sec-card mt-3">
+        <h3 class="sec-findings-head">Impor data</h3>
+        <div class="text-num-grid">
+          <div>
+            <label class="dev-pane-label" for="mdt-import-format">Format sumber</label>
+            <select id="mdt-import-format" data-import-format class="field-select">
+              <option value="csv" selected>CSV (parser RFC 4180)</option>
+              <option value="tsv">TSV</option>
+              <option value="json">JSON (array objek / array array)</option>
+            </select>
+          </div>
+          <div>
+            <span class="dev-pane-label">Aksi</span>
+            <button type="button" class="btn" data-import-run>Impor ke grid</button>
+          </div>
+        </div>
+        <textarea data-import-text class="text-decode-area" rows="4" placeholder="Tempel CSV/TSV/JSON di sini lalu klik Impor…"></textarea>
+        <p class="dev-pane-meta" data-import-msg></p>
+      </div>
+      <p class="dev-pane-meta mt-2">
+        Butuh menulis dokumen Markdown utuh? Pakai <a href="/tools/markdown-editor/">Markdown Editor (#53)</a>. Ingin tabel ini jadi PDF? Lanjutkan di <a href="/tools/markdown-pdf/">Markdown ke PDF (#35)</a>. Tool ini sengaja hanya mempratinjau SATU tabel.
+      </p>
+    </section>
+    <section aria-label="Sumber markdown dan hasil">
+      <CodePane id="mdt-source" label="Sumber Markdown (sinkron dua arah)" placeholder="| Kolom | … |" rows={8} />
+      <ul class="text-notices" data-mdt-notices></ul>
+      <section class="sec-card mt-3" aria-label="Pratinjau tabel">
+        <h3 class="sec-findings-head">Pratinjau (satu tabel)</h3>
+        <div data-mdt-preview><p class="sec-empty">Belum ada tabel.</p></div>
+      </section>
+      <section class="sec-card" aria-label="Ekspor">
+        <h3 class="sec-findings-head">Ekspor</h3>
+        <div class="dev-actions">
+          <button type="button" class="btn btn-ghost text-sm" data-export="md-copy">Salin Markdown</button>
+          <button type="button" class="btn btn-ghost text-sm" data-export="md-file">Unduh .md</button>
+          <button type="button" class="btn btn-ghost text-sm" data-export="csv">Unduh CSV</button>
+          <button type="button" class="btn btn-ghost text-sm" data-export="json">Unduh JSON</button>
+          <button type="button" class="btn btn-ghost text-sm" data-export="html">Unduh HTML</button>
+        </div>
+        <p class="dev-pane-meta">Padding memakai lebar tampilan (string-width): karakter CJK dihitung 2 kolom, emoji mengikuti pustaka — bukan panjang string mentah.</p>
+      </section>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, setStatus, h } from '../../lib/text-pipeline/render';
+  import { renderNotices } from '../../lib/text-pipeline/workspace';
+  import { downloadText } from '../../lib/text-pipeline/client';
+  import { parseMarkdownTable, buildMarkdownTable, csvToTable, jsonToTable, tableToCsv, tableToJson, tableToHtml } from '../../lib/text-pipeline/md-table';
+  import type { MdTable, Align } from '../../lib/text-pipeline/md-table';
+
+  let widthFn: ((s: string) => number) | null = null;
+  async function ensureWidth(): Promise<(s: string) => number> {
+    if (widthFn) return widthFn;
+    try {
+      const mod = await import('string-width');
+      widthFn = (mod as unknown as { default: (s: string) => number }).default;
+    } catch {
+      widthFn = (s: string) => [...s].length;
+    }
+    return widthFn;
+  }
+
+  const SAMPLE: MdTable = {
+    header: ['Nama', 'Kota', 'Skor'],
+    aligns: ['left', 'center', 'right'],
+    rows: [
+      ['Ani', 'Jakarta', '92'],
+      ['田中', '大阪', '87'],
+      ['Budi | "Ketua"', 'Köln', '100'],
+    ],
+  };
+
+  function initMdTable() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="markdown-table-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-mdt-status]')!;
+    const notices = root.querySelector<HTMLUListElement>('[data-mdt-notices]')!;
+    const gridWrap = root.querySelector<HTMLElement>('[data-grid-wrap]')!;
+    const preview = root.querySelector<HTMLElement>('[data-mdt-preview]')!;
+    const importMsg = root.querySelector<HTMLElement>('[data-import-msg]')!;
+    let table: MdTable = structuredClone(SAMPLE);
+    let syncing = false;
+    let widthReady = false;
+
+    const sourcePane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: '',
+      fileAccept: '.md,.txt,text/plain',
+      onInput: (raw) => {
+        if (syncing) return;
+        const parsed = parseMarkdownTable(raw);
+        if (parsed) {
+          table = parsed;
+          renderGrid();
+          renderPreview();
+          renderNotices(notices, []);
+        } else if (raw.trim()) {
+          renderNotices(notices, ['Sumber belum membentuk tabel GFM yang valid (butuh baris header, baris pemisah ---, dan minimal satu baris data boleh kosong). Grid tidak diubah.']);
+        }
+      },
+    });
+    // Mode formatter: sumber yang valid dirapikan (padding lebar
+    // tampilan) saat editor kehilangan fokus — bukan per ketikan,
+    // agar kursor pengguna tidak dilawan.
+    root.querySelector<HTMLTextAreaElement>('#mdt-source')!.addEventListener('change', () => {
+      if (syncing) return;
+      if (parseMarkdownTable(sourcePane.getValue())) void syncSource();
+    });
+
+    async function syncSource() {
+      syncing = true;
+      try {
+        const w = await ensureWidth();
+        widthReady = true;
+        sourcePane.setValue(buildMarkdownTable(table, w));
+      } finally {
+        syncing = false;
+      }
+    }
+
+    function renderGrid() {
+      gridWrap.replaceChildren();
+      const tbl = document.createElement('table');
+      tbl.className = 'mdt-grid';
+      const thead = document.createElement('thead');
+      const trh = document.createElement('tr');
+      table.header.forEach((cell, c) => {
+        const th = document.createElement('th');
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.value = cell;
+        input.setAttribute('aria-label', `Header kolom ${c + 1}`);
+        input.addEventListener('input', () => {
+          table.header[c] = input.value;
+          void syncSource();
+          renderPreview();
+        });
+        th.appendChild(input);
+        trh.appendChild(th);
+      });
+      thead.appendChild(trh);
+      const trAlign = document.createElement('tr');
+      table.aligns.forEach((a, c) => {
+        const td = document.createElement('td');
+        const sel = document.createElement('select');
+        sel.setAttribute('aria-label', `Perataan kolom ${c + 1}`);
+        const opts: Array<[Align, string]> = [['none', '—'], ['left', ':---'], ['center', ':---:'], ['right', '---:']];
+        for (const [v, label] of opts) {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = label;
+          sel.appendChild(o);
+        }
+        sel.value = a;
+        sel.addEventListener('change', () => {
+          table.aligns[c] = sel.value as Align;
+          void syncSource();
+          renderPreview();
+        });
+        td.appendChild(sel);
+        trAlign.appendChild(td);
+      });
+      thead.appendChild(trAlign);
+      tbl.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      table.rows.forEach((row, r) => {
+        const tr = document.createElement('tr');
+        row.forEach((cell, c) => {
+          const td = document.createElement('td');
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.value = cell;
+          input.setAttribute('aria-label', `Sel baris ${r + 1} kolom ${c + 1}`);
+          input.addEventListener('input', () => {
+            table.rows[r][c] = input.value;
+            void syncSource();
+            renderPreview();
+          });
+          td.appendChild(input);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      gridWrap.appendChild(tbl);
+    }
+
+    function renderPreview() {
+      preview.replaceChildren();
+      if (table.header.length === 0) {
+        emptyState(preview, 'Belum ada tabel.');
+        return;
+      }
+      const wrap = h('div', 'text-table-scroll');
+      const tbl = document.createElement('table');
+      tbl.className = 'sec-matrix';
+      const thead = document.createElement('thead');
+      const trh = document.createElement('tr');
+      table.header.forEach((cell, c) => {
+        const th = document.createElement('th');
+        th.textContent = cell;
+        if (table.aligns[c] !== 'none') th.style.textAlign = table.aligns[c];
+        trh.appendChild(th);
+      });
+      thead.appendChild(trh);
+      tbl.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      for (const row of table.rows) {
+        const tr = document.createElement('tr');
+        row.forEach((cell, c) => {
+          const td = document.createElement('td');
+          td.textContent = cell;
+          if (table.aligns[c] !== 'none') td.style.textAlign = table.aligns[c];
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
+      preview.appendChild(wrap);
+    }
+
+    root.querySelector('[data-grid-add-row]')!.addEventListener('click', () => {
+      table.rows.push(table.header.map(() => ''));
+      renderGrid();
+      void syncSource();
+      renderPreview();
+    });
+    root.querySelector('[data-grid-add-col]')!.addEventListener('click', () => {
+      table.header.push('Kolom');
+      table.aligns.push('none');
+      for (const row of table.rows) row.push('');
+      renderGrid();
+      void syncSource();
+      renderPreview();
+    });
+    root.querySelector('[data-grid-del-row]')!.addEventListener('click', () => {
+      if (table.rows.length > 0) table.rows.pop();
+      renderGrid();
+      void syncSource();
+      renderPreview();
+    });
+    root.querySelector('[data-grid-del-col]')!.addEventListener('click', () => {
+      if (table.header.length > 1) {
+        table.header.pop();
+        table.aligns.pop();
+        for (const row of table.rows) row.pop();
+      }
+      renderGrid();
+      void syncSource();
+      renderPreview();
+    });
+
+    root.querySelector('[data-import-run]')!.addEventListener('click', () => {
+      const fmt = root.querySelector<HTMLSelectElement>('[data-import-format]')!.value;
+      const text = root.querySelector<HTMLTextAreaElement>('[data-import-text]')!.value;
+      const parsed = fmt === 'json' ? jsonToTable(text) : csvToTable(text, fmt === 'tsv' ? '\t' : ',');
+      if (!parsed || parsed.header.length === 0) {
+        importMsg.textContent = `Impor gagal: sumber ${fmt.toUpperCase()} tidak membentuk tabel (butuh minimal baris header).`;
+        setStatus(status, 'err', 'Impor gagal');
+        return;
+      }
+      table = parsed;
+      importMsg.textContent = `Impor ${fmt.toUpperCase()} berhasil: ${table.rows.length} baris, ${table.header.length} kolom.`;
+      renderGrid();
+      void syncSource();
+      renderPreview();
+      setStatus(status, 'ok', 'Impor selesai');
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-export]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const kind = btn.dataset.export!;
+        if (kind === 'md-copy') {
+          const w = await ensureWidth();
+          const ok = await copyText(buildMarkdownTable(table, w));
+          btn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+          setTimeout(() => { btn.textContent = 'Salin Markdown'; }, 1500);
+        } else if (kind === 'md-file') {
+          const w = await ensureWidth();
+          downloadText('tabel.md', buildMarkdownTable(table, w));
+        } else if (kind === 'csv') {
+          downloadText('tabel.csv', tableToCsv(table));
+        } else if (kind === 'json') {
+          downloadText('tabel.json', tableToJson(table));
+        } else if (kind === 'html') {
+          downloadText('tabel.html', tableToHtml(table));
+        }
+      });
+    });
+
+    renderGrid();
+    renderPreview();
+    void (async () => {
+      await syncSource();
+      if (widthReady) setStatus(status, 'ok', 'string-width aktif (lebar tampilan)');
+    })();
+  }
+  initMdTable();
+  document.addEventListener('astro:page-load', initMdTable);
+</script>

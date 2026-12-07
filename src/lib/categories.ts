@@ -17,6 +17,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Developer, Kode & Format Data': ['#475569', '#1e40af'], // slate-600 -> blue-800 (editor kode)
   'Audit Keamanan Defensif & AppSec': ['#b91c1c', '#9f1239'], // red-700 -> rose-700 (perisai keamanan)
   'Kriptografi, Keamanan & Privasi': ['#0f766e', '#1e40af'], // teal-700 -> blue-800 (kunci & gembok; dilarang #10b981 -> #0d9488, delta 04-03)
+  'Manipulasi Teks & Penulisan': ['#0ea5e9', '#0891b2'], // sky-500 -> cyan-600 (delta 05-03; pasangan sama dengan kunci konsep 'Teks & Penulisan')
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -135,6 +136,21 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'password-generator': ['#d97706', '#b45309'], // amber-600 -> amber-700 (dadu acak CSPRNG)
   'csp-builder': ['#2563eb', '#1e40af'], // blue-600 -> blue-800 (dinding bata kebijakan)
   'site-reachability-checker': ['#0e7490', '#164e63'], // cyan-700 -> cyan-900 (sinyal menjawab)
+  'extract-emails-urls-ips': ['#0284c7', '#0891b2'], // sky-600 -> cyan-600 (menyaring temuan dari teks)
+  'string-escape-unescape': ['#0ea5e9', '#4f46e5'], // sky-500 -> indigo-600 (backslash & kutip)
+  'remove-duplicate-lines': ['#0ea5e9', '#0d9488'], // sky-500 -> teal-600 (baris disaring lalu dirapikan)
+  'find-and-replace': ['#0891b2', '#4f46e5'], // cyan-600 -> indigo-600 (mencari lalu mengganti)
+  'word-counter': ['#0284c7', '#0d9488'], // sky-600 -> teal-600 (menghitung kata & waktu baca)
+  'case-converter': ['#06b6d4', '#7c3aed'], // cyan-500 -> violet-600 (Aa berubah wujud)
+  'text-to-binary-hex-morse': ['#0ea5e9', '#c026d3'], // sky-500 -> fuchsia-600 (titik-garis sinyal)
+  'whitespace-cleaner': ['#38bdf8', '#0284c7'], // sky-400 -> sky-600 (ruang kosong dibersihkan)
+  'prefix-suffix-adder': ['#0891b2', '#0d9488'], // cyan-600 -> teal-600 (daftar diberi awalan bernomor)
+  'text-reverser': ['#06b6d4', '#4f46e5'], // cyan-500 -> indigo-600 (panah berbalik arah)
+  'lorem-ipsum-generator': ['#eab308', '#b45309'], // yellow-500 -> amber-700 (paragraf pengisi)
+  'slug-generator': ['#16a34a', '#166534'], // green-600 -> green-800 (rantai tautan)
+  'invisible-character-detector': ['#7c3aed', '#312e81'], // violet-600 -> indigo-900 (mata tersembunyi)
+  'unicode-inspector': ['#db2777', '#831843'], // pink-600 -> pink-900 (kaca pembesar karakter)
+  'markdown-table-generator': ['#475569', '#0f172a'], // slate-600 -> slate-900 (kisi tabel)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -185,6 +201,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Audit Keamanan Defensif & AppSec': [
     '21 tool gratis untuk mengaudit keamanan aplikasi web langsung di browser: nilai header keamanan respons HTTP (CSP, HSTS, X-Content-Type-Options, dan lainnya) dengan skor A+ sampai F; evaluasi Content-Security-Policy dengan mesin Google csp_evaluator lengkap dengan peringatan bypass allowlist; periksa flag Secure, HttpOnly, dan SameSite pada cookie beserta aturan prefix __Host- dan __Secure-; simulasikan konfigurasi CORS dan deteksi misconfig berbahaya; buat dan verifikasi hash Subresource Integrity (SHA-256/384/512) untuk skrip dan stylesheet pihak ketiga; pindai kode dan file .env untuk 70+ pola secret dengan nilai tersamar; redaksi PII dan secret dari log dengan pratinjau diff; audit record SPF, DMARC (RFC 9989), DKIM, dan MTA-STS; buat dan validasi security.txt (RFC 9116); audit konfigurasi Nginx, _headers, dan vercel.json; audit Dockerfile dan Compose dengan CIS Docker Bench; audit berkas .har secara streaming; petakan stack trace ke kode sumber lewat .map; audit SBOM CycloneDX dan SPDX; periksa lockfile npm, pnpm, go.sum, dan requirements.txt; periksa sertifikat dan rantai X.509/PEM; dekode dan periksa respons SAML 2.0; audit URL authorization OAuth 2.0/OIDC dan buat pasangan PKCE S256; hitung skor CVSS v4.0 dan v3.1 resmi; kerjakan checklist OWASP ASVS 5.0.0 (345 item, 17 bab); serta periksa keterjangkauan situs secara langsung dari browser: apakah situs menjawab beserta RTT-nya, ada redirect di hop pertama, favicon tersedia, record DNS menurut resolver publik, dan data pasif Shodan InternetDB.',
     'Semua tool di kategori ini bersifat defensif — mengaudit konfigurasi milikmu sendiri, bukan menyerang situs orang lain — dan diproses sepenuhnya lokal: header, cookie, dan konten yang kamu tempel tidak pernah diunggah ke server mana pun. Laporan bisa diekspor sebagai JSON, Markdown, atau CSV.',
+  ],
+  'Manipulasi Teks & Penulisan': [
+    'Kategori teks dibuka dengan dua tool gratis yang berjalan langsung di browser: ekstrak email, URL, dan alamat IP dari teks atau log dengan validasi dua tahap — kandidat regex lalu pemeriksaan ketat — lengkap dengan panel kandidat yang ditolak beserta alasannya; serta escape dan unescape string untuk JSON, SQL lima dialek, Go, JavaScript, dan XML dengan aturan persis tiap target dan unescape yang selalu tepat satu lapis per klik.',
+    'Keduanya diproses sepenuhnya lokal dengan WebAssembly TinyGo (text-lite) di Web Worker — teks yang kamu tempel tidak pernah diunggah ke server mana pun, tidak pernah disimpan, dan tidak pernah di-log. Tool teks lainnya di kategori ini menyusul bertahap.',
   ],
 };
 

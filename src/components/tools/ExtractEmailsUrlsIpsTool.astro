@@ -1,0 +1,266 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import StatsStrip from '../text/StatsStrip.astro';
+---
+<div data-text-tool="extract-emails-urls-ips">
+  <div class="dev-grid">
+    <section aria-label="Teks sumber">
+      <CodePane id="extract-input" label="Teks sumber" placeholder="Tempel teks, log, atau dokumen — email, URL, dan alamat IP akan diekstrak dan divalidasi" rows={14} />
+      <ul class="text-notices" data-notices hidden></ul>
+      <div class="dev-field mt-3">
+        <label><input type="checkbox" data-opt-www /> Sertakan URL tanpa skema (www.…)</label>
+        <label><input type="checkbox" data-opt-ipv6 checked /> Sertakan IPv6</label>
+      </div>
+      <p class="dev-pane-meta">Ekstraksi dua tahap: regex mencari kandidat, lalu setiap kandidat divalidasi ketat — email secara struktural (gaya WHATWG), alamat IP dengan parser <code>netip</code> yang menolak bentuk ambigu seperti <code>010.0.0.1</code>. Kandidat yang gugur tampil di panel “Ditolak” beserta alasannya, bukan hilang diam-diam.</p>
+      <button data-run-manual type="button" class="btn btn-primary mt-3" hidden>Jalankan Ekstraksi</button>
+    </section>
+    <section aria-label="Hasil ekstraksi">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span data-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <StatsStrip />
+      <div class="flex flex-col gap-4">
+        <section class="sec-card" aria-label="Email yang ditemukan">
+          <h3 class="sec-findings-head">Email · <span data-count="emails">0</span></h3>
+          <div data-group="emails"><p class="sec-empty">Belum ada hasil — tempel teks.</p></div>
+          <div class="dev-actions">
+            <button type="button" class="btn btn-ghost text-sm" data-download-group="emails" hidden>Unduh email (.txt)</button>
+          </div>
+        </section>
+        <section class="sec-card" aria-label="URL yang ditemukan">
+          <h3 class="sec-findings-head">URL · <span data-count="urls">0</span></h3>
+          <div data-group="urls"><p class="sec-empty">Belum ada hasil.</p></div>
+          <div class="dev-actions">
+            <button type="button" class="btn btn-ghost text-sm" data-download-group="urls" hidden>Unduh URL (.txt)</button>
+          </div>
+        </section>
+        <section class="sec-card" aria-label="Alamat IP yang ditemukan">
+          <h3 class="sec-findings-head">Alamat IP · <span data-count="ips">0</span></h3>
+          <div data-group="ips"><p class="sec-empty">Belum ada hasil.</p></div>
+          <div class="dev-actions">
+            <button type="button" class="btn btn-ghost text-sm" data-download-group="ips" hidden>Unduh IP (.txt)</button>
+          </div>
+        </section>
+        <section class="sec-card" aria-label="Kandidat yang ditolak">
+          <h3 class="sec-findings-head">Ditolak validator · <span data-count="rejected">0</span></h3>
+          <div data-group="rejected"><p class="sec-empty">Belum ada kandidat yang ditolak.</p></div>
+        </section>
+        <section class="sec-card" aria-label="Ekspor dan langkah lanjut">
+          <h3 class="sec-findings-head">Ekspor &amp; langkah lanjut</h3>
+          <div class="dev-actions" style="margin-top:0">
+            <button type="button" class="btn btn-ghost text-sm" data-download-all hidden>Unduh semua (.txt)</button>
+            <button type="button" class="btn btn-ghost text-sm" data-download-csv hidden>Unduh semua (.csv)</button>
+          </div>
+          <p class="sec-empty" style="margin-top:.6rem">Menemukan alamat email atau IP di log yang akan dibagikan? <a href="/tools/pii-redact/">Samarkan temuan ini di log dengan tool Redaksi PII &amp; Secret pada Log (#158)</a> sebelum membagikannya.</p>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createTextRunner, createTextLivePipe, downloadText, formatBytes, formatMs } from '../../lib/text-pipeline/client';
+  import { prepareInput, renderNotices } from '../../lib/text-pipeline/workspace';
+  import { h, copyButton, emptyState, setStatus, renderStats } from '../../lib/text-pipeline/render';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import type { TextJobResponse, ExtractResult, RejectedCandidate } from '../../lib/text-pipeline/types';
+
+  const SAMPLE = [
+    'Laporan akses 2026-12-07 — hubungi admin@example.co.id atau tim di support@mail.contoh.id.',
+    'Pengguna budi.santoso+tag@gmail.com gagal login dari 203.0.113.7 (percobaan ke-2 dari 203.0.113.7).',
+    'Aset halaman: logo@2x.png dan banner@3x.webp dimuat dari https://cdn.contoh.id/aset/v2.',
+    'Dokumentasi: https://contoh.id/panduan/mulai?lang=id. (lihat juga https://id.wikipedia.org/wiki/Alamat_IP)',
+    'Server cadangan 2001:db8:85a3::8a2e:370:7334 dan ::ffff:192.0.2.1 aktif; 010.0.0.1 adalah konfigurasi lama yang salah.',
+    'Alamat 999.10.1.1 tidak pernah valid. Situs mitra di https://münchen.de/start dan https://xn--bcher-kva.example/buku.',
+  ].join('\n');
+
+  const KIND_LABEL: Record<RejectedCandidate['kind'], string> = {
+    email: 'Email', url: 'URL', ipv4: 'IPv4', ipv6: 'IPv6',
+  };
+
+  function initExtract() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="extract-emails-urls-ips"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const notices = root.querySelector<HTMLElement>('[data-notices]')!;
+    const stats = root.querySelector<HTMLElement>('[data-stats]')!;
+    const wwwCheck = root.querySelector<HTMLInputElement>('[data-opt-www]')!;
+    const ipv6Check = root.querySelector<HTMLInputElement>('[data-opt-ipv6]')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('[data-run-manual]')!;
+    const groups = {
+      emails: root.querySelector<HTMLElement>('[data-group="emails"]')!,
+      urls: root.querySelector<HTMLElement>('[data-group="urls"]')!,
+      ips: root.querySelector<HTMLElement>('[data-group="ips"]')!,
+      rejected: root.querySelector<HTMLElement>('[data-group="rejected"]')!,
+    };
+    const counts = {
+      emails: root.querySelector<HTMLElement>('[data-count="emails"]')!,
+      urls: root.querySelector<HTMLElement>('[data-count="urls"]')!,
+      ips: root.querySelector<HTMLElement>('[data-count="ips"]')!,
+      rejected: root.querySelector<HTMLElement>('[data-count="rejected"]')!,
+    };
+    let lastResult: ExtractResult | undefined;
+    let lastRaw = '';
+
+    const runner = createTextRunner();
+    function options() {
+      return { urlNoScheme: wwwCheck.checked, ipv6: ipv6Check.checked };
+    }
+
+    function itemRow(value: string, sub: string | undefined, occurrences: number): HTMLLIElement {
+      const li = h('li', 'text-item');
+      const val = h('span', 'text-item-value');
+      val.appendChild(document.createTextNode(value));
+      if (sub) val.appendChild(h('span', 'text-item-sub', sub));
+      li.appendChild(val);
+      if (occurrences > 1) li.appendChild(h('span', 'text-item-count', `×${occurrences}`));
+      const cp = copyButton(value);
+      cp.classList.add('text-item-copy');
+      li.appendChild(cp);
+      return li;
+    }
+
+    function renderGroupList(el: HTMLElement, rows: HTMLLIElement[], emptyMsg: string) {
+      el.replaceChildren();
+      if (rows.length === 0) {
+        el.appendChild(h('p', 'sec-empty', emptyMsg));
+        return;
+      }
+      const ul = h('ul', 'text-group-list');
+      for (const r of rows) ul.appendChild(r);
+      el.appendChild(ul);
+    }
+
+    function onResult(res: TextJobResponse) {
+      if (!res.ok || !res.data) {
+        setStatus(status, 'err', res.message ?? 'Gagal memproses.');
+        lastResult = undefined;
+        renderStats(stats, []);
+        return;
+      }
+      const data = res.data as ExtractResult;
+      lastResult = data;
+      const total = data.stats.emailCount + data.stats.urlCount + data.stats.ipCount;
+      setStatus(status, 'ok', `${total.toLocaleString('id-ID')} temuan unik · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderStats(stats, [
+        ['Input', formatBytes(data.stats.inputBytes)],
+        ['Email', String(data.stats.emailCount)],
+        ['URL', String(data.stats.urlCount)],
+        ['IP', String(data.stats.ipCount)],
+        ['Ditolak', String(data.stats.rejectedCount)],
+      ]);
+      counts.emails.textContent = String(data.emails.length);
+      counts.urls.textContent = String(data.urls.length);
+      counts.ips.textContent = String(data.ips.length);
+      counts.rejected.textContent = String(data.rejected.length);
+      renderGroupList(groups.emails, data.emails.map((e) => itemRow(e.value, undefined, e.occurrences)), 'Tidak ada email valid yang ditemukan.');
+      renderGroupList(groups.urls, data.urls.map((u) => {
+        const sub = u.punycodeHost ? `punycode: ${u.punycodeHost}` : u.unicodeHost ? `unicode: ${u.unicodeHost}` : undefined;
+        return itemRow(u.value, sub, u.occurrences);
+      }), 'Tidak ada URL valid yang ditemukan.');
+      renderGroupList(groups.ips, data.ips.map((ip) => itemRow(ip.value, ip.version === 6 ? 'IPv6' : 'IPv4', ip.occurrences)), 'Tidak ada alamat IP valid yang ditemukan.');
+      // Panel ditolak: kandidat + jenis + alasan (fitur kejujuran #83).
+      groups.rejected.replaceChildren();
+      if (data.rejected.length === 0) {
+        groups.rejected.appendChild(h('p', 'sec-empty', 'Tidak ada kandidat yang ditolak — semua kandidat lolos validasi.'));
+      } else {
+        const ul = h('ul', 'text-rejected-list');
+        for (const r of data.rejected) {
+          const li = h('li');
+          const head = h('div');
+          head.appendChild(h('span', 'text-kind', KIND_LABEL[r.kind]));
+          head.appendChild(h('span', 'text-rejected-value', r.value));
+          li.appendChild(head);
+          li.appendChild(h('p', 'text-rejected-reason', r.reason));
+          ul.appendChild(li);
+        }
+        groups.rejected.appendChild(ul);
+      }
+      if (data.stats.truncated) {
+        groups.rejected.appendChild(h('p', 'sec-empty', 'Daftar dipotong pada batas keamanan (5.000 temuan / 200 penolakan per jenis).'));
+      }
+      for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-download-group]')) {
+        const g = btn.dataset.downloadGroup as 'emails' | 'urls' | 'ips';
+        btn.hidden = data[g].length === 0;
+      }
+      const any = total > 0;
+      root.querySelector<HTMLButtonElement>('[data-download-all]')!.hidden = !any;
+      root.querySelector<HTMLButtonElement>('[data-download-csv]')!.hidden = !any;
+    }
+
+    const pipe = createTextLivePipe({
+      run: (input) => runner.run('extract', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+
+    function onInput(raw: string) {
+      lastRaw = raw;
+      const prep = prepareInput(raw, 'normalize');
+      renderNotices(notices, prep.notices);
+      if (!prep.text) {
+        runner.cancel();
+        setStatus(status, 'idle', 'Menunggu input');
+        lastResult = undefined;
+        renderStats(stats, []);
+        counts.emails.textContent = '0';
+        counts.urls.textContent = '0';
+        counts.ips.textContent = '0';
+        counts.rejected.textContent = '0';
+        emptyState(groups.emails, 'Belum ada hasil — tempel teks.');
+        emptyState(groups.urls, 'Belum ada hasil.');
+        emptyState(groups.ips, 'Belum ada hasil.');
+        emptyState(groups.rejected, 'Belum ada kandidat yang ditolak.');
+        for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-download-group], [data-download-all], [data-download-csv]')) {
+          btn.hidden = true;
+        }
+        return;
+      }
+      setStatus(status, 'idle', 'Memproses…');
+      pipe.schedule(prep.text);
+    }
+
+    function rerun() {
+      if (lastRaw) onInput(lastRaw);
+    }
+    wwwCheck.addEventListener('change', rerun);
+    ipv6Check.addEventListener('change', rerun);
+
+    function groupText(g: 'emails' | 'urls' | 'ips'): string {
+      if (!lastResult) return '';
+      return lastResult[g].map((i) => i.value).join('\n') + '\n';
+    }
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-download-group]')) {
+      btn.addEventListener('click', () => {
+        const g = btn.dataset.downloadGroup as 'emails' | 'urls' | 'ips';
+        downloadText(`ekstrak-${g}.txt`, groupText(g));
+      });
+    }
+    root.querySelector<HTMLButtonElement>('[data-download-all]')!.addEventListener('click', () => {
+      if (!lastResult) return;
+      const parts: string[] = [];
+      if (lastResult.emails.length) parts.push('# Email\n' + groupText('emails'));
+      if (lastResult.urls.length) parts.push('# URL\n' + groupText('urls'));
+      if (lastResult.ips.length) parts.push('# Alamat IP\n' + groupText('ips'));
+      downloadText('hasil-ekstraksi.txt', parts.join('\n'));
+    });
+    root.querySelector<HTMLButtonElement>('[data-download-csv]')!.addEventListener('click', () => {
+      if (!lastResult) return;
+      const escCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      const lines = ['tipe,nilai,kemunculan'];
+      for (const e of lastResult.emails) lines.push(`email,${escCsv(e.value)},${e.occurrences}`);
+      for (const u of lastResult.urls) lines.push(`url,${escCsv(u.value)},${u.occurrences}`);
+      for (const ip of lastResult.ips) lines.push(`ip,${escCsv(ip.value)},${ip.occurrences}`);
+      downloadText('hasil-ekstraksi.csv', lines.join('\n') + '\n', 'text/csv');
+    });
+
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,.log,.md,.csv,text/plain',
+      onInput,
+    });
+  }
+  initExtract();
+  document.addEventListener('astro:page-load', initExtract);
+</script>

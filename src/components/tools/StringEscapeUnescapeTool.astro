@@ -1,0 +1,279 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import StatsStrip from '../text/StatsStrip.astro';
+---
+<div data-text-tool="string-escape-unescape">
+  <div class="dev-grid">
+    <section aria-label="Input dan target escape">
+      <CodePane id="escape-input" label="Input" placeholder="Ketik atau tempel string — pilih target dan mode di bawah" rows={10} />
+      <ul class="text-notices" data-notices hidden></ul>
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Mode">
+          <button type="button" class="dev-seg-btn" data-mode="escape" aria-pressed="true">Escape</button>
+          <button type="button" class="dev-seg-btn" data-mode="unescape" aria-pressed="false">Unescape</button>
+        </span>
+        <label>Target
+          <select data-target class="field-select" aria-label="Target escape">
+            <option value="json" selected>JSON</option>
+            <option value="sql">SQL</option>
+            <option value="go">Go</option>
+            <option value="javascript">JavaScript</option>
+            <option value="xml">XML</option>
+          </select>
+        </label>
+      </div>
+      <div class="dev-field mt-3" data-opts="sql" hidden>
+        <label>Dialek
+          <select data-dialect class="field-select" aria-label="Dialek SQL">
+            <option value="standard" selected>Standard (apostrof digandakan)</option>
+            <option value="mysql">MySQL (backslash)</option>
+            <option value="postgresql">PostgreSQL</option>
+            <option value="sqlserver">SQL Server (apostrof digandakan)</option>
+            <option value="sqlite">SQLite (apostrof digandakan)</option>
+          </select>
+        </label>
+        <label data-pge-wrap hidden><input type="checkbox" data-pge /> Literal E'…' (escape backslash PostgreSQL)</label>
+      </div>
+      <div class="dev-field mt-3" data-opts="go" hidden>
+        <label><input type="checkbox" data-goascii /> ASCII saja (QuoteToASCII — non-ASCII menjadi \uXXXX)</label>
+      </div>
+      <div class="dev-field mt-3" data-opts="javascript" hidden>
+        <label>Gaya string
+          <select data-jsquote class="field-select" aria-label="Gaya string JavaScript">
+            <option value="double" selected>Kutip ganda "…"</option>
+            <option value="single">Kutip tunggal '…'</option>
+            <option value="template">Template literal `…`</option>
+          </select>
+        </label>
+      </div>
+      <div class="dev-field mt-3" data-opts="xml" hidden>
+        <label><input type="checkbox" data-xmlnumeric /> Encode non-ASCII &amp; kontrol sebagai referensi numerik &amp;#x…;</label>
+      </div>
+      <div class="text-warn mt-3" data-sql-warn hidden>
+        <strong>Escape bukan pengganti parameterized query.</strong> Escape manual rawan lolos saat dialek atau encoding berbeda — untuk nilai yang masuk ke query SQL, selalu gunakan parameter binding (<code>?</code>/<code>$1</code>) dari driver database-mu. Tool ini untuk membaca, menulis, dan menguji literal.
+      </div>
+      <p class="dev-pane-meta">Butuh escape <strong>HTML</strong>? Itu pekerjaan <a href="/tools/html-entities/">HTML Entities Encoder / Decoder (#52)</a>. Butuh encode <strong>URL</strong>? Gunakan <a href="/tools/url-encoder/">URL Encoder / Decoder (#51)</a>. Keduanya sengaja tidak diduplikasi di sini.</p>
+      <div class="mt-3">
+        <p class="sec-findings-head">Contoh satu klik — perhatikan jebakannya</p>
+        <div class="text-examples" data-examples></div>
+      </div>
+      <button data-run-manual type="button" class="btn btn-primary mt-3" hidden>Jalankan</button>
+    </section>
+    <section aria-label="Hasil escape">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span data-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <StatsStrip />
+      <div class="text-warn" data-residual hidden>Hasil unescape <strong>masih mengandung urutan escape</strong> — input kemungkinan ter-escape lebih dari satu lapis. Unescape di tool ini selalu tepat <strong>satu lapis per klik</strong>; klik Unescape lagi bila memang itu maksudmu.</div>
+      <section class="sec-card" aria-label="Hasil">
+        <h3 class="sec-findings-head" data-result-title>Hasil escape · JSON</h3>
+        <div data-result><p class="sec-empty">Belum ada hasil — ketik input.</p></div>
+        <div class="dev-actions">
+          <button type="button" class="btn btn-ghost text-sm" data-copy-result hidden>Salin hasil</button>
+          <button type="button" class="btn btn-ghost text-sm" data-download-result hidden>Unduh hasil (.txt)</button>
+          <button type="button" class="btn btn-ghost text-sm" data-swap hidden>Jadikan input &amp; balik mode</button>
+        </div>
+      </section>
+      <p class="dev-pane-meta" data-context-note></p>
+    </section>
+  </div>
+</div>
+<script>
+  import { createTextRunner, createTextLivePipe, downloadText, formatBytes, formatMs } from '../../lib/text-pipeline/client';
+  import { prepareInput, renderNotices } from '../../lib/text-pipeline/workspace';
+  import { h, emptyState, setStatus, renderStats } from '../../lib/text-pipeline/render';
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import type { TextJobResponse, EscapeResult, EscapeTarget } from '../../lib/text-pipeline/types';
+
+  interface Example {
+    label: string;
+    target: EscapeTarget;
+    dialect?: string;
+    pgE?: boolean;
+    jsQuote?: string;
+    mode: 'escape' | 'unescape';
+    input: string;
+  }
+  const EXAMPLES: Example[] = [
+    { label: 'JSON: kutip & newline', target: 'json', mode: 'escape', input: 'Dia berkata "halo"\nlalu pergi' },
+    { label: "SQL Standard: O'Brien", target: 'sql', dialect: 'standard', mode: 'escape', input: "O'Brien" },
+    { label: "MySQL: O'Brien (beda!)", target: 'sql', dialect: 'mysql', mode: 'escape', input: "O'Brien" },
+    { label: 'Go: tab & baris baru', target: 'go', mode: 'escape', input: 'kolom1\tkolom2\nbaris kedua' },
+    { label: 'JS template: ${…} & backtick', target: 'javascript', jsQuote: 'template', mode: 'escape', input: 'Halo ${nama}, pakai `kode` ini' },
+    { label: 'XML: tag & ampersand', target: 'xml', mode: 'escape', input: '<catatan lang="id">Tom & Jerry</catatan>' },
+    { label: 'Unescape JSON: \\u0041', target: 'json', mode: 'unescape', input: '"\\u0041\\u0042"' },
+  ];
+
+  const CONTEXT_NOTES: Record<string, string> = {
+    json: 'Hasil adalah ISI string JSON (tanpa tanda kutip pembungkus) — escape ditulis tangan per RFC 8259: hanya ", \\, dan karakter kontrol yang di-escape; "/" dan non-ASCII dibiarkan mentah. Untuk unescape, tempel isi string atau literal lengkap berkutip.',
+    sql: 'Hasil adalah ISI literal string SQL (tanpa tanda kutip pembungkus), kecuali mode E\'…\' PostgreSQL yang menampilkan literal lengkap. Perhatikan: dialek yang berbeda memakai aturan yang berbeda — jangan mencampur hasil antar-dialek.',
+    go: 'Hasil adalah literal string Go LENGKAP termasuk tanda kutip (strconv.Quote/QuoteToASCII persis). Untuk unescape, tempel literal Go berkutip ganda, backtick, atau rune.',
+    javascript: 'Hasil adalah ISI string JavaScript (tanpa tanda kutip pembungkus) sesuai gaya yang dipilih. U+2028/U+2029 di-escape pada gaya kutip, tetapi legal mentah di template literal.',
+    xml: 'Escape memakai lima entitas bawaan XML (&amp; &lt; &gt; &quot; &apos;). Unescape menerima kelimanya plus referensi numerik desimal/heksadesimal; entitas bernama lain (mis. &nbsp;) ditolak dengan error eksplisit karena bukan XML murni.',
+  };
+
+  function initEscape() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="string-escape-unescape"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const notices = root.querySelector<HTMLElement>('[data-notices]')!;
+    const stats = root.querySelector<HTMLElement>('[data-stats]')!;
+    const targetSel = root.querySelector<HTMLSelectElement>('[data-target]')!;
+    const dialectSel = root.querySelector<HTMLSelectElement>('[data-dialect]')!;
+    const pgECheck = root.querySelector<HTMLInputElement>('[data-pge]')!;
+    const pgEWrap = root.querySelector<HTMLElement>('[data-pge-wrap]')!;
+    const goAsciiCheck = root.querySelector<HTMLInputElement>('[data-goascii]')!;
+    const jsQuoteSel = root.querySelector<HTMLSelectElement>('[data-jsquote]')!;
+    const xmlNumericCheck = root.querySelector<HTMLInputElement>('[data-xmlnumeric]')!;
+    const sqlWarn = root.querySelector<HTMLElement>('[data-sql-warn]')!;
+    const residual = root.querySelector<HTMLElement>('[data-residual]')!;
+    const resultBox = root.querySelector<HTMLElement>('[data-result]')!;
+    const resultTitle = root.querySelector<HTMLElement>('[data-result-title]')!;
+    const contextNote = root.querySelector<HTMLElement>('[data-context-note]')!;
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy-result]')!;
+    const downloadBtn = root.querySelector<HTMLButtonElement>('[data-download-result]')!;
+    const swapBtn = root.querySelector<HTMLButtonElement>('[data-swap]')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('[data-run-manual]')!;
+    const modeBtns = root.querySelectorAll<HTMLButtonElement>('[data-mode]');
+    let mode: 'escape' | 'unescape' = 'escape';
+    let lastRaw = '';
+    let lastResult: EscapeResult | undefined;
+    let paneApi: { setValue: (v: string) => void } | undefined;
+
+    const runner = createTextRunner();
+    function options() {
+      return {
+        target: targetSel.value,
+        mode,
+        dialect: dialectSel.value,
+        pgE: pgECheck.checked,
+        goAscii: goAsciiCheck.checked,
+        jsQuote: jsQuoteSel.value,
+        xmlNumeric: xmlNumericCheck.checked,
+      };
+    }
+
+    function paintOptions() {
+      const t = targetSel.value;
+      for (const el of root.querySelectorAll<HTMLElement>('[data-opts]')) {
+        el.hidden = el.dataset.opts !== t;
+      }
+      sqlWarn.hidden = t !== 'sql';
+      pgEWrap.hidden = dialectSel.value !== 'postgresql';
+      contextNote.textContent = CONTEXT_NOTES[t] ?? '';
+    }
+
+    function onResult(res: TextJobResponse) {
+      if (!res.ok || !res.data) {
+        setStatus(status, 'err', res.message ?? 'Gagal memproses.');
+        emptyState(resultBox, res.message ?? 'Gagal memproses.');
+        lastResult = undefined;
+        residual.hidden = true;
+        copyBtn.hidden = true;
+        downloadBtn.hidden = true;
+        swapBtn.hidden = true;
+        renderStats(stats, []);
+        return;
+      }
+      const data = res.data as EscapeResult;
+      lastResult = data;
+      const targetLabel = targetSel.options[targetSel.selectedIndex]?.text ?? data.target;
+      setStatus(status, 'ok', `${mode === 'escape' ? 'Escape' : 'Unescape'} ${targetLabel} · ${formatMs(res.elapsedMs ?? 0)}`);
+      resultTitle.textContent = `Hasil ${mode} · ${targetLabel}${data.dialect ? ` (${data.dialect})` : ''}`;
+      renderStats(stats, [
+        ['Input', formatBytes(data.inputBytes)],
+        ['Hasil', formatBytes(data.outputBytes)],
+      ]);
+      resultBox.replaceChildren();
+      const pre = h('pre', 'text-result-pre', data.result);
+      resultBox.appendChild(pre);
+      residual.hidden = !data.residualEscape;
+      copyBtn.hidden = false;
+      downloadBtn.hidden = false;
+      swapBtn.hidden = false;
+    }
+
+    const pipe = createTextLivePipe({
+      run: (input) => runner.run('escape-codec', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+
+    function onInput(raw: string) {
+      lastRaw = raw;
+      // #85: payload setia byte — CRLF dipertahankan (isi string),
+      // hanya BOM yang dilepas, selalu dengan pemberitahuan.
+      const prep = prepareInput(raw, 'preserve');
+      renderNotices(notices, prep.notices);
+      if (!prep.text) {
+        runner.cancel();
+        setStatus(status, 'idle', 'Menunggu input');
+        lastResult = undefined;
+        residual.hidden = true;
+        renderStats(stats, []);
+        emptyState(resultBox, 'Belum ada hasil — ketik input.');
+        copyBtn.hidden = true;
+        downloadBtn.hidden = true;
+        swapBtn.hidden = true;
+        return;
+      }
+      setStatus(status, 'idle', 'Memproses…');
+      pipe.schedule(prep.text);
+    }
+
+    function setMode(m: 'escape' | 'unescape') {
+      mode = m;
+      modeBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+      if (lastRaw) onInput(lastRaw);
+    }
+    modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as 'escape' | 'unescape')));
+    targetSel.addEventListener('change', () => { paintOptions(); if (lastRaw) onInput(lastRaw); });
+    dialectSel.addEventListener('change', () => { paintOptions(); if (lastRaw) onInput(lastRaw); });
+    for (const el of [pgECheck, goAsciiCheck, xmlNumericCheck]) {
+      el.addEventListener('change', () => { if (lastRaw) onInput(lastRaw); });
+    }
+    jsQuoteSel.addEventListener('change', () => { if (lastRaw) onInput(lastRaw); });
+
+    copyBtn.addEventListener('click', async () => {
+      if (!lastResult) return;
+      const ok = await copyText(lastResult.result);
+      copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { copyBtn.textContent = 'Salin hasil'; }, 1500);
+    });
+    downloadBtn.addEventListener('click', () => {
+      if (lastResult) downloadText(`hasil-${mode}.txt`, lastResult.result);
+    });
+    swapBtn.addEventListener('click', () => {
+      if (!lastResult || !paneApi) return;
+      const next = lastResult.result;
+      setMode(mode === 'escape' ? 'unescape' : 'escape');
+      paneApi.setValue(next);
+    });
+
+    const examplesBox = root.querySelector<HTMLElement>('[data-examples]')!;
+    for (const ex of EXAMPLES) {
+      const btn = h('button', 'text-example-btn', ex.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        targetSel.value = ex.target;
+        if (ex.dialect) dialectSel.value = ex.dialect;
+        pgECheck.checked = Boolean(ex.pgE);
+        if (ex.jsQuote) jsQuoteSel.value = ex.jsQuote;
+        paintOptions();
+        setMode(ex.mode);
+        paneApi?.setValue(ex.input);
+      });
+      examplesBox.appendChild(btn);
+    }
+
+    paintOptions();
+    paneApi = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: "O'Brien berkata \"halo\"\nlalu pergi",
+      onInput,
+    });
+  }
+  initEscape();
+  document.addEventListener('astro:page-load', initEscape);
+</script>

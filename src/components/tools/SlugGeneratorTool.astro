@@ -1,0 +1,232 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-text-tool="slug-generator">
+  <div class="dev-grid">
+    <section aria-label="Judul dan opsi">
+      <CodePane id="slug-input" label="Judul / teks sumber" placeholder="Tulis atau tempel judul di sini…" rows={3} />
+      <ul class="text-notices" data-slug-notices></ul>
+      <div class="mt-3">
+        <span class="dev-pane-label">Contoh cepat</span>
+        <div class="text-examples">
+          <button type="button" class="text-example-btn" data-slug-example="de">Jerman: Straße &amp; Müller</button>
+          <button type="button" class="text-example-btn" data-slug-example="zh">Mandarin: 你好世界</button>
+          <button type="button" class="text-example-btn" data-slug-example="ar">Arab: مرحبا بالعالم</button>
+          <button type="button" class="text-example-btn" data-slug-example="ru">Rusia: Привет мир</button>
+          <button type="button" class="text-example-btn" data-slug-example="mix">Campuran: Café Øresund — Đakovo 2026!</button>
+        </div>
+      </div>
+      <div class="text-num-grid mt-3">
+        <div>
+          <label class="dev-pane-label" for="slug-sep">Pemisah kata</label>
+          <select id="slug-sep" data-opt-sep class="field-select">
+            <option value="-" selected>- (kebab, standar URL)</option>
+            <option value="_">_ (underscore)</option>
+          </select>
+        </div>
+        <div>
+          <label class="dev-pane-label" for="slug-max">Panjang maks (0 = ∞)</label>
+          <input id="slug-max" data-opt-max type="number" class="field-input w-full" value="0" min="0" max="300" />
+        </div>
+        <div>
+          <label class="dev-pane-label" for="slug-locale">Locale slugify</label>
+          <select id="slug-locale" data-opt-locale class="field-select">
+            <option value="" selected>Bawaan (ä→a, ß→ss)</option>
+            <option value="de">Jerman (ä→ae, ß→ss)</option>
+            <option value="tr">Turki</option>
+            <option value="vi">Vietnam</option>
+            <option value="uk">Ukraina</option>
+            <option value="el">Yunani</option>
+          </select>
+        </div>
+      </div>
+      <div class="dev-flags mt-3">
+        <label><input type="checkbox" data-opt-lower checked /> huruf kecil semua (lowercase)</label>
+        <label><input type="checkbox" data-opt-numbers checked /> pertahankan angka</label>
+      </div>
+      <div class="dev-field mt-3">
+        <label class="dev-field-label" for="slug-stop">Stop words (satu per baris — dibuang dari slug)</label>
+        <textarea id="slug-stop" data-opt-stop class="text-decode-area" rows="4"></textarea>
+      </div>
+    </section>
+    <section aria-label="Hasil tiga mode">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil · 3 Mode Dibandingkan</span>
+        <span data-slug-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Siap</span></span>
+      </div>
+      <div class="slug-modes">
+        <article class="sec-card slug-mode" aria-label="Mode NFKD">
+          <h3 class="sec-findings-head">Mode 1 · NFKD (bawaan browser)</h3>
+          <p class="dev-pane-meta">Unicode NFKD + buang tanda diakritik. Cepat dan tanpa pustaka, tetapi ø/ß/đ tidak terurai dan <strong>hilang</strong>.</p>
+          <div data-result-nfkd><p class="sec-empty">Belum ada input.</p></div>
+        </article>
+        <article class="sec-card slug-mode" aria-label="Mode transliterasi">
+          <h3 class="sec-findings-head">Mode 2 · Transliterasi (slugify)</h3>
+          <p class="dev-pane-meta">Peta karakter Latin lengkap + locale. Skrip non-Latin (Mandarin, Arab) tidak didukung slugify dan dilaporkan sebagai hilang.</p>
+          <div data-result-slugify><p class="sec-empty">Belum ada input.</p></div>
+          <div class="dev-actions">
+            <button type="button" class="btn btn-ghost text-sm" data-full-btn>Aktifkan mode penuh (transliteration)</button>
+          </div>
+          <div data-result-full></div>
+        </article>
+        <article class="sec-card slug-mode" aria-label="Mode Unicode">
+          <h3 class="sec-findings-head">Mode 3 · Unicode (gaya WordPress)</h3>
+          <p class="dev-pane-meta">Huruf semua skrip dipertahankan apa adanya, lalu URL di-percent-encode. Inilah perilaku WordPress: karakter tidak dibuang, tetapi URL menjadi panjang dan kurang terbaca.</p>
+          <div data-result-unicode><p class="sec-empty">Belum ada input.</p></div>
+        </article>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, setStatus, h } from '../../lib/text-pipeline/render';
+  import { renderNotices } from '../../lib/text-pipeline/workspace';
+  import { slugNfkd, slugViaSlugify, slugViaTransliteration, slugUnicode, DEFAULT_STOP_WORDS } from '../../lib/text-pipeline/slug';
+  import type { SlugOptions } from '../../lib/text-pipeline/slug';
+
+  const EXAMPLES: Record<string, string> = {
+    de: 'Straße & Müller — Grüße aus München',
+    zh: '你好世界',
+    ar: 'مرحبا بالعالم',
+    ru: 'Привет мир',
+    mix: 'Café Øresund — Đakovo 2026!',
+  };
+
+  function initSlug() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="slug-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-slug-status]')!;
+    const notices = root.querySelector<HTMLUListElement>('[data-slug-notices]')!;
+    const outNfkd = root.querySelector<HTMLElement>('[data-result-nfkd]')!;
+    const outSlugify = root.querySelector<HTMLElement>('[data-result-slugify]')!;
+    const outUnicode = root.querySelector<HTMLElement>('[data-result-unicode]')!;
+    const outFull = root.querySelector<HTMLElement>('[data-result-full]')!;
+    const fullBtn = root.querySelector<HTMLButtonElement>('[data-full-btn]')!;
+    const stopArea = root.querySelector<HTMLTextAreaElement>('[data-opt-stop]')!;
+    stopArea.value = [...DEFAULT_STOP_WORDS].join('\n');
+
+    let input = '';
+    let slugifyFn: ((s: string, o?: unknown) => string) | null = null;
+    let slugifyLoading: Promise<void> | null = null;
+    let translitFn: ((s: string, o?: unknown) => string) | null = null;
+    let fullEnabled = false;
+
+    function currentOpts(): SlugOptions {
+      const stop = new Set(stopArea.value.split('\n').map((s) => s.trim().toLowerCase()).filter(Boolean));
+      return {
+        separator: (root!.querySelector<HTMLSelectElement>('[data-opt-sep]')!.value as '-' | '_'),
+        lowercase: root!.querySelector<HTMLInputElement>('[data-opt-lower]')!.checked,
+        maxLength: Math.max(0, Number(root!.querySelector<HTMLInputElement>('[data-opt-max]')!.value) || 0),
+        stopWords: stop,
+        keepNumbers: root!.querySelector<HTMLInputElement>('[data-opt-numbers]')!.checked,
+      };
+    }
+
+    function renderMode(container: HTMLElement, slug: string, encoded: string | null, dropped: string[]) {
+      container.replaceChildren();
+      if (!input) {
+        emptyState(container, 'Belum ada input.');
+        return;
+      }
+      const pre = h('pre', 'text-result-pre slug-out', slug || '(slug kosong — semua karakter hilang)');
+      container.appendChild(pre);
+      const actions = h('div', 'dev-actions');
+      const copyBtn = h('button', 'btn btn-ghost text-sm', 'Salin slug') as HTMLButtonElement;
+      copyBtn.type = 'button';
+      copyBtn.addEventListener('click', async () => {
+        const ok = await copyText(slug);
+        copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+        setTimeout(() => { copyBtn.textContent = 'Salin slug'; }, 1500);
+      });
+      actions.appendChild(copyBtn);
+      container.appendChild(actions);
+      const shown = encoded ?? slug;
+      container.appendChild(h('p', 'slug-url', `Pratinjau URL: https://situs.id/artikel/${shown || '…'}`));
+      if (dropped.length > 0) {
+        const chips = h('div', 'sec-chips');
+        chips.appendChild(h('span', 'sec-findings-head', 'Karakter hilang:'));
+        for (const ch of dropped) {
+          const cp = 'U+' + (ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
+          chips.appendChild(h('span', 'slug-drop-chip', `${ch === ' ' ? '␣' : ch} (${cp})`));
+        }
+        container.appendChild(chips);
+      }
+    }
+
+    async function ensureSlugify(): Promise<void> {
+      if (slugifyFn) return;
+      if (!slugifyLoading) {
+        slugifyLoading = (async () => {
+          const mod = await import('slugify');
+          slugifyFn = ((mod as unknown as { default: unknown }).default ?? mod) as (s: string, o?: unknown) => string;
+        })();
+      }
+      await slugifyLoading;
+    }
+
+    async function render() {
+      const opts = currentOpts();
+      renderNotices(notices, []);
+      if (!input) {
+        for (const c of [outNfkd, outSlugify, outUnicode]) emptyState(c, 'Belum ada input.');
+        outFull.replaceChildren();
+        setStatus(status, 'idle', 'Siap');
+        return;
+      }
+      const n = slugNfkd(input, opts);
+      renderMode(outNfkd, n.slug, null, n.dropped);
+      const u = slugUnicode(input, opts);
+      renderMode(outUnicode, u.slug, u.encoded, []);
+      setStatus(status, 'idle', 'Memuat slugify…');
+      try {
+        await ensureSlugify();
+        const locale = root!.querySelector<HTMLSelectElement>('[data-opt-locale]')!.value;
+        const s = slugViaSlugify(input, slugifyFn!, opts, locale);
+        renderMode(outSlugify, s.slug, null, s.dropped);
+        setStatus(status, 'ok', 'Tiga mode terhitung');
+      } catch {
+        emptyState(outSlugify, 'Pustaka slugify gagal dimuat.');
+        setStatus(status, 'err', 'slugify gagal dimuat');
+      }
+      if (fullEnabled && translitFn) {
+        const t = slugViaTransliteration(input, translitFn, opts);
+        renderMode(outFull, t.slug, null, t.dropped);
+      }
+    }
+
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: '',
+      fileAccept: '.txt,text/plain',
+      onInput: (raw) => {
+        input = raw.replace(/[\r\n]+/g, ' ').trim();
+        void render();
+      },
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-slug-example]').forEach((b) => {
+      b.addEventListener('click', () => pane.setValue(EXAMPLES[b.dataset.slugExample!] ?? ''));
+    });
+    for (const sel of ['[data-opt-sep]', '[data-opt-max]', '[data-opt-locale]', '[data-opt-lower]', '[data-opt-numbers]', '[data-opt-stop]']) {
+      root.querySelector(sel)!.addEventListener('input', () => void render());
+      root.querySelector(sel)!.addEventListener('change', () => void render());
+    }
+    fullBtn.addEventListener('click', async () => {
+      fullBtn.disabled = true;
+      fullBtn.textContent = 'Memuat transliteration…';
+      try {
+        const mod = await import('transliteration');
+        translitFn = (mod as unknown as { transliterate: (s: string, o?: unknown) => string }).transliterate;
+        fullEnabled = true;
+        fullBtn.textContent = 'Mode penuh aktif ✓';
+        await render();
+      } catch {
+        fullBtn.textContent = 'Gagal memuat — coba lagi';
+        fullBtn.disabled = false;
+      }
+    });
+    void render();
+  }
+  initSlug();
+  document.addEventListener('astro:page-load', initSlug);
+</script>

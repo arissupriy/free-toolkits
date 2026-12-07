@@ -1,0 +1,165 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import StatsStrip from '../text/StatsStrip.astro';
+---
+<div data-text-tool="case-converter">
+  <div class="dev-grid">
+    <section aria-label="Teks sumber dan opsi">
+      <div class="mt-0">
+        <CodePane id="cc-input" label="Teks sumber" placeholder="Ketik atau tempel teks — semua mode diperbarui langsung" rows={10} />
+        <ul class="text-notices" data-notices hidden></ul>
+      </div>
+      <div class="dev-field mt-3">
+        <label class="dev-field-label" for="cc-locale">Locale huruf</label>
+        <select id="cc-locale" data-locale class="field-select">
+          <option value="" selected>Umum (Unicode default)</option>
+          <option value="tr">Turki (i → İ, I → ı)</option>
+          <option value="az">Azerbaijan (aturan sama seperti Turki)</option>
+          <option value="de">Jerman</option>
+          <option value="el">Yunani</option>
+          <option value="lt">Lituania</option>
+        </select>
+        <p class="dev-pane-meta">Pemetaan huruf memakai pemetaan kasus <em>full</em> Unicode dari JavaScript — termasuk ß → SS dan sigma akhir kata Yunani (ΟΔΟΣ → οδος). Locale hanya mengubah pasangan i/I bertitik pada bahasa yang memang membedakannya.</p>
+      </div>
+      <div class="dev-field mt-3">
+        <label class="dev-field-label" for="cc-title-style">Gaya Title Case</label>
+        <select id="cc-title-style" data-title-style class="field-select">
+          <option value="simple" selected>Sederhana — semua kata dikapitalkan</option>
+          <option value="editorial">Editorial — kata kecil tetap kecil di tengah judul</option>
+        </select>
+        <p class="dev-pane-meta">Gaya Editorial memakai daftar kata kecil <em>milik tool ini</em> (the, of, dan, ke, di, …) dan selalu mengkapitalkan kata pertama &amp; terakhir. Ini bukan pedoman resmi AP/Chicago — tool ini tidak mengklaim mengikuti keduanya.</p>
+      </div>
+      <section class="sec-card mt-3" aria-label="Token kata hasil pemisahan">
+        <h3 class="sec-findings-head">Token kata (dasar mode identifier)</h3>
+        <div data-tokens><p class="sec-empty">Belum ada teks — mode camelCase, snake_case, dan kawan-kawan dibangun dari token ini.</p></div>
+        <p class="dev-pane-meta">Pemisah mengenali batas huruf↔angka, huruf kecil→Besar, dan akronim→kata (HTTPResponse → HTTP + Response). Angka menempel pada token sebelumnya.</p>
+      </section>
+      <p class="text-warn mt-3">Title Case dan Sentence case bekerja mekanis per kata — nama seperti <strong>McDonald</strong>, <strong>iPhone</strong>, atau <strong>eBay</strong> akan ikut berubah (McDonald → Mcdonald pada Title Sederhana). Periksa kembali nama diri pada hasil sebelum memakai.</p>
+    </section>
+    <section aria-label="Hasil semua mode">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil — 12 mode</span>
+        <span data-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <StatsStrip />
+      <div data-results><p class="sec-empty">Belum ada hasil.</p></div>
+    </section>
+  </div>
+</div>
+<script>
+  import { prepareInput, renderNotices } from '../../lib/text-pipeline/workspace';
+  import { h, emptyState, setStatus, renderStats, copyButton } from '../../lib/text-pipeline/render';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { debounceMsFor } from '../../lib/text-pipeline/client';
+  import { splitWords, convertCase } from '../../lib/text-pipeline/case-convert';
+  import type { CaseMode, CaseOptions } from '../../lib/text-pipeline/case-convert';
+
+  const MODES: Array<{ id: CaseMode; label: string; hint: string }> = [
+    { id: 'upper', label: 'UPPERCASE', hint: 'semua huruf besar' },
+    { id: 'lower', label: 'lowercase', hint: 'semua huruf kecil' },
+    { id: 'title', label: 'Title Case', hint: 'setiap kata dikapitalkan (gaya mengikuti opsi)' },
+    { id: 'sentence', label: 'Sentence case', hint: 'kapital di awal kalimat saja' },
+    { id: 'camel', label: 'camelCase', hint: 'identifier Java/JavaScript' },
+    { id: 'pascal', label: 'PascalCase', hint: 'nama kelas/komponen' },
+    { id: 'snake', label: 'snake_case', hint: 'identifier Python/Ruby' },
+    { id: 'constant', label: 'CONSTANT_CASE', hint: 'nama konstanta' },
+    { id: 'kebab', label: 'kebab-case', hint: 'slug URL & CSS' },
+    { id: 'dot', label: 'dot.case', hint: 'kunci konfigurasi' },
+    { id: 'path', label: 'path/case', hint: 'segmen rute/berkas' },
+    { id: 'invert', label: 'iNVERT cASE', hint: 'huruf besar/kecil dibalik per karakter' },
+  ];
+  const SAMPLE = 'HTTPResponse handler untuk userProfile lama';
+
+  function initCaseConverter() {
+    const root = document.querySelector<HTMLElement>('[data-text-tool="case-converter"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const notices = root.querySelector<HTMLElement>('[data-notices]')!;
+    const stats = root.querySelector<HTMLElement>('[data-stats]')!;
+    const localeSel = root.querySelector<HTMLSelectElement>('[data-locale]')!;
+    const titleSel = root.querySelector<HTMLSelectElement>('[data-title-style]')!;
+    const tokensBox = root.querySelector<HTMLElement>('[data-tokens]')!;
+    const resultsBox = root.querySelector<HTMLElement>('[data-results]')!;
+    let lastText = '';
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function opts(): CaseOptions {
+      return {
+        locale: localeSel.value as CaseOptions['locale'],
+        titleStyle: titleSel.value as CaseOptions['titleStyle'],
+      };
+    }
+
+    function render() {
+      if (!lastText) return;
+      const o = opts();
+      const tokens = splitWords(lastText);
+      setStatus(status, 'ok', `${tokens.length.toLocaleString('id-ID')} token kata`);
+      renderStats(stats, [
+        ['Token kata', tokens.length.toLocaleString('id-ID')],
+        ['Karakter', [...lastText].length.toLocaleString('id-ID')],
+        ['Mode', '12'],
+      ]);
+      tokensBox.replaceChildren();
+      if (tokens.length === 0) {
+        emptyState(tokensBox, 'Tidak ada token kata pada teks ini.');
+      } else {
+        const wrap = h('div', 'text-examples');
+        for (const t of tokens) wrap.appendChild(h('span', 'text-item-count', t));
+        tokensBox.appendChild(wrap);
+      }
+      resultsBox.replaceChildren();
+      const list = h('div', 'text-case-list');
+      for (const mode of MODES) {
+        const value = convertCase(lastText, mode.id, o);
+        const card = h('section', 'sec-card text-case-card');
+        const head = h('div', 'text-case-head');
+        head.appendChild(h('h3', 'sec-findings-head', mode.label));
+        head.appendChild(copyButton(value));
+        card.appendChild(head);
+        card.appendChild(h('p', 'dev-pane-meta', mode.hint));
+        card.appendChild(h('pre', 'text-result-pre text-case-pre', value));
+        list.appendChild(card);
+      }
+      resultsBox.appendChild(list);
+    }
+
+    function schedule() {
+      if (timer) clearTimeout(timer);
+      if (!lastText) return;
+      const ms = debounceMsFor(new TextEncoder().encode(lastText).length);
+      if (ms === null) {
+        setStatus(status, 'idle', 'Input besar (>2 MB) — hasil diperbarui saat opsi berubah / tombol contoh diklik.');
+        render();
+        return;
+      }
+      timer = setTimeout(render, ms);
+    }
+
+    function onInput(raw: string) {
+      const prep = prepareInput(raw, 'normalize');
+      lastText = prep.text;
+      renderNotices(notices, prep.notices);
+      if (!prep.text) {
+        if (timer) clearTimeout(timer);
+        setStatus(status, 'idle', 'Menunggu input');
+        renderStats(stats, []);
+        emptyState(tokensBox, 'Belum ada teks.');
+        emptyState(resultsBox, 'Belum ada hasil.');
+        return;
+      }
+      schedule();
+    }
+
+    localeSel.addEventListener('change', render);
+    titleSel.addEventListener('change', render);
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      fileAccept: '.txt,.md,text/plain',
+      onInput,
+    });
+  }
+  initCaseConverter();
+  document.addEventListener('astro:page-load', initCaseConverter);
+</script>
