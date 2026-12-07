@@ -22,7 +22,7 @@ STOP + eskalasi, jangan longgarkan gerbang sendiri.
 - [x] scripts/build-wasm.mjs: asersi ukuran Brotli sec-lite (target ≤450 KB, keras ≤550 KB)
 - [x] src/workers/sec-lite-worker.ts (wasm_exec_tinygo.js) + src/lib/sec-pipeline/ (types, client: lazy + ekspor JSON/MD/CSV) + src/components/security/: AuditScoreCard + FindingsList + ExportReportBar (.astro + TS, tanpa React)
 - [x] Registry + shell: kategori "Audit Keamanan Defensif & AppSec" (slug audit-keamanan-defensif-appsec), gradien + CATEGORY_INTROS, glyph + TOOL_GRADIENTS (audit 5 pasang berbeda), indeks search
-- [x] docs/plans/MASTER-150-TOOLS.md: status tool SEC-1 menjadi "selesai" setelah verifikasi
+- [x] docs/plans/MASTER-171-TOOLS.md: status tool SEC-1 menjadi "selesai" setelah verifikasi
 - [x] #151 HTTP Security Headers Auditor & Grader (X-XSS-Protection absen/0 → PASS/INFO; 1/mode=block → WARNING; CORP/COOP/COEP, Permissions-Policy, Referrer-Policy, nosniff, HSTS, CSP; deteksi Server/X-Powered-By; Score Card A+–F + fix _headers/Nginx)
 - [x] #152 CSP Evaluator & Bypass Checker (Tier-3 JS, csp_evaluator 1.1.8; Directive Tree; bypass JSONP/Angular/unsafe-inline + saran nonce)
 - [x] #154 Set-Cookie Security Flag Auditor (RFC 6265bis; Secure, HttpOnly, SameSite, __Host-/__Secure-; Flag Matrix)

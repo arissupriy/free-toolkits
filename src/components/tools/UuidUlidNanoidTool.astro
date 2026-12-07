@@ -1,0 +1,185 @@
+---
+---
+<div data-crypto-tool="uuid-ulid-nanoid-generator">
+  <div class="dev-grid">
+    <section aria-label="Jenis ID dan jumlah">
+      <div class="dev-field">
+        <span class="dev-seg" role="group" aria-label="Jenis ID">
+          <button type="button" class="dev-seg-btn" id="uuid-kind-uuid4" aria-pressed="true">UUID v4</button>
+          <button type="button" class="dev-seg-btn" id="uuid-kind-uuid7" aria-pressed="false">UUID v7</button>
+          <button type="button" class="dev-seg-btn" id="uuid-kind-ulid" aria-pressed="false">ULID</button>
+          <button type="button" class="dev-seg-btn" id="uuid-kind-nanoid" aria-pressed="false">NanoID</button>
+        </span>
+      </div>
+      <div class="dev-field mt-3">
+        <label>Jumlah (1–10.000)
+          <input id="uuid-count" type="number" class="field-input" value="100" min="1" max="10000" step="1" aria-label="Jumlah ID" />
+        </label>
+      </div>
+      <div class="dev-field mt-3" id="uuid-nanoid-fields" hidden>
+        <label>Panjang NanoID (1–128)
+          <input id="uuid-nanoid-length" type="number" class="field-input" value="21" min="1" max="128" step="1" aria-label="Panjang NanoID" />
+        </label>
+        <label>Alfabet kustom NanoID
+          <input id="uuid-nanoid-alphabet" type="text" class="field-input" value="_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" aria-label="Alfabet NanoID" />
+        </label>
+      </div>
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-primary" id="uuid-generate">Buat</button>
+      </div>
+      <p class="dev-pane-meta">UUID v7 monotonik hanya dijamin dalam satu batch ini — jangan janjikan urutan lintas proses. UUID, ULID, dan NanoID <strong>bukan rahasia</strong> dan <strong>bukan token autentikasi</strong> — jangan dipakai sebagai password atau secret. Alfabet NanoID yang terlalu kecil menurunkan entropi per karakter.</p>
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="uuid-copy-all" hidden>Salin semua</button>
+        <button type="button" class="btn btn-ghost text-sm" id="uuid-download-txt" hidden>Unduh .txt</button>
+        <button type="button" class="btn btn-ghost text-sm" id="uuid-download-json" hidden>Unduh .json</button>
+        <button type="button" class="btn btn-ghost text-sm" id="uuid-download-csv" hidden>Unduh .csv</button>
+      </div>
+    </section>
+    <section aria-label="Hasil ID">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="uuid-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Belum dibuat</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Daftar ID">
+          <h3 class="sec-findings-head"><span data-id-count>0 ID</span> · <span data-id-dup>0 duplikat</span></h3>
+          <div data-id-list><p class="sec-empty">Belum ada ID — pilih jenis, atur jumlah, lalu klik Buat.</p></div>
+          <div class="mt-3">
+            <button type="button" class="btn btn-ghost text-sm" id="uuid-show-more" hidden>Tampilkan 100 lagi</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { runCryptoJob, downloadText, formatMs } from '../../lib/crypto-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import type { CryptoJobResponse, UuidResult } from '../../lib/crypto-pipeline/types';
+
+  const PAGE_SIZE = 100;
+
+  function initUuidBulk() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="uuid-ulid-nanoid-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#uuid-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const listBox = root.querySelector<HTMLElement>('[data-id-list]')!;
+    const countLabel = root.querySelector<HTMLElement>('[data-id-count]')!;
+    const dupLabel = root.querySelector<HTMLElement>('[data-id-dup]')!;
+    const countInput = root.querySelector<HTMLInputElement>('#uuid-count')!;
+    const nanoidFields = root.querySelector<HTMLElement>('#uuid-nanoid-fields')!;
+    const nanoidLength = root.querySelector<HTMLInputElement>('#uuid-nanoid-length')!;
+    const nanoidAlphabet = root.querySelector<HTMLInputElement>('#uuid-nanoid-alphabet')!;
+    const genBtn = root.querySelector<HTMLButtonElement>('#uuid-generate')!;
+    const copyAllBtn = root.querySelector<HTMLButtonElement>('#uuid-copy-all')!;
+    const dlTxtBtn = root.querySelector<HTMLButtonElement>('#uuid-download-txt')!;
+    const dlJsonBtn = root.querySelector<HTMLButtonElement>('#uuid-download-json')!;
+    const dlCsvBtn = root.querySelector<HTMLButtonElement>('#uuid-download-csv')!;
+    const showMoreBtn = root.querySelector<HTMLButtonElement>('#uuid-show-more')!;
+    const kindBtns = {
+      uuid4: root.querySelector<HTMLButtonElement>('#uuid-kind-uuid4')!,
+      uuid7: root.querySelector<HTMLButtonElement>('#uuid-kind-uuid7')!,
+      ulid: root.querySelector<HTMLButtonElement>('#uuid-kind-ulid')!,
+      nanoid: root.querySelector<HTMLButtonElement>('#uuid-kind-nanoid')!,
+    } as const;
+    let kind: keyof typeof kindBtns = 'uuid4';
+    let ids: string[] = [];
+    let shown = 0;
+
+    function setStatus(state: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${state === 'ok' ? ' dev-status-ok' : state === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function setKind(k: keyof typeof kindBtns) {
+      kind = k;
+      for (const [key, btn] of Object.entries(kindBtns)) {
+        btn.setAttribute('aria-pressed', String(key === k));
+      }
+      nanoidFields.hidden = k !== 'nanoid';
+    }
+    function renderList() {
+      // Virtualisasi sederhana: jangan render 10.000 baris DOM sekaligus.
+      const frag = document.createDocumentFragment();
+      const end = Math.min(shown, ids.length);
+      for (let i = 0; i < end; i++) {
+        const row = document.createElement('div');
+        row.className = 'sec-tree-row';
+        const code = document.createElement('code');
+        code.className = 'sec-tree-vals';
+        code.textContent = ids[i];
+        row.appendChild(code);
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-sm sec-copy';
+        copyBtn.textContent = 'Salin';
+        const value = ids[i];
+        copyBtn.addEventListener('click', async () => {
+          const ok = await copyText(value);
+          copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+          setTimeout(() => { copyBtn.textContent = 'Salin'; }, 1500);
+        });
+        row.appendChild(copyBtn);
+        frag.appendChild(row);
+      }
+      listBox.replaceChildren(frag);
+      showMoreBtn.hidden = shown >= ids.length;
+      showMoreBtn.textContent = `Tampilkan ${Math.min(PAGE_SIZE, ids.length - shown)} lagi (${shown}/${ids.length})`;
+      countLabel.textContent = `${ids.length.toLocaleString('id-ID')} ID`;
+    }
+    function onResult(res: CryptoJobResponse) {
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal membuat ID.');
+        listBox.replaceChildren();
+        const p = document.createElement('p');
+        p.className = 'sec-empty';
+        p.textContent = res.message ?? 'Gagal membuat ID.';
+        listBox.appendChild(p);
+        return;
+      }
+      const data = res.data as UuidResult;
+      ids = data.ids;
+      shown = Math.min(PAGE_SIZE, ids.length);
+      dupLabel.textContent = `${data.duplicates} duplikat dari ${data.count.toLocaleString('id-ID')}`;
+      setStatus('ok', `${data.count.toLocaleString('id-ID')} ${data.kind} dibuat · ${formatMs(res.elapsedMs ?? 0)}`);
+      for (const btn of [copyAllBtn, dlTxtBtn, dlJsonBtn, dlCsvBtn]) btn.hidden = false;
+      renderList();
+    }
+    async function generate() {
+      const count = Number(countInput.value);
+      if (!Number.isInteger(count) || count < 1 || count > 10000) {
+        setStatus('err', 'Jumlah harus bilangan bulat 1–10.000.');
+        return;
+      }
+      genBtn.disabled = true;
+      setStatus('idle', 'Membuat…');
+      const res = await runCryptoJob('uuid-bulk', '', {
+        kind,
+        count: String(count),
+        nanoidLength: nanoidLength.value,
+        nanoidAlphabet: nanoidAlphabet.value,
+      });
+      genBtn.disabled = false;
+      onResult(res);
+    }
+    for (const [key, btn] of Object.entries(kindBtns)) {
+      btn.addEventListener('click', () => setKind(key as keyof typeof kindBtns));
+    }
+    genBtn.addEventListener('click', () => void generate());
+    showMoreBtn.addEventListener('click', () => {
+      shown = Math.min(shown + PAGE_SIZE, ids.length);
+      renderList();
+    });
+    copyAllBtn.addEventListener('click', async () => {
+      const ok = await copyText(ids.join('\n'));
+      copyAllBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { copyAllBtn.textContent = 'Salin semua'; }, 1500);
+    });
+    dlTxtBtn.addEventListener('click', () => downloadText(`id-${kind}.txt`, ids.join('\n')));
+    dlJsonBtn.addEventListener('click', () => downloadText(`id-${kind}.json`, JSON.stringify(ids, null, 2), 'application/json'));
+    dlCsvBtn.addEventListener('click', () => downloadText(`id-${kind}.csv`, `id\n${ids.join('\n')}`, 'text/csv'));
+  }
+  initUuidBulk();
+  document.addEventListener('astro:page-load', initUuidBulk);
+</script>

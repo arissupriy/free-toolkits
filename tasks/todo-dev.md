@@ -17,7 +17,7 @@ verifikasi ulang di awal tiap sprint sebelum pin.
 - [x] src/workers/dev-lite-worker.ts (wasm_exec_tinygo.js) + src/lib/dev-pipeline/ (types, client: lazy pool + stale-job discard + debounce)
 - [x] src/components/dev/: CodePane + DiagnosticsPanel (.astro + TS, tanpa React)
 - [x] Registry + shell: kategori "Developer, Kode & Format Data" (slug developer-kode-format-data), gradien + CATEGORY_INTROS, glyph + TOOL_GRADIENTS (audit 5 pasang berbeda), indeks search
-- [x] docs/plans/MASTER-150-TOOLS.md: kolom engine #36–#55 disesuaikan pemetaan 3-tier konsep
+- [x] docs/plans/MASTER-171-TOOLS.md: kolom engine #36–#55 disesuaikan pemetaan 3-tier konsep
 - [x] #36 JSON Formatter/Validator/Minifier (MIGRASI dari wasm/tools/json-format/ Go 4,12 MiB → dev-lite; toggle duplicate keys default ketat; DiagnosticsPanel baris/kolom; hapus modul lama hanya setelah regresi hijau)
 - [x] #37 JSONPath Tester (RFC 9535, SelectLocated → nilai + normalized path)
 - [x] #42 JSON → Go Struct (Type Inference AST, array-union, *string/omitempty, sanitasi identifier)

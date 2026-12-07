@@ -152,7 +152,7 @@ KEDUANYA NYATA, dan klaim konsep benar.**
    `Uint8Array` di atas 512 KB. Glue wasm TIDAK BOLEH dicampur:
    dev-lite memakai `wasm_exec_tinygo.js`, dev-schema memakai
    `wasm_exec_go.js` (keduanya sudah ada di `public/wasm/`).
-10. **Kolom engine `docs/plans/MASTER-150-TOOLS.md` untuk #36–#55 sudah
+10. **Kolom engine `docs/plans/MASTER-171-TOOLS.md` untuk #36–#55 sudah
     kedaluwarsa.** Master plan lama menandai #38 YAML, #45 SQL, #50 JWT
     sebagai TinyGo dan #52 Entities sebagai JS — pemetaan 3-tier konsep
     §2/§4 (yang menjadi acuan) berbeda: #38 Tier 2 Go, #45 Tier 3 JS,

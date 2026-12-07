@@ -1,0 +1,211 @@
+---
+import CodePane from '../dev/CodePane.astro';
+import SecretViewer from '../crypto/SecretViewer.astro';
+import VerdictCard from '../crypto/VerdictCard.astro';
+---
+<div data-crypto-tool="hmac-generator">
+  <div class="dev-grid">
+    <section aria-label="Pesan dan kunci HMAC">
+      <CodePane id="hmac-input" label="Pesan" placeholder="Tempel pesan — contoh: Hi There" rows={8} />
+      <div class="dev-field mt-3">
+        <label>Kunci HMAC
+          <input id="hmac-key" type="password" data-secret class="field-input" placeholder="Tempel kunci, atau buat kunci acak" aria-label="Kunci HMAC" autocomplete="off" />
+        </label>
+        <button type="button" class="btn btn-ghost text-sm" id="hmac-key-toggle" aria-label="Tampilkan atau sembunyikan kunci">Tampilkan kunci</button>
+        <button type="button" class="btn btn-ghost text-sm" id="hmac-key-random">Buat kunci acak (32 byte)</button>
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Mode">
+          <button type="button" class="dev-seg-btn" id="hmac-mode-generate" aria-pressed="true">Buat HMAC</button>
+          <button type="button" class="dev-seg-btn" id="hmac-mode-verify" aria-pressed="false">Verifikasi</button>
+        </span>
+        <label>Algoritma
+          <select id="hmac-algorithm" class="field-select" aria-label="Algoritma HMAC">
+            <option value="sha256" selected>HMAC-SHA-256</option>
+            <option value="sha384">HMAC-SHA-384</option>
+            <option value="sha512">HMAC-SHA-512</option>
+            <option value="sha3-256">HMAC-SHA-3 256</option>
+            <option value="sha3-512">HMAC-SHA-3 512</option>
+            <option value="sha1">HMAC-SHA-1 (Lawas)</option>
+          </select>
+        </label>
+        <label>Format kunci
+          <select id="hmac-key-format" class="field-select" aria-label="Format kunci">
+            <option value="text" selected>Teks</option>
+            <option value="hex">Hex</option>
+            <option value="base64">Base64</option>
+          </select>
+        </label>
+      </div>
+      <div class="dev-field mt-3" id="hmac-verify-field" hidden>
+        <label>HMAC yang diharapkan
+          <input id="hmac-expected" type="text" class="field-input" placeholder="Tempel HMAC hex atau Base64 untuk diverifikasi" aria-label="HMAC yang diharapkan" />
+        </label>
+      </div>
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="hmac-rfc-sample">Contoh vektor RFC 4231</button>
+      </div>
+      <p class="dev-pane-meta">HMAC membuktikan "pemegang kunci yang sama membuat pesan ini", bukan identitas pengirim. HMAC-SHA-1 hanya untuk verifikasi sistem lama. Kunci tidak pernah disimpan atau di-log.</p>
+      <button id="hmac-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil HMAC">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil HMAC</span>
+        <span id="hmac-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <SecretViewer label="Kunci acak yang dibuat" />
+        <VerdictCard idleTitle="Belum ada verifikasi" idleNote="Pilih mode Verifikasi dan tempel HMAC yang diharapkan." />
+        <section class="sec-card" aria-label="Nilai HMAC">
+          <h3 class="sec-findings-head">Nilai HMAC</h3>
+          <div data-hmac-result><p class="sec-empty">Belum ada HMAC — isi pesan dan kunci.</p></div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoRunner, createCryptoLivePipe, runCryptoJob, formatMs } from '../../lib/crypto-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderHmacResult, setVerdict, emptyState, bindSecretViewer, repaintSecretViewer, clearSecretsOnNavigate } from '../../lib/crypto-pipeline/render';
+  import type { CryptoJobResponse, HmacResult } from '../../lib/crypto-pipeline/types';
+
+  const SAMPLE_MESSAGE = 'Hi There';
+  // Kunci RFC 4231 kasus 1: 20 byte 0x0b (hex).
+  const RFC_KEY_HEX = '0b'.repeat(20);
+
+  function initHmacGenerator() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="hmac-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#hmac-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const resultBox = root.querySelector<HTMLElement>('[data-hmac-result]')!;
+    const verdictCard = root.querySelector<HTMLElement>('[data-verdict-card]')!;
+    const secretBox = root.querySelector<HTMLElement>('[data-secret-viewer]')!;
+    const keyInput = root.querySelector<HTMLInputElement>('#hmac-key')!;
+    const keyToggle = root.querySelector<HTMLButtonElement>('#hmac-key-toggle')!;
+    const keyRandomBtn = root.querySelector<HTMLButtonElement>('#hmac-key-random')!;
+    const algoSel = root.querySelector<HTMLSelectElement>('#hmac-algorithm')!;
+    const keyFormatSel = root.querySelector<HTMLSelectElement>('#hmac-key-format')!;
+    const expectedInput = root.querySelector<HTMLInputElement>('#hmac-expected')!;
+    const verifyField = root.querySelector<HTMLElement>('#hmac-verify-field')!;
+    const modeGenBtn = root.querySelector<HTMLButtonElement>('#hmac-mode-generate')!;
+    const modeVerBtn = root.querySelector<HTMLButtonElement>('#hmac-mode-verify')!;
+    const rfcBtn = root.querySelector<HTMLButtonElement>('#hmac-rfc-sample')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#hmac-run-manual')!;
+    let lastInput = '';
+    let mode: 'generate' | 'verify' = 'generate';
+    let lastKeyHex = '';
+
+    const runner = createCryptoRunner();
+    function options() {
+      return {
+        algo: algoSel.value,
+        keyFormat: keyFormatSel.value,
+        key: keyInput.value,
+        mode,
+        expected: expectedInput.value.trim(),
+      };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      emptyState(resultBox, message);
+      setVerdict(verdictCard, 'idle', 'Belum ada verifikasi', 'Pilih mode Verifikasi dan tempel HMAC yang diharapkan.');
+    }
+    function onResult(res: CryptoJobResponse) {
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal menghitung HMAC.');
+        showEmpty(res.message ?? 'Gagal menghitung HMAC.');
+        return;
+      }
+      const data = res.data as HmacResult;
+      setStatus('ok', `HMAC-${data.algo.toUpperCase()} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderHmacResult(resultBox, data);
+      if (typeof data.match === 'boolean') {
+        setVerdict(
+          verdictCard,
+          data.match ? 'match' : 'mismatch',
+          data.match ? 'COCOK — HMAC sama' : 'TIDAK COCOK — HMAC berbeda',
+          data.match
+            ? 'Pesan dan kunci ini menghasilkan HMAC yang sama dengan yang ditempel.'
+            : 'Pesan, kunci, atau HMAC yang ditempel berbeda — periksa ketiganya.',
+        );
+      } else {
+        setVerdict(verdictCard, 'idle', 'Belum ada verifikasi', 'Pilih mode Verifikasi dan tempel HMAC yang diharapkan.');
+      }
+    }
+    const pipe = createCryptoLivePipe({
+      run: (input) => runner.run('hmac', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      if (!input || !keyInput.value) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada HMAC — isi pesan dan kunci.');
+        return;
+      }
+      if (mode === 'verify' && !expectedInput.value.trim()) {
+        setStatus('idle', 'Isi HMAC yang diharapkan untuk verifikasi');
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    function setMode(m: 'generate' | 'verify') {
+      mode = m;
+      modeGenBtn.setAttribute('aria-pressed', String(m === 'generate'));
+      modeVerBtn.setAttribute('aria-pressed', String(m === 'verify'));
+      verifyField.hidden = m !== 'verify';
+      if (lastInput) runText(lastInput);
+    }
+    function rerun() {
+      if (lastInput) runText(lastInput);
+    }
+    keyToggle.addEventListener('click', () => {
+      const show = keyInput.type === 'password';
+      keyInput.type = show ? 'text' : 'password';
+      keyToggle.textContent = show ? 'Sembunyikan kunci' : 'Tampilkan kunci';
+    });
+    keyRandomBtn.addEventListener('click', async () => {
+      setStatus('idle', 'Membuat kunci acak…');
+      const res = await runCryptoJob('hmac-random-key', '', {});
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal membuat kunci acak.');
+        return;
+      }
+      const data = res.data as HmacResult;
+      lastKeyHex = data.keyHex ?? '';
+      keyInput.value = data.keyHex ?? '';
+      keyFormatSel.value = 'hex';
+      repaintSecretViewer(secretBox);
+      setStatus('ok', 'Kunci acak 32 byte dibuat — tersamar di bawah.');
+      rerun();
+    });
+    modeGenBtn.addEventListener('click', () => setMode('generate'));
+    modeVerBtn.addEventListener('click', () => setMode('verify'));
+    rfcBtn.addEventListener('click', () => {
+      pane.setValue(SAMPLE_MESSAGE);
+      keyInput.value = RFC_KEY_HEX;
+      keyFormatSel.value = 'hex';
+      algoSel.value = 'sha256';
+      setMode('generate');
+    });
+    for (const el of [keyInput, algoSel, keyFormatSel, expectedInput]) {
+      el.addEventListener('input', rerun);
+      el.addEventListener('change', rerun);
+    }
+    bindSecretViewer(secretBox, () => lastKeyHex);
+    clearSecretsOnNavigate(root);
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE_MESSAGE,
+      onInput: (v) => { lastInput = v; runText(v); },
+    });
+  }
+  initHmacGenerator();
+  document.addEventListener('astro:page-load', initHmacGenerator);
+</script>

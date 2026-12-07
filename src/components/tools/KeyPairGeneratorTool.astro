@@ -1,0 +1,173 @@
+---
+import SecretViewer from '../crypto/SecretViewer.astro';
+---
+<div data-crypto-tool="key-pair-generator">
+  <div class="dev-grid">
+    <section aria-label="Pilihan algoritma kunci">
+      <div class="dev-field">
+        <label>Algoritma
+          <select id="keygen-algo" class="field-select" aria-label="Algoritma kunci">
+            <option value="ed25519" selected>Ed25519 — disarankan untuk kunci baru</option>
+            <option value="ecdsa-p256">ECDSA P-256 (jalur lawas)</option>
+            <option value="ecdsa-p384">ECDSA P-384 (jalur lawas)</option>
+            <option value="ecdsa-p521">ECDSA P-521 (jalur lawas)</option>
+            <option value="rsa">RSA (jalur lawas)</option>
+          </select>
+        </label>
+        <label data-keygen-bits-wrap hidden>Ukuran RSA
+          <select id="keygen-bits" class="field-select" aria-label="Ukuran kunci RSA">
+            <option value="2048" selected>RSA-2048 — default (jalur lawas)</option>
+            <option value="3072">RSA-3072 (jalur lawas)</option>
+            <option value="4096">RSA-4096 (jalur lawas — lambat, bisa >30 detik)</option>
+          </select>
+        </label>
+      </div>
+      <p class="dev-pane-meta" id="keygen-algo-note">Ed25519 (RFC 8032): kunci publik 32 byte, tanda tangan 64 byte, cepat dan tanpa parameter yang bisa salah pilih. Pilihan default untuk kunci baru.</p>
+      <button type="button" class="btn btn-primary mt-3" id="keygen-run">Buat pasangan kunci</button>
+      <p class="dev-pane-meta"><strong>Jalur lawas:</strong> NIST IR 8547 (final, Okt 2026) mendepresiasi semua algoritma kunci-publik yang rentan kuantum — RSA, ECDSA, dan EdDSA — setelah 2030 dan melarangnya setelah 2035. Untuk kesiapan pasca-kuantum, lihat tool Generator Kunci Post-Quantum (ML-KEM / ML-DSA). Kunci yang dibuat di browser <strong>bukan</strong> pengganti HSM/KMS untuk produksi kritikal.</p>
+      <p class="dev-pane-meta"><strong>Kunci privat ditampilkan sekali di halaman ini, tidak pernah disimpan dan tidak pernah di-log.</strong> Unduh dan simpan di tempat aman, lalu tinggalkan halaman ini agar kunci dibersihkan dari layar.</p>
+    </section>
+    <section aria-label="Hasil pasangan kunci">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Pasangan kunci</span>
+        <span id="keygen-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Belum ada kunci</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Kunci publik">
+          <h3 class="sec-findings-head">Kunci publik (SPKI PEM)</h3>
+          <div data-keygen-public><p class="sec-empty">Belum ada kunci — klik "Buat pasangan kunci".</p></div>
+          <div data-keygen-public-actions hidden>
+            <div class="sec-tree-row">
+              <span class="sec-tree-dir">Sidik jari (blob SSH)</span>
+              <code class="sec-tree-vals crypto-hex" data-keygen-fingerprint>—</code>
+            </div>
+            <div class="sec-tree-row">
+              <span class="sec-tree-dir">OpenSSH authorized_keys</span>
+              <code class="sec-tree-vals crypto-hex" data-keygen-openssh>—</code>
+              <button type="button" class="btn btn-sm sec-copy" id="keygen-copy-openssh">Salin</button>
+            </div>
+            <div class="dev-field mt-3">
+              <button type="button" class="btn btn-sm sec-copy" id="keygen-copy-public">Salin kunci publik</button>
+              <button type="button" class="btn btn-sm sec-copy" id="keygen-download-public">Unduh .pem publik</button>
+            </div>
+          </div>
+        </section>
+        <SecretViewer label="Kunci privat (PKCS#8 PEM) — tampil sekali" />
+        <SecretViewer label="Kunci privat (JWK) — tampil sekali" />
+        <section class="sec-card" aria-label="Kunci publik JWK">
+          <h3 class="sec-findings-head">Kunci publik (JWK)</h3>
+          <div data-keygen-jwk><p class="sec-empty">Belum ada kunci.</p></div>
+          <div class="dev-field mt-3">
+            <button type="button" class="btn btn-sm sec-copy" id="keygen-download-private" disabled>Unduh .pem privat</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoRunner, downloadText, formatMs } from '../../lib/crypto-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, bindSecretViewer, repaintSecretViewer, clearSecretsOnNavigate } from '../../lib/crypto-pipeline/render';
+  import type { CryptoJobResponse, KeygenResult } from '../../lib/crypto-pipeline/types';
+
+  const ALGO_NOTES: Record<string, string> = {
+    'ed25519': 'Ed25519 (RFC 8032): kunci publik 32 byte, tanda tangan 64 byte, cepat dan tanpa parameter yang bisa salah pilih. Pilihan default untuk kunci baru.',
+    'ecdsa-p256': 'ECDSA P-256 (FIPS 186-5): umum di TLS dan JWT (ES256). Jalur lawas — didepresiasi setelah 2030 (IR 8547).',
+    'ecdsa-p384': 'ECDSA P-384 (FIPS 186-5): kurva lebih besar untuk kepatuhan tertentu (ES384). Jalur lawas — didepresiasi setelah 2030 (IR 8547).',
+    'ecdsa-p521': 'ECDSA P-521 (FIPS 186-5): kurva terbesar NIST (ES512). Jalur lawas — didepresiasi setelah 2030 (IR 8547).',
+    'rsa': 'RSA (FIPS 186-5): kompatibilitas paling luas, tetapi kunci besar dan pembuatan kunci lambat. Jalur lawas — didepresiasi setelah 2030, dilarang setelah 2035 (IR 8547). Default 2048; 3072/4096 tersedia sebagai pilihan eksplisit. Terukur di Wasm: RSA-4096 bisa memakan waktu lebih dari 30 detik (pengukuran delta 04-17), jadi bersiaplah menunggu.',
+  };
+
+  function initKeygen() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="key-pair-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = $('#keygen-status');
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const algoSel = $<HTMLSelectElement>('#keygen-algo');
+    const bitsWrap = $('[data-keygen-bits-wrap]');
+    const bitsSel = $<HTMLSelectElement>('#keygen-bits');
+    const note = $('#keygen-algo-note');
+    const runBtn = $<HTMLButtonElement>('#keygen-run');
+    const publicBox = $('[data-keygen-public]');
+    const publicActions = $('[data-keygen-public-actions]');
+    const fingerprintEl = $('[data-keygen-fingerprint]');
+    const opensshEl = $('[data-keygen-openssh]');
+    const jwkBox = $('[data-keygen-jwk]');
+    const downloadPrivateBtn = $<HTMLButtonElement>('#keygen-download-private');
+    const secretBoxes = root.querySelectorAll<HTMLElement>('[data-secret-viewer]');
+    let last: KeygenResult | null = null;
+    const runner = createCryptoRunner();
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function paintAlgo() {
+      bitsWrap.hidden = algoSel.value !== 'rsa';
+      note.textContent = ALGO_NOTES[algoSel.value] ?? '';
+    }
+    function showText(box: HTMLElement, text: string) {
+      box.replaceChildren();
+      const pre = document.createElement('pre');
+      pre.className = 'sec-fix';
+      pre.textContent = text;
+      box.appendChild(pre);
+    }
+    async function run() {
+      const algo = algoSel.value;
+      setStatus('idle', algo === 'rsa' ? 'Membuat kunci RSA di Worker — bisa beberapa detik…' : 'Membuat kunci di Worker…');
+      runBtn.disabled = true;
+      const res: CryptoJobResponse | null = await runner.run('keygen', '', {
+        algo,
+        bits: Number(bitsSel.value),
+      });
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Pembuatan kunci gagal.');
+        emptyState(publicBox, res.message ?? 'Pembuatan kunci gagal.');
+        return;
+      }
+      last = res.data as KeygenResult;
+      const label = last.algo === 'rsa' ? `RSA-${last.bits}` : last.algo === 'ed25519' ? 'Ed25519' : `ECDSA ${last.curve}`;
+      setStatus('ok', `${label} dibuat · ${formatMs(res.elapsedMs ?? 0)} · kunci privat tersamar di bawah`);
+      showText(publicBox, last.publicPem);
+      fingerprintEl.textContent = last.fingerprint;
+      opensshEl.textContent = last.openssh;
+      publicActions.hidden = false;
+      showText(jwkBox, last.publicJwk);
+      downloadPrivateBtn.disabled = false;
+      repaintSecretViewer(secretBoxes[0]);
+      repaintSecretViewer(secretBoxes[1]);
+    }
+    algoSel.addEventListener('change', paintAlgo);
+    runBtn.addEventListener('click', () => void run());
+    $('#keygen-copy-public').addEventListener('click', async (e) => {
+      if (!last) return;
+      const btn = e.currentTarget as HTMLButtonElement;
+      btn.textContent = (await copyText(last.publicPem)) ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { btn.textContent = 'Salin kunci publik'; }, 1500);
+    });
+    $('#keygen-copy-openssh').addEventListener('click', async (e) => {
+      if (!last) return;
+      const btn = e.currentTarget as HTMLButtonElement;
+      btn.textContent = (await copyText(last.openssh)) ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { btn.textContent = 'Salin'; }, 1500);
+    });
+    $('#keygen-download-public').addEventListener('click', () => {
+      if (last) downloadText('kunci-publik.pem', last.publicPem);
+    });
+    downloadPrivateBtn.addEventListener('click', () => {
+      if (last) downloadText('kunci-privat.pem', last.privatePem);
+    });
+    bindSecretViewer(secretBoxes[0], () => last?.privatePem ?? '');
+    bindSecretViewer(secretBoxes[1], () => last?.privateJwk ?? '');
+    clearSecretsOnNavigate(root);
+    paintAlgo();
+  }
+  initKeygen();
+  document.addEventListener('astro:page-load', initKeygen);
+</script>

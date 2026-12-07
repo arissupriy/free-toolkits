@@ -1,7 +1,7 @@
 # Implementation Plan: Kategori 1 — Pengolahan Gambar & Grafik (Tool 1-20)
 
 Source spec: docs/plans/01-image-and-graphics.md (konsep dari Aris, 2026-12-05)
-Master plan: docs/plans/MASTER-150-TOOLS.md
+Master plan: docs/plans/MASTER-171-TOOLS.md
 Task list target: tasks/todo.md (file ini pendampingnya)
 
 ## Overview

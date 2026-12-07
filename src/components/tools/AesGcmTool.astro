@@ -1,0 +1,291 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-crypto-tool="aes-gcm-encryptor">
+  <div class="dev-field">
+    <span class="dev-seg" role="group" aria-label="Mode">
+      <button type="button" class="dev-seg-btn" id="aes-mode-encrypt" aria-pressed="true">Enkripsi</button>
+      <button type="button" class="dev-seg-btn" id="aes-mode-decrypt" aria-pressed="false">Dekripsi</button>
+    </span>
+    <span class="dev-seg" role="group" aria-label="Jenis input">
+      <button type="button" class="dev-seg-btn" id="aes-kind-text" aria-pressed="true">Teks</button>
+      <button type="button" class="dev-seg-btn" id="aes-kind-file" aria-pressed="false">File</button>
+    </span>
+  </div>
+  <div class="dev-grid mt-3">
+    <section aria-label="Input AES-GCM">
+      <div data-aes-text-pane>
+        <CodePane id="aes-input" label="Teks" placeholder="Ketik atau tempel teks — untuk dekripsi, tempel envelope ftk1.…" rows={8} />
+      </div>
+      <div data-aes-file-pane hidden>
+        <div class="dev-field">
+          <button type="button" class="btn btn-ghost text-sm" id="aes-drop">Jatuhkan file di sini, atau klik untuk memilih file (≤25 MB)</button>
+          <input type="file" id="aes-file" hidden tabindex="-1" aria-hidden="true" />
+          <span id="aes-file-meta" class="dev-pane-meta"></span>
+        </div>
+      </div>
+      <div class="dev-field mt-3">
+        <label>Mode kunci
+          <select id="aes-key-mode" class="field-select" aria-label="Mode kunci">
+            <option value="password" selected>Password (PBKDF2-HMAC-SHA-256, 600.000 iterasi)</option>
+            <option value="rawkey">Kunci mentah (hex / Base64)</option>
+          </select>
+        </label>
+      </div>
+      <div data-aes-password-fields>
+        <div class="dev-field mt-3">
+          <label>Password
+            <input id="aes-password" type="password" data-secret class="field-input" placeholder="Password enkripsi" aria-label="Password" autocomplete="off" />
+          </label>
+          <span class="dev-pane-meta" id="aes-password-entropy"></span>
+          <label data-aes-confirm-wrap>Konfirmasi password
+            <input id="aes-password-confirm" type="password" data-secret class="field-input" placeholder="Ulangi password" aria-label="Konfirmasi password" autocomplete="off" />
+          </label>
+        </div>
+      </div>
+      <div class="dev-field mt-3" data-aes-rawkey-field hidden>
+        <label>Kunci mentah (16/24/32 byte, hex atau Base64)
+          <input id="aes-raw-key" type="password" data-secret class="field-input" placeholder="Tempel kunci mentah" aria-label="Kunci mentah" autocomplete="off" />
+        </label>
+      </div>
+      <div class="dev-field mt-3" data-aes-size-field>
+        <label>Ukuran kunci AES
+          <select id="aes-key-size" class="field-select" aria-label="Ukuran kunci AES">
+            <option value="256" selected>AES-256 (disarankan)</option>
+            <option value="192">AES-192</option>
+            <option value="128">AES-128</option>
+          </select>
+        </label>
+      </div>
+      <button type="button" class="btn btn-primary mt-3" id="aes-run">Enkripsi</button>
+      <p class="dev-pane-meta"><strong>Tidak ada pemulihan password.</strong> Password yang hilang berarti data hilang permanen — tidak ada pintu belakang, tidak ada reset. AES-GCM adalah AEAD: satu byte diubah saja, dekripsi gagal total. Password salah dan data rusak sengaja tidak dibedakan.</p>
+    </section>
+    <section aria-label="Hasil AES-GCM">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="aes-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Hasil enkripsi atau dekripsi">
+          <h3 class="sec-findings-head" id="aes-result-title">Envelope ftk1</h3>
+          <div data-aes-result><p class="sec-empty">Belum ada hasil — isi input dan jalankan.</p></div>
+          <div class="dev-field mt-3" data-aes-actions hidden>
+            <button type="button" class="btn btn-sm sec-copy" id="aes-copy">Salin hasil</button>
+            <button type="button" class="btn btn-sm sec-copy" id="aes-download">Unduh hasil</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoRunner, downloadText, downloadBytes, formatBytes, formatMs } from '../../lib/crypto-pipeline/client';
+  import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, clearSecretsOnNavigate } from '../../lib/crypto-pipeline/render';
+  import type { CryptoJobResponse, AesEncryptResult, AesDecryptResult } from '../../lib/crypto-pipeline/types';
+
+  // Estimasi entropi ringan (tanpa zxcvbn): log2(pool^panjang).
+  function entropyBits(pw: string): number {
+    if (!pw) return 0;
+    let pool = 0;
+    if (/[a-z]/.test(pw)) pool += 26;
+    if (/[A-Z]/.test(pw)) pool += 26;
+    if (/[0-9]/.test(pw)) pool += 10;
+    if (/[^a-zA-Z0-9]/.test(pw)) pool += 33;
+    if (pool === 0) return 0;
+    return Math.round(pw.length * Math.log2(pool));
+  }
+
+  function initAesGcm() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="aes-gcm-encryptor"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = $('#aes-status');
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const resultBox = $('[data-aes-result]');
+    const resultTitle = $('#aes-result-title');
+    const actions = $('[data-aes-actions]');
+    const copyBtn = $<HTMLButtonElement>('#aes-copy');
+    const downloadBtn = $<HTMLButtonElement>('#aes-download');
+    const modeEncBtn = $<HTMLButtonElement>('#aes-mode-encrypt');
+    const modeDecBtn = $<HTMLButtonElement>('#aes-mode-decrypt');
+    const kindTextBtn = $<HTMLButtonElement>('#aes-kind-text');
+    const kindFileBtn = $<HTMLButtonElement>('#aes-kind-file');
+    const textPane = $('[data-aes-text-pane]');
+    const filePane = $('[data-aes-file-pane]');
+    const dropBtn = $<HTMLButtonElement>('#aes-drop');
+    const fileInput = $<HTMLInputElement>('#aes-file');
+    const fileMeta = $('#aes-file-meta');
+    const keyModeSel = $<HTMLSelectElement>('#aes-key-mode');
+    const passwordFields = $('[data-aes-password-fields]');
+    const passwordInput = $<HTMLInputElement>('#aes-password');
+    const confirmInput = $<HTMLInputElement>('#aes-password-confirm');
+    const confirmWrap = $('[data-aes-confirm-wrap]');
+    const entropyEl = $('#aes-password-entropy');
+    const rawKeyField = $('[data-aes-rawkey-field]');
+    const rawKeyInput = $<HTMLInputElement>('#aes-raw-key');
+    const sizeField = $('[data-aes-size-field]');
+    const sizeSel = $<HTMLSelectElement>('#aes-key-size');
+    const runBtn = $<HTMLButtonElement>('#aes-run');
+    let mode: 'encrypt' | 'decrypt' = 'encrypt';
+    let kind: 'text' | 'file' = 'text';
+    let lastFile: File | null = null;
+    let lastText = '';
+    let downloadAction: (() => void) | null = null;
+    let copyValue = '';
+    const runner = createCryptoRunner();
+
+    function setStatus(kind2: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind2 === 'ok' ? ' dev-status-ok' : kind2 === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showResultText(text: string) {
+      resultBox.replaceChildren();
+      const pre = document.createElement('pre');
+      pre.className = 'sec-fix';
+      pre.textContent = text;
+      resultBox.appendChild(pre);
+    }
+    function keyOptions(): Record<string, unknown> | null {
+      if (keyModeSel.value === 'rawkey') {
+        if (!rawKeyInput.value.trim()) {
+          setStatus('err', 'Tempel kunci mentah dulu.');
+          return null;
+        }
+        return { keyMode: 'rawkey', rawKey: rawKeyInput.value.trim() };
+      }
+      if (!passwordInput.value) {
+        setStatus('err', 'Isi password dulu.');
+        return null;
+      }
+      if (mode === 'encrypt' && passwordInput.value !== confirmInput.value) {
+        setStatus('err', 'Konfirmasi password tidak sama.');
+        emptyState(resultBox, 'Konfirmasi password tidak sama — periksa kedua kolom password.');
+        return null;
+      }
+      return { keyMode: 'password', password: passwordInput.value, keySize: Number(sizeSel.value) };
+    }
+    function paintMode() {
+      modeEncBtn.setAttribute('aria-pressed', String(mode === 'encrypt'));
+      modeDecBtn.setAttribute('aria-pressed', String(mode === 'decrypt'));
+      kindTextBtn.setAttribute('aria-pressed', String(kind === 'text'));
+      kindFileBtn.setAttribute('aria-pressed', String(kind === 'file'));
+      textPane.hidden = kind !== 'text';
+      filePane.hidden = kind !== 'file';
+      confirmWrap.hidden = mode !== 'encrypt';
+      runBtn.textContent = mode === 'encrypt' ? 'Enkripsi' : 'Dekripsi';
+      resultTitle.textContent = mode === 'encrypt' ? 'Envelope ftk1' : 'Plaintext';
+      emptyState(resultBox, 'Belum ada hasil — isi input dan jalankan.');
+      actions.hidden = true;
+    }
+    function paintKeyMode() {
+      const raw = keyModeSel.value === 'rawkey';
+      passwordFields.hidden = raw;
+      rawKeyField.hidden = !raw;
+      sizeField.hidden = raw;
+    }
+    async function run() {
+      const opts = keyOptions();
+      if (!opts) return;
+      actions.hidden = true;
+      if (mode === 'encrypt') {
+        setStatus('idle', 'Mengenkripsi (PBKDF2 600.000 iterasi)…');
+        let res: CryptoJobResponse | null;
+        if (kind === 'text') {
+          if (!lastText) { setStatus('err', 'Teks kosong.'); return; }
+          res = await runner.run('aes-encrypt', lastText, opts);
+        } else {
+          if (!lastFile) { setStatus('err', 'Pilih file dulu.'); return; }
+          res = await runner.runBytes('aes-encrypt', new Uint8Array(await lastFile.arrayBuffer()), opts);
+        }
+        if (!res) return;
+        if (!res.ok || !res.data) {
+          setStatus('err', res.message ?? 'Enkripsi gagal.');
+          emptyState(resultBox, res.message ?? 'Enkripsi gagal.');
+          return;
+        }
+        const data = res.data as AesEncryptResult;
+        setStatus('ok', `AES-${data.keyBits}-GCM · plaintext ${formatBytes(data.plainBytes)} · ${formatMs(res.elapsedMs ?? 0)}`);
+        showResultText(data.envelope);
+        copyValue = data.envelope;
+        const fname = kind === 'file' && lastFile ? `${lastFile.name}.enc` : 'pesan.ftk1.txt';
+        downloadAction = () => downloadText(fname, data.envelope);
+        actions.hidden = false;
+      } else {
+        setStatus('idle', 'Mendekripsi…');
+        let envelopeText = '';
+        if (kind === 'text') {
+          envelopeText = lastText.trim();
+          if (!envelopeText) { setStatus('err', 'Tempel envelope ftk1.… dulu.'); return; }
+        } else {
+          if (!lastFile) { setStatus('err', 'Pilih file .enc dulu.'); return; }
+          envelopeText = (await lastFile.text()).trim();
+        }
+        const res = await runner.run('aes-decrypt', envelopeText, { ...opts, outputMode: kind });
+        if (!res) return;
+        if (!res.ok || !res.data) {
+          setStatus('err', res.message ?? 'Dekripsi gagal.');
+          emptyState(resultBox, res.message ?? 'Dekripsi gagal.');
+          return;
+        }
+        const data = res.data as AesDecryptResult;
+        setStatus('ok', `Dekripsi berhasil · AES-${data.keyBits}-GCM · ${formatBytes(data.plainBytes)}`);
+        if (data.dataBase64) {
+          const bytes = Uint8Array.from(atob(data.dataBase64), (c) => c.charCodeAt(0));
+          const original = lastFile && lastFile.name.endsWith('.enc') ? lastFile.name.slice(0, -4) : 'hasil-dekripsi.bin';
+          showResultText(`Hasil adalah data biner (${formatBytes(bytes.length)}) — unduh sebagai file ${original}.`);
+          copyValue = '';
+          downloadAction = () => downloadBytes(original, bytes);
+          actions.hidden = false;
+          copyBtn.hidden = true;
+        } else {
+          showResultText(data.text ?? '');
+          copyValue = data.text ?? '';
+          downloadAction = () => downloadText('pesan-dekripsi.txt', data.text ?? '');
+          actions.hidden = false;
+          copyBtn.hidden = false;
+        }
+      }
+    }
+    modeEncBtn.addEventListener('click', () => { mode = 'encrypt'; paintMode(); });
+    modeDecBtn.addEventListener('click', () => { mode = 'decrypt'; paintMode(); });
+    kindTextBtn.addEventListener('click', () => { kind = 'text'; paintMode(); });
+    kindFileBtn.addEventListener('click', () => { kind = 'file'; paintMode(); });
+    keyModeSel.addEventListener('change', paintKeyMode);
+    passwordInput.addEventListener('input', () => {
+      const bits = entropyBits(passwordInput.value);
+      entropyEl.textContent = passwordInput.value
+        ? `Perkiraan entropi password: ±${bits} bit${bits < 50 ? ' — lemah, pakai frasa yang lebih panjang' : bits < 80 ? ' — cukup, frasa panjang lebih baik' : ' — kuat'}`
+        : '';
+    });
+    dropBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (f) { lastFile = f; fileMeta.textContent = `${f.name} · ${formatBytes(f.size)}`; }
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) dropBtn.addEventListener(ev, (e) => e.preventDefault());
+    dropBtn.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) { lastFile = f; fileMeta.textContent = `${f.name} · ${formatBytes(f.size)}`; }
+    });
+    runBtn.addEventListener('click', () => void run());
+    copyBtn.addEventListener('click', async () => {
+      if (!copyValue) return;
+      const ok = await copyText(copyValue);
+      copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { copyBtn.textContent = 'Salin hasil'; }, 1500);
+    });
+    downloadBtn.addEventListener('click', () => downloadAction?.());
+    clearSecretsOnNavigate(root);
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: 'Pesan rahasia untuk tim — jangan diteruskan.',
+      onInput: (v) => { lastText = v; },
+    });
+    paintMode();
+    paintKeyMode();
+  }
+  initAesGcm();
+  document.addEventListener('astro:page-load', initAesGcm);
+</script>

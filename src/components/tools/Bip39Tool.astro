@@ -1,0 +1,234 @@
+---
+import SecretViewer from '../crypto/SecretViewer.astro';
+import VerdictCard from '../crypto/VerdictCard.astro';
+---
+<div data-crypto-tool="bip39-mnemonic-generator">
+  <section class="sec-card" aria-label="Peringatan keamanan mnemonic">
+    <h3 class="sec-findings-head">Peringatan — baca sebelum membuat</h3>
+    <p class="dev-pane-meta"><strong>Ini adalah kunci dompet Anda. Siapa pun yang melihat frasa kata ini menguasai dompet Anda.</strong> Jangan pernah menempel mnemonic dompet asli yang berisi dana ke situs web mana pun — termasuk tool ini. Tool ini berjalan 100% lokal di perangkatmu, tetapi kebiasaan menempel frasa pemulihan itu berbahaya. Buat mnemonic hanya di perangkat yang kamu percaya, tulis di kertas, jangan difoto atau di-screenshot. Tidak ada kode QR untuk mnemonic di tool ini — disengaja, demi keamanan dari pengintai bahu.</p>
+  </section>
+  <div class="dev-grid mt-3">
+    <section aria-label="Buat mnemonic baru">
+      <div class="dev-field">
+        <label>Jumlah kata
+          <select id="bip39-words" class="field-select" aria-label="Jumlah kata mnemonic">
+            <option value="12" selected>12 kata (entropi 128 bit)</option>
+            <option value="15">15 kata (entropi 160 bit)</option>
+            <option value="18">18 kata (entropi 192 bit)</option>
+            <option value="21">21 kata (entropi 224 bit)</option>
+            <option value="24">24 kata (entropi 256 bit)</option>
+          </select>
+        </label>
+      </div>
+      <button type="button" class="btn btn-primary mt-3" id="bip39-generate">Buat mnemonic baru</button>
+      <div class="dev-field mt-3">
+        <label>Passphrase BIP39 (opsional, "kata ke-25")
+          <input id="bip39-passphrase" type="password" data-secret class="field-input" placeholder="Kosongkan bila tidak memakai passphrase" aria-label="Passphrase BIP39" autocomplete="off" />
+        </label>
+        <p class="dev-pane-meta">Passphrase mengubah seed yang diturunkan — mnemonic yang sama dengan passphrase berbeda menghasilkan dompet yang sama sekali berbeda. Passphrase yang lupa tidak dapat dipulihkan.</p>
+      </div>
+      <button type="button" class="btn btn-ghost text-sm" id="bip39-derive" disabled>Turunkan seed dari mnemonic di kanan</button>
+      <div class="flex flex-col gap-4 mt-3">
+        <SecretViewer label="Seed 64 byte (hex) — rahasia" />
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Mode validasi">
+          <button type="button" class="dev-seg-btn" id="bip39-validate-toggle" aria-pressed="false">Mode Validasi</button>
+        </span>
+      </div>
+      <div data-bip39-validate-pane hidden>
+        <div class="dev-field mt-3">
+          <label>Mnemonic yang ingin diperiksa
+            <textarea id="bip39-validate-input" data-secret class="field-input" rows="3" placeholder="Tempel frasa 12/15/18/21/24 kata" aria-label="Mnemonic untuk divalidasi"></textarea>
+          </label>
+        </div>
+        <button type="button" class="btn btn-ghost text-sm" id="bip39-validate-run">Periksa mnemonic</button>
+      </div>
+    </section>
+    <section aria-label="Mnemonic hasil">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Frasa pemulihan</span>
+        <span id="bip39-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Belum ada mnemonic</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Kartu kata mnemonic">
+          <h3 class="sec-findings-head">Kartu kata — tulis sesuai nomor urut</h3>
+          <div data-bip39-grid><p class="sec-empty">Belum ada mnemonic — klik "Buat mnemonic baru".</p></div>
+          <div class="dev-field mt-3" data-bip39-actions hidden>
+            <button type="button" class="btn btn-sm sec-copy" id="bip39-hide">Sembunyikan kata</button>
+            <button type="button" class="btn btn-sm sec-copy" id="bip39-copy">Salin frasa (hati-hati)</button>
+            <button type="button" class="btn btn-sm sec-copy" id="bip39-download">Unduh .txt (berisiko)</button>
+          </div>
+          <p class="dev-pane-meta" data-bip39-entropy></p>
+        </section>
+        <VerdictCard idleTitle="Belum ada validasi" idleNote="Aktifkan Mode Validasi untuk memeriksa mnemonic tempelan." />
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoRunner, downloadText, formatMs } from '../../lib/crypto-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, setVerdict, bindSecretViewer, repaintSecretViewer, clearSecretsOnNavigate } from '../../lib/crypto-pipeline/render';
+  import type { CryptoJobResponse, Bip39GenerateResult, Bip39ValidateResult, Bip39SeedResult } from '../../lib/crypto-pipeline/types';
+
+  // NFKD di lapisan JS klien (delta 04-16) sebelum dikirim ke Wasm.
+  const nfkd = (s: string) => s.normalize('NFKD');
+
+  function initBip39() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="bip39-mnemonic-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = $('#bip39-status');
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const wordsSel = $<HTMLSelectElement>('#bip39-words');
+    const generateBtn = $<HTMLButtonElement>('#bip39-generate');
+    const passphraseInput = $<HTMLInputElement>('#bip39-passphrase');
+    const deriveBtn = $<HTMLButtonElement>('#bip39-derive');
+    const grid = $('[data-bip39-grid]');
+    const actions = $('[data-bip39-actions]');
+    const entropyEl = $('[data-bip39-entropy]');
+    const hideBtn = $<HTMLButtonElement>('#bip39-hide');
+    const copyBtn = $<HTMLButtonElement>('#bip39-copy');
+    const downloadBtn = $<HTMLButtonElement>('#bip39-download');
+    const validateToggle = $<HTMLButtonElement>('#bip39-validate-toggle');
+    const validatePane = $('[data-bip39-validate-pane]');
+    const validateInput = $<HTMLTextAreaElement>('#bip39-validate-input');
+    const validateRun = $<HTMLButtonElement>('#bip39-validate-run');
+    const verdictCard = $('[data-verdict-card]');
+    const secretBox = root.querySelector<HTMLElement>('[data-secret-viewer]')!;
+    let currentWords: string[] = [];
+    let currentMnemonic = '';
+    let seedHex = '';
+    let hidden = false;
+    const runner = createCryptoRunner();
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function paintGrid() {
+      grid.replaceChildren();
+      if (!currentWords.length) {
+        emptyState(grid, 'Belum ada mnemonic — klik "Buat mnemonic baru".');
+        return;
+      }
+      const wrap = document.createElement('div');
+      wrap.style.display = 'grid';
+      wrap.style.gridTemplateColumns = 'repeat(auto-fill,minmax(130px,1fr))';
+      wrap.style.gap = '8px';
+      currentWords.forEach((word, i) => {
+        const card = document.createElement('div');
+        card.className = 'sec-tree-row';
+        const num = document.createElement('span');
+        num.className = 'sec-tree-dir';
+        num.textContent = `${i + 1}.`;
+        const w = document.createElement('code');
+        w.className = 'sec-tree-vals';
+        w.textContent = hidden ? '••••••' : word;
+        card.appendChild(num);
+        card.appendChild(w);
+        wrap.appendChild(card);
+      });
+      grid.appendChild(wrap);
+    }
+    async function generate() {
+      setStatus('idle', 'Membuat mnemonic dari entropi crypto/rand…');
+      generateBtn.disabled = true;
+      const res: CryptoJobResponse | null = await runner.run('bip39-generate', '', { words: Number(wordsSel.value) });
+      generateBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal membuat mnemonic.');
+        return;
+      }
+      const data = res.data as Bip39GenerateResult;
+      currentWords = data.words;
+      currentMnemonic = data.mnemonic;
+      seedHex = '';
+      hidden = false;
+      hideBtn.textContent = 'Sembunyikan kata';
+      paintGrid();
+      actions.hidden = false;
+      entropyEl.textContent = `Entropi: ${data.entropyHex} — simpan frasa ini di kertas, bukan di perangkat yang terhubung internet.`;
+      deriveBtn.disabled = false;
+      repaintSecretViewer(secretBox);
+      setStatus('ok', `${data.wordCount} kata dibuat · ${formatMs(res.elapsedMs ?? 0)} · tulis sekarang, halaman ini akan dibersihkan saat kamu pergi`);
+    }
+    async function derive() {
+      if (!currentMnemonic) return;
+      setStatus('idle', 'Menurunkan seed (PBKDF2-HMAC-SHA-512, 2.048 iterasi)…');
+      const res: CryptoJobResponse | null = await runner.run('bip39-seed', nfkd(currentMnemonic), {
+        passphrase: nfkd(passphraseInput.value),
+      });
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal menurunkan seed.');
+        return;
+      }
+      seedHex = (res.data as Bip39SeedResult).seedHex;
+      repaintSecretViewer(secretBox);
+      setStatus('ok', 'Seed diturunkan — tersamar di panel seed, tampilkan hanya bila perlu.');
+    }
+    async function validate() {
+      const input = nfkd(validateInput.value.trim());
+      if (!input) {
+        setStatus('err', 'Tempel mnemonic yang ingin diperiksa.');
+        return;
+      }
+      const res: CryptoJobResponse | null = await runner.run('bip39-validate', input, {});
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Validasi gagal.');
+        setVerdict(verdictCard, 'mismatch', 'TIDAK VALID', res.message ?? 'Validasi gagal.');
+        return;
+      }
+      const data = res.data as Bip39ValidateResult;
+      if (data.valid) {
+        setVerdict(verdictCard, 'match', 'VALID — checksum cocok', `${data.wordCount} kata semuanya ada di wordlist BIP39 Inggris dan checksum-nya benar. Valid bukan berarti aman disimpan sembarangan.`);
+        setStatus('ok', 'Mnemonic valid.');
+      } else if (data.unknownWord !== undefined) {
+        setVerdict(verdictCard, 'mismatch', 'TIDAK VALID — kata tidak dikenal', `Kata ke-${(data.unknownIndex ?? 0) + 1} ("${data.unknownWord}") tidak ada di wordlist BIP39 Inggris. Periksa ejaannya.`);
+        setStatus('err', 'Mnemonic tidak valid — ada kata asing.');
+      } else {
+        setVerdict(verdictCard, 'mismatch', 'TIDAK VALID — checksum salah', 'Semua kata dikenal, tetapi checksum tidak cocok — ada kata yang salah atau urutannya tertukar.');
+        setStatus('err', 'Mnemonic tidak valid — checksum salah.');
+      }
+    }
+    generateBtn.addEventListener('click', () => void generate());
+    deriveBtn.addEventListener('click', () => void derive());
+    hideBtn.addEventListener('click', () => {
+      hidden = !hidden;
+      hideBtn.textContent = hidden ? 'Tampilkan kata' : 'Sembunyikan kata';
+      paintGrid();
+    });
+    copyBtn.addEventListener('click', async () => {
+      if (!currentMnemonic) return;
+      const ok = await copyText(currentMnemonic);
+      copyBtn.textContent = ok ? 'Disalin ✓ — hapus dari clipboard setelah dipakai' : 'Gagal';
+      setTimeout(() => { copyBtn.textContent = 'Salin frasa (hati-hati)'; }, 2500);
+    });
+    downloadBtn.addEventListener('click', () => {
+      if (!currentMnemonic) return;
+      downloadText('bip39-mnemonic.txt', `${currentMnemonic}\n\nPERINGATAN: siapa pun yang membaca file ini menguasai dompetmu. Simpan offline, jangan unggah ke mana pun.\n`);
+    });
+    validateToggle.addEventListener('click', () => {
+      const open = validatePane.hidden;
+      validatePane.hidden = !open;
+      validateToggle.setAttribute('aria-pressed', String(open));
+    });
+    validateRun.addEventListener('click', () => void validate());
+    bindSecretViewer(secretBox, () => seedHex);
+    clearSecretsOnNavigate(root);
+    // Mnemonic di grid juga dibersihkan dari DOM saat navigasi pergi.
+    document.addEventListener('astro:before-swap', () => {
+      currentWords = [];
+      currentMnemonic = '';
+      seedHex = '';
+      grid.replaceChildren();
+    }, { once: true });
+  }
+  initBip39();
+  document.addEventListener('astro:page-load', initBip39);
+</script>

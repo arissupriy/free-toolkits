@@ -16,6 +16,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Audio & Media': ['#8b5cf6', '#9333ea'], // violet-500 -> purple-600
   'Developer, Kode & Format Data': ['#475569', '#1e40af'], // slate-600 -> blue-800 (editor kode)
   'Audit Keamanan Defensif & AppSec': ['#b91c1c', '#9f1239'], // red-700 -> rose-700 (perisai keamanan)
+  'Kriptografi, Keamanan & Privasi': ['#0f766e', '#1e40af'], // teal-700 -> blue-800 (kunci & gembok; dilarang #10b981 -> #0d9488, delta 04-03)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -118,6 +119,21 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'oauth-pkce-inspector': ['#1e1b4b', '#0f172a'], // indigo-950 -> slate-900 (kunci identitas)
   'cvss-v4-calculator': ['#7f1d1d', '#450a0a'], // red-900 -> red-950 (skor risiko)
   'owasp-asvs-checklist': ['#064e3b', '#022c22'], // emerald-900 -> emerald-950 (daftar periksa)
+  'hash-generator': ['#0d9488', '#0f766e'], // teal-600 -> teal-700 (digest)
+  'file-checksum-verifier': ['#16a34a', '#15803d'], // green-600 -> green-700 (verifikasi cocok)
+  'hmac-generator': ['#7c3aed', '#6d28d9'], // violet-600 -> violet-700 (segel pesan)
+  'base-encoder-decoder': ['#ea580c', '#c2410c'], // orange-600 -> orange-700 (transformasi teks)
+  'uuid-ulid-nanoid-generator': ['#0891b2', '#155e75'], // cyan-600 -> cyan-800 (kartu identitas)
+  'aes-gcm-encryptor': ['#4f46e5', '#312e81'], // indigo-600 -> indigo-900 (amplop terkunci)
+  'key-pair-generator': ['#b45309', '#78350f'], // amber-700 -> amber-900 (kunci kuningan)
+  'password-hash-generator': ['#be185d', '#831843'], // pink-700 -> pink-900 (brankas kata sandi)
+  'bip39-mnemonic-generator': ['#a21caf', '#701a75'], // fuchsia-700 -> fuchsia-800 (kartu kata)
+  'totp-generator': ['#0369a1', '#1e3a8a'], // sky-700 -> blue-900 (jam kode)
+  'post-quantum-key-generator': ['#6d28d9', '#2e1065'], // violet-700 -> violet-950 (kisi kristal pasca-kuantum)
+  'x509-csr-decoder': ['#15803d', '#052e16'], // green-700 -> green-950 (dokumen sertifikat terdekode)
+  'ssh-fingerprint-inspector': ['#c2410c', '#431407'], // orange-700 -> orange-950 (sidik jari kunci besi)
+  'password-generator': ['#d97706', '#b45309'], // amber-600 -> amber-700 (dadu acak CSPRNG)
+  'csp-builder': ['#2563eb', '#1e40af'], // blue-600 -> blue-800 (dinding bata kebijakan)
   'site-reachability-checker': ['#0e7490', '#164e63'], // cyan-700 -> cyan-900 (sinyal menjawab)
 };
 
@@ -161,6 +177,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Developer, Kode & Format Data': [
     '20 tool gratis untuk bekerja dengan JSON, YAML, TOML, SQL, regex, JWT, Markdown, dan teks kode langsung di browser: format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; konversi JSON↔YAML dan JSON↔TOML; validasi JSON Schema dan dokumen OpenAPI; uji kueri JSONPath RFC 9535; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; encode/decode HTML entities; format SQL 19 dialek; rapikan HTML, CSS, JS, dan TS dengan Prettier; uji regex dua mesin (ECMAScript dan RE2); decode dan verifikasi JWT; bandingkan teks, uraikan cron, dan konversi cURL; serta tulis Markdown dengan pratinjau HTML langsung.',
     'Semua tool di kategori ini diproses secara lokal — WebAssembly TinyGo (dev-lite) untuk JSON, regex RE2, dan diff; modul Go (dev-schema dan dev-openapi) untuk YAML, TOML, JSON Schema, minify, dan OpenAPI; sql-formatter, Prettier, jose, marked, dan DOMPurify berjalan di Web Worker — data yang kamu tempel tidak pernah diunggah ke server mana pun.',
+  ],
+  'Kriptografi, Keamanan & Privasi': [
+    'Lima tool gratis pertama untuk kriptografi langsung di browser: hitung hash MD5, SHA-1, SHA-256/384/512, SHA-3, dan BLAKE3 dari teks atau file; verifikasi checksum file terhadap hash dari sumber unduhan dengan verdict COCOK atau TIDAK COCOK; buat dan verifikasi HMAC-SHA-256/384/512, HMAC-SHA-3, dan HMAC-SHA-1 dengan kunci teks, hex, Base64, atau kunci acak; encode dan decode Base64, Base64 URL-safe, Base32, Base58, Ascii85, dan Z85; serta buat 1–10.000 UUID v4, UUID v7, ULID, atau NanoID sekaligus dengan pemeriksaan duplikat.',
+    'Semua tool di kategori ini diproses sepenuhnya lokal dengan WebAssembly TinyGo (crypto-lite) di Web Worker — kunci dan input tidak pernah diunggah ke server mana pun, tidak pernah disimpan, dan tidak pernah di-log. MD5 dan SHA-1 selalu berlabel Lawas karena hanya untuk checksum dan kompatibilitas, dan base encoding selalu diberi label bukan enkripsi.',
   ],
   'Audit Keamanan Defensif & AppSec': [
     '21 tool gratis untuk mengaudit keamanan aplikasi web langsung di browser: nilai header keamanan respons HTTP (CSP, HSTS, X-Content-Type-Options, dan lainnya) dengan skor A+ sampai F; evaluasi Content-Security-Policy dengan mesin Google csp_evaluator lengkap dengan peringatan bypass allowlist; periksa flag Secure, HttpOnly, dan SameSite pada cookie beserta aturan prefix __Host- dan __Secure-; simulasikan konfigurasi CORS dan deteksi misconfig berbahaya; buat dan verifikasi hash Subresource Integrity (SHA-256/384/512) untuk skrip dan stylesheet pihak ketiga; pindai kode dan file .env untuk 70+ pola secret dengan nilai tersamar; redaksi PII dan secret dari log dengan pratinjau diff; audit record SPF, DMARC (RFC 9989), DKIM, dan MTA-STS; buat dan validasi security.txt (RFC 9116); audit konfigurasi Nginx, _headers, dan vercel.json; audit Dockerfile dan Compose dengan CIS Docker Bench; audit berkas .har secara streaming; petakan stack trace ke kode sumber lewat .map; audit SBOM CycloneDX dan SPDX; periksa lockfile npm, pnpm, go.sum, dan requirements.txt; periksa sertifikat dan rantai X.509/PEM; dekode dan periksa respons SAML 2.0; audit URL authorization OAuth 2.0/OIDC dan buat pasangan PKCE S256; hitung skor CVSS v4.0 dan v3.1 resmi; kerjakan checklist OWASP ASVS 5.0.0 (345 item, 17 bab); serta periksa keterjangkauan situs secara langsung dari browser: apakah situs menjawab beserta RTT-nya, ada redirect di hop pertama, favicon tersedia, record DNS menurut resolver publik, dan data pasif Shodan InternetDB.',

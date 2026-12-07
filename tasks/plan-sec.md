@@ -52,7 +52,7 @@ Fondasi (dependensi: tidak ada; semua task ini memblokir tool SEC-1):
   (2 paragraf), glyph flat + `TOOL_GRADIENTS` per tool baru
   (audit: 5 pasang SEC-1 semuanya berbeda), indeks search
   diperbarui.
-- `docs/plans/MASTER-150-TOOLS.md`: baris #151–#170 sudah
+- `docs/plans/MASTER-171-TOOLS.md`: baris #151–#170 sudah
   ditambahkan saat perencanaan (status "plan") — sprint ini
   mengubah status tool SEC-1 menjadi "selesai" setelah verifikasi.
 

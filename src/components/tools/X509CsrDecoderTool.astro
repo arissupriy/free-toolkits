@@ -1,0 +1,259 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-crypto-tool="x509-csr-decoder">
+  <div class="dev-grid">
+    <section aria-label="Input sertifikat atau CSR">
+      <div class="dev-field" role="tablist" aria-label="Jenis input">
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-sm" data-x509d-tab="cert" aria-selected="true">Sertifikat</button>
+          <button type="button" class="btn btn-sm" data-x509d-tab="csr" aria-selected="false">CSR</button>
+        </div>
+      </div>
+      <div class="mt-3">
+        <CodePane id="x509d-input" label="Sertifikat PEM/DER" placeholder={'Tempel satu blok PEM (CERTIFICATE) — atau jatuhkan berkas .pem/.crt/.der.'} rows={10} />
+      </div>
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="x509d-drop" aria-label="Jatuhkan berkas .pem/.crt/.csr/.der atau klik untuk memilih berkas">Jatuhkan berkas .pem/.crt/.csr/.der di sini, atau klik untuk memilih berkas</button>
+        <input type="file" id="x509d-file" accept=".pem,.crt,.cer,.csr,.der,.txt" hidden tabindex="-1" aria-hidden="true" />
+        <span id="x509d-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <p class="dev-pane-meta">Tool ini <strong>mendekode</strong> satu sertifikat atau CSR field demi field — tanpa verdict rantai, kekuatan kunci, atau kedaluwarsa. Untuk penilaian rantai dan kepercayaan, gunakan <a href="/tools/x509-cert-auditor/">Audit rantai ini di #162</a>. Input tidak pernah diunggah, disimpan, atau di-log.</p>
+      <button id="x509d-run" type="button" class="btn btn-primary mt-3">Dekode</button>
+    </section>
+    <section aria-label="Hasil dekode">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Struktur terdekode</span>
+        <span id="x509d-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Ringkasan">
+          <h3 class="sec-findings-head">Ringkasan</h3>
+          <div data-x509d-summary><p class="sec-empty">Belum ada hasil — tempel sertifikat/CSR lalu tekan Dekode.</p></div>
+        </section>
+        <section class="sec-card" aria-label="Sidik jari">
+          <h3 class="sec-findings-head">Sidik jari (atas DER)</h3>
+          <div data-x509d-fingerprints><p class="sec-empty">Belum ada hasil.</p></div>
+        </section>
+        <div data-x509d-sections class="flex flex-col gap-4"></div>
+        <section class="sec-card" aria-label="Langkah berikutnya">
+          <h3 class="sec-findings-head">Butuh penilaian, bukan sekadar dekode?</h3>
+          <p class="dev-pane-meta">Tool ini sengaja tidak memberi verdict. Untuk validasi rantai, kekuatan kunci, dan kesiapan pasca-kuantum, lanjutkan ke auditor Kategori 12:</p>
+          <p class="mt-2"><a class="btn btn-sm" href="/tools/x509-cert-auditor/">Audit rantai ini di #162 →</a></p>
+          <div class="dev-field mt-3">
+            <button type="button" class="btn btn-sm sec-copy" id="x509d-download" disabled>Unduh hasil sebagai JSON</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoHeavyRunner, downloadText, formatMs } from '../../lib/crypto-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import type { CryptoJobResponse, X509DecodeResult } from '../../lib/crypto-pipeline/types';
+
+  const SAMPLE_CERT = `-----BEGIN CERTIFICATE-----
+MIIDYjCCAkqgAwIBAgIIHfyq2heB/pAwDQYJKoZIhvcNAQELBQAwNDEPMA0GA1UE
+ChMGQ29udG9oMSEwHwYDVQQDExhjb250b2guZnJlZS10b29sa2l0cy5kZXYwHhcN
+MjYxMjA1MTAxNTIxWhcNMjcwMzA2MTAxNTIxWjA0MQ8wDQYDVQQKEwZDb250b2gx
+ITAfBgNVBAMTGGNvbnRvaC5mcmVlLXRvb2xraXRzLmRldjCCASIwDQYJKoZIhvcN
+AQEBBQADggEPADCCAQoCggEBAK1z0VfbKWmMEkrlD9UXjyLKZym8pTpPLzzmlEnd
+p+xPeFFib+r31YIdumKgbLE0d94XQ1GK+PHP9mhdFvAICm73nrJFodajJMGWRGUf
+fis2YfHTFtDK+39zzyoxBS4wRnbeyGBKG6QS1UqZbyWN7i7cjAfDWD5ePRNGCJ8G
+Nd7aiHIDhmOs1dRZRkWB72Dthj75BwTgtHTxA8NOIiitrjjGGMcuYKCbwcsXAc80
+EMGrz5MDdd7lR+HoxuUW3+uWvnmfaXy0vI1D56RN5PyhIjaQVHtJ5CJsfkUd6QB5
+5j0U1DPnfLDQyc0mZHyw4NQ6XRwPmx4yGBr+gdZjZY0Qs5ECAwEAAaN4MHYwDgYD
+VR0PAQH/BAQDAgWgMBMGA1UdJQQMMAoGCCsGAQUFBwMBMAwGA1UdEwEB/wQCMAAw
+QQYDVR0RBDowOIIYY29udG9oLmZyZWUtdG9vbGtpdHMuZGV2ghx3d3cuY29udG9o
+LmZyZWUtdG9vbGtpdHMuZGV2MA0GCSqGSIb3DQEBCwUAA4IBAQARMrg+T4EOAS1O
+uywU7WgsBZAlyZ2XhpQnIwIgY2F1IdLxr8uA26loP2hifk4zroV0Pd43adumizBH
+Y7mCp/bQ1To430f9ZwEyKYtPszOfpTVZ5ZJrdr9uGzl6s1gmxosxi95bX6XSzJHD
+ipClUnvORyYaqq/T5oAuVQ1dFsD36xcR1GPA0xjzrcbZ6JPhlvDD99JDcrQQc2j5
+Hr4zhtS0iM/pvHKc3C+P89+2THHO8KYEURLvSvkjmLdSdmHyfDFrBVzVST4fWE/F
+b2DGi0usfZI5kl6gDhWQPMX6qwZ0RCoCaHZ8H9z+v6vt5QFbDoIK3qDad8+P6MBG
+/R/xKqa/
+-----END CERTIFICATE-----`;
+
+  const SAMPLE_CSR = `-----BEGIN CERTIFICATE REQUEST-----
+MIICqTCCAZECAQAwMTEeMBwGA1UEAwwVY3NyLmZyZWUtdG9vbGtpdHMuZGV2MQ8w
+DQYDVQQKDAZDb250b2gwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCl
+y2xbVMzJufM14jgt9JdIhImKbsLcma+T8fOjO5EGqqDFRdvo2txaJ2xOmF6KKMZq
+65hM3rX4k/0L5r4ripwQxnGxzIMRtgPD6WOlrL0PZDyAPTJyKCi6g37TsKqpI0KD
+0oeI51M6ydoznKo8twCHg2ClUM9T1h52cKCnxCfqjI8Ina7bbeNovPkG15bYS+LW
+Qcnu+8SzAl509vF1O75owyGydDWKgfurdLkhhzIdAcZz2zH44z7oel9CikcKc5QW
+AGYlthKnYytkSVgV6imrrcnrgYxaW1QheHUXJPXY8Bo3evVrzVqPyq91zm3Cw40k
+T6MsuY8VXq4tlj0iAi8jAgMBAAGgMzAxBgkqhkiG9w0BCQ4xJDAiMCAGA1UdEQQZ
+MBeCFWNzci5mcmVlLXRvb2xraXRzLmRldjANBgkqhkiG9w0BAQsFAAOCAQEADSRB
+P3+9s63hWjxD9dSakrv/dbiqI+DMlERBJo5IpAx+lIYLlvxL+tro422ZJSWtalfu
+wwYewQ6hJCica9NglwtdHVR7r+tIY+RkVa8Nt1p6r78K4H9qnjIMO9CI8wKk+bWa
+vxePpi/2awKsV4vk1Yhy7FGQB0B36F/+a13OcxlhOE9qWHFWQb1wgCp2LAYUMax2
+6UhfQ7QQkJGmpJPpEcKoKxyuHBdhp89FrSkJ7hkEHLyOGYqQCYNXj//bE7YPXqgQ
+3qOjuSMNPSmk77eEekiUtIKHLLQzVHAjrDrNxYQmYdkexL7dElUgEu0UVqCfhDxT
+IFKbEUxAv8gxn1gy4w==
+-----END CERTIFICATE REQUEST-----`;
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function initX509Decoder() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="x509-csr-decoder"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = $('#x509d-status');
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const summaryBox = $('[data-x509d-summary]');
+    const fpBox = $('[data-x509d-fingerprints]');
+    const sectionsBox = $('[data-x509d-sections]');
+    const runBtn = $<HTMLButtonElement>('#x509d-run');
+    const dropBtn = $<HTMLButtonElement>('#x509d-drop');
+    const fileInput = $<HTMLInputElement>('#x509d-file');
+    const fileMeta = $('#x509d-file-meta');
+    const downloadBtn = $<HTMLButtonElement>('#x509d-download');
+    const tabs = root.querySelectorAll<HTMLButtonElement>('[data-x509d-tab]');
+    let lastResult: X509DecodeResult | null = null;
+    let lastBytes: Uint8Array | null = null;
+    const runner = createCryptoHeavyRunner();
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function copyBtn(value: string): HTMLButtonElement {
+      const btn = el('button', 'btn btn-sm sec-copy', 'Salin');
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        btn.textContent = (await copyText(value)) ? 'Disalin ✓' : 'Gagal';
+        setTimeout(() => { btn.textContent = 'Salin'; }, 1500);
+      });
+      return btn;
+    }
+    function row(label: string, value: string, copy = false): HTMLElement {
+      const r = el('div', 'sec-tree-row');
+      r.appendChild(el('span', 'sec-tree-dir', label));
+      r.appendChild(el('code', 'sec-tree-vals crypto-hex', value));
+      if (copy) r.appendChild(copyBtn(value));
+      return r;
+    }
+    function showEmpty(message: string) {
+      for (const box of [summaryBox, fpBox]) {
+        box.replaceChildren();
+        box.appendChild(el('p', 'sec-empty', message));
+      }
+      sectionsBox.replaceChildren();
+      downloadBtn.disabled = true;
+      lastResult = null;
+    }
+    function render(res: X509DecodeResult) {
+      lastResult = res;
+      downloadBtn.disabled = false;
+      summaryBox.replaceChildren();
+      const wrap = el('div', 'sec-tree');
+      const kindRow = el('div', 'sec-tree-row');
+      kindRow.appendChild(el('span', 'sec-tree-dir', 'Jenis'));
+      const chip = el('span', 'sec-chip', res.kind === 'csr' ? 'CSR (PKCS#10)' : 'Sertifikat X.509');
+      kindRow.appendChild(chip);
+      wrap.appendChild(kindRow);
+      wrap.appendChild(row('Subjek', res.summary.subject));
+      if (res.summary.issuer) wrap.appendChild(row('Penerbit', res.summary.issuer));
+      if (res.summary.notBefore && res.summary.notAfter) {
+        wrap.appendChild(row('Masa berlaku', `${res.summary.notBefore} → ${res.summary.notAfter}`));
+      }
+      wrap.appendChild(row('Kunci publik', res.summary.keyInfo));
+      wrap.appendChild(row('Algoritma tanda tangan', res.summary.signatureAlgorithm));
+      if (res.summary.serial) wrap.appendChild(row('Nomor seri', res.summary.serial));
+      summaryBox.appendChild(wrap);
+
+      fpBox.replaceChildren();
+      const fpWrap = el('div', 'sec-tree');
+      fpWrap.appendChild(row('SHA-256', res.fingerprints.sha256, true));
+      fpWrap.appendChild(row('SHA-1', res.fingerprints.sha1, true));
+      fpBox.appendChild(fpWrap);
+
+      sectionsBox.replaceChildren();
+      for (const sec of res.sections) {
+        const details = el('details', 'sec-card');
+        details.open = true;
+        const summary = el('summary', 'sec-findings-head', sec.title);
+        details.appendChild(summary);
+        const tree = el('div', 'sec-tree');
+        for (const r of sec.rows) tree.appendChild(row(r.label, r.value, r.value.length > 40));
+        details.appendChild(tree);
+        sectionsBox.appendChild(details);
+      }
+    }
+    function onResult(res: CryptoJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Dekode gagal.');
+        showEmpty(res.message ?? 'Dekode gagal.');
+        return;
+      }
+      const data = res.data as X509DecodeResult;
+      setStatus('ok', `${data.kind === 'csr' ? 'CSR' : 'Sertifikat'} terdekode · ${formatMs(res.elapsedMs ?? 0)} · tanpa verdict`);
+      render(data);
+    }
+    function runDecode() {
+      setStatus('idle', 'Mendekode di Worker…');
+      runBtn.disabled = true;
+      if (lastBytes) {
+        void runner.runBytes('x509-decode', lastBytes, {}).then(onResult);
+        return;
+      }
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel sertifikat/CSR lalu tekan Dekode.');
+        runBtn.disabled = false;
+        return;
+      }
+      void runner.run('x509-decode', text, {}).then(onResult);
+    }
+    function setMode(next: 'cert' | 'csr') {
+      for (const tab of tabs) tab.setAttribute('aria-selected', tab.dataset.x509dTab === next ? 'true' : 'false');
+      lastBytes = null;
+      fileMeta.textContent = '';
+      pane.setValue(next === 'cert' ? SAMPLE_CERT : SAMPLE_CSR);
+    }
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => setMode((tab.dataset.x509dTab as 'cert' | 'csr') ?? 'cert'));
+    }
+    runBtn.addEventListener('click', runDecode);
+    dropBtn.addEventListener('click', () => fileInput.click());
+    const loadFile = async (f: File) => {
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Dekode.]`);
+    };
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      await loadFile(f);
+      fileInput.value = '';
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) await loadFile(f);
+    });
+    downloadBtn.addEventListener('click', () => {
+      if (lastResult) downloadText('hasil-dekode-x509.json', JSON.stringify(lastResult, null, 2), 'application/json');
+    });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE_CERT,
+      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+    });
+  }
+  initX509Decoder();
+  document.addEventListener('astro:page-load', initX509Decoder);
+</script>

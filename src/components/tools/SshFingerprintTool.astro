@@ -1,0 +1,160 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-crypto-tool="ssh-fingerprint-inspector">
+  <div class="dev-grid">
+    <section aria-label="Input kunci publik SSH">
+      <CodePane id="sshfp-input" label="Kunci publik (authorized_keys / known_hosts / PEM SPKI)" placeholder={'Tempel satu atau beberapa baris kunci publik — mis. dari ~/.ssh/authorized_keys atau known_hosts.'} rows={8} />
+      <div class="dev-field mt-3">
+        <label>Sidik jari pembanding (dari server, untuk mode Bandingkan)
+          <input type="text" id="sshfp-compare" class="field-input" placeholder="SHA256:… atau MD5:aa:bb:…" />
+        </label>
+      </div>
+      <p class="dev-pane-meta"><strong>Kunci privat ditolak</strong> — input yang mengandung blok <code>PRIVATE KEY</code> berhenti dengan error dan tidak pernah diproses. Sidik jari MD5 hanya untuk membandingkan dengan sistem lawas dan selalu berlabel Lawas. Kunci yang ditempel tidak pernah disimpan atau di-log.</p>
+      <button id="sshfp-run" type="button" class="btn btn-primary mt-3">Periksa sidik jari</button>
+    </section>
+    <section aria-label="Hasil sidik jari">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Sidik jari kunci</span>
+        <span id="sshfp-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3" data-sshfp-results>
+        <p class="sec-empty">Belum ada hasil — tempel kunci publik lalu tekan Periksa sidik jari.</p>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoHeavyRunner, formatMs } from '../../lib/crypto-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import type { CryptoJobResponse, SshInspectResult, SshKeyResult } from '../../lib/crypto-pipeline/types';
+
+  const SAMPLE = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP3XPQiIWK76H4sBt81h+WHWmSRkoiWVjiuXHqUR5zYD uji@contoh
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDfVfpp33ph2fhm6HJgRLdpC2tkQN9cDaQgdqdz3fJLOw8EM+8JZa98pVlCkCOf/+FB/mgc5ekd7g5ZN3uEnWrW76zdiAbd+NEqAa5l5pAm/Bf//2yP3qrovx5Tx/f1c9Lpi1eUPV+qzQZtj7mSEsXKqpq4zHWe/JHt295PYXAiBl4cMBU7t1GL1bxsNAiVtq91IOIynf2qmrVgZ4OQWw2t5/4Sf19iAJB2o7ewfkA/4ZHMvPnB8BYSBhvHHxwb9bCphJdOhxZ2q3j43vEatD8yT34g/sJ/HJgmM4aE8gRZuHrQxePo0BaySxmxdpVMXfwSkbbI+lpdAVgTgL/Z936F rsa@contoh`;
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function normalizeFp(v: string): string {
+    return v.trim().replace(/\s+/g, '').toLowerCase();
+  }
+
+  function initSshFp() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="ssh-fingerprint-inspector"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = $('#sshfp-status');
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const resultsBox = $('[data-sshfp-results]');
+    const compareInput = $<HTMLInputElement>('#sshfp-compare');
+    const runBtn = $<HTMLButtonElement>('#sshfp-run');
+    let lastKeys: SshKeyResult[] = [];
+    const runner = createCryptoHeavyRunner();
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function copyBtn(value: string): HTMLButtonElement {
+      const btn = el('button', 'btn btn-sm sec-copy', 'Salin');
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        btn.textContent = (await copyText(value)) ? 'Disalin ✓' : 'Gagal';
+        setTimeout(() => { btn.textContent = 'Salin'; }, 1500);
+      });
+      return btn;
+    }
+    function render() {
+      resultsBox.replaceChildren();
+      if (lastKeys.length === 0) {
+        resultsBox.appendChild(el('p', 'sec-empty', 'Belum ada hasil — tempel kunci publik lalu tekan Periksa sidik jari.'));
+        return;
+      }
+      const compare = normalizeFp(compareInput.value);
+      for (const key of lastKeys) {
+        const card = el('section', 'sec-card');
+        const head = el('div', 'sec-tree-row');
+        const title = el('span', 'sec-matrix-name', key.type || 'tipe tidak dikenal');
+        head.appendChild(title);
+        const meta = [key.bits ? `${key.bits} bit` : '', key.curve ?? ''].filter(Boolean).join(' · ');
+        if (meta) head.appendChild(el('span', 'dev-pane-meta', meta));
+        if (!key.recognized) head.appendChild(el('span', 'sec-chip sec-chip-medium', 'Tidak dikenali'));
+        if (compare) {
+          const match = compare === normalizeFp(key.fingerprint) || compare === normalizeFp(key.fingerprintMd5);
+          head.appendChild(el('span', `sec-chip ${match ? '' : 'sec-chip-medium'}`, match ? 'COCOK dengan pembanding' : 'TIDAK COCOK'));
+        }
+        card.appendChild(head);
+
+        const fpRow = el('div', 'sec-tree-row');
+        fpRow.appendChild(el('span', 'sec-tree-dir', 'SHA-256'));
+        fpRow.appendChild(el('code', 'sec-tree-vals crypto-hex', key.fingerprint));
+        fpRow.appendChild(copyBtn(key.fingerprint));
+        card.appendChild(fpRow);
+
+        const md5Row = el('div', 'sec-tree-row');
+        const md5Label = el('span', 'sec-tree-dir', 'MD5 ');
+        md5Label.appendChild(el('span', 'sec-chip sec-chip-medium', 'Lawas'));
+        md5Row.appendChild(md5Label);
+        md5Row.appendChild(el('code', 'sec-tree-vals crypto-hex', key.fingerprintMd5));
+        md5Row.appendChild(copyBtn(key.fingerprintMd5));
+        card.appendChild(md5Row);
+
+        if (key.host) {
+          const r = el('div', 'sec-tree-row');
+          r.appendChild(el('span', 'sec-tree-dir', 'Host (known_hosts)'));
+          r.appendChild(el('code', 'sec-tree-vals crypto-hex', key.host));
+          card.appendChild(r);
+        }
+        if (key.comment) {
+          const r = el('div', 'sec-tree-row');
+          r.appendChild(el('span', 'sec-tree-dir', 'Komentar'));
+          r.appendChild(el('code', 'sec-tree-vals crypto-hex', key.comment));
+          card.appendChild(r);
+        }
+        if (key.note) card.appendChild(el('p', 'dev-pane-meta', key.note));
+        resultsBox.appendChild(card);
+      }
+    }
+    function onResult(res: CryptoJobResponse | null) {
+      runBtn.disabled = false;
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Pemeriksaan gagal.');
+        lastKeys = [];
+        resultsBox.replaceChildren();
+        resultsBox.appendChild(el('p', 'sec-empty', res.message ?? 'Pemeriksaan gagal.'));
+        return;
+      }
+      const data = res.data as SshInspectResult;
+      lastKeys = data.keys;
+      setStatus('ok', `${data.keys.length} kunci diperiksa · ${formatMs(res.elapsedMs ?? 0)}`);
+      render();
+    }
+    function runInspect() {
+      const text = pane.getValue();
+      if (!text.trim()) {
+        setStatus('idle', 'Menunggu input');
+        lastKeys = [];
+        render();
+        return;
+      }
+      setStatus('idle', 'Memeriksa di Worker…');
+      runBtn.disabled = true;
+      void runner.run('ssh-inspect', text, {}).then(onResult);
+    }
+    runBtn.addEventListener('click', runInspect);
+    compareInput.addEventListener('input', () => { if (lastKeys.length > 0) render(); });
+    const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: () => {},
+    });
+  }
+  initSshFp();
+  document.addEventListener('astro:page-load', initSshFp);
+</script>

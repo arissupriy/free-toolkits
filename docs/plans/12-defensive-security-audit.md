@@ -105,10 +105,10 @@ Toolchain terpasang: **Go 1.27.4** (`go version go1.27.4 linux/amd64`),
 4. **Perpanjangan roadmap: 150 tool / 11 kategori → 170 tool /
    12 kategori.** Kategori 12 berisi tool #151–#170, di luar rencana
    induk semula. Baris #151–#170 ditambahkan ke
-   `docs/plans/MASTER-150-TOOLS.md` (status "plan") + catatan
-   perpanjangan di header file itu. **Pertanyaan terbuka: apakah file
-   `MASTER-150-TOOLS.md` diganti nama** (mis. `MASTER-170-TOOLS.md`)?
-   Menunggu keputusan pemilik — JANGAN ganti nama sepihak.
+   `docs/plans/MASTER-171-TOOLS.md` (status "plan") + catatan
+   perpanjangan di header file itu. File diganti nama dari
+   `MASTER-150-TOOLS.md` menjadi `MASTER-171-TOOLS.md` pada 2026-12-06
+   atas perintah Aris ("perbaiki") — roadmap kini 171 tools.
 5. **Probe ukuran sec-core DULU — mengikat (pelajaran DEV-4).**
    Sebelum SEC-3 membangun kelima tool Tier-2, bangun modul kerangka
    sec-core yang HANYA berisi `cyclonedx-go` + `spdx/tools-golang` +
@@ -241,8 +241,9 @@ Toolchain terpasang: **Go 1.27.4** (`go version go1.27.4 linux/amd64`),
 
 ## Hal terbuka sebelum Sprint SEC-1
 
-1. **Keputusan pemilik yang tertunda:** (a) ganti nama
-   `MASTER-150-TOOLS.md` atau tidak (delta 4); (b) konfirmasi
+1. **Keputusan pemilik yang tertunda:** (a) ganti nama master plan —
+   SELESAI 2026-12-06: diganti nama menjadi `MASTER-171-TOOLS.md`
+   (delta 4); (b) konfirmasi
    gerbang sec-core <16 MiB vs <18 MiB (diskrepansi konsep §4 vs
    §8 — gerbang kerja memakai yang ketat, 16 MiB); (c) tumpang
    tindih Kategori 4 #67/#70 vs #162/#151/#152 (delta 14 —

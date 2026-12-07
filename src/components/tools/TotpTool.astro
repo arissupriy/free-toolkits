@@ -1,0 +1,375 @@
+---
+import SecretViewer from '../crypto/SecretViewer.astro';
+import VerdictCard from '../crypto/VerdictCard.astro';
+---
+<div data-crypto-tool="totp-generator">
+  <div class="dev-grid">
+    <section aria-label="Enrolmen TOTP">
+      <div class="dev-field">
+        <label>Penerbit (issuer)
+          <input id="totp-issuer" type="text" class="field-input" placeholder="Contoh: GitHub" aria-label="Penerbit" />
+        </label>
+        <label>Nama akun
+          <input id="totp-account" type="text" class="field-input" placeholder="Contoh: alice@example.com" aria-label="Nama akun" />
+        </label>
+      </div>
+      <div class="dev-field mt-3">
+        <label>Secret (Base32)
+          <input id="totp-secret" type="password" data-secret class="field-input" placeholder="Tempel secret Base32, atau buat acak" aria-label="Secret TOTP" autocomplete="off" />
+        </label>
+        <button type="button" class="btn btn-ghost text-sm" id="totp-secret-toggle">Tampilkan secret</button>
+        <button type="button" class="btn btn-ghost text-sm" id="totp-random-secret">Buat secret acak</button>
+      </div>
+      <div class="dev-field mt-3">
+        <label>Algoritma
+          <select id="totp-algo" class="field-select" aria-label="Algoritma TOTP">
+            <option value="SHA1" selected>SHA-1 (paling kompatibel)</option>
+            <option value="SHA256">SHA-256</option>
+            <option value="SHA512">SHA-512</option>
+          </select>
+        </label>
+        <label>Digit
+          <select id="totp-digits" class="field-select" aria-label="Jumlah digit">
+            <option value="6" selected>6 digit</option>
+            <option value="8">8 digit</option>
+          </select>
+        </label>
+        <label>Periode (detik)
+          <input id="totp-period" type="number" class="field-input" value="30" min="5" max="300" aria-label="Periode TOTP dalam detik" />
+        </label>
+      </div>
+      <button type="button" class="btn btn-primary mt-3" id="totp-enroll">Buat URI otpauth + kode hidup</button>
+      <p class="dev-pane-meta">Secret adalah materi rahasia: siapa pun yang memindai QR atau menyalin secret ini dapat membuat kode 2FA-mu. Secret tidak pernah disimpan atau di-log. TOTP bergantung pada <strong>jam perangkat</strong> — bila jam miring, kode bisa ditolak server. Jam perangkat ini: <span data-totp-clock>—</span>.</p>
+      <div class="flex flex-col gap-4 mt-3">
+        <SecretViewer label="Secret enrolmen (Base32)" />
+        <section class="sec-card" aria-label="URI otpauth dan QR">
+          <h3 class="sec-findings-head">URI otpauth://</h3>
+          <div data-totp-url><p class="sec-empty">Belum ada enrolmen — isi formulir dan buat URI.</p></div>
+          <div class="dev-field mt-3" data-totp-qr-actions hidden>
+            <button type="button" class="btn btn-sm sec-copy" id="totp-copy-url">Salin URI</button>
+            <button type="button" class="btn btn-sm sec-copy" id="totp-show-qr">Tampilkan QR (rahasia)</button>
+          </div>
+          <div data-totp-qr hidden>
+            <img data-totp-qr-img alt="Kode QR otpauth — mengandung secret, jangan dibagikan" style="image-rendering:pixelated;max-width:240px;width:100%" />
+            <p class="dev-pane-meta">QR ini mengandung secret-mu. Tampilkan hanya saat enrolmen ke aplikasi autentikator milikmu.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section aria-label="Kode hidup dan pengujian">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Kode hidup</span>
+        <span id="totp-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu secret</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Kode TOTP saat ini">
+          <div style="display:flex;align-items:center;gap:16px">
+            <svg width="54" height="54" viewBox="0 0 54 54" role="img" aria-label="Cincin hitung mundur periode">
+              <circle cx="27" cy="27" r="24" fill="none" stroke="var(--mist)" stroke-width="5" />
+              <circle data-totp-ring cx="27" cy="27" r="24" fill="none" stroke="var(--btn)" stroke-width="5" stroke-linecap="round" transform="rotate(-90 27 27)" stroke-dasharray="150.8" stroke-dashoffset="0" />
+              <text data-totp-ring-text x="27" y="31" text-anchor="middle" font-size="13" fill="currentColor">–</text>
+            </svg>
+            <div>
+              <div data-totp-code style="font-family:var(--font-mono,monospace);font-size:2rem;letter-spacing:.15em">——————</div>
+              <div class="dev-pane-meta">Kode berikutnya: <span data-totp-next>——————</span></div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost text-sm" id="totp-live">Mulai kode hidup dari secret di kiri</button>
+        </section>
+        <section class="sec-card" aria-label="Verifikasi kode">
+          <h3 class="sec-findings-head">Verifikasi kode (jendela ±1 langkah)</h3>
+          <div class="dev-field">
+            <label>Kode yang ingin diperiksa
+              <input id="totp-verify-code" type="text" class="field-input" placeholder="Contoh: 123456" aria-label="Kode verifikasi" inputmode="numeric" />
+            </label>
+          </div>
+          <button type="button" class="btn btn-ghost text-sm" id="totp-verify">Verifikasi kode</button>
+        </section>
+        <VerdictCard idleTitle="Belum ada verifikasi" idleNote="Tempel kode untuk memeriksa COCOK atau TIDAK COCOK." />
+        <section class="sec-card" aria-label="HOTP dan parse URI">
+          <h3 class="sec-findings-head">HOTP (berbasis counter, RFC 4226)</h3>
+          <div class="dev-field">
+            <label>Counter
+              <input id="hotp-counter" type="number" class="field-input" value="0" min="0" aria-label="Counter HOTP" />
+            </label>
+          </div>
+          <button type="button" class="btn btn-ghost text-sm" id="hotp-run">Hitung kode HOTP</button>
+          <span class="dev-pane-meta" data-hotp-result></span>
+          <h3 class="sec-findings-head mt-3">Parse URI otpauth://</h3>
+          <div class="dev-field">
+            <label>URI otpauth
+              <textarea id="totp-parse-input" class="field-input" rows="2" placeholder="otpauth://totp/…" aria-label="URI otpauth untuk diurai"></textarea>
+            </label>
+          </div>
+          <button type="button" class="btn btn-ghost text-sm" id="totp-parse">Uraikan URI</button>
+          <div data-totp-parsed></div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoRunner, formatMs } from '../../lib/crypto-pipeline/client';
+  import { copyText } from '../../lib/dev-pipeline/workspace';
+  import { emptyState, setVerdict, bindSecretViewer, repaintSecretViewer, clearSecretsOnNavigate } from '../../lib/crypto-pipeline/render';
+  import type { CryptoJobResponse, TotpEnrollResult, TotpCodeResult, TotpVerifyResult, TotpParseResult } from '../../lib/crypto-pipeline/types';
+
+  function initTotp() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="totp-generator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = $('#totp-status');
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const issuerInput = $<HTMLInputElement>('#totp-issuer');
+    const accountInput = $<HTMLInputElement>('#totp-account');
+    const secretInput = $<HTMLInputElement>('#totp-secret');
+    const secretToggle = $<HTMLButtonElement>('#totp-secret-toggle');
+    const randomBtn = $<HTMLButtonElement>('#totp-random-secret');
+    const algoSel = $<HTMLSelectElement>('#totp-algo');
+    const digitsSel = $<HTMLSelectElement>('#totp-digits');
+    const periodInput = $<HTMLInputElement>('#totp-period');
+    const enrollBtn = $<HTMLButtonElement>('#totp-enroll');
+    const urlBox = $('[data-totp-url]');
+    const qrActions = $('[data-totp-qr-actions]');
+    const qrBox = $('[data-totp-qr]');
+    const qrImg = $<HTMLImageElement>('[data-totp-qr-img]');
+    const copyUrlBtn = $<HTMLButtonElement>('#totp-copy-url');
+    const showQrBtn = $<HTMLButtonElement>('#totp-show-qr');
+    const secretViewer = root.querySelector<HTMLElement>('[data-secret-viewer]')!;
+    const codeEl = $('[data-totp-code]');
+    const nextEl = $('[data-totp-next]');
+    const ringEl = root.querySelector<SVGCircleElement>('[data-totp-ring]')!;
+    const ringText = $('[data-totp-ring-text]');
+    const liveBtn = $<HTMLButtonElement>('#totp-live');
+    const verifyCodeInput = $<HTMLInputElement>('#totp-verify-code');
+    const verifyBtn = $<HTMLButtonElement>('#totp-verify');
+    const verdictCard = $('[data-verdict-card]');
+    const hotpCounter = $<HTMLInputElement>('#hotp-counter');
+    const hotpRun = $<HTMLButtonElement>('#hotp-run');
+    const hotpResult = $('[data-hotp-result]');
+    const parseInput = $<HTMLTextAreaElement>('#totp-parse-input');
+    const parseBtn = $<HTMLButtonElement>('#totp-parse');
+    const parsedBox = $('[data-totp-parsed]');
+    const clockEl = $('[data-totp-clock]');
+    let enrolledSecret = '';
+    let enrolledUrl = '';
+    let liveTimer: ReturnType<typeof setInterval> | null = null;
+    let livePeriodKey = -1;
+    const runner = createCryptoRunner();
+
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function params() {
+      return {
+        secret: secretInput.value.trim(),
+        algo: algoSel.value,
+        digits: Number(digitsSel.value),
+        period: Number(periodInput.value) || 30,
+      };
+    }
+    function showUrl(url: string) {
+      urlBox.replaceChildren();
+      const pre = document.createElement('pre');
+      pre.className = 'sec-fix';
+      pre.textContent = url;
+      urlBox.appendChild(pre);
+    }
+    async function enroll(randomSecret: boolean) {
+      setStatus('idle', 'Membuat enrolmen…');
+      const res: CryptoJobResponse | null = await runner.run('totp-enroll', '', {
+        issuer: issuerInput.value.trim(),
+        account: accountInput.value.trim(),
+        secret: randomSecret ? '' : secretInput.value.trim(),
+        algo: algoSel.value,
+        digits: Number(digitsSel.value),
+        period: Number(periodInput.value) || 30,
+      });
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Enrolmen gagal.');
+        emptyState(urlBox, res.message ?? 'Enrolmen gagal.');
+        return;
+      }
+      const data = res.data as TotpEnrollResult;
+      enrolledSecret = data.secret;
+      enrolledUrl = data.url;
+      secretInput.value = data.secret;
+      showUrl(data.url);
+      qrActions.hidden = false;
+      qrBox.hidden = true;
+      repaintSecretViewer(secretViewer);
+      setStatus('ok', `Enrolmen dibuat · ${formatMs(res.elapsedMs ?? 0)} · kode hidup dimulai`);
+      startLive();
+    }
+    async function refreshCode() {
+      const p = params();
+      if (!p.secret) return;
+      const res: CryptoJobResponse | null = await runner.run('totp-code', '', p);
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal menghitung kode.');
+        stopLive();
+        return;
+      }
+      const data = res.data as TotpCodeResult;
+      const digits = Number(digitsSel.value);
+      codeEl.textContent = (data.code ?? '').padStart(digits, '0');
+      nextEl.textContent = (data.nextCode ?? '').padStart(digits, '0');
+      setStatus('ok', 'Kode hidup berjalan — diperbarui tiap periode.');
+    }
+    function tickRing() {
+      const period = Number(periodInput.value) || 30;
+      const now = Math.floor(Date.now() / 1000);
+      clockEl.textContent = new Date().toLocaleTimeString('id-ID') + ` (epoch ${now})`;
+      const remaining = period - (now % period);
+      const frac = remaining / period;
+      ringEl.style.strokeDashoffset = String(150.8 * (1 - frac));
+      ringText.textContent = String(remaining);
+      const key = Math.floor(now / period);
+      if (key !== livePeriodKey) {
+        livePeriodKey = key;
+        void refreshCode();
+      }
+    }
+    function startLive() {
+      stopLive();
+      livePeriodKey = -1;
+      tickRing();
+      liveTimer = setInterval(tickRing, 250);
+    }
+    function stopLive() {
+      if (liveTimer) clearInterval(liveTimer);
+      liveTimer = null;
+    }
+    async function verify() {
+      const p = params();
+      if (!p.secret) { setStatus('err', 'Isi secret dulu.'); return; }
+      if (!verifyCodeInput.value.trim()) { setStatus('err', 'Tempel kode yang ingin diperiksa.'); return; }
+      const res: CryptoJobResponse | null = await runner.run('totp-verify', '', { ...p, code: verifyCodeInput.value.trim() });
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        setVerdict(verdictCard, 'mismatch', 'TIDAK COCOK', res.message ?? 'Verifikasi gagal.');
+        return;
+      }
+      const data = res.data as TotpVerifyResult;
+      setVerdict(
+        verdictCard,
+        data.match ? 'match' : 'mismatch',
+        data.match ? 'COCOK — kode diterima' : 'TIDAK COCOK — kode ditolak',
+        data.match
+          ? 'Kode cocok dalam jendela ±1 langkah dari waktu perangkat ini.'
+          : 'Kode tidak cocok pada langkah ini maupun ±1 langkah — periksa secret, digit, algoritma, dan jam perangkat.',
+      );
+    }
+    async function hotp() {
+      const p = params();
+      if (!p.secret) { setStatus('err', 'Isi secret dulu.'); return; }
+      const res: CryptoJobResponse | null = await runner.run('hotp-code', '', {
+        secret: p.secret, algo: p.algo, digits: p.digits, counter: Number(hotpCounter.value) || 0,
+      });
+      if (!res) return;
+      if (!res.ok || !res.data) {
+        hotpResult.textContent = res.message ?? 'HOTP gagal.';
+        return;
+      }
+      const data = res.data as TotpCodeResult;
+      hotpResult.textContent = `Kode HOTP counter ${data.counter}: ${data.code}`;
+    }
+    async function parse() {
+      const uri = parseInput.value.trim();
+      if (!uri) { setStatus('err', 'Tempel URI otpauth:// dulu.'); return; }
+      const res: CryptoJobResponse | null = await runner.run('totp-parse', uri, {});
+      if (!res) return;
+      parsedBox.replaceChildren();
+      if (!res.ok || !res.data) {
+        emptyState(parsedBox, res.message ?? 'URI tidak dapat diurai.');
+        return;
+      }
+      const data = res.data as TotpParseResult;
+      const rows: Array<[string, string]> = [
+        ['Tipe', data.type.toUpperCase()],
+        ['Penerbit', data.issuer || '—'],
+        ['Akun', data.account || '—'],
+        ['Algoritma', data.algo],
+        ['Digit', String(data.digits)],
+      ];
+      if (data.period !== undefined) rows.push(['Periode', `${data.period} detik`]);
+      if (data.counter !== undefined) rows.push(['Counter', String(data.counter)]);
+      const wrap = document.createElement('div');
+      wrap.className = 'sec-tree';
+      for (const [k, v] of rows) {
+        const row = document.createElement('div');
+        row.className = 'sec-tree-row';
+        const key = document.createElement('span');
+        key.className = 'sec-tree-dir';
+        key.textContent = k;
+        const val = document.createElement('code');
+        val.className = 'sec-tree-vals';
+        val.textContent = v;
+        row.appendChild(key);
+        row.appendChild(val);
+        wrap.appendChild(row);
+      }
+      parsedBox.appendChild(wrap);
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'btn btn-ghost text-sm';
+      useBtn.textContent = 'Pakai secret ini untuk kode hidup';
+      useBtn.addEventListener('click', () => {
+        secretInput.value = data.secret;
+        algoSel.value = data.algo;
+        digitsSel.value = String(data.digits);
+        if (data.period) periodInput.value = String(data.period);
+        if (data.issuer) issuerInput.value = data.issuer;
+        if (data.account) accountInput.value = data.account;
+        startLive();
+      });
+      parsedBox.appendChild(useBtn);
+    }
+    secretToggle.addEventListener('click', () => {
+      const show = secretInput.type === 'password';
+      secretInput.type = show ? 'text' : 'password';
+      secretToggle.textContent = show ? 'Sembunyikan secret' : 'Tampilkan secret';
+    });
+    randomBtn.addEventListener('click', () => {
+      if (!issuerInput.value.trim() || !accountInput.value.trim()) {
+        setStatus('err', 'Isi penerbit dan nama akun dulu — keduanya wajib untuk URI otpauth.');
+        return;
+      }
+      void enroll(true);
+    });
+    enrollBtn.addEventListener('click', () => void enroll(false));
+    liveBtn.addEventListener('click', () => {
+      if (!secretInput.value.trim()) { setStatus('err', 'Isi secret dulu.'); return; }
+      startLive();
+    });
+    copyUrlBtn.addEventListener('click', async () => {
+      if (!enrolledUrl) return;
+      copyUrlBtn.textContent = (await copyText(enrolledUrl)) ? 'Disalin ✓' : 'Gagal';
+      setTimeout(() => { copyUrlBtn.textContent = 'Salin URI'; }, 1500);
+    });
+    showQrBtn.addEventListener('click', async () => {
+      if (!enrolledUrl) return;
+      if (!qrBox.hidden) { qrBox.hidden = true; return; }
+      // Tier-3 JS: qrcode-generator dimuat lazy hanya atas klik eksplisit.
+      const { default: qrcode } = await import('qrcode-generator');
+      const qr = qrcode(0, 'M');
+      qr.addData(enrolledUrl);
+      qr.make();
+      qrImg.src = qr.createDataURL(6, 12);
+      qrBox.hidden = false;
+    });
+    verifyBtn.addEventListener('click', () => void verify());
+    hotpRun.addEventListener('click', () => void hotp());
+    parseBtn.addEventListener('click', () => void parse());
+    bindSecretViewer(secretViewer, () => enrolledSecret);
+    clearSecretsOnNavigate(root);
+    document.addEventListener('astro:before-swap', stopLive, { once: true });
+    tickRing();
+  }
+  initTotp();
+  document.addEventListener('astro:page-load', initTotp);
+</script>

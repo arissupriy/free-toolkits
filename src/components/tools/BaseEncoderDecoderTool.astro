@@ -1,0 +1,210 @@
+---
+import CodePane from '../dev/CodePane.astro';
+---
+<div data-crypto-tool="base-encoder-decoder">
+  <div class="dev-grid">
+    <section aria-label="Input dan varian encoding">
+      <CodePane id="base-input" label="Input" placeholder="Tempel teks untuk di-encode, atau tempel hasil encode untuk di-decode" rows={10} />
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="base-drop" aria-label="Jatuhkan file atau klik untuk memilih file">Jatuhkan file di sini, atau klik untuk memilih file (≤25 MB)</button>
+        <input type="file" id="base-file" hidden tabindex="-1" aria-hidden="true" />
+        <span id="base-file-meta" class="dev-pane-meta"></span>
+      </div>
+      <div class="dev-field mt-3">
+        <span class="dev-seg" role="group" aria-label="Mode">
+          <button type="button" class="dev-seg-btn" id="base-mode-encode" aria-pressed="true">Encode</button>
+          <button type="button" class="dev-seg-btn" id="base-mode-decode" aria-pressed="false">Decode</button>
+        </span>
+        <label>Varian
+          <select id="base-variant" class="field-select" aria-label="Varian encoding">
+            <option value="base64" selected>Base64 (RFC 4648)</option>
+            <option value="base64url">Base64 URL-safe</option>
+            <option value="base32">Base32 (RFC 4648)</option>
+            <option value="base58">Base58 (alfabet Bitcoin)</option>
+            <option value="ascii85">Ascii85 (Adobe)</option>
+            <option value="z85">Z85 (ZeroMQ RFC 32)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="base-padding" checked /> Padding (=)</label>
+      </div>
+      <div class="dev-field mt-3">
+        <button type="button" class="btn btn-ghost text-sm" id="base-detect">Deteksi otomatis (Base64 / Base64URL / Base32)</button>
+        <span id="base-detect-result" class="dev-pane-meta"></span>
+      </div>
+      <p class="dev-pane-meta"><strong>Base encoding bukan enkripsi</strong> — siapa pun dapat mendekode ini. Deteksi otomatis hanya antara Base64, Base64URL, dan Base32; Ascii85 dan Z85 tidak pernah ditebak otomatis karena tidak saling bertukar.</p>
+      <button id="base-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    </section>
+    <section aria-label="Hasil encoding">
+      <div class="dev-col-head">
+        <span class="dev-col-title">Hasil</span>
+        <span id="base-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+      </div>
+      <div class="flex flex-col gap-4 mt-3">
+        <section class="sec-card" aria-label="Tentang varian">
+          <h3 class="sec-findings-head">Tentang varian ini</h3>
+          <p class="sec-empty" data-variant-info></p>
+        </section>
+        <section class="sec-card" aria-label="Hasil encode/decode">
+          <h3 class="sec-findings-head">Hasil</h3>
+          <div data-base-result><p class="sec-empty">Belum ada hasil — tempel input.</p></div>
+          <div class="mt-3">
+            <button type="button" class="btn btn-ghost text-sm" id="base-download" hidden>Unduh hasil (.txt)</button>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+</div>
+<script>
+  import { createCryptoRunner, createCryptoLivePipe, runCryptoJobBytes, detectBaseVariant, downloadText, downloadBytes, formatBytes, formatMs } from '../../lib/crypto-pipeline/client';
+  import { initCodePane } from '../../lib/dev-pipeline/workspace';
+  import { renderBaseResult, emptyState } from '../../lib/crypto-pipeline/render';
+  import type { CryptoJobResponse, BaseResult } from '../../lib/crypto-pipeline/types';
+
+  const SAMPLE = 'Hello World';
+  const VARIANT_INFO: Record<string, string> = {
+    base64: 'Base64 standar (RFC 4648): alfabet A–Z, a–z, 0–9, + dan /. Dipakai di data URI, token, dan lampiran email.',
+    base64url: 'Base64 URL-safe (RFC 4648 §5): + dan / diganti - dan _. Dipakai di JWT dan parameter URL.',
+    base32: 'Base32 (RFC 4648): alfabet A–Z dan 2–7. Dipakai untuk secret TOTP dan kode yang dibaca manusia.',
+    base58: 'Base58 alfabet Bitcoin: tanpa 0, O, I, dan l agar tidak tertukar saat dibaca manusia. Dipakai di alamat kripto.',
+    ascii85: 'Ascii85 (Adobe): 4 byte menjadi 5 karakter. Tidak bisa didekode sebagai Z85 — keduanya varian yang berbeda.',
+    z85: 'Z85 (ZeroMQ RFC 32): 4 byte menjadi 5 karakter aman-string. Panjang input harus kelipatan 4 byte. Tidak bisa didekode sebagai Ascii85.',
+  };
+
+  function initBaseCodec() {
+    const root = document.querySelector<HTMLElement>('[data-crypto-tool="base-encoder-decoder"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const status = root.querySelector<HTMLElement>('#base-status')!;
+    const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
+    const resultBox = root.querySelector<HTMLElement>('[data-base-result]')!;
+    const variantInfo = root.querySelector<HTMLElement>('[data-variant-info]')!;
+    const variantSel = root.querySelector<HTMLSelectElement>('#base-variant')!;
+    const paddingCheck = root.querySelector<HTMLInputElement>('#base-padding')!;
+    const modeEncBtn = root.querySelector<HTMLButtonElement>('#base-mode-encode')!;
+    const modeDecBtn = root.querySelector<HTMLButtonElement>('#base-mode-decode')!;
+    const detectBtn = root.querySelector<HTMLButtonElement>('#base-detect')!;
+    const detectResult = root.querySelector<HTMLElement>('#base-detect-result')!;
+    const dropBtn = root.querySelector<HTMLButtonElement>('#base-drop')!;
+    const fileInput = root.querySelector<HTMLInputElement>('#base-file')!;
+    const fileMeta = root.querySelector<HTMLElement>('#base-file-meta')!;
+    const manualBtn = root.querySelector<HTMLButtonElement>('#base-run-manual')!;
+    const downloadBtn = root.querySelector<HTMLButtonElement>('#base-download')!;
+    let lastInput = '';
+    let lastFileBytes: Uint8Array | null = null;
+    let lastResult: BaseResult | undefined;
+    let mode: 'encode' | 'decode' = 'encode';
+
+    const runner = createCryptoRunner();
+    function options() {
+      return { variant: variantSel.value, mode, padding: String(paddingCheck.checked) };
+    }
+    function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
+      status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
+      statusText.textContent = text;
+    }
+    function showEmpty(message: string) {
+      emptyState(resultBox, message);
+      downloadBtn.hidden = true;
+      lastResult = undefined;
+    }
+    function onResult(res: CryptoJobResponse) {
+      if (!res.ok || !res.data) {
+        setStatus('err', res.message ?? 'Gagal memproses.');
+        showEmpty(res.message ?? 'Gagal memproses.');
+        return;
+      }
+      const data = res.data as BaseResult;
+      lastResult = data;
+      setStatus('ok', `${data.variant} · ${mode} · ${formatMs(res.elapsedMs ?? 0)}`);
+      renderBaseResult(resultBox, data, (b64) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        downloadBytes('hasil-decode.bin', bytes);
+      });
+      downloadBtn.hidden = Boolean(data.binary);
+    }
+    function paintVariantInfo() {
+      variantInfo.textContent = VARIANT_INFO[variantSel.value] ?? '';
+      paddingCheck.disabled = !['base64', 'base64url', 'base32'].includes(variantSel.value);
+    }
+    const pipe = createCryptoLivePipe({
+      run: (input) => runner.run('base-codec', input, options()),
+      onResult,
+      manualButton: manualBtn,
+    });
+    function runText(input: string) {
+      lastFileBytes = null;
+      fileMeta.textContent = '';
+      if (!input) {
+        setStatus('idle', 'Menunggu input');
+        showEmpty('Belum ada hasil — tempel input.');
+        return;
+      }
+      setStatus('idle', 'Memproses…');
+      pipe.schedule(input);
+    }
+    async function runFile(bytes: Uint8Array) {
+      lastFileBytes = bytes;
+      setStatus('idle', 'Memproses…');
+      const res = await runner.runBytes('base-codec', bytes, options());
+      if (res) onResult(res);
+    }
+    function setMode(m: 'encode' | 'decode') {
+      mode = m;
+      modeEncBtn.setAttribute('aria-pressed', String(m === 'encode'));
+      modeDecBtn.setAttribute('aria-pressed', String(m === 'decode'));
+      if (lastFileBytes) void runFile(lastFileBytes);
+      else if (lastInput) runText(lastInput);
+    }
+    async function handleFile(file: File) {
+      fileMeta.textContent = `${file.name} · ${formatBytes(file.size)}`;
+      const buf = new Uint8Array(await file.arrayBuffer());
+      await runFile(buf);
+    }
+    modeEncBtn.addEventListener('click', () => setMode('encode'));
+    modeDecBtn.addEventListener('click', () => setMode('decode'));
+    variantSel.addEventListener('change', () => {
+      paintVariantInfo();
+      if (lastFileBytes) void runFile(lastFileBytes);
+      else if (lastInput) runText(lastInput);
+    });
+    paddingCheck.addEventListener('change', () => {
+      if (lastFileBytes) void runFile(lastFileBytes);
+      else if (lastInput) runText(lastInput);
+    });
+    detectBtn.addEventListener('click', () => {
+      const found = detectBaseVariant(lastInput);
+      if (!found) {
+        detectResult.textContent = 'Tidak terdeteksi sebagai Base64 / Base64URL / Base32.';
+        return;
+      }
+      variantSel.value = found;
+      paintVariantInfo();
+      setMode('decode');
+      detectResult.textContent = `Terdeteksi: ${found === 'base64' ? 'Base64' : found === 'base64url' ? 'Base64 URL-safe' : 'Base32'}.`;
+    });
+    downloadBtn.addEventListener('click', () => {
+      if (lastResult && !lastResult.binary) downloadText('hasil-encode.txt', lastResult.result);
+    });
+    dropBtn.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (f) void handleFile(f);
+    });
+    for (const ev of ['dragover', 'dragenter'] as const) {
+      dropBtn.addEventListener(ev, (e) => { e.preventDefault(); });
+    }
+    dropBtn.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void handleFile(f);
+    });
+    paintVariantInfo();
+    initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
+      sample: SAMPLE,
+      onInput: (v) => { lastInput = v; runText(v); },
+    });
+  }
+  initBaseCodec();
+  document.addEventListener('astro:page-load', initBaseCodec);
+</script>

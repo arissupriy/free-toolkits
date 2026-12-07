@@ -36,7 +36,7 @@ Fondasi (dependensi: tidak ada; semua task ini memblokir tool DEV-1):
   `src/lib/categories.ts` + `CATEGORY_INTROS` (2 paragraf), glyph flat +
   `TOOL_GRADIENTS` per tool baru (audit: 5 pasang DEV-1 semuanya berbeda),
   indeks search diperbarui.
-- `docs/plans/MASTER-150-TOOLS.md`: perbarui kolom engine #36–#55 agar
+- `docs/plans/MASTER-171-TOOLS.md`: perbarui kolom engine #36–#55 agar
   cocok dengan pemetaan 3-tier konsep (delta 10).
 
 Alat:
