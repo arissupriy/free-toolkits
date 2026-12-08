@@ -19,6 +19,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Kriptografi, Keamanan & Privasi': ['#0f766e', '#1e40af'], // teal-700 -> blue-800 (kunci & gembok; dilarang #10b981 -> #0d9488, delta 04-03)
   'Manipulasi Teks & Penulisan': ['#0ea5e9', '#0891b2'], // sky-500 -> cyan-600 (delta 05-03; pasangan sama dengan kunci konsep 'Teks & Penulisan')
   'Arsip, File, Biner & CSV': ['#f59e0b', '#b45309'], // amber-500 -> amber-700 (delta 06-03; terverifikasi berbeda dari semua pasangan lama)
+  'Desain, CSS, Warna & SVG': ['#c026d3', '#7c3aed'], // fuchsia-600 -> violet-600 (delta 07-03; BUKAN kunci lama 'Desain & CSS')
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -164,6 +165,21 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'csv-merger': ['#10b981', '#047857'], // emerald-500 -> emerald-700 (delta 06-20)
   'qr-code-generator': ['#1f2937', '#111827'], // gray-800 -> gray-900 (delta 06-20)
   'qr-barcode-scanner': ['#374151', '#030712'], // gray-700 -> gray-950 (delta 06-20)
+  'color-converter': ['#e879f9', '#a855f7'], // fuchsia-400 -> purple-500 (delta 07-20)
+  'wcag-contrast-checker': ['#9333ea', '#4f46e5'], // purple-600 -> indigo-600 (delta 07-20)
+  'color-blindness-simulator': ['#f0abfc', '#c026d3'], // fuchsia-300 -> fuchsia-600 (delta 07-20)
+  'css-gradient-generator': ['#e879f9', '#db2777'], // fuchsia-400 -> pink-600 (delta 07-20)
+  'css-box-shadow-generator': ['#a78bfa', '#7c3aed'], // violet-400 -> violet-600 (delta 07-20)
+  'glass-neumorphism-generator': ['#c084fc', '#9333ea'], // purple-400 -> purple-600 (delta 07-20)
+  'css-grid-flexbox-playground': ['#8b5cf6', '#6d28d9'], // violet-500 -> violet-700 (delta 07-20)
+  'css-clip-path-generator': ['#ec4899', '#9333ea'], // pink-500 -> purple-600 (delta 07-20)
+  'cubic-bezier-visualizer': ['#a855f7', '#2563eb'], // purple-500 -> blue-600 (delta 07-20)
+  'px-to-rem-converter': ['#7c3aed', '#2563eb'], // violet-600 -> blue-600 (delta 07-20)
+  'fluid-typography-calculator': ['#f472b6', '#7c3aed'], // pink-400 -> violet-600 (delta 07-20)
+  'aspect-ratio-calculator': ['#6d28d9', '#1d4ed8'], // violet-700 -> blue-700 (delta 07-20)
+  'tailwind-shade-generator': ['#06b6d4', '#8b5cf6'], // cyan-500 -> violet-500 (delta 07-20)
+  'svg-optimizer': ['#c026d3', '#4f46e5'], // fuchsia-600 -> indigo-600 (delta 07-20)
+  'svg-format-converter': ['#db2777', '#7c3aed'], // pink-600 -> violet-600 (delta 07-20)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -222,6 +238,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Arsip, File, Biner & CSV': [
     'Kategori arsip dibuka dengan dua tool gratis yang berjalan langsung di browser: buat dan bongkar arsip ZIP dengan daftar isi terlebih dahulu, perlindungan zip-slip, dan anggaran byte aktual anti zip-bomb; serta buat dan bongkar arsip TAR/TAR.GZ (USTAR, PAX, dan GNU) dengan parser streaming yang tidak pernah mengikuti symlink.',
     'Semua pemrosesan file di kategori ini berjalan sepenuhnya lokal di perangkatmu — streaming per potongan di Web Worker dengan progres dan tombol batal, tanpa unggahan ke server mana pun. Tool file, biner, dan CSV lainnya di kategori ini menyusul bertahap.',
+  ],
+  'Desain, CSS, Warna & SVG': [
+    'Lima belas tool gratis untuk desain web yang berjalan langsung di browser: konversi warna antar format HEX, RGB, HSL, OKLCH, Lab, dan CMYK; pemeriksa kontras WCAG 2.2 dan simulator buta warna berbasis model Machado; generator gradien, bayangan, glassmorphism, dan neumorphism; playground Grid & Flexbox; editor clip-path dan border-radius organik; konverter satuan px ke rem/em/vw/pt; generator tangga warna bergaya Tailwind; kalkulator tipografi fluid clamp(); pengoptimal SVG ber-plugin; konverter SVG ke PNG, JSX, dan Data URI; visualizer easing cubic-bezier; serta kalkulator rasio aspek dan breakpoint.',
+    'Semua tool di kategori ini interaktif dan diproses sepenuhnya lokal di perangkatmu — mesin warna culori dan pengoptimal SVGO berjalan di browser (SVGO di Web Worker), warna dan berkas SVG-mu tidak pernah diunggah ke server mana pun, tanpa akun.',
   ],
 };
 

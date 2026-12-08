@@ -1,0 +1,535 @@
+---
+// #98 Color Converter — Kategori 7 DSG-1. Panggung warna + picker OKLCH 2D
+// yang bisa diseret + slider hue/alpha + 12 kartu format yang bisa diedit
+// di tempat, semuanya bergerak dari satu state warna culori. Matematika
+// warna 100% color-pipeline (culori 4.0.2); CMYK formula naif terlabel.
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+import { FORMATS, CMYK_LABEL } from '../../lib/color-pipeline/index.ts';
+
+const samples = [
+  { label: 'Violet', value: '#7c3aed', swatch: '#7c3aed' },
+  { label: 'Biru', value: '#3b82f6', swatch: '#3b82f6' },
+  { label: 'Hijau', value: '#22c55e', swatch: '#22c55e' },
+  { label: 'Kuning', value: '#eab308', swatch: '#eab308' },
+  { label: 'Merah muda', value: '#ec4899', swatch: '#ec4899' },
+  { label: 'Oranye', value: '#f97316', swatch: '#f97316' },
+  { label: 'Gamut lebar', value: 'oklch(0.7 0.3 30)', swatch: 'oklch(0.7 0.3 30)' },
+];
+---
+<div data-file-tool="color-converter">
+  <div class="cc-layout">
+    <div class="cc-stage-col">
+      <div>
+        <div class="cc-swatch-wrap dsg-checker">
+          <div class="cc-swatch" data-swatch></div>
+          <span class="cc-gamut-badge" data-gamut-badge hidden>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4Zm0 6v4m0 3v.5"/></svg>
+            Di luar sRGB
+          </span>
+        </div>
+        <div class="cc-readout" aria-live="polite">
+          <span class="cc-readout-hex" data-readout-hex>#7C3AED</span>
+          <span class="cc-readout-sub" data-readout-sub>oklch(53.7% 0.21 290)</span>
+        </div>
+      </div>
+
+      <div>
+        <div
+          class="dsg-plane"
+          data-plane
+          tabindex="0"
+          role="slider"
+          aria-label="Picker OKLCH dua dimensi: sumbu mendatar chroma, sumbu tegak lightness. Seret, atau fokus lalu pakai tombol panah."
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="54"
+        >
+          <canvas data-plane-canvas width="220" height="143"></canvas>
+          <div class="dsg-plane-handle" data-plane-handle></div>
+        </div>
+        <div class="cc-plane-caption" aria-hidden="true"><span>Chroma (jenuh) →</span><span>Lightness ↑</span></div>
+      </div>
+
+      <div data-picker-hue>
+        <ThumbSlider label="Hue" min={0} max={360} step={0.1} value={290} unit="°" ariaLabel="Hue OKLCH" />
+      </div>
+      <div class="cc-alpha-wrap" data-picker-alpha>
+        <div class="cc-alpha-checker dsg-checker" aria-hidden="true"></div>
+        <ThumbSlider label="Alpha" min={0} max={100} step={1} value={100} unit="%" ariaLabel="Alpha (opasitas)" />
+      </div>
+
+      <div class="cc-actions">
+        <label class="cc-native">
+          <input type="color" data-native value="#7c3aed" aria-label="Pemilih warna bawaan peramban" />
+          <span>Pilih warna</span>
+        </label>
+        <button type="button" class="btn btn-ghost" data-eyedropper hidden>Ambil dari layar</button>
+        <button type="button" class="btn btn-primary" data-map-srgb hidden>Petakan ke sRGB</button>
+      </div>
+
+      <div>
+        <h3 class="text-[13px] font-semibold mb-2" style="color: var(--text-ink-2)">Contoh warna</h3>
+        <PresetChips label="Contoh warna" items={samples} />
+      </div>
+
+      <div>
+        <h3 class="text-[13px] font-semibold mb-2" style="color: var(--text-ink-2)">Riwayat sesi</h3>
+        <div class="cc-history" data-history>
+          <span class="cc-history-empty">Warna yang kamu tetapkan akan muncul di sini — hanya selama sesi ini, tidak disimpan.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="cc-cards">
+      {FORMATS.map((f) => (
+        <section class="cc-card" data-card={f.id} aria-label={`Format ${f.label}`}>
+          <div class="cc-card-head">
+            <h3 class="cc-card-title">{f.label}</h3>
+            {f.note && <span class="cc-card-note">{f.note}</span>}
+            <button type="button" class="cc-copy" data-copy={f.id}>Salin</button>
+          </div>
+          <div class="cc-string" data-string={f.id}></div>
+          {f.id === 'hex' ? (
+            <input
+              type="text"
+              class="cc-hex-input"
+              data-hex-input
+              placeholder="#7c3aed, rgb(…), oklch(…)"
+              aria-label="Ketik nilai warna: HEX atau nilai CSS warna apa pun"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          ) : (
+            <div class="cc-card-channels">
+              {f.channels.map((cDef, i) =>
+                cDef.slider ? (
+                  <ThumbSlider
+                    label={cDef.label}
+                    min={cDef.min}
+                    max={cDef.max}
+                    step={cDef.step}
+                    value={0}
+                    unit={cDef.unit}
+                    format={f.id}
+                    channel={i}
+                    ariaLabel={`${f.label} ${cDef.label}`}
+                  />
+                ) : (
+                  <label class="dsg-numrow">
+                    <span>{cDef.label}{cDef.unit ? ` (${cDef.unit})` : ''}</span>
+                    <input
+                      type="number"
+                      class="dsg-num"
+                      data-format={f.id}
+                      data-channel={i}
+                      min={cDef.min}
+                      max={cDef.max}
+                      step={cDef.step}
+                      aria-label={`${f.label} ${cDef.label}`}
+                    />
+                  </label>
+                ),
+              )}
+            </div>
+          )}
+          {f.id === 'rgb' && (
+            <p class="cc-card-warn" data-srgb-warn>
+              Warna asli berada di luar gamut sRGB — nilai HEX, RGB, HSL, HSV, dan HWB di sini adalah hasil
+              pemetaan gamut, bukan warna asli. Salin OKLCH atau Display-P3 untuk nilai aslinya.
+            </p>
+          )}
+          {f.id === 'p3' && (
+            <p class="cc-card-warn" data-p3-warn>
+              Warna ini juga di luar gamut Display-P3; nilai P3 ditampilkan apa adanya dan bisa berada di luar 0–1.
+            </p>
+          )}
+          {f.id === 'cmyk' && <p class="cc-card-note">CMYK di sini adalah {CMYK_LABEL} — tanpa profil ICC.</p>}
+        </section>
+      ))}
+    </div>
+  </div>
+
+  <BottomSheet title="Tentang format & gamut">
+    <p>
+      <strong>Semua konversi dihitung culori</strong> mengikuti CSS Color 4. Lab dan LCH memakai white point
+      <strong> D50</strong> (bukan D65 seperti banyak konverter lama), dan XYZ ditampilkan relatif terhadap D50.
+    </p>
+    <p>
+      <strong>Di luar sRGB</strong> berarti warna tidak bisa ditampilkan persis oleh layar sRGB biasa. Warna seperti
+      itu ditandai, tidak disembunyikan: format lebar (OKLCH, OKLab, Lab, Display-P3) tetap memuat nilai aslinya,
+      sedangkan format sRGB (HEX, RGB, HSL, HSV, HWB) menampilkan hasil <strong>pemetaan gamut CSS Color 4</strong> —
+      chroma diturunkan perlahan sampai warna masuk gamut, bukan kliping kanal yang menggeser hue.
+    </p>
+    <p>
+      <strong>CMYK adalah {CMYK_LABEL}</strong> — konversi naif dari sRGB tanpa profil ICC (FOGRA/GRACoL) dan tanpa
+      rendering intent, jadi jangan pakai nilainya sebagai acuan cetak final.
+    </p>
+    <p>
+      <strong>Tombol "Ambil dari layar"</strong> (EyeDropper) hanya ada di Chromium desktop dan hanya mengambil warna
+      sRGB; di peramban atau perangkat lain tombol itu tidak ditampilkan sama sekali. Pemilih warna bawaan peramban
+      selalu tersedia sebagai jalur alternatif.
+    </p>
+  </BottomSheet>
+</div>
+
+<script>
+  import {
+    parseColor,
+    formatString,
+    getChannels,
+    colorFromChannels,
+    toOklch,
+    toRgb,
+    displayColor,
+    inSrgbGamut,
+    inP3Gamut,
+    mapToSrgb,
+    num,
+    FORMATS,
+    type Color,
+    type FormatId,
+  } from '../../lib/color-pipeline/index.ts';
+  import { hueGradientCss } from '../../lib/css-pipeline/gradient.ts';
+  import { attachDrag } from '../design/drag.ts';
+
+  const CHROMA_MAX = 0.4;
+
+  function initColorConverter() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="color-converter"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+
+    const $ = <T extends Element>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    const swatch = $<HTMLElement>('[data-swatch]');
+    const readoutHex = $<HTMLElement>('[data-readout-hex]');
+    const readoutSub = $<HTMLElement>('[data-readout-sub]');
+    const badge = $<HTMLElement>('[data-gamut-badge]');
+    const plane = $<HTMLElement>('[data-plane]');
+    const canvas = $<HTMLCanvasElement>('[data-plane-canvas]');
+    const handle = $<HTMLElement>('[data-plane-handle]');
+    const hexInput = $<HTMLInputElement>('[data-hex-input]');
+    const nativeInput = $<HTMLInputElement>('[data-native]');
+    const eyeBtn = $<HTMLButtonElement>('[data-eyedropper]');
+    const mapBtn = $<HTMLButtonElement>('[data-map-srgb]');
+    const historyEl = $<HTMLElement>('[data-history]');
+    const srgbWarn = $<HTMLElement>('[data-srgb-warn]');
+    const p3Warn = $<HTMLElement>('[data-p3-warn]');
+    const hueWrap = $<HTMLElement>('[data-picker-hue]');
+    const alphaWrap = $<HTMLElement>('[data-picker-alpha]');
+
+    let color: Color = parseColor('#7c3aed')!;
+    let history: string[] = [];
+    let paintedHue = -1; // hue valid 0..360; -1 = belum pernah dicat
+
+    const alphaOf = () => color.alpha ?? 1;
+    const withAlpha = (c: Color, a: number): Color => {
+      const next = { ...c };
+      if (a < 1) next.alpha = a;
+      else delete next.alpha;
+      return next;
+    };
+    const snapshot = (c: Color) => (inSrgbGamut(c) ? formatString(c, 'hex') : formatString(c, 'oklch'));
+    const cssOf = (c: Color) => {
+      const d = toRgb(displayColor(c));
+      return `rgba(${Math.round((d.r ?? 0) * 255)}, ${Math.round((d.g ?? 0) * 255)}, ${Math.round((d.b ?? 0) * 255)}, ${num(alphaOf(), 2)})`;
+    };
+
+    function setPair(wrap: HTMLElement, value: number, decimals: number) {
+      const range = wrap.querySelector<HTMLInputElement>('[data-range]');
+      const numEl = wrap.querySelector<HTMLInputElement>('[data-num]');
+      if (range && document.activeElement !== range) range.value = String(value);
+      if (numEl && document.activeElement !== numEl) numEl.value = String(num(value, decimals));
+    }
+    function pairValue(wrap: HTMLElement): number {
+      const range = wrap.querySelector<HTMLInputElement>('[data-range]');
+      return range ? Number(range.value) : 0;
+    }
+    function setTrack(wrap: HTMLElement, css: string) {
+      const range = wrap.querySelector<HTMLInputElement>('[data-range]');
+      if (range) range.style.setProperty('--track', css);
+    }
+
+    function trackFor(id: FormatId, channel: number): string {
+      const ok = toOklch(color);
+      const disp = toRgb(displayColor(color));
+      const R = Math.round((disp.r ?? 0) * 255), G = Math.round((disp.g ?? 0) * 255), B = Math.round((disp.b ?? 0) * 255);
+      const hsl = `hsl(${Math.round(ok.h ?? 0)} 100% 50%)`;
+      if (id === 'rgb') {
+        if (channel === 0) return `linear-gradient(90deg, rgb(0, ${G}, ${B}), rgb(255, ${G}, ${B}))`;
+        if (channel === 1) return `linear-gradient(90deg, rgb(${R}, 0, ${B}), rgb(${R}, 255, ${B}))`;
+        return `linear-gradient(90deg, rgb(${R}, ${G}, 0), rgb(${R}, ${G}, 255))`;
+      }
+      if (id === 'oklch') {
+        if (channel === 0) return `linear-gradient(90deg, oklch(0% ${num(ok.c ?? 0, 3)} ${num(ok.h ?? 0, 0)}), oklch(100% ${num(ok.c ?? 0, 3)} ${num(ok.h ?? 0, 0)}))`;
+        if (channel === 1) return `linear-gradient(90deg, oklch(${num((ok.l ?? 0) * 100, 0)}% 0 ${num(ok.h ?? 0, 0)}), oklch(${num((ok.l ?? 0) * 100, 0)}% ${CHROMA_MAX} ${num(ok.h ?? 0, 0)}))`;
+        return hueGradientCss(ok.l ?? 0.6, Math.max(0.12, ok.c ?? 0));
+      }
+      if (id === 'hsl' || id === 'hsv') {
+        if (channel === 0) return 'linear-gradient(90deg, hsl(0 100% 50%), hsl(60 100% 50%), hsl(120 100% 50%), hsl(180 100% 50%), hsl(240 100% 50%), hsl(300 100% 50%), hsl(360 100% 50%))';
+        if (id === 'hsl' && channel === 1) return `linear-gradient(90deg, hsl(${Math.round(ok.h ?? 0)} 0% 50%), ${hsl})`;
+        if (id === 'hsl' && channel === 2) return `linear-gradient(90deg, hsl(${Math.round(ok.h ?? 0)} 100% 0%), ${hsl}, hsl(${Math.round(ok.h ?? 0)} 100% 100%))`;
+        if (id === 'hsv' && channel === 1) return `linear-gradient(90deg, hsl(${Math.round(ok.h ?? 0)} 0% 100%), ${hsl})`;
+        return `linear-gradient(90deg, #000, ${hsl})`;
+      }
+      return '';
+    }
+
+    function paintPlane(h: number) {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const w = canvas.width, hgt = canvas.height;
+      const img = ctx.createImageData(w, hgt);
+      const data = img.data;
+      for (let y = 0; y < hgt; y++) {
+        const l = 1 - y / (hgt - 1);
+        for (let x = 0; x < w; x++) {
+          const c = (x / (w - 1)) * CHROMA_MAX;
+          const rgb = toRgb({ mode: 'oklch', l, c, h });
+          const i = (y * w + x) * 4;
+          data[i] = Math.round(Math.min(1, Math.max(0, rgb.r ?? 0)) * 255);
+          data[i + 1] = Math.round(Math.min(1, Math.max(0, rgb.g ?? 0)) * 255);
+          data[i + 2] = Math.round(Math.min(1, Math.max(0, rgb.b ?? 0)) * 255);
+          data[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      paintedHue = h;
+    }
+
+    // Lukis ulang bidang paling cepat sekali per frame — drag hue memicu
+    // event input beruntun dan paintPlane mengonversi ±31 ribu piksel.
+    let paintQueued = false;
+    function queuePaint(h: number) {
+      if (paintQueued) return;
+      paintQueued = true;
+      requestAnimationFrame(() => {
+        paintQueued = false;
+        paintPlane(toOklch(color).h ?? h);
+      });
+    }
+
+    function render(source?: EventTarget | null) {
+      const ok = toOklch(color);
+      const a = alphaOf();
+      const outSrgb = !inSrgbGamut(color);
+
+      swatch.style.backgroundColor = cssOf(color);
+      readoutHex.textContent = formatString(color, 'hex').toUpperCase();
+      readoutSub.textContent = formatString(color, 'oklch');
+      badge.hidden = !outSrgb;
+      mapBtn.hidden = !outSrgb;
+      srgbWarn.classList.toggle('show', outSrgb);
+      p3Warn.classList.toggle('show', !inP3Gamut(color));
+
+      if (Math.abs((ok.h ?? 0) - paintedHue) > 0.01) queuePaint(ok.h ?? 0);
+      handle.style.left = `${((ok.c ?? 0) / CHROMA_MAX) * 100}%`;
+      handle.style.top = `${(1 - (ok.l ?? 0)) * 100}%`;
+      handle.style.backgroundColor = cssOf(color);
+      plane.setAttribute('aria-valuenow', String(Math.round((ok.l ?? 0) * 100)));
+      plane.setAttribute('aria-valuetext', `Lightness ${num((ok.l ?? 0) * 100, 0)}%, chroma ${num(ok.c ?? 0, 3)}, hue ${num(ok.h ?? 0, 0)} derajat`);
+
+      setPair(hueWrap, ok.h ?? 0, 1);
+      setTrack(hueWrap, hueGradientCss(ok.l ?? 0.6, Math.max(0.12, ok.c ?? 0)));
+      setPair(alphaWrap, a * 100, 0);
+      const d = toRgb(displayColor(color));
+      setTrack(alphaWrap, `linear-gradient(90deg, rgba(${Math.round((d.r ?? 0) * 255)}, ${Math.round((d.g ?? 0) * 255)}, ${Math.round((d.b ?? 0) * 255)}, 0), rgba(${Math.round((d.r ?? 0) * 255)}, ${Math.round((d.g ?? 0) * 255)}, ${Math.round((d.b ?? 0) * 255)}, 1))`);
+
+      nativeInput.value = formatString(displayColor(color), 'hex');
+
+      for (const f of FORMATS) {
+        const strEl = root.querySelector<HTMLElement>(`[data-string="${f.id}"]`);
+        if (strEl) strEl.textContent = formatString(color, f.id);
+        if (f.id === 'hex') continue;
+        const values = getChannels(color, f.id);
+        f.channels.forEach((cDef, i) => {
+          $$(`[data-format="${f.id}"][data-channel="${i}"]`).forEach((el) => {
+            if (el === source || el === document.activeElement) return;
+            (el as HTMLInputElement).value = String(num(values[i], cDef.decimals));
+          });
+          const wrap = root.querySelector<HTMLElement>(`[data-card="${f.id}"] [data-thumb-slider]:has([data-channel="${i}"])`);
+          if (wrap && cDef.slider) {
+            const t = trackFor(f.id, i);
+            if (t) setTrack(wrap, t);
+          }
+        });
+      }
+      if (document.activeElement !== hexInput) {
+        hexInput.value = formatString(color, 'hex');
+        hexInput.removeAttribute('aria-invalid');
+      }
+    }
+
+    function renderHistory() {
+      historyEl.replaceChildren();
+      if (!history.length) {
+        const span = document.createElement('span');
+        span.className = 'cc-history-empty';
+        span.textContent = 'Warna yang kamu tetapkan akan muncul di sini — hanya selama sesi ini, tidak disimpan.';
+        historyEl.append(span);
+        return;
+      }
+      for (const snap of history) {
+        const c = parseColor(snap);
+        if (!c) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = snap;
+        btn.setAttribute('aria-label', `Pakai lagi warna ${snap}`);
+        const inner = document.createElement('span');
+        inner.style.backgroundColor = cssOf(c);
+        btn.append(inner);
+        btn.addEventListener('click', () => setColor(c));
+        historyEl.append(btn);
+      }
+    }
+
+    function commit() {
+      const snap = snapshot(color);
+      if (history[0] !== snap) {
+        history = [snap, ...history.filter((s) => s !== snap)].slice(0, 12);
+        renderHistory();
+      }
+    }
+
+    function setColor(next: Color, source?: EventTarget | null) {
+      color = next;
+      render(source);
+    }
+
+    // --- Picker 2D: drag (pointer) + keyboard (alternatif non-drag) ---
+    attachDrag(plane, {
+      onMove: (fx, fy) => {
+        const ok = toOklch(color);
+        setColor({ mode: 'oklch', l: 1 - fy, c: fx * CHROMA_MAX, h: ok.h ?? 0, ...(alphaOf() < 1 ? { alpha: alphaOf() } : {}) });
+      },
+      onEnd: commit,
+    });
+    plane.addEventListener('keydown', (ev) => {
+      const ok = toOklch(color);
+      const big = ev.shiftKey ? 5 : 1;
+      let l = ok.l ?? 0, c = ok.c ?? 0, used = true;
+      if (ev.key === 'ArrowUp') l += 0.01 * big;
+      else if (ev.key === 'ArrowDown') l -= 0.01 * big;
+      else if (ev.key === 'ArrowRight') c += 0.005 * big;
+      else if (ev.key === 'ArrowLeft') c -= 0.005 * big;
+      else used = false;
+      if (used) {
+        ev.preventDefault();
+        setColor({ mode: 'oklch', l: Math.min(1, Math.max(0, l)), c: Math.min(CHROMA_MAX, Math.max(0, c)), h: ok.h ?? 0, ...(alphaOf() < 1 ? { alpha: alphaOf() } : {}) });
+        commit();
+      }
+    });
+
+    // --- Semua input lain lewat delegasi 'input' yang merambat ---
+    root.addEventListener('input', (ev) => {
+      const target = ev.target as HTMLElement;
+      if (hueWrap.contains(target)) {
+        const ok = toOklch(color);
+        setColor({ mode: 'oklch', l: ok.l ?? 0, c: ok.c ?? 0, h: pairValue(hueWrap), ...(alphaOf() < 1 ? { alpha: alphaOf() } : {}) }, target);
+        return;
+      }
+      if (alphaWrap.contains(target)) {
+        setColor(withAlpha(color, pairValue(alphaWrap) / 100), target);
+        return;
+      }
+      if (target === hexInput) {
+        const parsed = parseColor(hexInput.value);
+        if (parsed) {
+          hexInput.removeAttribute('aria-invalid');
+          setColor(parsed, target);
+        } else {
+          hexInput.setAttribute('aria-invalid', 'true');
+        }
+        return;
+      }
+      if (target === nativeInput) {
+        const parsed = parseColor(nativeInput.value);
+        if (parsed) setColor(withAlpha(parsed, alphaOf()), target);
+        return;
+      }
+      const fmt = target.getAttribute('data-format') as FormatId | null;
+      if (fmt && fmt !== 'hex') {
+        const def = FORMATS.find((f) => f.id === fmt);
+        if (!def) return;
+        const values: number[] = [];
+        let valid = true;
+        def.channels.forEach((cDef, i) => {
+          const numEl = root.querySelector<HTMLInputElement>(`[data-card="${fmt}"] .dsg-num[data-channel="${i}"]`);
+          const v = numEl ? Number(numEl.value) : Number.NaN;
+          if (numEl && numEl.value.trim() !== '' && !Number.isNaN(v)) values[i] = v;
+          else if (numEl === document.activeElement && numEl.value.trim() === '') valid = false;
+          else values[i] = getChannels(color, fmt)[i];
+          void cDef;
+        });
+        if (valid) setColor(colorFromChannels(fmt, values, alphaOf()), target);
+      }
+    });
+    root.addEventListener('change', (ev) => {
+      if (ev.target !== plane) commit();
+    });
+
+    // --- Salin per format (micro-animation sukses) ---
+    $$<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-copy');
+        const strEl = root.querySelector<HTMLElement>(`[data-string="${id}"]`);
+        if (!strEl) return;
+        try {
+          await navigator.clipboard.writeText(strEl.textContent ?? '');
+          const old = btn.textContent;
+          btn.textContent = 'Tersalin';
+          btn.classList.add('copied');
+          setTimeout(() => {
+            btn.textContent = old;
+            btn.classList.remove('copied');
+          }, 1200);
+        } catch {
+          btn.textContent = 'Gagal menyalin';
+          setTimeout(() => { btn.textContent = 'Salin'; }, 1200);
+        }
+      });
+    });
+
+    // --- Aksi panggung ---
+    mapBtn.addEventListener('click', () => {
+      setColor(mapToSrgb(color));
+      commit();
+    });
+    root.addEventListener('chip-select', (ev) => {
+      const value = (ev as CustomEvent<{ value: string }>).detail.value;
+      const parsed = parseColor(value);
+      if (parsed) {
+        setColor(parsed);
+        commit();
+      }
+    });
+
+    // EyeDropper: tombol HANYA ditampilkan bila API-nya ada (Jebakan 15);
+    // di mobile disembunyikan total lewat CSS walau API ada.
+    const EyeDropperCtor = (window as unknown as { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } }).EyeDropper;
+    if (EyeDropperCtor) {
+      eyeBtn.hidden = false;
+      eyeBtn.addEventListener('click', async () => {
+        try {
+          const result = await new EyeDropperCtor().open();
+          const parsed = parseColor(result.sRGBHex);
+          if (parsed) {
+            setColor(withAlpha(parsed, alphaOf()));
+            commit();
+          }
+        } catch {
+          /* pengguna membatalkan pipet — diam saja */
+        }
+      });
+    }
+
+    render();
+  }
+
+  initColorConverter();
+  document.addEventListener('astro:page-load', initColorConverter);
+</script>

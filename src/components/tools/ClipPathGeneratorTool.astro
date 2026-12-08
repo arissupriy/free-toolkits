@@ -1,0 +1,581 @@
+---
+// #105 CSS Clip-Path & Fancy Border-Radius Generator (DSG-4). Dua studio:
+// (1) clip-path — editor polygon sejati (titik diseret di atas kotak contoh
+// yang aspeknya bisa diubah, klik tepi = tambah titik) + bentuk circle /
+// ellipse / inset; (2) blob border-radius 8 nilai dengan empat handle sudut
+// beranimasi pegas. Semua serialisasi lewat css-pipeline/clip.ts. Setiap
+// drag punya alternatif non-drag: daftar titik numerik + nudge pad untuk
+// polygon, 8 slider untuk radius (Jebakan 11 dibuat terlihat lewat aspek).
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+import CodePanel from '../design/CodePanel.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const polyPresets = [
+  { value: 'segitiga', label: 'Segitiga' }, { value: 'trapesium', label: 'Trapesium' },
+  { value: 'heksagon', label: 'Heksagon' }, { value: 'panah', label: 'Panah' },
+  { value: 'bintang', label: 'Bintang' }, { value: 'gelombang', label: 'Gelombang' },
+];
+const radiusPresets = [
+  { value: 'blob1', label: 'Blob 1' }, { value: 'blob2', label: 'Blob 2' },
+  { value: 'telur', label: 'Telur' }, { value: 'daun', label: 'Daun' },
+  { value: 'bulat', label: 'Bulat penuh' },
+];
+const aspects = [
+  { value: '1 / 1', label: '1:1' }, { value: '4 / 3', label: '4:3' },
+  { value: '16 / 9', label: '16:9' }, { value: '3 / 4', label: '3:4' },
+];
+const corners = ['Kiri-atas', 'Kanan-atas', 'Kanan-bawah', 'Kiri-bawah'];
+---
+<div data-file-tool="css-clip-path-generator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="gg-stagebox">
+        <div data-cp-clipstage>
+          <div class="cp-editor" data-cp-editor>
+            <div class="cp-box" data-cp-box></div>
+            <svg class="cp-outline" data-cp-outline viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <polygon data-cp-outline-poly points="" />
+            </svg>
+            <div class="cp-points" data-cp-points></div>
+          </div>
+          <p class="gg-hint">Seret titik untuk membentuk · ketuk tepi garis = tambah titik di situ · ketuk titik = pilih · daftar titik di bawah adalah jalur presisi tanpa drag</p>
+        </div>
+        <div data-cp-radiusstage hidden>
+          <div class="cp-editor" data-cp-reditor>
+            <div class="cp-radius-box" data-cp-rbox></div>
+            <div class="cp-points" data-cp-rhandles></div>
+          </div>
+          <p class="gg-hint">Seret handle di tiap sudut: gerak mendatar mengubah radius horizontal sudut itu, gerak tegak mengubah yang vertikal · 8 slider di panel adalah alternatif tanpa drag</p>
+        </div>
+      </div>
+
+      <section class="cp-pointpanel" data-cp-pointpanel aria-label="Titik polygon terpilih"></section>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Atur bentuk">
+        <div class="gg-group">
+          <span class="gg-group-label">Studio</span>
+          <div class="gg-seg" role="group" aria-label="Studio" data-cp-studio>
+            <button type="button" data-studio="clip" aria-pressed="true">Clip-Path</button>
+            <button type="button" data-studio="radius" aria-pressed="false">Border-Radius (Blob)</button>
+          </div>
+        </div>
+
+        <div data-cp-clipcontrols>
+          <div class="gg-group">
+            <span class="gg-group-label">Bentuk clip-path</span>
+            <div class="gg-seg" role="group" aria-label="Bentuk clip-path" data-cp-shapetype>
+              <button type="button" data-shape="polygon" aria-pressed="true">Polygon</button>
+              <button type="button" data-shape="circle" aria-pressed="false">Circle</button>
+              <button type="button" data-shape="ellipse" aria-pressed="false">Ellipse</button>
+              <button type="button" data-shape="inset" aria-pressed="false">Inset</button>
+            </div>
+          </div>
+
+          <div data-cp-polygoncontrols>
+            <div class="gg-group">
+              <span class="gg-group-label">Preset polygon</span>
+              <div data-cp-chips="poly-preset"><PresetChips label="Preset polygon" items={polyPresets} /></div>
+            </div>
+          </div>
+
+          <div data-cp-basiccontrols hidden>
+            <div class="gg-group" data-cp-sliders></div>
+          </div>
+
+          <div class="gg-group">
+            <span class="gg-group-label">Latar isi contoh (agar potongan terlihat)</span>
+            <div class="gg-seg" role="group" aria-label="Latar isi" data-cp-bg>
+              <button type="button" data-bg="gradien" aria-pressed="true">Gradien</button>
+              <button type="button" data-bg="foto" aria-pressed="false">Foto</button>
+              <button type="button" data-bg="pola" aria-pressed="false">Pola</button>
+            </div>
+            <span class="gg-group-label">Aspek kotak contoh</span>
+            <div data-cp-chips="aspect"><PresetChips label="Aspek kotak contoh" items={aspects} /></div>
+          </div>
+
+          <div class="gg-group">
+            <span class="gg-group-label">Satuan ekspor</span>
+            <div class="gg-seg" role="group" aria-label="Satuan ekspor" data-cp-unit>
+              <button type="button" data-unit="%" aria-pressed="true">% (relatif)</button>
+              <button type="button" data-unit="px" aria-pressed="false">px (absolut)</button>
+            </div>
+            <p class="gg-note" data-cp-unitnote></p>
+          </div>
+        </div>
+
+        <div data-cp-radiuscontrols hidden>
+          <div class="gg-group">
+            <span class="gg-group-label">Preset blob</span>
+            <div data-cp-chips="radius-preset"><PresetChips label="Preset blob radius" items={radiusPresets} /></div>
+          </div>
+          <div class="gg-group">
+            <span class="gg-group-label">Aspek kotak contoh</span>
+            <div data-cp-chips="radius-aspect"><PresetChips label="Aspek kotak radius" items={aspects} /></div>
+            <p class="gg-note">Radius % tidak simetris maknanya: % horizontal mengacu <em>lebar</em> kotak, % vertikal mengacu <em>tinggi</em> — ubah aspek kotak di atas dan saksikan “50% di semua sudut” bukan lingkaran pada kotak tak-persegi.</p>
+          </div>
+          <div class="gg-group">
+            <span class="gg-group-label">Delapan nilai radius (alternatif non-drag)</span>
+            <div class="cp-rsliders">
+              {corners.map((label, i) => (
+                <fieldset class="cp-rfieldset">
+                  <legend>{label}</legend>
+                  <div data-cp-rslider={`h-${i}`}><ThumbSlider label="Horizontal" min={0} max={100} step={1} value={50} unit="%" ariaLabel={`Radius horizontal sudut ${label}`} /></div>
+                  <div data-cp-rslider={`v-${i}`}><ThumbSlider label="Vertikal" min={0} max={100} step={1} value={50} unit="%" ariaLabel={`Radius vertikal sudut ${label}`} /></div>
+                </fieldset>
+              ))}
+            </div>
+          </div>
+        </div>
+      </BottomSheet>
+
+      <div data-cp-clipcode>
+        <CodePanel id="cp-code" label="CSS clip-path — salin" code="" />
+        <p class="gg-note">clip-path memotong <strong>seluruh</strong> elemen — termasuk bayangan dan tampilan fokusnya — bukan hanya latarnya. Ekspor % mengikuti ukuran elemen (responsif); ekspor px membekukan bentuk pada ukuran kotak pratinjau saat ini.</p>
+      </div>
+      <div data-cp-radiuscode hidden>
+        <CodePanel id="cp-rcode" label="CSS border-radius — salin" code="" />
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    serializeClipPath, addPointOnEdge, removePoint, nudgePoint, pointSegmentDistance,
+    serializeBorderRadius, setRadiusValue, POLYGON_PRESETS, RADIUS_PRESETS,
+    type ClipPoint, type ClipShape, type RadiusState,
+  } from '../../lib/css-pipeline/clip.ts';
+  import { num } from '../../lib/color-pipeline/color.ts';
+
+  const BG_CLASS: Record<string, string> = {
+    gradien: 'cp-bg-gradien', foto: 'foto-bg', pola: 'cp-bg-pola',
+  };
+
+  function initClip() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="css-clip-path-generator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const editor = $('[data-cp-editor]');
+    const box = $('[data-cp-box]');
+    const outline = $('[data-cp-outline-poly]');
+    const pointsLayer = $('[data-cp-points]');
+    const pointPanel = $('[data-cp-pointpanel]');
+    const reditor = $('[data-cp-reditor]');
+    const rbox = $('[data-cp-rbox]');
+    const rhandles = $('[data-cp-rhandles]');
+
+    let studio: 'clip' | 'radius' = 'clip';
+    let shapeType: ClipShape['type'] = 'polygon';
+    let points: ClipPoint[] = POLYGON_PRESETS.heksagon.points.map((p) => ({ ...p }));
+    let selected = 0;
+    let nudgeStep = 1;
+    const circle = { r: 38, cx: 50, cy: 50 };
+    const ellipse = { rx: 42, ry: 30, cx: 50, cy: 50 };
+    const inset = { top: 12, right: 12, bottom: 12, left: 12, radius: 18 };
+    let unit: '%' | 'px' = '%';
+    let bg = 'gradien';
+    let aspect = '4 / 3';
+    let radiusAspect = '4 / 3';
+    let radius: RadiusState = { h: [...RADIUS_PRESETS.blob1.state.h], v: [...RADIUS_PRESETS.blob1.state.v] };
+    // true = border-radius berubah seketika (saat drag/slider); false =
+    // berubah dengan animasi pegas (saat preset dipilih).
+    let radiusInstant = true;
+
+    const pairOf = (wrap: HTMLElement) => ({
+      range: wrap.querySelector<HTMLInputElement>('[data-range]'),
+      numEl: wrap.querySelector<HTMLInputElement>('[data-num]'),
+    });
+    function setPair(wrap: HTMLElement, v: number) {
+      const { range, numEl } = pairOf(wrap);
+      if (range && document.activeElement !== range) range.value = String(v);
+      if (numEl && document.activeElement !== numEl) numEl.value = String(v);
+    }
+
+    const currentShape = (): ClipShape => {
+      switch (shapeType) {
+        case 'circle': return { type: 'circle', ...circle };
+        case 'ellipse': return { type: 'ellipse', ...ellipse };
+        case 'inset': return { type: 'inset', ...inset };
+        default: return { type: 'polygon', points };
+      }
+    };
+
+    // Slider bentuk dasar (circle/ellipse/inset) dibangun dari definisi ini.
+    const BASIC_FIELDS: Record<string, { key: string; label: string; min: number; max: number; unit: string; get: () => number; set: (v: number) => void }[]> = {
+      circle: [
+        { key: 'r', label: 'Jari-jari', min: 5, max: 75, unit: '%', get: () => circle.r, set: (v) => { circle.r = v; } },
+        { key: 'cx', label: 'Pusat X', min: 0, max: 100, unit: '%', get: () => circle.cx, set: (v) => { circle.cx = v; } },
+        { key: 'cy', label: 'Pusat Y', min: 0, max: 100, unit: '%', get: () => circle.cy, set: (v) => { circle.cy = v; } },
+      ],
+      ellipse: [
+        { key: 'rx', label: 'Radius X', min: 5, max: 75, unit: '%', get: () => ellipse.rx, set: (v) => { ellipse.rx = v; } },
+        { key: 'ry', label: 'Radius Y', min: 5, max: 75, unit: '%', get: () => ellipse.ry, set: (v) => { ellipse.ry = v; } },
+        { key: 'cx', label: 'Pusat X', min: 0, max: 100, unit: '%', get: () => ellipse.cx, set: (v) => { ellipse.cx = v; } },
+        { key: 'cy', label: 'Pusat Y', min: 0, max: 100, unit: '%', get: () => ellipse.cy, set: (v) => { ellipse.cy = v; } },
+      ],
+      inset: [
+        { key: 'top', label: 'Atas', min: 0, max: 49, unit: '%', get: () => inset.top, set: (v) => { inset.top = v; } },
+        { key: 'right', label: 'Kanan', min: 0, max: 49, unit: '%', get: () => inset.right, set: (v) => { inset.right = v; } },
+        { key: 'bottom', label: 'Bawah', min: 0, max: 49, unit: '%', get: () => inset.bottom, set: (v) => { inset.bottom = v; } },
+        { key: 'left', label: 'Kiri', min: 0, max: 49, unit: '%', get: () => inset.left, set: (v) => { inset.left = v; } },
+        { key: 'radius', label: 'Radius sudut', min: 0, max: 80, unit: 'px', get: () => inset.radius, set: (v) => { inset.radius = v; } },
+      ],
+    };
+
+    function buildBasicSliders() {
+      const wrap = $('[data-cp-sliders]');
+      const fields = BASIC_FIELDS[shapeType] ?? [];
+      wrap.innerHTML = fields.map((f) => `
+        <div class="dsg-slider" data-thumb-slider data-cp-basic="${f.key}">
+          <div class="dsg-slider-top">
+            <label class="dsg-slider-label">${f.label}</label>
+            <span class="dsg-slider-value">
+              <input type="number" class="dsg-num" data-num min="${f.min}" max="${f.max}" step="1" value="${f.get()}" aria-label="${f.label} (angka)" />
+              <span class="dsg-unit" aria-hidden="true">${f.unit}</span>
+            </span>
+          </div>
+          <input type="range" class="dsg-range" data-range min="${f.min}" max="${f.max}" step="1" value="${f.get()}" aria-label="${f.label}" />
+        </div>`).join('');
+      // Sinkron dua arah pasangan range/angka (pola ThumbSlider bersama).
+      wrap.querySelectorAll<HTMLElement>('[data-thumb-slider]').forEach((w) => {
+        const range = w.querySelector<HTMLInputElement>('[data-range]')!;
+        const numEl = w.querySelector<HTMLInputElement>('[data-num]')!;
+        range.addEventListener('input', () => { if (document.activeElement !== numEl) numEl.value = range.value; });
+        numEl.addEventListener('input', () => {
+          const v = Number(numEl.value);
+          if (numEl.value.trim() === '' || Number.isNaN(v)) return;
+          range.value = String(Math.min(Number(range.max), Math.max(Number(range.min), v)));
+        });
+        numEl.addEventListener('change', () => {
+          numEl.value = range.value;
+          range.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      });
+    }
+
+    function renderPointPanel() {
+      if (studio !== 'clip' || shapeType !== 'polygon') {
+        pointPanel.innerHTML = studio === 'clip'
+          ? '<p class="gg-note">Bentuk ini diatur lewat slider di panel — tidak ada titik untuk diseret.</p>'
+          : '<p class="gg-note">Studio blob: seret handle sudut pada kotak, atau pakai 8 slider radius di panel.</p>';
+        return;
+      }
+      const p = points[selected];
+      pointPanel.innerHTML = `
+        <div class="lp-itempanel-head"><h3>Titik ${selected + 1} dari ${points.length}</h3>
+        <span class="lp-badge">x ${p.x}% · y ${p.y}%</span></div>
+        <div class="cp-nudge" role="group" aria-label="Nudge pad titik terpilih">
+          <span class="cp-nudge-label">Geser halus (langkah ${nudgeStep}%):</span>
+          <div class="cp-nudge-pad">
+            <button type="button" class="lp-step-btn" data-cp-nudge="0,-1" aria-label="Geser titik ke atas">↑</button>
+            <button type="button" class="lp-step-btn" data-cp-nudge="-1,0" aria-label="Geser titik ke kiri">←</button>
+            <button type="button" class="lp-step-btn" data-cp-nudge="1,0" aria-label="Geser titik ke kanan">→</button>
+            <button type="button" class="lp-step-btn" data-cp-nudge="0,1" aria-label="Geser titik ke bawah">↓</button>
+          </div>
+          <div class="gg-seg" role="group" aria-label="Ukuran langkah nudge" data-cp-nudgestep>
+            <button type="button" data-step="1" aria-pressed="${nudgeStep === 1}">±1%</button>
+            <button type="button" data-step="5" aria-pressed="${nudgeStep === 5}">±5%</button>
+          </div>
+        </div>
+        <div class="lp-addrow">
+          <button type="button" class="gg-mini" data-cp-addpoint>+ Tambah titik (di tepi terpanjang)</button>
+          <button type="button" class="gg-mini danger" data-cp-delpoint ${points.length <= 3 ? 'disabled' : ''}>Hapus titik ini</button>
+        </div>
+        <div class="cp-pointlist" role="list" aria-label="Daftar titik numerik">
+          ${points.map((pt, i) => `
+            <div class="cp-pointrow ${i === selected ? 'cp-pointrow-sel' : ''}" role="listitem">
+              <button type="button" class="cp-pointpick" data-cp-pick="${i}" aria-label="Pilih titik ${i + 1}">T${i + 1}</button>
+              <label>X <input type="number" class="dsg-num" data-cp-x="${i}" min="0" max="100" step="0.5" value="${pt.x}" aria-label="X titik ${i + 1} dalam persen" /></label>
+              <label>Y <input type="number" class="dsg-num" data-cp-y="${i}" min="0" max="100" step="0.5" value="${pt.y}" aria-label="Y titik ${i + 1} dalam persen" /></label>
+            </div>`).join('')}
+        </div>`;
+    }
+
+    function render() {
+      const isClip = studio === 'clip';
+      ($('[data-cp-clipstage]') as HTMLElement).hidden = !isClip;
+      ($('[data-cp-radiusstage]') as HTMLElement).hidden = isClip;
+      ($('[data-cp-clipcontrols]') as HTMLElement).hidden = !isClip;
+      ($('[data-cp-radiuscontrols]') as HTMLElement).hidden = isClip;
+      ($('[data-cp-clipcode]') as HTMLElement).hidden = !isClip;
+      ($('[data-cp-radiuscode]') as HTMLElement).hidden = isClip;
+      root.querySelectorAll('[data-cp-studio] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.studio === studio)));
+      root.querySelectorAll('[data-cp-shapetype] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.shape === shapeType)));
+      root.querySelectorAll('[data-cp-bg] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.bg === bg)));
+      root.querySelectorAll('[data-cp-unit] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.unit === unit)));
+      ($('[data-cp-polygoncontrols]') as HTMLElement).hidden = shapeType !== 'polygon';
+      ($('[data-cp-basiccontrols]') as HTMLElement).hidden = shapeType === 'polygon';
+
+      // --- Studio clip ---
+      box.style.aspectRatio = aspect;
+      box.className = `cp-box ${BG_CLASS[bg]}`;
+      const boxSize = { w: box.clientWidth || 400, h: box.clientHeight || 300 };
+      const css = serializeClipPath(currentShape(), unit, boxSize);
+      box.style.clipPath = serializeClipPath(currentShape(), '%');
+      const isPoly = shapeType === 'polygon';
+      ($('[data-cp-outline]') as unknown as SVGElement).style.display = isPoly ? '' : 'none';
+      pointsLayer.style.display = isPoly ? '' : 'none';
+      if (isPoly) {
+        outline.setAttribute('points', points.map((p) => `${p.x},${p.y}`).join(' '));
+        pointsLayer.querySelectorAll('[data-cp-pt]').forEach((el) => el.remove());
+        points.forEach((p, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'cp-pt' + (i === selected ? ' cp-pt-sel' : '');
+          b.dataset.cpPt = '';
+          b.dataset.index = String(i);
+          b.style.left = `${p.x}%`;
+          b.style.top = `${p.y}%`;
+          b.setAttribute('aria-label', `Titik ${i + 1} di ${p.x} persen, ${p.y} persen — seret atau pilih`);
+          pointsLayer.appendChild(b);
+        });
+      }
+      ($('[data-cp-unitnote]')).textContent = unit === '%'
+        ? 'Satuan % relatif terhadap kotak elemen — bentuk mengikuti ukuran elemen apa pun.'
+        : `Satuan px dihitung dari kotak pratinjau saat ini (${boxSize.w}×${boxSize.h}px) — bentuk membeku pada ukuran itu dan tidak mengikuti elemen yang lebih besar/kecil.`;
+      document.getElementById('cp-code')!.textContent = `clip-path: ${css};`;
+
+      // --- Studio radius ---
+      rbox.style.aspectRatio = radiusAspect;
+      rbox.className = `cp-radius-box ${BG_CLASS[bg]}${radiusInstant ? ' cp-instant' : ''}`;
+      rbox.style.borderRadius = serializeBorderRadius(radius);
+      rhandles.querySelectorAll('[data-cp-corner]').forEach((el) => el.remove());
+      const cornerPos = [
+        { left: radius.h[0], top: radius.v[0] },
+        { left: 100 - radius.h[1], top: radius.v[1] },
+        { left: 100 - radius.h[2], top: 100 - radius.v[2] },
+        { left: radius.h[3], top: 100 - radius.v[3] },
+      ];
+      cornerPos.forEach((pos, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cp-pt cp-corner-handle';
+        b.dataset.cpCorner = '';
+        b.dataset.index = String(i);
+        b.style.left = `${pos.left}%`;
+        b.style.top = `${pos.top}%`;
+        b.setAttribute('aria-label', `Handle sudut ${['kiri-atas', 'kanan-atas', 'kanan-bawah', 'kiri-bawah'][i]} — seret untuk mengubah radius sudut`);
+        rhandles.appendChild(b);
+      });
+      root.querySelectorAll<HTMLElement>('[data-cp-rslider]').forEach((wrap) => {
+        const [axis, idx] = wrap.dataset.cpRslider!.split('-');
+        setPair(wrap, radius[axis as 'h' | 'v'][Number(idx)]);
+      });
+      document.getElementById('cp-rcode')!.textContent = `border-radius: ${serializeBorderRadius(radius)};`;
+
+      renderPointPanel();
+    }
+
+    // --- Drag titik polygon (capture di editor yang persisten) ---
+    let dragPoint = -1;
+    const posPct = (ev: PointerEvent, el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      return {
+        x: num(Math.min(100, Math.max(0, ((ev.clientX - r.left) / Math.max(1, r.width)) * 100)), 1),
+        y: num(Math.min(100, Math.max(0, ((ev.clientY - r.top) / Math.max(1, r.height)) * 100)), 1),
+      };
+    };
+    editor.addEventListener('pointerdown', (ev) => {
+      if (shapeType !== 'polygon') return;
+      const ptBtn = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp-pt]');
+      const pos = posPct(ev, editor);
+      if (ptBtn) {
+        dragPoint = Number(ptBtn.dataset.index);
+        selected = dragPoint;
+      } else {
+        // Ketuk dekat tepi = tambah titik di situ, lalu langsung diseret.
+        const r = editor.getBoundingClientRect();
+        const px = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+        let best = -1;
+        let bestDist = 22; // px — ambang ketuk tepi
+        points.forEach((a, i) => {
+          const b = points[(i + 1) % points.length];
+          const d = pointSegmentDistance(
+            px,
+            { x: (a.x / 100) * r.width, y: (a.y / 100) * r.height },
+            { x: (b.x / 100) * r.width, y: (b.y / 100) * r.height },
+          );
+          if (d < bestDist) { bestDist = d; best = i; }
+        });
+        if (best < 0) return;
+        points = addPointOnEdge(points, best, pos);
+        dragPoint = best + 1;
+        selected = dragPoint;
+      }
+      editor.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+      render();
+    });
+    editor.addEventListener('pointermove', (ev) => {
+      if (dragPoint < 0) return;
+      const pos = posPct(ev, editor);
+      points[dragPoint] = pos;
+      selected = dragPoint;
+      render();
+    });
+    const endPoint = () => { dragPoint = -1; };
+    editor.addEventListener('pointerup', endPoint);
+    editor.addEventListener('pointercancel', endPoint);
+    editor.addEventListener('contextmenu', (ev) => {
+      const ptBtn = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp-pt]');
+      if (!ptBtn) return;
+      ev.preventDefault();
+      const idx = Number(ptBtn.dataset.index);
+      points = removePoint(points, idx);
+      selected = Math.max(0, Math.min(idx, points.length - 1));
+      render();
+    });
+
+    // --- Drag handle sudut radius ---
+    let dragCorner = -1;
+    reditor.addEventListener('pointerdown', (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp-corner]');
+      if (!btn) return;
+      dragCorner = Number(btn.dataset.index);
+      reditor.setPointerCapture(ev.pointerId);
+      radiusInstant = true;
+      ev.preventDefault();
+    });
+    reditor.addEventListener('pointermove', (ev) => {
+      if (dragCorner < 0) return;
+      const pos = posPct(ev, reditor);
+      const i = dragCorner;
+      const hx = i === 0 || i === 3 ? pos.x : 100 - pos.x;
+      const vy = i === 0 || i === 1 ? pos.y : 100 - pos.y;
+      radius = setRadiusValue(radius, i, 'h', hx);
+      radius = setRadiusValue(radius, i, 'v', vy);
+      render();
+    });
+    const endCorner = () => { dragCorner = -1; };
+    reditor.addEventListener('pointerup', endCorner);
+    reditor.addEventListener('pointercancel', endCorner);
+
+    // --- Kontrol ---
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const studioBtn = t.closest<HTMLElement>('[data-cp-studio] button');
+      if (studioBtn) { studio = studioBtn.dataset.studio as 'clip' | 'radius'; render(); return; }
+      const shapeBtn = t.closest<HTMLElement>('[data-cp-shapetype] button');
+      if (shapeBtn) {
+        shapeType = shapeBtn.dataset.shape as ClipShape['type'];
+        if (shapeType !== 'polygon') buildBasicSliders();
+        render();
+        return;
+      }
+      const bgBtn = t.closest<HTMLElement>('[data-cp-bg] button');
+      if (bgBtn) { bg = bgBtn.dataset.bg!; render(); return; }
+      const unitBtn = t.closest<HTMLElement>('[data-cp-unit] button');
+      if (unitBtn) { unit = unitBtn.dataset.unit as '%' | 'px'; render(); return; }
+      const stepBtn = t.closest<HTMLElement>('[data-cp-nudgestep] button');
+      if (stepBtn) { nudgeStep = Number(stepBtn.dataset.step); render(); return; }
+      const nudgeBtn = t.closest<HTMLElement>('[data-cp-nudge]');
+      if (nudgeBtn) {
+        const [dx, dy] = nudgeBtn.dataset.cpNudge!.split(',').map(Number);
+        points = nudgePoint(points, selected, dx * nudgeStep, dy * nudgeStep);
+        render();
+        return;
+      }
+      if (t.closest('[data-cp-addpoint]')) {
+        // Sisipkan di tengah tepi terpanjang.
+        let best = 0;
+        let bestLen = -1;
+        points.forEach((a, i) => {
+          const b = points[(i + 1) % points.length];
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          if (len > bestLen) { bestLen = len; best = i; }
+        });
+        const a = points[best];
+        const b = points[(best + 1) % points.length];
+        points = addPointOnEdge(points, best, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        selected = best + 1;
+        render();
+        return;
+      }
+      if (t.closest('[data-cp-delpoint]')) {
+        points = removePoint(points, selected);
+        selected = Math.max(0, Math.min(selected, points.length - 1));
+        render();
+        return;
+      }
+      const pick = t.closest<HTMLElement>('[data-cp-pick]');
+      if (pick) { selected = Number(pick.dataset.cpPick); render(); return; }
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const wrap = (ev.target as HTMLElement).closest<HTMLElement>('[data-cp-chips]');
+      if (!wrap) return;
+      const value = (ev as CustomEvent<{ value: string }>).detail.value;
+      switch (wrap.dataset.cpChips) {
+        case 'poly-preset':
+          points = POLYGON_PRESETS[value].points.map((p) => ({ ...p }));
+          selected = 0;
+          break;
+        case 'aspect': aspect = value; break;
+        case 'radius-aspect': radiusAspect = value; break;
+        case 'radius-preset': {
+          const p = RADIUS_PRESETS[value];
+          radius = { h: [...p.state.h], v: [...p.state.v] };
+          radiusInstant = false; // preset berubah dengan animasi pegas
+          break;
+        }
+      }
+      render();
+    });
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      const basicWrap = t.closest<HTMLElement>('[data-cp-basic]');
+      if (basicWrap) {
+        const field = (BASIC_FIELDS[shapeType] ?? []).find((f) => f.key === basicWrap.dataset.cpBasic);
+        const range = basicWrap.querySelector<HTMLInputElement>('[data-range]');
+        if (field && range) { field.set(Number(range.value)); render(); }
+        return;
+      }
+      const rWrap = t.closest<HTMLElement>('[data-cp-rslider]');
+      if (rWrap) {
+        const [axis, idx] = rWrap.dataset.cpRslider!.split('-');
+        const range = rWrap.querySelector<HTMLInputElement>('[data-range]');
+        const numEl = rWrap.querySelector<HTMLInputElement>('[data-num]');
+        const v = Number(t === numEl ? numEl!.value : range!.value);
+        if (Number.isFinite(v)) {
+          radius = setRadiusValue(radius, Number(idx), axis as 'h' | 'v', v);
+          radiusInstant = true;
+          render();
+        }
+      }
+    });
+
+    // Daftar titik numerik: 'change' (bukan 'input') agar render tidak
+    // merebut fokus di tengah mengetik.
+    root.addEventListener('change', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      const xi = t.dataset.cpX;
+      const yi = t.dataset.cpY;
+      if (xi === undefined && yi === undefined) return;
+      const idx = Number(xi ?? yi);
+      const v = Number(t.value);
+      if (!Number.isFinite(v)) { render(); return; }
+      const p = { ...points[idx] };
+      if (xi !== undefined) p.x = num(Math.min(100, Math.max(0, v)), 1);
+      else p.y = num(Math.min(100, Math.max(0, v)), 1);
+      points[idx] = p;
+      selected = idx;
+      render();
+    });
+
+    buildBasicSliders();
+    render();
+  }
+
+  initClip();
+  document.addEventListener('astro:page-load', initClip);
+</script>

@@ -1,0 +1,165 @@
+---
+// ColorField — pola input warna bersama Kategori 7 untuk tool PENILAIAN
+// (#99/#100; pola #98 dipakai ulang dalam bentuk ringkas): swatch besar +
+// input teks warna CSS apa pun + pemilih warna bawaan + tiga slider kanal
+// OKLCH (Lightness/Chroma/Hue) dari ThumbSlider bersama. Alpha diabaikan —
+// tool penilaian menilai warna solid (dinyatakan di UI tool masing-masing).
+//
+// Kontrak: setiap perubahan memancarkan CustomEvent 'colorfield-change'
+// (bubbles) dengan detail { name, hex, color } dari elemen akar
+// [data-color-field]. Tool dapat menetapkan warna secara programatis dengan
+// mengirim CustomEvent 'colorfield-set' KE elemen ini, detail { value }
+// (string warna) — penetapan programatis TIDAK memancarkan change.
+import ThumbSlider from './ThumbSlider.astro';
+
+interface Props {
+  name: string;
+  label: string;
+  value: string;
+}
+const { name, label, value } = Astro.props;
+---
+<div class="dsg-field" data-color-field data-name={name} data-value={value}>
+  <div class="dsg-field-top">
+    <span class="dsg-field-swatch" data-cf-swatch aria-hidden="true"></span>
+    <div class="dsg-field-main">
+      <label class="dsg-field-label" for={`cf-${name}`}>{label}</label>
+      <div class="dsg-field-inputs">
+        <input
+          type="text"
+          id={`cf-${name}`}
+          class="dsg-field-text"
+          data-cf-text
+          value={value}
+          placeholder="#3b82f6 atau oklch(…)"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label={`${label}: ketik nilai warna`}
+        />
+        <label class="dsg-field-native">
+          <input type="color" data-cf-native value={value} aria-label={`${label}: pemilih warna bawaan`} />
+          <span>Pilih</span>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="dsg-field-sliders">
+    <div data-cf-l><ThumbSlider label="Lightness" min={0} max={100} step={0.1} value={50} unit="%" format="oklch" channel={0} ariaLabel={`${label} — lightness OKLCH`} /></div>
+    <div data-cf-c><ThumbSlider label="Chroma" min={0} max={0.4} step={0.005} value={0.1} format="oklch" channel={1} ariaLabel={`${label} — chroma OKLCH`} /></div>
+    <div data-cf-h><ThumbSlider label="Hue" min={0} max={360} step={0.5} value={0} unit="°" format="oklch" channel={2} ariaLabel={`${label} — hue OKLCH`} /></div>
+  </div>
+</div>
+
+<script>
+  import {
+    parseColor,
+    formatString,
+    colorFromChannels,
+    getChannels,
+    toRgb,
+    displayColor,
+    num,
+    type Color,
+  } from '../../lib/color-pipeline/index.ts';
+  import { hueGradientCss } from '../../lib/css-pipeline/gradient.ts';
+
+  function initColorFields() {
+    document.querySelectorAll<HTMLElement>('[data-color-field]:not([data-bound])').forEach((root) => {
+      root.dataset.bound = '1';
+      const name = root.dataset.name ?? '';
+      const swatch = root.querySelector<HTMLElement>('[data-cf-swatch]')!;
+      const text = root.querySelector<HTMLInputElement>('[data-cf-text]')!;
+      const native = root.querySelector<HTMLInputElement>('[data-cf-native]')!;
+      const wraps = {
+        l: root.querySelector<HTMLElement>('[data-cf-l]')!,
+        c: root.querySelector<HTMLElement>('[data-cf-c]')!,
+        h: root.querySelector<HTMLElement>('[data-cf-h]')!,
+      };
+
+      let color: Color = parseColor(root.dataset.value || '#000000') ?? parseColor('#000000')!;
+
+      const pairEls = (wrap: HTMLElement) => ({
+        range: wrap.querySelector<HTMLInputElement>('[data-range]'),
+        numEl: wrap.querySelector<HTMLInputElement>('[data-num]'),
+      });
+      const pairValue = (wrap: HTMLElement) => Number(pairEls(wrap).range?.value ?? 0);
+      function setPair(wrap: HTMLElement, value: number, decimals: number) {
+        const { range, numEl } = pairEls(wrap);
+        if (range && document.activeElement !== range) range.value = String(value);
+        if (numEl && document.activeElement !== numEl) numEl.value = String(num(value, decimals));
+      }
+      function setTrack(wrap: HTMLElement, css: string) {
+        const { range } = pairEls(wrap);
+        if (range) range.style.setProperty('--track', css);
+      }
+
+      function render(source?: EventTarget | null) {
+        root.dataset.value = formatString(color, 'hex');
+        const disp = displayColor(color);
+        const d = toRgb(disp);
+        swatch.style.backgroundColor = `rgb(${Math.round((d.r ?? 0) * 255)}, ${Math.round((d.g ?? 0) * 255)}, ${Math.round((d.b ?? 0) * 255)})`;
+        if (document.activeElement !== text) {
+          text.value = formatString(color, 'hex');
+          text.removeAttribute('aria-invalid');
+        }
+        native.value = formatString(disp, 'hex');
+        const [l, c, h] = getChannels(color, 'oklch');
+        setPair(wraps.l, l, 1);
+        setPair(wraps.c, c, 3);
+        setPair(wraps.h, h, 1);
+        setTrack(wraps.l, `linear-gradient(90deg, oklch(0% ${num(c, 3)} ${num(h, 0)}), oklch(55% ${num(c, 3)} ${num(h, 0)}), oklch(100% ${num(c, 3)} ${num(h, 0)}))`);
+        setTrack(wraps.c, `linear-gradient(90deg, oklch(${num(l, 0)}% 0 ${num(h, 0)}), oklch(${num(l, 0)}% 0.4 ${num(h, 0)}))`);
+        setTrack(wraps.h, hueGradientCss(l / 100, Math.max(0.12, c)));
+        void source;
+      }
+
+      function emit() {
+        root.dataset.value = formatString(color, 'hex');
+        root.dispatchEvent(new CustomEvent('colorfield-change', {
+          bubbles: true,
+          detail: { name, hex: formatString(color, 'hex'), color },
+        }));
+      }
+      function setColor(next: Color, fire: boolean, source?: EventTarget | null) {
+        const c = { ...next };
+        delete c.alpha; // tool penilaian menilai warna solid
+        color = c;
+        render(source);
+        if (fire) emit();
+      }
+
+      root.addEventListener('input', (ev) => {
+        const target = ev.target as HTMLElement;
+        if (target === text) {
+          const parsed = parseColor(text.value);
+          if (parsed) {
+            text.removeAttribute('aria-invalid');
+            setColor(parsed, true, target);
+          } else {
+            text.setAttribute('aria-invalid', 'true');
+          }
+          return;
+        }
+        if (target === native) {
+          const parsed = parseColor(native.value);
+          if (parsed) setColor(parsed, true, target);
+          return;
+        }
+        if (target.closest('[data-thumb-slider]')) {
+          const values = [pairValue(wraps.l), pairValue(wraps.c), pairValue(wraps.h)];
+          setColor(colorFromChannels('oklch', values), true, target);
+        }
+      });
+      root.addEventListener('colorfield-set', (ev) => {
+        const value = (ev as CustomEvent<{ value: string }>).detail?.value;
+        const parsed = typeof value === 'string' ? parseColor(value) : undefined;
+        if (parsed) setColor(parsed, false);
+      });
+
+      render();
+    });
+  }
+
+  initColorFields();
+  document.addEventListener('astro:page-load', initColorFields);
+</script>

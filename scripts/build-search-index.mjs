@@ -42,7 +42,7 @@ for (const file of readdirSync(dir).sort()) {
     subtitle,
     clean(d.category),
     engineLabel(d),
-    clean((d.keywords ?? []).join(' ')),
+    clean((d.keywords ?? d.tags ?? []).join(' ')),
     String(rankOf(slug)),
   ].join(SEP));
 }

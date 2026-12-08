@@ -1,0 +1,384 @@
+---
+// #100 Color Blindness Simulator (DSG-2). Simulasi HANYA dari filter
+// Machado culori (vision.ts) — tanpa tukar kanal naif. Akromatopsia adalah
+// PENDEKATAN luminansi dan dilabeli begitu. Mode gambar berjalan di Worker
+// khusus (cvd-image-worker.ts, matriks diekstrak dari filter yang sama);
+// gambar tidak pernah meninggalkan perangkat dan tidak dimuat dari URL
+// (Jebakan 9). Peringatan pasangan kolaps = heuristik jarak OKLab,
+// dilabeli HEURISTIK.
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const simTypes = [
+  { id: 'normal', label: 'Normal' },
+  { id: 'protan', label: 'Protanopia' },
+  { id: 'deutan', label: 'Deuteranopia' },
+  { id: 'tritan', label: 'Tritanopia' },
+  { id: 'achroma', label: 'Akromatopsia*' },
+];
+---
+<div data-file-tool="color-blindness-simulator">
+  <div class="cb-seg" role="group" aria-label="Mode simulator">
+    <button type="button" data-cb-mode="palette" aria-pressed="true">Palet</button>
+    <button type="button" data-cb-mode="image" aria-pressed="false">Gambar</button>
+  </div>
+
+  <section data-cb-panel="palette" aria-label="Simulasi palet warna">
+    <div data-cb-palette></div>
+    <div class="wc-fix-row">
+      <button type="button" class="wc-btn" data-cb-add>+ Tambah warna</button>
+      <PresetChips
+        label="Palet contoh"
+        items={[
+          { value: 'traffic', label: 'Sinyal & status' },
+          { value: 'chart', label: 'Bagan' },
+          { value: 'brand', label: 'Merek' },
+        ]}
+      />
+    </div>
+    <div class="cb-controls">
+      <div class="cb-sevrow">
+        <label for="cb-sev">Keparahan (Machado)</label>
+        <input type="range" class="dsg-range" id="cb-sev" data-cb-sev min="0" max="100" step="1" value="100" style="flex:1 1 auto" />
+        <output data-cb-sevout for="cb-sev">100%</output>
+      </div>
+      <p class="wc-note">Geser keparahan dan saksikan seluruh kisi berubah bersama — pasangan yang menyatu adalah pasangan yang berisiko di desainmu.</p>
+    </div>
+    <div class="cb-gridwrap">
+      <div class="cb-grid" data-cb-grid>
+        {simTypes.map((t) => <div class="cb-grid-head">{t.label}</div>)}
+      </div>
+    </div>
+    <p class="wc-note" style="margin-top:0.5rem">*Akromatopsia adalah <strong>pendekatan luminansi</strong> (lihat “Tentang model simulasi”).</p>
+    <div class="cb-warn" data-cb-warn aria-live="polite"></div>
+  </section>
+
+  <section data-cb-panel="image" hidden aria-label="Simulasi gambar">
+    <div class="wc-fix-row" style="margin-top:0">
+      <label class="cb-filebtn">
+        Pilih gambar lokal
+        <input type="file" data-cb-file accept="image/*" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)" />
+      </label>
+      <span class="cb-filename" data-cb-filename>Belum ada gambar — gambar hanya diproses di perangkatmu, tidak diunggah.</span>
+    </div>
+    <div class="cb-controls">
+      <PresetChips
+        label="Tipe simulasi gambar"
+        items={[
+          { value: 'protan', label: 'Protanopia' },
+          { value: 'deutan', label: 'Deuteranopia' },
+          { value: 'tritan', label: 'Tritanopia' },
+          { value: 'achroma', label: 'Akromatopsia*' },
+        ]}
+      />
+      <div class="cb-sevrow">
+        <label for="cb-imgsev">Keparahan</label>
+        <input type="range" class="dsg-range" id="cb-imgsev" data-cb-imgsev min="0" max="100" step="1" value="100" style="flex:1 1 auto" />
+        <output data-cb-imgsevout for="cb-imgsev">100%</output>
+      </div>
+      <div class="cb-progress" data-cb-progresswrap hidden><div data-cb-progress></div></div>
+      <p class="wc-note" data-cb-imgnote>Sisi terpanjang dibatasi 4096px (diperkecil proporsional bila lebih besar) agar pemrosesan di worker tetap ringan.</p>
+    </div>
+    <div data-cb-stagewrap hidden>
+      <div class="cb-stage" data-cb-stage>
+        <canvas data-cb-simcanvas></canvas>
+        <canvas class="cb-top" data-cb-origcanvas></canvas>
+        <div class="cb-divider" data-cb-divider style="left:50%"></div>
+      </div>
+      <div class="cb-stage-labels"><span>← Asli</span><span>Simulasi →</span></div>
+      <div class="wc-fix-row">
+        <span class="wc-seg" role="group" aria-label="Mode perbandingan gambar">
+          <button type="button" data-cb-view="compare" aria-pressed="true">Geser banding</button>
+          <button type="button" data-cb-view="sbs" aria-pressed="false">Berdampingan</button>
+        </span>
+        <button type="button" class="wc-btn primary" data-cb-download>Unduh hasil simulasi (PNG)</button>
+      </div>
+      <div class="wc-fix-row">
+        <label for="cb-pos" style="font-size:13px;font-weight:700;color:var(--text-ink-2)">Posisi pembatas (alternatif non-seret):</label>
+        <input type="range" class="dsg-range" id="cb-pos" data-cb-pos min="0" max="100" step="1" value="50" style="flex:1 1 140px" aria-label="Posisi pembatas sebelum/sesudah" />
+      </div>
+    </div>
+  </section>
+
+  <BottomSheet title="Tentang model simulasi">
+    <p><strong>Model:</strong> protan, deutan, dan tritan disimulasikan dengan model <strong>Machado et al. (2009)</strong> lewat filter culori — spektrum keparahan 0–1, di mana 1 = defisiensi penuh (protanopia/deuteranopia/tritanopia).</p>
+    <p><strong>Akromatopsia adalah pendekatan:</strong> culori tidak menyediakan model akromatopsia, jadi tool ini mengganti warna dengan abu-abu berluminansi WCAG yang sama. Itu pendekatan yang masuk akal, bukan model terpublikasi — jangan dipakai sebagai satu-satunya dasar keputusan klinis.</p>
+    <p><strong>Peringatan “kolaps” bersifat heuristik:</strong> pasangan ditandai bila jarak warna hasil simulasinya di ruang OKLab di bawah ambang tetap — petunjuk desain, bukan standar resmi.</p>
+    <p><strong>Privasi:</strong> gambar diproses lokal di worker pada perangkatmu dan tidak pernah diunggah, disimpan, atau dicatat. Tool ini tidak memuat gambar dari URL.</p>
+  </BottomSheet>
+</div>
+
+<script>
+  import { parseColor, formatString, displayColor, type Color } from '../../lib/color-pipeline/color.ts';
+  import { simulateVision, collapsePairs, type VisionSimType } from '../../lib/color-pipeline/vision.ts';
+  import { attachDrag } from '../design/drag.ts';
+  import type { CvdImageRequest, CvdImageResponse } from '../../workers/cvd-image-worker.ts';
+
+  const TYPES: VisionSimType[] = ['protan', 'deutan', 'tritan', 'achroma'];
+  const TYPE_LABEL: Record<VisionSimType, string> = {
+    protan: 'Protanopia',
+    deutan: 'Deuteranopia',
+    tritan: 'Tritanopia',
+    achroma: 'Akromatopsia (pendekatan luminansi)',
+  };
+  const PRESETS: Record<string, string[]> = {
+    traffic: ['#dc2626', '#f59e0b', '#16a34a', '#2563eb', '#f8fafc', '#1e293b'],
+    chart: ['#3b82f6', '#f03c28', '#3c5a28', '#eab308', '#7c3aed', '#06b6d4'],
+    brand: ['#e11d48', '#f97316', '#facc15', '#22c55e', '#0ea5e9', '#6366f1'],
+  };
+  const MAX_SIDE = 4096;
+  const idNum = (v: number) => v.toFixed(3).replace('.', ',');
+
+  function initCb() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="color-blindness-simulator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    /* — Mode tabs — */
+    $$('[data-cb-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $$('[data-cb-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        const mode = (btn as HTMLElement).dataset.cbMode;
+        $$('[data-cb-panel]').forEach((p) => { (p as HTMLElement).hidden = p.dataset.cbPanel !== mode; });
+      });
+    });
+
+    /* — Palet — */
+    let palette: string[] = [...PRESETS.chart];
+    let severity = 1;
+    const palWrap = $('[data-cb-palette]');
+    const grid = $('[data-cb-grid]');
+    const warn = $('[data-cb-warn]');
+    const sevRange = $<HTMLInputElement>('[data-cb-sev]');
+    const sevOut = $('[data-cb-sevout]');
+
+    function buildPaletteEditor() {
+      palWrap.innerHTML = '';
+      palette.forEach((hex, i) => {
+        const row = document.createElement('div');
+        row.className = 'cb-pal-row';
+        row.innerHTML = `
+          <span class="cb-pal-swatch" aria-hidden="true"></span>
+          <input type="text" class="cb-pal-text" value="${hex}" aria-label="Warna palet ${i + 1} (hex)" autocomplete="off" spellcheck="false" />
+          <label class="cb-pal-native"><input type="color" value="${hex}" aria-label="Pilih warna palet ${i + 1}" /></label>
+          <button type="button" class="cb-pal-del" aria-label="Hapus warna ${i + 1}">×</button>`;
+        const sw = row.querySelector<HTMLElement>('.cb-pal-swatch')!;
+        const txt = row.querySelector<HTMLInputElement>('.cb-pal-text')!;
+        const nat = row.querySelector<HTMLInputElement>('input[type="color"]')!;
+        sw.style.backgroundColor = hex;
+        txt.addEventListener('input', () => {
+          const parsed = parseColor(txt.value);
+          if (parsed) {
+            palette[i] = formatString(displayColor(parsed), 'hex');
+            sw.style.backgroundColor = palette[i];
+            nat.value = palette[i];
+            txt.removeAttribute('aria-invalid');
+            renderGrid();
+          } else txt.setAttribute('aria-invalid', 'true');
+        });
+        nat.addEventListener('input', () => {
+          palette[i] = nat.value;
+          sw.style.backgroundColor = nat.value;
+          txt.value = nat.value;
+          renderGrid();
+        });
+        row.querySelector('.cb-pal-del')!.addEventListener('click', () => {
+          if (palette.length <= 2) return;
+          palette.splice(i, 1);
+          buildPaletteEditor();
+          renderGrid();
+        });
+        palWrap.appendChild(row);
+      });
+    }
+
+    function renderGrid() {
+      grid.querySelectorAll('[data-cb-row]').forEach((n) => n.remove());
+      const colors = palette.map((h) => parseColor(h)!).filter(Boolean) as Color[];
+      for (const color of colors) {
+        const hexes = [formatString(displayColor(color), 'hex'),
+          ...TYPES.map((t) => formatString(displayColor(simulateVision(color, t, severity)), 'hex'))];
+        for (const hex of hexes) {
+          const cell = document.createElement('div');
+          cell.dataset.cbRow = '1';
+          cell.innerHTML = `<div class="cb-cell-swatch" style="background-color:${hex}"></div><div class="cb-cell-hex">${hex}</div>`;
+          grid.appendChild(cell);
+        }
+      }
+      const lines: string[] = [];
+      for (const t of TYPES) {
+        for (const pair of collapsePairs(colors, t, severity)) {
+          lines.push(`<li><strong>${TYPE_LABEL[t]}:</strong> ${formatString(displayColor(colors[pair.i]), 'hex')} ≈ ${formatString(displayColor(colors[pair.j]), 'hex')} (jarak OKLab ${idNum(pair.distance)})</li>`);
+        }
+      }
+      warn.innerHTML = lines.length
+        ? `<h3>Pasangan yang (hampir) tak terbedakan <span class="cb-tag">HEURISTIK</span></h3><ul>${lines.join('')}</ul>`
+        : `<h3>Pasangan kolaps <span class="cb-tag">HEURISTIK</span></h3><p>Tidak ada pasangan palet yang kolaps pada pengaturan saat ini.</p>`;
+    }
+
+    sevRange.addEventListener('input', () => {
+      severity = Number(sevRange.value) / 100;
+      sevOut.textContent = `${sevRange.value}%`;
+      renderGrid();
+    });
+    $('[data-cb-add]').addEventListener('click', () => {
+      if (palette.length >= 12) return;
+      palette.push('#94a3b8');
+      buildPaletteEditor();
+      renderGrid();
+    });
+    root.addEventListener('chip-select', (ev) => {
+      const v = (ev as CustomEvent<{ value: string }>).detail.value;
+      if (v in PRESETS) {
+        palette = [...PRESETS[v]];
+        buildPaletteEditor();
+        renderGrid();
+      }
+      if (TYPES.includes(v as VisionSimType)) {
+        imgState.simType = v as VisionSimType;
+        runImageJob();
+      }
+    });
+    buildPaletteEditor();
+    renderGrid();
+
+    /* — Gambar (Worker) — */
+    const imgState = {
+      simType: 'protan' as VisionSimType,
+      severity: 1,
+      original: null as ImageData | null,
+      fileName: '',
+      view: 'compare' as 'compare' | 'sbs',
+      pos: 0.5,
+    };
+    const fileInput = $<HTMLInputElement>('[data-cb-file]');
+    const stageWrap = $('[data-cb-stagewrap]');
+    const stage = $('[data-cb-stage]');
+    const origCanvas = $<HTMLCanvasElement>('[data-cb-origcanvas]');
+    const simCanvas = $<HTMLCanvasElement>('[data-cb-simcanvas]');
+    const divider = $('[data-cb-divider]');
+    const progWrap = $('[data-cb-progresswrap]');
+    const progBar = $('[data-cb-progress]');
+    const imgSev = $<HTMLInputElement>('[data-cb-imgsev]');
+    const posRange = $<HTMLInputElement>('[data-cb-pos]');
+
+    let worker: Worker | null = null;
+    let jobSeq = 0;
+    const spawnWorker = () => new Worker(new URL('../../workers/cvd-image-worker.ts', import.meta.url), { type: 'module' });
+
+    function applyCompare() {
+      if (imgState.view === 'sbs') {
+        stage.classList.add('sbs');
+        origCanvas.style.clipPath = 'none';
+        divider.style.display = 'none';
+      } else {
+        stage.classList.remove('sbs');
+        origCanvas.style.clipPath = `inset(0 ${(1 - imgState.pos) * 100}% 0 0)`;
+        divider.style.display = '';
+        divider.style.left = `${imgState.pos * 100}%`;
+      }
+    }
+
+    function runImageJob() {
+      if (!imgState.original) return;
+      const { width, height } = imgState.original;
+      const copy = new ImageData(new Uint8ClampedArray(imgState.original.data), width, height);
+      jobSeq += 1;
+      const id = jobSeq;
+      if (worker) worker.terminate();
+      worker = spawnWorker();
+      progWrap.hidden = false;
+      progBar.style.width = '0%';
+      worker.onmessage = (e: MessageEvent<CvdImageResponse>) => {
+        const msg = e.data;
+        if (msg.id !== id) return;
+        if (msg.type === 'progress') {
+          progBar.style.width = `${Math.round(msg.ratio * 100)}%`;
+        } else if (msg.type === 'done') {
+          progWrap.hidden = true;
+          simCanvas.width = msg.width;
+          simCanvas.height = msg.height;
+          simCanvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(msg.buffer), msg.width, msg.height), 0, 0);
+          applyCompare();
+        } else {
+          progWrap.hidden = true;
+        }
+      };
+      const req: CvdImageRequest = {
+        id, type: 'simulate',
+        buffer: copy.data.buffer as ArrayBuffer,
+        width, height,
+        simType: imgState.simType, severity: imgState.severity,
+      };
+      worker.postMessage(req, { transfer: [req.buffer] });
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      imgState.fileName = file.name;
+      $('[data-cb-filename]').textContent = file.name;
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const tmp = document.createElement('canvas');
+      tmp.width = w;
+      tmp.height = h;
+      const tctx = tmp.getContext('2d', { willReadFrequently: true })!;
+      tctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close();
+      imgState.original = tctx.getImageData(0, 0, w, h);
+      $('[data-cb-imgnote]').textContent = scale < 1
+        ? `Gambar diperkecil ke ${w}×${h}px (batas sisi terpanjang 4096px) dan diproses lokal di worker — tidak diunggah.`
+        : `Gambar ${w}×${h}px diproses lokal di worker — tidak diunggah, tidak disimpan.`;
+      origCanvas.width = w;
+      origCanvas.height = h;
+      origCanvas.getContext('2d')!.putImageData(imgState.original, 0, 0);
+      stageWrap.hidden = false;
+      runImageJob();
+    });
+
+    let sevTimer: number | undefined;
+    imgSev.addEventListener('input', () => {
+      imgState.severity = Number(imgSev.value) / 100;
+      $('[data-cb-imgsevout]').textContent = `${imgSev.value}%`;
+      window.clearTimeout(sevTimer);
+      sevTimer = window.setTimeout(runImageJob, 120);
+    });
+
+    attachDrag(stage, ({ fx }) => {
+      if (imgState.view !== 'compare') return;
+      imgState.pos = fx;
+      posRange.value = String(Math.round(fx * 100));
+      applyCompare();
+    }, { axis: 'x' });
+    posRange.addEventListener('input', () => {
+      imgState.pos = Number(posRange.value) / 100;
+      applyCompare();
+    });
+    $$('[data-cb-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $$('[data-cb-view]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        imgState.view = (btn as HTMLElement).dataset.cbView as 'compare' | 'sbs';
+        applyCompare();
+      });
+    });
+    $('[data-cb-download]').addEventListener('click', () => {
+      simCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `simulasi-${imgState.simType}-${imgState.fileName.replace(/\.[^.]+$/, '') || 'gambar'}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, 'image/png');
+    });
+  }
+
+  initCb();
+  document.addEventListener('astro:page-load', initCb);
+</script>

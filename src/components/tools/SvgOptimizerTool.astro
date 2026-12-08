@@ -1,0 +1,361 @@
+---
+// #109 SVG Optimizer & Path Minifier (DSG-6). SVGO 4.1.0 subset berjalan
+// di Web Worker (src/workers/svg-optimizer-worker.ts) — lazy, hanya di
+// halaman ini, tidak pernah di main thread (delta 07-06, kewajiban U5).
+// Pratinjau dirender sebagai <img> dari Blob URL: konteks gambar platform
+// TIDAK menjalankan skrip SVG dan TIDAK memuat sumber eksternal (konsep
+// §1.D.7), jadi SVG ber-skrip pun aman dipratinjau. Metadata plugin di
+// halaman ini diserialkan dari registry lib saat build; modul SVGO-nya
+// sendiri hanya hidup di worker.
+import CodePanel from '../design/CodePanel.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+import { PLUGIN_DEFS } from '../../lib/svg-pipeline/plugins.ts';
+
+const meta = PLUGIN_DEFS.map(({ name, label, desc, group, defaultOn, warning }) => ({
+  name, label, desc, group, defaultOn, warning: warning ?? null,
+}));
+const groups = [
+  { id: 'aman', title: 'Aman — preset bawaan' },
+  { id: 'lanjutan', title: 'Lanjutan' },
+  { id: 'berisiko', title: 'Berisiko — baca peringatannya' },
+] as const;
+
+const SAMPLE = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 64 64" width="64" height="64">
+  <title>Lonceng notifikasi</title>
+  <metadata><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description>dibuat editor contoh</rdf:Description></rdf:RDF></metadata>
+  <!-- digambar tangan, angka sengaja dibuat gemuk untuk contoh -->
+  <defs>
+    <path id="badan" d="M 32.0000, 6.5000 C 22.4000, 6.5000 16.0000, 14.9000 16.0000, 24.0000 L 16.0000, 38.0000 L 10.5000, 46.5000 L 53.5000, 46.5000 L 48.0000, 38.0000 L 48.0000, 24.0000 C 48.0000, 14.9000 41.6000, 6.5000 32.0000, 6.5000 Z" fill-rule="evenodd"/>
+  </defs>
+  <use href="#badan" fill="rgb(245, 158, 11)"></use>
+  <circle cx="32.0000" cy="52.5000" r="5.5000" fill="#b45309"/>
+  <rect x="28.0000" y="2.0000" width="8.0000" height="6.0000" rx="3.0000" fill="rgb(180, 83, 9)"/>
+</svg>`;
+---
+<div data-file-tool="svg-optimizer">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="gg-stagebox">
+        <div class="so-viewseg gg-seg" role="group" aria-label="Mode pratinjau" data-so-seg="view">
+          <button type="button" data-val="side" aria-pressed="true">Berdampingan</button>
+          <button type="button" data-val="slider" aria-pressed="false">Slider</button>
+          <button type="button" data-val="blink" aria-pressed="false">Kedip diff</button>
+        </div>
+        <div class="so-stage" data-so-stage>
+          <figure class="so-pane" data-so-pane="before">
+            <div class="so-canvas"><img data-so-img="before" alt="Pratinjau SVG asli" hidden /></div>
+            <figcaption>Asli · <span data-so-size="before">—</span></figcaption>
+          </figure>
+          <figure class="so-pane" data-so-pane="after">
+            <div class="so-canvas"><img data-so-img="after" alt="Pratinjau SVG teroptimasi" hidden /></div>
+            <figcaption>Hasil · <span data-so-size="after">—</span></figcaption>
+          </figure>
+          <div class="so-blinkwrap" data-so-blink hidden>
+            <img data-so-img="blinkBefore" alt="Pratinjau kedip: asli" />
+            <img data-so-img="blinkAfter" alt="Pratinjau kedip: hasil" />
+            <span class="so-blinktag" data-so-blinktag>Asli</span>
+          </div>
+        </div>
+        <div class="so-sliderrow" data-so-sliderrow hidden>
+          <label class="so-sliderlabel" for="so-ba">Geser perbandingan</label>
+          <input type="range" class="dsg-range" id="so-ba" data-so-ba min="0" max="100" value="50" aria-label="Posisi slider before/after" />
+        </div>
+        <p class="gg-hint">Pratinjau dirender sebagai gambar (konteks &lt;img&gt;): skrip di dalam SVG <strong>tidak berjalan</strong> dan sumber eksternal tidak dimuat — perbedaan visual yang tertangkap slider/kedip adalah perbedaan rendernya, bukan janji “tanpa risiko”. Periksa selalu hasil unduhan di pemakai akhirmu.</p>
+      </div>
+
+      <div class="so-stats" data-so-stats aria-live="polite">
+        <div><span class="so-stat-num" data-so-stat="in">—</span><span class="so-stat-label">ukuran awal</span></div>
+        <div><span class="so-stat-num" data-so-stat="out">—</span><span class="so-stat-label">ukuran hasil</span></div>
+        <div><span class="so-stat-num" data-so-stat="pct">—</span><span class="so-stat-label">menghemat</span></div>
+        <div><span class="so-stat-num" data-so-stat="gzip">—</span><span class="so-stat-label">gzip hasil</span></div>
+      </div>
+      <div class="so-progress" data-so-progress hidden>
+        <progress data-so-progressbar max="1" value="0"></progress>
+        <button type="button" class="btn btn-ghost" data-so-cancel>Batalkan</button>
+      </div>
+      <p class="so-error" data-so-error role="alert" hidden></p>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Masukan SVG & saklar plugin">
+        <div class="gg-group">
+          <span class="gg-group-label">Masukan SVG</span>
+          <label class="so-drop" data-so-drop>
+            <input type="file" accept=".svg,image/svg+xml" data-so-file class="so-fileinput" />
+            <span class="so-drop-title">Seret & lepas berkas .svg, atau ketuk untuk memilih</span>
+            <span class="so-drop-name" data-so-filename>Belum ada berkas — atau tempel kode di bawah / muat contoh.</span>
+          </label>
+          <textarea class="so-textarea" data-so-input rows="7" placeholder="&lt;svg xmlns=&quot;…&quot;&gt;…&lt;/svg&gt;" aria-label="Tempel kode SVG di sini" spellcheck="false"></textarea>
+          <div class="so-input-actions">
+            <button type="button" class="btn btn-ghost" data-so-sample>Muat contoh gemuk</button>
+            <button type="button" class="btn btn-ghost" data-so-clear>Bersihkan</button>
+          </div>
+          <p class="gg-note">Subset v1 memakai 40 dari ±65 plugin SVGO 4.1.0. Yang tidak termasuk subset: plugin penata CSS berbasis csso (<em>inlineStyles</em>, <em>minifyStyles</em>) — jadi isi &lt;style&gt; tidak ditata-ulang selain digabungkan. Ukuran subset terukur dicatat di dokumen delta 07 (kewajiban U5).</p>
+        </div>
+
+        {groups.map((g) => (
+          <div class="gg-group">
+            <span class="gg-group-label">{g.title}</span>
+            <div class="so-toggles">
+              {meta.filter((m) => m.group === g.id).map((m) => (
+                <label class="so-toggle">
+                  <input type="checkbox" data-so-plugin={m.name} checked={m.defaultOn} />
+                  <span class="so-toggle-main">
+                    <span class="so-toggle-top">
+                      <span class="so-toggle-name">{m.warning ? '⚠ ' : ''}{m.label}</span>
+                      <span class="so-saved" data-so-saved={m.name}>—</span>
+                    </span>
+                    <span class="so-toggle-desc">{m.desc}</span>
+                    {m.warning && <span class="so-toggle-warn">{m.warning}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </BottomSheet>
+
+      <CodePanel id="so-code" label="SVG teroptimasi — salin" code="" />
+      <div class="so-actions">
+        <button type="button" class="btn btn-primary" data-so-download>Unduh hasil (.svg)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="so-stickybar" data-so-sticky>
+    <span data-so-stickytext>Belum ada hasil</span>
+    <button type="button" class="btn btn-primary" data-so-download>Unduh</button>
+  </div>
+
+  <script type="application/json" data-so-meta set:html={JSON.stringify(meta)} />
+  <span data-so-sampledata hidden>{SAMPLE}</span>
+</div>
+
+<script>
+  import type { SvgOptimizeRequest, SvgOptimizeResponse } from '../../workers/svg-optimizer-worker.ts';
+
+  interface PluginMeta {
+    name: string; label: string; desc: string;
+    group: string; defaultOn: boolean; warning: string | null;
+  }
+
+  function initOptimizer() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="svg-optimizer"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const meta = JSON.parse($('[data-so-meta]').textContent || '[]') as PluginMeta[];
+
+    let svgText = '';
+    let fileName = '';
+    let output = '';
+    let viewMode = 'side';
+    let worker: Worker | null = null;
+    let reqSeq = 0;
+    let running = false;
+    let debounce: ReturnType<typeof setTimeout> | undefined;
+    let blinkTimer: ReturnType<typeof setInterval> | undefined;
+
+    const fmt = (n: number) => `${n.toLocaleString('id-ID')} B`;
+    const blobUrls: Record<string, string> = {};
+    function setImg(key: string, svg: string) {
+      const img = root.querySelector<HTMLImageElement>(`[data-so-img="${key}"]`);
+      if (!img) return;
+      if (blobUrls[key]) URL.revokeObjectURL(blobUrls[key]);
+      if (!svg) { img.hidden = true; img.removeAttribute('src'); return; }
+      blobUrls[key] = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      img.src = blobUrls[key];
+      img.hidden = false;
+    }
+
+    function enabledNames(): string[] {
+      return meta
+        .filter((m) => root.querySelector<HTMLInputElement>(`[data-so-plugin="${m.name}"]`)?.checked)
+        .map((m) => m.name);
+    }
+
+    function setRunning(on: boolean) {
+      running = on;
+      $('[data-so-progress]').hidden = !on;
+    }
+
+    function run() {
+      const errBox = $('[data-so-error]');
+      if (!svgText.trim()) {
+        output = '';
+        setImg('before', ''); setImg('after', '');
+        setImg('blinkBefore', ''); setImg('blinkAfter', '');
+        document.getElementById('so-code')!.textContent = '';
+        errBox.hidden = true;
+        $('[data-so-stickytext]').textContent = 'Belum ada hasil';
+        return;
+      }
+      setImg('before', svgText);
+      setImg('blinkBefore', svgText);
+      $('[data-so-size="before"]').textContent = fmt(new Blob([svgText]).size);
+      if (!worker) {
+        worker = new Worker(new URL('../../workers/svg-optimizer-worker.ts', import.meta.url), { type: 'module' });
+      }
+      const id = ++reqSeq;
+      setRunning(true);
+      errBox.hidden = true;
+      ($('[data-so-progressbar]') as HTMLProgressElement).value = 0;
+      worker.onmessage = (e: MessageEvent<SvgOptimizeResponse>) => {
+        const msg = e.data;
+        if (msg.id !== id) return;
+        if (msg.type === 'progress') {
+          ($('[data-so-progressbar]') as HTMLProgressElement).value = msg.ratio;
+          return;
+        }
+        setRunning(false);
+        if (msg.type === 'error') {
+          errBox.textContent = `Optimasi gagal: ${msg.message}`;
+          errBox.hidden = false;
+          output = '';
+          document.getElementById('so-code')!.textContent = '';
+          return;
+        }
+        output = msg.output;
+        document.getElementById('so-code')!.textContent = output;
+        setImg('after', output);
+        setImg('blinkAfter', output);
+        $('[data-so-size="after"]').textContent = fmt(msg.outputBytes);
+        $('[data-so-stat="in"]').textContent = fmt(msg.inputBytes);
+        $('[data-so-stat="out"]').textContent = fmt(msg.outputBytes);
+        const pct = msg.inputBytes > 0 ? ((msg.inputBytes - msg.outputBytes) / msg.inputBytes) * 100 : 0;
+        $('[data-so-stat="pct"]').textContent = `${pct.toFixed(1).replace('.', ',')}%`;
+        $('[data-so-stat="gzip"]').textContent = fmt(msg.gzipOutput);
+        $('[data-so-stickytext]').textContent = `${fmt(msg.inputBytes)} → ${fmt(msg.outputBytes)} (−${pct.toFixed(1).replace('.', ',')}%)`;
+        const savedByName = new Map(msg.perPlugin.map((p) => [p.name, p.saved]));
+        meta.forEach((m) => {
+          const el = root.querySelector<HTMLElement>(`[data-so-saved="${m.name}"]`);
+          if (!el) return;
+          const saved = savedByName.get(m.name);
+          el.textContent = saved === undefined ? '—' : saved > 0 ? `−${fmt(saved)}` : '0 B';
+        });
+      };
+      const req: SvgOptimizeRequest = { id, type: 'optimize', svg: svgText, enabled: enabledNames() };
+      worker.postMessage(req);
+    }
+
+    function schedule() {
+      clearTimeout(debounce);
+      debounce = setTimeout(run, 350);
+    }
+
+    function setView(mode: string) {
+      viewMode = mode;
+      const side = mode === 'side';
+      $('[data-so-pane="before"]').style.display = side ? '' : 'none';
+      $('[data-so-pane="after"]').style.display = side ? '' : 'none';
+      $('[data-so-blink]').hidden = mode !== 'blink';
+      $('[data-so-sliderrow]').hidden = mode !== 'slider';
+      const stage = $('[data-so-stage]');
+      stage.classList.toggle('so-stage-slider', mode === 'slider');
+      if (mode === 'slider') applySlider();
+      if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = undefined; }
+      if (mode === 'blink') {
+        let showAfter = false;
+        const tag = $('[data-so-blinktag]');
+        const after = root.querySelector<HTMLImageElement>('[data-so-img="blinkAfter"]')!;
+        after.style.opacity = '0';
+        blinkTimer = setInterval(() => {
+          showAfter = !showAfter;
+          after.style.opacity = showAfter ? '1' : '0';
+          tag.textContent = showAfter ? 'Hasil' : 'Asli';
+        }, 900);
+      }
+    }
+
+    function applySlider() {
+      const v = Number(($('[data-so-ba]') as HTMLInputElement).value);
+      const after = root.querySelector<HTMLElement>('[data-so-pane="after"]');
+      const before = root.querySelector<HTMLElement>('[data-so-pane="before"]');
+      before.style.display = '';
+      after.style.display = '';
+      after.style.clipPath = `inset(0 0 0 ${v}%)`;
+    }
+
+    // --- Peristiwa ---
+    const drop = $('[data-so-drop]');
+    drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('so-drop-over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('so-drop-over'));
+    drop.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      drop.classList.remove('so-drop-over');
+      const f = ev.dataTransfer?.files?.[0];
+      if (f) void readFile(f);
+    });
+    async function readFile(f: File) {
+      fileName = f.name;
+      $('[data-so-filename]').textContent = f.name;
+      svgText = await f.text();
+      ($('[data-so-input]') as HTMLTextAreaElement).value = svgText;
+      schedule();
+    }
+    root.addEventListener('change', (ev) => {
+      const t = ev.target as HTMLElement;
+      const file = t.closest<HTMLInputElement>('[data-so-file]');
+      if (file?.files?.[0]) { void readFile(file.files[0]); return; }
+      if (t.closest('[data-so-plugin]')) schedule();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-so-input]')) {
+        svgText = ($('[data-so-input]') as HTMLTextAreaElement).value;
+        fileName = '';
+        $('[data-so-filename]').textContent = 'Dari teks tempelan';
+        schedule();
+      }
+      if (t.closest('[data-so-ba]') && viewMode === 'slider') applySlider();
+    });
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const segBtn = t.closest<HTMLButtonElement>('[data-so-seg] button');
+      if (segBtn) {
+        segBtn.closest('[data-so-seg]')!.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === segBtn)));
+        setView(segBtn.dataset.val!);
+        return;
+      }
+      if (t.closest('[data-so-sample]')) {
+        svgText = $('[data-so-sampledata]').textContent ?? '';
+        fileName = '';
+        ($('[data-so-input]') as HTMLTextAreaElement).value = svgText;
+        $('[data-so-filename]').textContent = 'Contoh bawaan tool';
+        schedule();
+        return;
+      }
+      if (t.closest('[data-so-clear]')) {
+        svgText = '';
+        ($('[data-so-input]') as HTMLTextAreaElement).value = '';
+        $('[data-so-filename]').textContent = 'Belum ada berkas';
+        run();
+        return;
+      }
+      if (t.closest('[data-so-cancel]')) {
+        worker?.terminate();
+        worker = null;
+        setRunning(false);
+        const errBox = $('[data-so-error]');
+        errBox.textContent = 'Optimasi dibatalkan. Ubah saklar atau masukan untuk menjalankan lagi.';
+        errBox.hidden = false;
+        return;
+      }
+      if (t.closest('[data-so-download]')) {
+        if (!output) return;
+        const blob = new Blob([output], { type: 'image/svg+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName ? fileName.replace(/\.svg$/i, '') + '.optimized.svg' : 'optimized.svg';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+    });
+
+    setView('side');
+  }
+
+  initOptimizer();
+  document.addEventListener('astro:page-load', initOptimizer);
+</script>

@@ -206,25 +206,31 @@ kamera #97 masuk v1 (06-10), ambang fallback Blob #90 100 MB (06-11).
 | 96 | QR Code Generator (URL, Wi-Fi, vCard) | JS | selesai |
 | 97 | QR Code & Barcode Scanner | Hybrid JS | selesai |
 
-## 7. Desain, CSS, Warna & SVG (98-112)
+## 7. Desain, CSS, Warna & SVG (98-112) — SELESAI
+
+Seluruh 15 tool selesai dibangun & terverifikasi (sprint DSG-1..DSG-7,
+2026-12-08): registry 141 tool, sitemap 151 loc, build 152 halaman.
+
+> Konsep production-grade: `docs/concepts/kategori-7/spec.md` (riset 8 Des 2026, tanpa asumsi). Keputusan engine hasil probe nyata: **15/15 JS, tanpa modul Wasm baru** — satu-satunya tebakan Wasm di kategori ini (#109 TinyGo) gugur oleh probe: jalur Go hanya minifier spasi dan ±2,4× lebih berat dari SVGO utuh di JS (delta 07-05). Mesin warna bersama: culori 4.0.2 (impor per-fungsi); CMYK #98 adalah formula naif terlabel, bukan mode culori.
+> Delta adaptasi: `docs/plans/07-design-css-color-svg.md` · Rencana: `tasks/plan-dsg.md` + `tasks/todo-dsg.md` (7 sprint DSG-1..7). Panel APCA #99 DITUNDA atas dasar lisensi (adendum DSG-2-A di plan 07 — eskalasi ke pemilik); #99 terbit dengan putusan WCAG 2.2 saja. Mode tantangan #104 ditunda dari v1 (delta 07-08).
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 98 | Color Converter (HEX, RGB, HSL, OKLCH, LAB, CMYK) | JS | plan |
-| 99 | WCAG Color Contrast & Accessibility Checker | JS | plan |
-| 100 | Color Blindness Simulator | JS | plan |
-| 101 | CSS Gradient Generator | JS | plan |
-| 102 | CSS Box Shadow & Layered Shadow Generator | JS | plan |
-| 103 | CSS Glassmorphism & Neumorphism Generator | JS | plan |
-| 104 | CSS Grid & Flexbox Visual Playground | JS | plan |
-| 105 | CSS Clip-Path & Fancy Border-Radius Generator | JS | plan |
-| 106 | PX to REM / EM / VW / PT Converter | JS | plan |
-| 107 | Tailwind CSS Color Shade Generator (50-950) | JS | plan |
-| 108 | Fluid Typography clamp() Calculator | JS | plan |
-| 109 | SVG Optimizer & Path Minifier | TinyGo | plan |
-| 110 | SVG to PNG / JSX / Data URI Converter | JS | plan |
-| 111 | CSS Cubic-Bezier Easing Visualizer | JS | plan |
-| 112 | Aspect Ratio & Responsive Breakpoint Calculator | JS | plan |
+| 98 | Color Converter (HEX, RGB, HSL, OKLCH, LAB, CMYK) | JS | selesai |
+| 99 | WCAG Color Contrast & Accessibility Checker | JS | selesai |
+| 100 | Color Blindness Simulator | JS | selesai |
+| 101 | CSS Gradient Generator | JS | selesai |
+| 102 | CSS Box Shadow & Layered Shadow Generator | JS | selesai |
+| 103 | CSS Glassmorphism & Neumorphism Generator | JS | selesai |
+| 104 | CSS Grid & Flexbox Visual Playground | JS | selesai |
+| 105 | CSS Clip-Path & Fancy Border-Radius Generator | JS | selesai |
+| 106 | PX to REM / EM / VW / PT Converter | JS | selesai |
+| 107 | Tailwind CSS Color Shade Generator (50-950) | JS | selesai |
+| 108 | Fluid Typography clamp() Calculator | JS | selesai |
+| 109 | SVG Optimizer & Path Minifier | JS | selesai |
+| 110 | SVG to PNG / JSX / Data URI Converter | JS | selesai |
+| 111 | CSS Cubic-Bezier Easing Visualizer | JS | selesai |
+| 112 | Aspect Ratio & Responsive Breakpoint Calculator | JS | selesai |
 
 ## 8. Jaringan, Sistem & DevOps (113-124)
 

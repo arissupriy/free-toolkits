@@ -1,0 +1,350 @@
+---
+// #102 CSS Box Shadow Generator (DSG-3). Offset DI SERET langsung dari
+// kartu contoh (seluruh kartu = target drag; slider X/Y adalah alternatif
+// non-drag-nya), lapis tambah/duplikat/toggle/susun ulang (tombol naik/
+// turun = jalur utama; seret HTML5 = tambahan desktop), preset Material/
+// retro/glow, tombol Mainkan. Serialisasi lewat css-pipeline/shadow.ts.
+// Catatan box-shadow vs drop-shadow tampil sebagai kartu catatan —
+// keduanya tidak dicampuradukkan (konsep §2 #102).
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+import CodePanel from '../design/CodePanel.astro';
+import CopyButton from '../ui/CopyButton.astro';
+import { SHADOW_PRESETS } from '../../lib/css-pipeline/shadow.ts';
+
+const presetItems = Object.entries(SHADOW_PRESETS).map(([value, p]) => ({ value, label: p.label }));
+const bgItems = [
+  { value: 'terang', label: 'Latar terang' },
+  { value: 'gelap', label: 'Latar gelap' },
+  { value: 'foto', label: 'Latar foto' },
+];
+---
+<div data-file-tool="css-box-shadow-generator">
+  <div class="bs-layout">
+    <div class="bs-stage-col">
+      <div class="bs-stagebox">
+        <div class="bs-stage" data-bs-stage data-bg="terang">
+          <div class="bs-card" data-bs-card tabindex="0" role="slider"
+               aria-label="Kartu contoh — seret untuk mengatur offset bayangan lapis aktif, atau pakai slider X/Y"
+               aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+            <strong>Kartu Contoh</strong>
+            <span>Seret saya — offset bayangan lapis aktif mengikuti gerakanmu.</span>
+            <span class="bs-card-btn" aria-hidden="true">Tombol contoh</span>
+          </div>
+          <span class="bs-chip-sample" data-bs-chip aria-hidden="true">Chip</span>
+        </div>
+        <div class="bs-stage-actions">
+          <div data-bs-group="bg"><PresetChips label="Latar panggung" items={bgItems} /></div>
+          <button type="button" class="bs-play" data-bs-play aria-pressed="false">▶ Mainkan</button>
+        </div>
+      </div>
+
+      <aside class="bs-note">
+        <strong>box-shadow ≠ drop-shadow.</strong>
+        <span><code>box-shadow</code> mengikuti <em>kotak</em> elemen (persegi membulat), bukan bentuk alfa gambar. Untuk bayangan yang mengikuti siluet gambar/PNG transparan, gunakan <code>filter: drop-shadow()</code> — tool ini hanya menghasilkan <code>box-shadow</code>.</span>
+      </aside>
+
+      <CodePanel id="bs-code" label="CSS — salin" code="box-shadow: 0px 10px 24px 0px rgba(15, 23, 42, 0.18);" />
+    </div>
+
+    <div class="bs-controls">
+      <section aria-label="Daftar lapis bayangan">
+        <div class="bs-layers-head">
+          <h3>Lapis bayangan</h3>
+          <button type="button" class="bs-add" data-bs-add>＋ Tambah lapis</button>
+        </div>
+        <div class="bs-layers" data-bs-layers></div>
+        <p class="gg-note">Susun ulang dengan tombol ↑ ↓ (jalur utama, juga di sentuh) atau seret barisnya di desktop. Lapis pertama dalam daftar digambar paling atas.</p>
+      </section>
+
+      <section class="bs-editor" data-bs-editor aria-label="Editor lapis aktif">
+        <h3 data-bs-editor-title>Lapis 1</h3>
+        <div data-bs-slider="x"><ThumbSlider label="Offset X" min={-100} max={100} step={1} value={0} unit="px" ariaLabel="Offset horizontal bayangan" /></div>
+        <div data-bs-slider="y"><ThumbSlider label="Offset Y" min={-100} max={100} step={1} value={10} unit="px" ariaLabel="Offset vertikal bayangan" /></div>
+        <div data-bs-slider="blur"><ThumbSlider label="Blur" min={0} max={100} step={1} value={24} unit="px" ariaLabel="Radius blur bayangan" /></div>
+        <div data-bs-slider="spread"><ThumbSlider label="Spread" min={-50} max={50} step={1} value={0} unit="px" ariaLabel="Spread bayangan" /></div>
+        <div class="bs-colorrow">
+          <label class="bs-colorlabel" for="bs-hex">Warna bayangan</label>
+          <div class="bs-colorinputs">
+            <input type="text" id="bs-hex" class="bs-hex" data-bs-hex value="#0f172a" autocomplete="off" spellcheck="false" aria-label="Warna bayangan (teks CSS)" />
+            <label class="bs-native">
+              <input type="color" data-bs-native value="#0f172a" aria-label="Pemilih warna bayangan" />
+              <span>Pilih</span>
+            </label>
+            <button type="button" class="bs-inset" data-bs-inset aria-pressed="false">Inset</button>
+          </div>
+        </div>
+        <div data-bs-slider="alpha"><ThumbSlider label="Alpha warna" min={0} max={100} step={1} value={18} unit="%" ariaLabel="Kejernihan warna bayangan" /></div>
+      </section>
+
+      <section aria-label="Preset bayangan">
+        <h3>Preset</h3>
+        <div data-bs-group="preset"><PresetChips label="Preset bayangan" items={presetItems} /></div>
+      </section>
+    </div>
+  </div>
+  <div class="bs-copybar"><CopyButton target="bs-code" label="Salin CSS" /></div>
+</div>
+
+<script>
+  import {
+    serializeBoxShadow,
+    shadowColor,
+    SHADOW_PRESETS,
+    type ShadowLayer,
+  } from '../../lib/css-pipeline/shadow.ts';
+  import { parseColor, formatString } from '../../lib/color-pipeline/color.ts';
+
+  interface LayerUI {
+    x: number; y: number; blur: number; spread: number;
+    hex: string; alpha: number; inset: boolean; enabled: boolean;
+  }
+  const toLayer = (l: LayerUI): ShadowLayer => ({
+    x: l.x, y: l.y, blur: l.blur, spread: l.spread,
+    color: shadowColor(l.hex, l.alpha), inset: l.inset, enabled: l.enabled,
+  });
+  const fromPreset = (l: ShadowLayer): LayerUI => {
+    // Preset menyimpan warna sebagai rgba()/hex — pecah kembali ke hex+alpha
+    // lewat parser culori agar editor bisa mengeditnya.
+    const c = parseColor(l.color);
+    let hex = '#000000';
+    let alpha = 1;
+    if (c) {
+      alpha = c.alpha ?? 1;
+      const solid = { ...c };
+      delete solid.alpha;
+      hex = formatString(solid, 'hex');
+    }
+    return { x: l.x, y: l.y, blur: l.blur, spread: l.spread, hex, alpha, inset: l.inset, enabled: l.enabled };
+  };
+
+  function initShadow() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="css-box-shadow-generator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const state: { layers: LayerUI[]; active: number; bg: string; playing: boolean } = {
+      layers: [
+        { x: 0, y: 10, blur: 24, spread: 0, hex: '#0f172a', alpha: 0.18, inset: false, enabled: true },
+        { x: 0, y: 3, blur: 6, spread: 0, hex: '#0f172a', alpha: 0.12, inset: false, enabled: true },
+      ],
+      active: 0,
+      bg: 'terang',
+      playing: false,
+    };
+
+    const stage = $('[data-bs-stage]');
+    const card = $('[data-bs-card]');
+    const chip = $('[data-bs-chip]');
+    const layersEl = $('[data-bs-layers]');
+    const hexInput = $<HTMLInputElement>('[data-bs-hex]');
+    const nativeInput = $<HTMLInputElement>('[data-bs-native]');
+    const insetBtn = $<HTMLButtonElement>('[data-bs-inset]');
+
+    const pairOf = (wrap: HTMLElement) => ({
+      range: wrap.querySelector<HTMLInputElement>('[data-range]'),
+      numEl: wrap.querySelector<HTMLInputElement>('[data-num]'),
+    });
+    function setPair(wrap: HTMLElement, v: number) {
+      const { range, numEl } = pairOf(wrap);
+      if (range && document.activeElement !== range) range.value = String(v);
+      if (numEl && document.activeElement !== numEl) numEl.value = String(v);
+    }
+    const sliderWrap = (key: string) => root.querySelector<HTMLElement>(`[data-bs-slider="${key}"]`)!;
+
+    function css(): string {
+      return serializeBoxShadow(state.layers.map(toLayer));
+    }
+
+    function render() {
+      const value = css();
+      card.style.boxShadow = value;
+      chip.style.boxShadow = value;
+      document.getElementById('bs-code')!.textContent = `box-shadow: ${value};`;
+
+      // Daftar lapis.
+      layersEl.innerHTML = '';
+      state.layers.forEach((l, i) => {
+        const row = document.createElement('div');
+        row.className = 'bs-layer';
+        row.dataset.index = String(i);
+        row.draggable = true;
+        if (i === state.active) row.classList.add('active');
+        if (!l.enabled) row.classList.add('off');
+        const summary = `${l.x}/${l.y} · blur ${l.blur} · ${shadowColor(l.hex, l.alpha)}${l.inset ? ' · inset' : ''}`;
+        row.innerHTML = `
+          <button type="button" class="bs-layer-main" data-act="select" aria-label="Pilih lapis ${i + 1}">
+            <span class="bs-layer-swatch" style="background:${shadowColor(l.hex, Math.max(l.alpha, 0.25))}"></span>
+            <span class="bs-layer-name">Lapis ${i + 1}</span>
+            <span class="bs-layer-sum">${summary}</span>
+          </button>
+          <button type="button" class="bs-iconbtn" data-act="up" aria-label="Naikkan lapis ${i + 1}" ${i === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="bs-iconbtn" data-act="down" aria-label="Turunkan lapis ${i + 1}" ${i === state.layers.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="bs-iconbtn" data-act="dup" aria-label="Duplikat lapis ${i + 1}">⧉</button>
+          <button type="button" class="bs-iconbtn wide" data-act="toggle" aria-pressed="${l.enabled}" aria-label="Aktif/nonaktifkan lapis ${i + 1}">${l.enabled ? 'Aktif' : 'Mati'}</button>
+          <button type="button" class="bs-iconbtn" data-act="del" aria-label="Hapus lapis ${i + 1}" ${state.layers.length <= 1 ? 'disabled' : ''}>✕</button>`;
+        layersEl.appendChild(row);
+      });
+
+      // Editor lapis aktif.
+      const l = state.layers[state.active];
+      $('[data-bs-editor-title]').textContent = `Lapis ${state.active + 1}${l.enabled ? '' : ' (nonaktif)'}`;
+      setPair(sliderWrap('x'), l.x);
+      setPair(sliderWrap('y'), l.y);
+      setPair(sliderWrap('blur'), l.blur);
+      setPair(sliderWrap('spread'), l.spread);
+      setPair(sliderWrap('alpha'), Math.round(l.alpha * 100));
+      if (document.activeElement !== hexInput) hexInput.value = l.hex;
+      hexInput.removeAttribute('aria-invalid');
+      nativeInput.value = l.hex;
+      insetBtn.setAttribute('aria-pressed', String(l.inset));
+      card.setAttribute('aria-valuenow', String(l.x));
+      card.classList.toggle('bs-playing', state.playing);
+    }
+
+    // --- Drag kartu → offset lapis aktif (Pointer Events + capture) ---
+    let drag: { px: number; py: number; bx: number; by: number } | null = null;
+    card.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== undefined && ev.button > 0) return;
+      card.setPointerCapture(ev.pointerId);
+      const l = state.layers[state.active];
+      drag = { px: ev.clientX, py: ev.clientY, bx: l.x, by: l.y };
+      ev.preventDefault();
+    });
+    card.addEventListener('pointermove', (ev) => {
+      if (!drag) return;
+      const l = state.layers[state.active];
+      l.x = Math.min(100, Math.max(-100, Math.round(drag.bx + (ev.clientX - drag.px))));
+      l.y = Math.min(100, Math.max(-100, Math.round(drag.by + (ev.clientY - drag.py))));
+      render();
+    });
+    const endDrag = () => { drag = null; };
+    card.addEventListener('pointerup', endDrag);
+    card.addEventListener('pointercancel', endDrag);
+    card.addEventListener('keydown', (ev) => {
+      const l = state.layers[state.active];
+      const step = ev.shiftKey ? 5 : 1;
+      if (ev.key === 'ArrowLeft') { l.x = Math.max(-100, l.x - step); ev.preventDefault(); render(); }
+      if (ev.key === 'ArrowRight') { l.x = Math.min(100, l.x + step); ev.preventDefault(); render(); }
+      if (ev.key === 'ArrowUp') { l.y = Math.max(-100, l.y - step); ev.preventDefault(); render(); }
+      if (ev.key === 'ArrowDown') { l.y = Math.min(100, l.y + step); ev.preventDefault(); render(); }
+    });
+
+    // --- Daftar lapis: klik aksi + seret HTML5 (desktop) ---
+    layersEl.addEventListener('click', (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
+      if (!btn) return;
+      const row = btn.closest<HTMLElement>('[data-index]');
+      const i = Number(row?.dataset.index);
+      const act = btn.dataset.act;
+      if (act === 'select') state.active = i;
+      if (act === 'up' && i > 0) {
+        [state.layers[i - 1], state.layers[i]] = [state.layers[i], state.layers[i - 1]];
+        state.active = i - 1;
+      }
+      if (act === 'down' && i < state.layers.length - 1) {
+        [state.layers[i + 1], state.layers[i]] = [state.layers[i], state.layers[i + 1]];
+        state.active = i + 1;
+      }
+      if (act === 'dup') { state.layers.splice(i + 1, 0, { ...state.layers[i] }); state.active = i + 1; }
+      if (act === 'toggle') state.layers[i].enabled = !state.layers[i].enabled;
+      if (act === 'del' && state.layers.length > 1) {
+        state.layers.splice(i, 1);
+        state.active = Math.max(0, Math.min(state.active, state.layers.length - 1));
+      }
+      render();
+    });
+    let dragRow = -1;
+    layersEl.addEventListener('dragstart', (ev) => {
+      const row = (ev.target as HTMLElement).closest<HTMLElement>('[data-index]');
+      dragRow = Number(row?.dataset.index ?? -1);
+    });
+    layersEl.addEventListener('dragover', (ev) => {
+      const row = (ev.target as HTMLElement).closest<HTMLElement>('[data-index]');
+      if (!row || dragRow < 0) return;
+      ev.preventDefault();
+      const over = Number(row.dataset.index);
+      if (over !== dragRow) {
+        const [moved] = state.layers.splice(dragRow, 1);
+        state.layers.splice(over, 0, moved);
+        state.active = over;
+        dragRow = over;
+        render();
+      }
+    });
+
+    $('[data-bs-add]').addEventListener('click', () => {
+      state.layers.push({ x: 0, y: 8, blur: 16, spread: 0, hex: '#000000', alpha: 0.15, inset: false, enabled: true });
+      state.active = state.layers.length - 1;
+      render();
+    });
+
+    // --- Editor: slider + warna + inset ---
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      const l = state.layers[state.active];
+      const wrap = t.closest<HTMLElement>('[data-bs-slider]');
+      if (wrap) {
+        const key = wrap.dataset.bsSlider as 'x' | 'y' | 'blur' | 'spread' | 'alpha';
+        const v = Number(pairOf(wrap).range?.value ?? 0);
+        if (key === 'alpha') l.alpha = v / 100;
+        else l[key] = v;
+        render();
+        return;
+      }
+      if (t === hexInput) {
+        const parsed = parseColor(hexInput.value);
+        if (parsed) {
+          const solid = { ...parsed };
+          delete solid.alpha;
+          l.hex = formatString(solid, 'hex');
+          hexInput.removeAttribute('aria-invalid');
+          render();
+        } else {
+          hexInput.setAttribute('aria-invalid', 'true');
+        }
+        return;
+      }
+      if (t === nativeInput) {
+        l.hex = nativeInput.value;
+        render();
+      }
+    });
+    insetBtn.addEventListener('click', () => {
+      state.layers[state.active].inset = !state.layers[state.active].inset;
+      render();
+    });
+
+    // --- Panggung: latar + mainkan + preset ---
+    root.addEventListener('chip-select', (ev) => {
+      const wrap = (ev.target as HTMLElement).closest<HTMLElement>('[data-bs-group]');
+      const value = (ev as CustomEvent<{ value: string }>).detail.value;
+      if (wrap?.dataset.bsGroup === 'bg') {
+        state.bg = value;
+        stage.dataset.bg = value;
+        stage.classList.toggle('foto-bg', value === 'foto');
+        root.querySelectorAll('[data-bs-group="bg"] [data-chip]').forEach((b) =>
+          b.setAttribute('aria-pressed', String((b as HTMLButtonElement).value === value)));
+      } else if (wrap?.dataset.bsGroup === 'preset') {
+        const p = SHADOW_PRESETS[value];
+        if (p) {
+          state.layers = p.layers.map(fromPreset);
+          state.active = 0;
+          render();
+        }
+      }
+    });
+    $('[data-bs-play]').addEventListener('click', (ev) => {
+      state.playing = !state.playing;
+      (ev.currentTarget as HTMLButtonElement).setAttribute('aria-pressed', String(state.playing));
+      (ev.currentTarget as HTMLButtonElement).textContent = state.playing ? '⏸ Jeda' : '▶ Mainkan';
+      render();
+    });
+
+    render();
+  }
+
+  initShadow();
+  document.addEventListener('astro:page-load', initShadow);
+</script>

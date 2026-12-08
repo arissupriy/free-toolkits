@@ -1,0 +1,354 @@
+---
+// #111 CSS Cubic-Bezier & Easing Visualizer (DSG-4). Kurva SVG besar dengan
+// dua handle seret; x DIKUNCI [0,1] di lapisan state (css-pipeline/easing.ts
+// — Jebakan 10), y bebas dengan zona overshoot terarsir. Panggung animasi
+// sinkron digerakkan rAF + solveBezierY: bola meluncur, bar progres, dan
+// sorotan grafik posisi–waktu semuanya membaca kurva yang sama. Balapan dua
+// kurva membandingkan kurva pengguna dengan preset. TANPA editor steps() /
+// linear() (U7) — keduanya hanya disebut sebagai konteks.
+import PresetChips from '../design/PresetChips.astro';
+import CodePanel from '../design/CodePanel.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const presetItems = [
+  { value: 'ease', label: 'ease' }, { value: 'ease-in', label: 'ease-in' },
+  { value: 'ease-out', label: 'ease-out' }, { value: 'ease-in-out', label: 'ease-in-out' },
+  { value: 'linear', label: 'linear' }, { value: 'easeOutExpo', label: 'easeOutExpo' },
+  { value: 'easeInOutQuart', label: 'easeInOutQuart' },
+  { value: 'easeOutBack', label: 'easeOutBack (overshoot)' },
+  { value: 'material-emphasized', label: 'Material emphasized' },
+  { value: 'easeInOutCubic', label: 'easeInOutCubic' },
+];
+---
+<div data-file-tool="cubic-bezier-visualizer">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="gg-stagebox">
+        <div class="bz-editor" data-bz-editor>
+          <svg class="bz-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <pattern id="bz-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="4" height="4" fill="rgba(148, 163, 184, 0.14)" />
+                <line x1="0" y1="0" x2="0" y2="4" stroke="rgba(100, 116, 139, 0.35)" stroke-width="1" />
+              </pattern>
+            </defs>
+            <rect x="0" y="0" width="100" height="25" fill="url(#bz-hatch)" />
+            <rect x="0" y="75" width="100" height="25" fill="url(#bz-hatch)" />
+            <line x1="0" y1="25" x2="100" y2="25" class="bz-gridline" />
+            <line x1="0" y1="75" x2="100" y2="75" class="bz-gridline" />
+            <line data-bz-arm="1" class="bz-arm" />
+            <line data-bz-arm="2" class="bz-arm" />
+            <path data-bz-curve class="bz-curve" fill="none" />
+            <circle cx="0" cy="75" r="1.8" class="bz-anchor" />
+            <circle cx="100" cy="25" r="1.8" class="bz-anchor" />
+          </svg>
+          <span class="bz-zone-label bz-zone-top">overshoot (y &gt; 1)</span>
+          <span class="bz-zone-label bz-zone-bottom">anticipation (y &lt; 0)</span>
+          <button type="button" class="bz-handle bz-handle-1" data-bz-handle="1" aria-label="Titik kontrol 1 — seret, atau gunakan nudge pad dan input angka"></button>
+          <button type="button" class="bz-handle bz-handle-2" data-bz-handle="2" aria-label="Titik kontrol 2 — seret, atau gunakan nudge pad dan input angka"></button>
+        </div>
+        <p class="gg-hint">Seret handle ungu (P1) / biru (P2) · sumbu x = waktu, sumbu y = progres · x terkunci 0–1 karena browser membuang cubic-bezier dengan x di luar itu; y bebas — masuk zona terarsir untuk overshoot</p>
+      </div>
+
+      <section class="bz-stage" aria-label="Panggung animasi easing">
+        <div class="bz-stage-head">
+          <h3>Animasi sinkron</h3>
+          <div class="lp-addrow">
+            <button type="button" class="gg-mini" data-bz-play aria-pressed="true">⏸ Jeda</button>
+            <button type="button" class="gg-mini" data-bz-race aria-pressed="false">🏁 Balapan dua kurva</button>
+          </div>
+        </div>
+        <div class="bz-track" data-bz-track="a">
+          <span class="bz-track-label">Kurva kamu</span>
+          <div class="bz-ball" data-bz-ball="a"></div>
+          <div class="bz-progress"><span data-bz-bar="a"></span></div>
+        </div>
+        <div class="bz-track" data-bz-track="b" hidden>
+          <span class="bz-track-label" data-bz-label-b>Kurva B: easeOutExpo</span>
+          <div class="bz-ball bz-ball-b" data-bz-ball="b"></div>
+          <div class="bz-progress"><span data-bz-bar="b"></span></div>
+        </div>
+        <svg class="bz-graph" viewBox="0 0 100 60" preserveAspectRatio="none" aria-label="Grafik posisi terhadap waktu">
+          <line x1="0" y1="48.75" x2="100" y2="48.75" class="bz-gridline" />
+          <line x1="0" y1="11.25" x2="100" y2="11.25" class="bz-gridline" />
+          <polyline data-bz-graph="b" class="bz-graphline bz-graphline-b" fill="none" style="display:none" />
+          <polyline data-bz-graph="a" class="bz-graphline" fill="none" />
+          <circle data-bz-dot="b" r="2" class="bz-dot bz-dot-b" style="display:none" />
+          <circle data-bz-dot="a" r="2" class="bz-dot" />
+        </svg>
+        <p class="gg-note">Grafik membaca posisi (y) terhadap waktu (x) dari kurva yang sama — titik berjalan menyorot bacaan saat ini. Bola, bar, dan grafik tidak pernah berbeda pendapat.</p>
+      </section>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Atur kurva">
+        <div class="gg-group">
+          <span class="gg-group-label">Preset kurva</span>
+          <div data-bz-chips="preset"><PresetChips label="Preset cubic-bezier" items={presetItems} /></div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Nilai presisi — cubic-bezier(x1, y1, x2, y2)</span>
+          <div class="bz-nums">
+            <label>P1 x <input type="number" class="dsg-num" data-bz-num="x1" min="0" max="1" step="0.01" value="0.25" aria-label="x titik kontrol 1 (0 sampai 1)" /></label>
+            <label>P1 y <input type="number" class="dsg-num" data-bz-num="y1" min="-2" max="2" step="0.01" value="0.1" aria-label="y titik kontrol 1 (bebas)" /></label>
+            <label>P2 x <input type="number" class="dsg-num" data-bz-num="x2" min="0" max="1" step="0.01" value="0.25" aria-label="x titik kontrol 2 (0 sampai 1)" /></label>
+            <label>P2 y <input type="number" class="dsg-num" data-bz-num="y2" min="-2" max="2" step="0.01" value="1" aria-label="y titik kontrol 2 (bebas)" /></label>
+          </div>
+          <p class="gg-note">Ketik x di luar 0–1 dan nilai itu di-clamp ke batasnya — kurva tidak valid tidak dapat dihasilkan dari tool ini, sama seperti browser yang akan membuang deklarasinya.</p>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Nudge pad — titik terpilih: <span data-bz-selname>P1</span></span>
+          <div class="cp-nudge">
+            <div class="cp-nudge-pad">
+              <button type="button" class="lp-step-btn" data-bz-nudge="0,1" aria-label="Geser titik terpilih ke atas (y naik)">↑</button>
+              <button type="button" class="lp-step-btn" data-bz-nudge="-1,0" aria-label="Geser titik terpilih ke kiri (x turun)">←</button>
+              <button type="button" class="lp-step-btn" data-bz-nudge="1,0" aria-label="Geser titik terpilih ke kanan (x naik)">→</button>
+              <button type="button" class="lp-step-btn" data-bz-nudge="0,-1" aria-label="Geser titik terpilih ke bawah (y turun)">↓</button>
+            </div>
+            <div class="gg-seg" role="group" aria-label="Ukuran langkah nudge" data-bz-nudgestep>
+              <button type="button" data-step="0.01" aria-pressed="true">±0,01</button>
+              <button type="button" data-step="0.05" aria-pressed="false">±0,05</button>
+            </div>
+          </div>
+          <div class="lp-addrow">
+            <button type="button" class="gg-mini" data-bz-pick="1">Pilih P1</button>
+            <button type="button" class="gg-mini" data-bz-pick="2">Pilih P2</button>
+          </div>
+        </div>
+
+        <div class="gg-group" data-bz-racecontrols hidden>
+          <span class="gg-group-label">Kurva B untuk balapan</span>
+          <div data-bz-chips="race"><PresetChips label="Preset kurva B" items={presetItems} /></div>
+        </div>
+      </BottomSheet>
+
+      <CodePanel id="bz-code" label="CSS — salin" code="" />
+      <p class="gg-note">Tool ini mengajarkan <code>cubic-bezier()</code> dan kata kuncinya. Fungsi <code>steps()</code> ada untuk animasi bertahap tetapi bukan editor di sini; <code>linear()</code> (CSS Easing Level 2) masih draf dengan dukungan lintas-browser yang belum terverifikasi — dicatat sebagai arah masa depan, bukan fitur.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    clampBezier, setBezierChannel, nudgeBezier, serializeCubicBezier,
+    solveBezierY, EASING_PRESETS,
+    type Bezier,
+  } from '../../lib/css-pipeline/easing.ts';
+  import { num } from '../../lib/color-pipeline/color.ts';
+
+  const DURATION = 1800;
+
+  function initBezier() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="cubic-bezier-visualizer"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const editor = $('[data-bz-editor]');
+    const curvePath = $<SVGPathElement>('[data-bz-curve]');
+    const arm1 = $<SVGLineElement>('[data-bz-arm="1"]');
+    const arm2 = $<SVGLineElement>('[data-bz-arm="2"]');
+    const handle1 = $<HTMLButtonElement>('[data-bz-handle="1"]');
+    const handle2 = $<HTMLButtonElement>('[data-bz-handle="2"]');
+    const ballA = $('[data-bz-ball="a"]');
+    const ballB = $('[data-bz-ball="b"]');
+    const barA = $('[data-bz-bar="a"]');
+    const barB = $('[data-bz-bar="b"]');
+    const graphA = $<SVGPolylineElement>('[data-bz-graph="a"]');
+    const graphB = $<SVGPolylineElement>('[data-bz-graph="b"]');
+    const dotA = $<SVGCircleElement>('[data-bz-dot="a"]');
+    const dotB = $<SVGCircleElement>('[data-bz-dot="b"]');
+
+    let curve: Bezier = { x1: 0.25, y1: 0.1, x2: 0.25, y2: 1 }; // ease
+    let curveB: Bezier = { ...EASING_PRESETS.find((p) => p.id === 'easeOutExpo')!.bezier };
+    let curveBName = 'easeOutExpo';
+    let selected: 1 | 2 = 1;
+    let nudgeStep = 0.01;
+    let playing = true;
+    let race = false;
+    let startStamp = performance.now();
+    let pausedAt = 0;
+
+    // Pemetaan data → SVG editor: x 0..1 → 0..100; y −0,5..1,5 → 100..0.
+    const sx = (x: number) => x * 100;
+    const sy = (y: number) => (1.5 - y) / 2 * 100;
+    // Pemetaan grafik posisi–waktu: y −0,3..1,3 → 60..0.
+    const gy = (y: number) => (1.3 - y) / 1.6 * 60;
+
+    function graphPoints(b: Bezier): string {
+      const pts: string[] = [];
+      for (let i = 0; i <= 40; i++) {
+        const x = i / 40;
+        pts.push(`${x * 100},${num(gy(solveBezierY(b, x)), 2)}`);
+      }
+      return pts.join(' ');
+    }
+
+    function render() {
+      const c = clampBezier(curve);
+      curve = c;
+      curvePath.setAttribute('d',
+        `M ${sx(0)} ${sy(0)} C ${sx(c.x1)} ${sy(c.y1)}, ${sx(c.x2)} ${sy(c.y2)}, ${sx(1)} ${sy(1)}`);
+      arm1.setAttribute('x1', '0'); arm1.setAttribute('y1', String(sy(0)));
+      arm1.setAttribute('x2', String(sx(c.x1))); arm1.setAttribute('y2', String(sy(c.y1)));
+      arm2.setAttribute('x1', '100'); arm2.setAttribute('y1', String(sy(1)));
+      arm2.setAttribute('x2', String(sx(c.x2))); arm2.setAttribute('y2', String(sy(c.y2)));
+      handle1.style.left = `${sx(c.x1)}%`;
+      handle1.style.top = `${sy(c.y1)}%`;
+      handle2.style.left = `${sx(c.x2)}%`;
+      handle2.style.top = `${sy(c.y2)}%`;
+      handle1.classList.toggle('bz-handle-sel', selected === 1);
+      handle2.classList.toggle('bz-handle-sel', selected === 2);
+      ($('[data-bz-selname]')).textContent = selected === 1 ? 'P1' : 'P2';
+      root.querySelectorAll<HTMLInputElement>('[data-bz-num]').forEach((inp) => {
+        if (document.activeElement === inp) return;
+        const key = inp.dataset.bzNum as keyof Bezier;
+        inp.value = String(c[key]);
+      });
+      graphA.setAttribute('points', graphPoints(c));
+      graphB.setAttribute('points', graphPoints(curveB));
+      const css = serializeCubicBezier(c);
+      document.getElementById('bz-code')!.textContent =
+        `${css}\ntransition: all 0.3s ${css};\nanimation: geser 1.8s ${css} infinite;`;
+      root.querySelectorAll('[data-bz-chips="preset"] [data-chip]').forEach((b) => {
+        const p = EASING_PRESETS.find((pr) => pr.id === (b as HTMLButtonElement).value);
+        b.setAttribute('aria-pressed', String(!!p && JSON.stringify(p.bezier) === JSON.stringify(c)));
+      });
+    }
+
+    // --- Animasi sinkron (rAF) ---
+    function frame(now: number) {
+      if (playing) {
+        const phase = ((now - startStamp) % DURATION) / DURATION;
+        const yA = solveBezierY(curve, phase);
+        ballA.style.left = `calc(${num(yA, 4)} * (100% - 30px))`;
+        barA.style.transform = `scaleX(${num(Math.min(1, Math.max(0, yA)), 4)})`;
+        dotA.setAttribute('cx', String(phase * 100));
+        dotA.setAttribute('cy', String(num(gy(yA), 2)));
+        if (race) {
+          const yB = solveBezierY(curveB, phase);
+          ballB.style.left = `calc(${num(yB, 4)} * (100% - 30px))`;
+          barB.style.transform = `scaleX(${num(Math.min(1, Math.max(0, yB)), 4)})`;
+          dotB.setAttribute('cx', String(phase * 100));
+          dotB.setAttribute('cy', String(num(gy(yB), 2)));
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    // --- Drag handle (capture di editor yang persisten) ---
+    let dragPoint: 1 | 2 | 0 = 0;
+    editor.addEventListener('pointerdown', (ev) => {
+      const h = (ev.target as HTMLElement).closest<HTMLElement>('[data-bz-handle]');
+      if (!h) return;
+      dragPoint = Number(h.dataset.bzHandle) as 1 | 2;
+      selected = dragPoint;
+      editor.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+      render();
+    });
+    editor.addEventListener('pointermove', (ev) => {
+      if (!dragPoint) return;
+      const r = editor.getBoundingClientRect();
+      const fx = (ev.clientX - r.left) / Math.max(1, r.width);
+      const fy = (ev.clientY - r.top) / Math.max(1, r.height);
+      const snap = ev.shiftKey ? 0.05 : 0.01;
+      const x = Math.round(fx / snap) * snap;
+      const y = Math.round((1.5 - fy * 2) / snap) * snap;
+      curve = dragPoint === 1
+        ? clampBezier({ ...curve, x1: x, y1: y }, curve)
+        : clampBezier({ ...curve, x2: x, y2: y }, curve);
+      render();
+    });
+    const endDrag = () => { dragPoint = 0; };
+    editor.addEventListener('pointerup', endDrag);
+    editor.addEventListener('pointercancel', endDrag);
+    editor.addEventListener('keydown', (ev) => {
+      const h = (ev.target as HTMLElement).closest<HTMLElement>('[data-bz-handle]');
+      if (!h) return;
+      const pt = Number(h.dataset.bzHandle) as 1 | 2;
+      const step = ev.shiftKey ? 0.05 : 0.01;
+      const dx = ev.key === 'ArrowRight' ? step : ev.key === 'ArrowLeft' ? -step : 0;
+      const dy = ev.key === 'ArrowUp' ? step : ev.key === 'ArrowDown' ? -step : 0;
+      if (!dx && !dy) return;
+      selected = pt;
+      curve = nudgeBezier(curve, pt, dx, dy);
+      ev.preventDefault();
+      render();
+    });
+
+    // --- Kontrol ---
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const playBtn = t.closest<HTMLButtonElement>('[data-bz-play]');
+      if (playBtn) {
+        playing = !playing;
+        if (playing) startStamp = performance.now() - pausedAt;
+        else pausedAt = performance.now() - startStamp;
+        playBtn.setAttribute('aria-pressed', String(playing));
+        playBtn.textContent = playing ? '⏸ Jeda' : '▶ Putar';
+        return;
+      }
+      const raceBtn = t.closest<HTMLButtonElement>('[data-bz-race]');
+      if (raceBtn) {
+        race = !race;
+        raceBtn.setAttribute('aria-pressed', String(race));
+        ($('[data-bz-track="b"]') as HTMLElement).hidden = !race;
+        ($('[data-bz-racecontrols]') as HTMLElement).hidden = !race;
+        graphB.style.display = race ? '' : 'none';
+        dotB.style.display = race ? '' : 'none';
+        return;
+      }
+      const stepBtn = t.closest<HTMLElement>('[data-bz-nudgestep] button');
+      if (stepBtn) {
+        nudgeStep = Number(stepBtn.dataset.step);
+        root.querySelectorAll('[data-bz-nudgestep] button').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === stepBtn)));
+        return;
+      }
+      const pickBtn = t.closest<HTMLElement>('[data-bz-pick]');
+      if (pickBtn) { selected = Number(pickBtn.dataset.bzPick) as 1 | 2; render(); return; }
+      const nudgeBtn = t.closest<HTMLElement>('[data-bz-nudge]');
+      if (nudgeBtn) {
+        const [dx, dy] = nudgeBtn.dataset.bzNudge!.split(',').map(Number);
+        curve = nudgeBezier(curve, selected, dx * nudgeStep, dy * nudgeStep);
+        render();
+      }
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const wrap = (ev.target as HTMLElement).closest<HTMLElement>('[data-bz-chips]');
+      if (!wrap) return;
+      const value = (ev as CustomEvent<{ value: string }>).detail.value;
+      const preset = EASING_PRESETS.find((p) => p.id === value);
+      if (!preset) return;
+      if (wrap.dataset.bzChips === 'race') {
+        curveB = { ...preset.bezier };
+        curveBName = preset.id;
+        ($('[data-bz-label-b]')).textContent = `Kurva B: ${preset.label}`;
+        render();
+      } else {
+        curve = { ...preset.bezier };
+        startStamp = performance.now();
+        pausedAt = 0;
+        render();
+      }
+    });
+
+    root.addEventListener('change', (ev) => {
+      const inp = (ev.target as HTMLElement).closest<HTMLInputElement>('[data-bz-num]');
+      if (!inp) return;
+      const key = inp.dataset.bzNum as keyof Bezier;
+      curve = setBezierChannel(curve, key, Number(inp.value));
+      render();
+    });
+
+    render();
+  }
+
+  initBezier();
+  document.addEventListener('astro:page-load', initBezier);
+</script>

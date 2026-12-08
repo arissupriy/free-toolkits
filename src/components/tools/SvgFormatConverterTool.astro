@@ -1,0 +1,406 @@
+---
+// #110 SVG Format Converter (DSG-6): workspace konversi format tunggal
+// dari sumber SVG — PNG ukuran presisi, JSX, Data URI. BUKAN paket ikon:
+// ICO/manifest/multi-ukuran tetap wilayah Favicon Generator (delta
+// 07-09). Semua logika (parser pohon, JSX, Data URI, kebijakan ukuran)
+// dari src/lib/svg-pipeline/convert.ts. Daftar peringatan referensi
+// eksternal tampil SEBELUM konversi apa pun (Jebakan 8). Kebijakan PNG:
+// sisi terpanjang 8192px adalah KEBIJAKAN TOOL (delta 07-10), bukan
+// klaim batas browser (U6). Berkas tidak pernah diunggah.
+import ThumbSlider from '../design/ThumbSlider.astro';
+import CodePanel from '../design/CodePanel.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const SAMPLE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <circle cx="48" cy="48" r="44" fill="#7c3aed"/>
+  <path d="M30 50l12 12 24-26" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+---
+<div data-file-tool="svg-format-converter">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="gg-stagebox">
+        <div class="sf-stage" data-sf-stage>
+          <img data-sf-preview alt="Pratinjau SVG sumber di atas papan catur" hidden />
+          <p class="sf-stage-empty" data-sf-empty>Muat berkas SVG atau tempel kode — pratinjau tampil di sini di atas papan catur.</p>
+        </div>
+        <p class="sf-intrinsic" data-sf-intrinsic aria-live="polite"></p>
+        <div class="sf-warnings" data-sf-warnings hidden>
+          <strong>⚠ Peringatan sebelum konversi</strong>
+          <ul data-sf-warninglist></ul>
+          <p>SVG yang dirender sebagai gambar tidak memuat sumber eksternal dan tidak menjalankan skrip — hasil PNG bisa berbeda dari tampilan sumber yang ber-referensi eksternal.</p>
+        </div>
+        <p class="so-error" data-sf-error role="alert" hidden></p>
+      </div>
+
+      <section class="sf-modepane" data-sf-pane="png" aria-label="Hasil PNG">
+        <span class="gg-group-label">Pratinjau piksel nyata (potongan 100%)</span>
+        <div class="sf-pixelbox" data-sf-pixelbox>
+          <canvas data-sf-canvas width="0" height="0"></canvas>
+          <p class="sf-stage-empty" data-sf-pixelempty>Atur ukuran lalu tekan “Render PNG” — kanvas hasil tampil di sini pada skala piksel sebenarnya.</p>
+        </div>
+        <p class="sf-pngmeta" data-sf-pngmeta aria-live="polite"></p>
+      </section>
+
+      <section class="sf-modepane" data-sf-pane="datauri" aria-label="Bukti Data URI" hidden>
+        <span class="gg-group-label">Bukti: gambar ini dirender dari Data URI di bawah</span>
+        <div class="sf-stage">
+          <img data-sf-proof alt="Pratinjau yang dirender ulang dari Data URI hasil" hidden />
+        </div>
+      </section>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Masukan SVG & mode konversi">
+        <div class="gg-group">
+          <span class="gg-group-label">Masukan SVG</span>
+          <label class="so-drop" data-sf-drop>
+            <input type="file" accept=".svg,image/svg+xml" data-sf-file class="so-fileinput" />
+            <span class="so-drop-title">Seret & lepas berkas .svg, atau ketuk untuk memilih</span>
+            <span class="so-drop-name" data-sf-filename>Belum ada berkas — atau tempel kode di bawah / muat contoh.</span>
+          </label>
+          <textarea class="so-textarea" data-sf-input rows="6" placeholder="&lt;svg xmlns=&quot;…&quot;&gt;…&lt;/svg&gt;" aria-label="Tempel kode SVG di sini" spellcheck="false"></textarea>
+          <div class="so-input-actions">
+            <button type="button" class="btn btn-ghost" data-sf-sample>Muat contoh</button>
+            <button type="button" class="btn btn-ghost" data-sf-clear>Bersihkan</button>
+          </div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Mode konversi</span>
+          <div class="gg-seg sf-seg" role="group" aria-label="Mode konversi" data-sf-seg="mode">
+            <button type="button" data-val="png" aria-pressed="true">PNG</button>
+            <button type="button" data-val="jsx" aria-pressed="false">JSX</button>
+            <button type="button" data-val="datauri" aria-pressed="false">Data URI</button>
+          </div>
+          <p class="gg-note">Butuh paket favicon/app-icon (ICO, manifest, banyak ukuran)? Itu wilayah <a href="/tools/favicon-generator">Favicon Generator</a> — tool ini khusus konversi format tunggal untuk developer.</p>
+        </div>
+
+        <div class="gg-group" data-sf-ctl="png">
+          <span class="gg-group-label">Ukuran PNG</span>
+          <div class="gg-seg" role="group" aria-label="Cara menentukan ukuran" data-sf-seg="pngmode">
+            <button type="button" data-val="scale" aria-pressed="true">Skala</button>
+            <button type="button" data-val="width" aria-pressed="false">Lebar</button>
+            <button type="button" data-val="height" aria-pressed="false">Tinggi</button>
+            <button type="button" data-val="explicit" aria-pressed="false">Eksplisit</button>
+          </div>
+          <div data-sf-scale>
+            <ThumbSlider label="Skala" min={0.25} max={8} step={0.25} value={2} unit="×" ariaLabel="Skala ekspor PNG" />
+          </div>
+          <label class="dsg-numrow" data-sf-widthrow hidden>
+            <span>Lebar target (px)</span>
+            <input type="number" class="dsg-num" data-sf-width value="512" min="1" inputmode="numeric" aria-label="Lebar target PNG dalam px" />
+          </label>
+          <label class="dsg-numrow" data-sf-heightrow hidden>
+            <span>Tinggi target (px)</span>
+            <input type="number" class="dsg-num" data-sf-height value="512" min="1" inputmode="numeric" aria-label="Tinggi target PNG dalam px" />
+          </label>
+          <p class="sf-plan" data-sf-plan aria-live="polite"></p>
+          <p class="gg-note">Batas sisi terpanjang <strong>8192px</strong> adalah <strong>kebijakan tool ini</strong> — bukan klaim batas browser (batas persis per browser tidak seragam dan tidak kami verifikasi).</p>
+          <button type="button" class="btn btn-primary" data-sf-render>Render PNG</button>
+        </div>
+
+        <div class="gg-group" data-sf-ctl="jsx" hidden>
+          <span class="gg-group-label">Perubahan atribut JSX</span>
+          <div class="sf-changes" data-sf-changes>
+            <p class="gg-note">Transformasi berjalan lewat parser pohon XML (bukan regex atas string mentah): atribut berhifen menjadi camelCase, <code>class</code> menjadi <code>className</code>, <code>xlink:href</code> menjadi <code>href</code>, dan <code>style</code> string menjadi objek.</p>
+          </div>
+        </div>
+
+        <div class="gg-group" data-sf-ctl="datauri" hidden>
+          <span class="gg-group-label">Encoding Data URI</span>
+          <div class="gg-seg" role="group" aria-label="Encoding data uri" data-sf-seg="encoding">
+            <button type="button" data-val="utf8" aria-pressed="true">utf8 (umumnya lebih pendek)</button>
+            <button type="button" data-val="base64" aria-pressed="false">base64 (paling aman ditempel)</button>
+          </div>
+          <p class="sf-plan" data-sf-urilen aria-live="polite"></p>
+        </div>
+      </BottomSheet>
+
+      <CodePanel id="sf-code" label="Hasil konversi — salin" code="" />
+      <div class="so-actions">
+        <button type="button" class="btn btn-primary" data-sf-download>Unduh PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="so-stickybar" data-sf-sticky>
+    <span data-sf-stickytext>Belum ada SVG</span>
+    <button type="button" class="btn btn-primary" data-sf-download>Unduh PNG</button>
+  </div>
+
+  <span data-sf-sampledata hidden>{SAMPLE}</span>
+</div>
+
+<script>
+  import {
+    parseSvgDocument,
+    findExternalRefs,
+    svgToJsx,
+    svgToDataUri,
+    intrinsicSize,
+    planPngSize,
+    type SvgDocument,
+    type PngRequest,
+  } from '../../lib/svg-pipeline/convert.ts';
+
+  function initConverter() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="svg-format-converter"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    let svgText = '';
+    let fileName = '';
+    let doc: SvgDocument | null = null;
+    let mode = 'png';
+    let pngMode = 'scale';
+    let encoding: 'utf8' | 'base64' = 'utf8';
+    let pngBlob: Blob | null = null;
+    let previewUrl = '';
+
+    const codeEl = document.getElementById('sf-code')!;
+    const errBox = $('[data-sf-error]');
+
+    function setError(msg: string | null) {
+      errBox.textContent = msg ?? '';
+      errBox.hidden = !msg;
+    }
+
+    function currentPlan() {
+      if (!doc) return null;
+      const intr = intrinsicSize(doc);
+      const scaleWrap = $('[data-sf-scale]');
+      const scale = Number(scaleWrap.querySelector<HTMLInputElement>('[data-range]')?.value ?? 2);
+      const req: PngRequest =
+        pngMode === 'scale' ? { mode: 'scale', scale }
+        : pngMode === 'width' ? { mode: 'width', width: Number(($('[data-sf-width]') as HTMLInputElement).value) }
+        : pngMode === 'height' ? { mode: 'height', height: Number(($('[data-sf-height]') as HTMLInputElement).value) }
+        : { mode: 'explicit', width: Number(($('[data-sf-width]') as HTMLInputElement).value), height: Number(($('[data-sf-height]') as HTMLInputElement).value) };
+      return planPngSize(intr, req);
+    }
+
+    function refreshOutputs() {
+      // Panel JSX / Data URI mengikuti mode; panel kode hanya untuk keduanya.
+      const isCode = mode !== 'png';
+      codeEl.closest('.dev-pane')!.style.display = isCode ? '' : 'none';
+      $('[data-sf-pane="png"]').style.display = mode === 'png' ? '' : 'none';
+      $('[data-sf-pane="datauri"]').hidden = mode !== 'datauri';
+      root.querySelectorAll<HTMLElement>('[data-sf-ctl]').forEach((el) => {
+        el.hidden = el.dataset.sfCtl !== mode;
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-sf-download]').forEach((b) => {
+        b.textContent = mode === 'png' ? 'Unduh PNG' : mode === 'jsx' ? 'Unduh .jsx' : 'Unduh .txt';
+      });
+
+      if (!doc) {
+        codeEl.textContent = '';
+        $('[data-sf-plan]').textContent = '';
+        $('[data-sf-urilen]').textContent = '';
+        return;
+      }
+      if (mode === 'jsx') {
+        const { jsx, changes } = svgToJsx(doc);
+        codeEl.textContent = jsx;
+        const box = $('[data-sf-changes]');
+        box.innerHTML = changes.length
+          ? changes.map((c) => `<span class="sf-change">${c.from} → ${c.to} ×${c.count}</span>`).join('')
+          : '<p class="gg-note">Tidak ada atribut yang perlu diubah — SVG ini sudah berbentuk JSX.</p>';
+      } else if (mode === 'datauri') {
+        const uri = svgToDataUri(svgText, encoding);
+        codeEl.textContent = uri;
+        $('[data-sf-urilen]').textContent = `Panjang Data URI: ${uri.length.toLocaleString('id-ID')} karakter (${encoding}).`;
+        const proof = root.querySelector<HTMLImageElement>('[data-sf-proof]')!;
+        proof.src = uri;
+        proof.hidden = false;
+      }
+      if (mode === 'png') {
+        const plan = currentPlan();
+        const planEl = $('[data-sf-plan]');
+        if (!plan) planEl.textContent = '';
+        else if (plan.ok) planEl.textContent = `Hasil: ${plan.width}×${plan.height}px dari dasar ${plan.baseWidth}×${plan.baseHeight}px. Tekan “Render PNG” untuk melihat piksel & ukuran berkasnya.`;
+        else planEl.textContent = plan.error;
+      }
+    }
+
+    function analyze() {
+      pngBlob = null;
+      $('[data-sf-pngmeta]').textContent = '';
+      const canvas = $<HTMLCanvasElement>('[data-sf-canvas]');
+      canvas.width = 0; canvas.height = 0;
+      $('[data-sf-pixelempty]').style.display = '';
+      if (!svgText.trim()) {
+        doc = null;
+        setError(null);
+        $('[data-sf-warnings]').hidden = true;
+        $('[data-sf-intrinsic]').textContent = '';
+        const img = root.querySelector<HTMLImageElement>('[data-sf-preview]')!;
+        img.hidden = true;
+        $('[data-sf-empty]').style.display = '';
+        $('[data-sf-stickytext]').textContent = 'Belum ada SVG';
+        refreshOutputs();
+        return;
+      }
+      try {
+        doc = parseSvgDocument(svgText);
+        setError(null);
+      } catch (err) {
+        doc = null;
+        setError(err instanceof Error ? err.message : String(err));
+        $('[data-sf-warnings]').hidden = true;
+        refreshOutputs();
+        return;
+      }
+      // Pratinjau sumber (blob URL — konteks gambar, skrip tidak berjalan).
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+      const img = root.querySelector<HTMLImageElement>('[data-sf-preview]')!;
+      img.src = previewUrl;
+      img.hidden = false;
+      $('[data-sf-empty]').style.display = 'none';
+      const intr = intrinsicSize(doc);
+      $('[data-sf-intrinsic]').textContent =
+        `Ukuran intrinsik: ${intr.width ? `${intr.width}px` : '—'} × ${intr.height ? `${intr.height}px` : '—'}` +
+        (intr.viewBox ? ` · viewBox ${intr.viewBox.w}×${intr.viewBox.h}` : ' · tanpa viewBox');
+      // Peringatan SEBELUM konversi (Jebakan 8).
+      const refs = findExternalRefs(doc);
+      const warnBox = $('[data-sf-warnings]');
+      if (refs.length) {
+        $('[data-sf-warninglist]').innerHTML = refs.map((r) => `<li></li>`).join('');
+        [...$('[data-sf-warninglist]').children].forEach((li, i) => { li.textContent = refs[i].detail; });
+        warnBox.hidden = false;
+      } else {
+        warnBox.hidden = true;
+      }
+      $('[data-sf-stickytext]').textContent = fileName || 'SVG dari tempelan';
+      refreshOutputs();
+    }
+
+    async function renderPng() {
+      if (!doc) return;
+      const plan = currentPlan();
+      if (!plan) return;
+      if (!plan.ok) { setError(plan.error); return; }
+      setError(null);
+      const url = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('SVG gagal dirender sebagai gambar oleh browser.'));
+        img.src = url;
+      }).catch((err: Error) => setError(err.message));
+      if (!img.complete || img.naturalWidth === 0) { URL.revokeObjectURL(url); return; }
+      const canvas = $<HTMLCanvasElement>('[data-sf-canvas]');
+      canvas.width = plan.width;
+      canvas.height = plan.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, plan.width, plan.height);
+      ctx.drawImage(img, 0, 0, plan.width, plan.height);
+      URL.revokeObjectURL(url);
+      $('[data-sf-pixelempty]').style.display = 'none';
+      pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      $('[data-sf-pngmeta]').textContent = pngBlob
+        ? `PNG ${plan.width}×${plan.height}px · ukuran berkas ${pngBlob.size.toLocaleString('id-ID')} B — siap diunduh.`
+        : 'Browser gagal menghasilkan PNG dari kanvas ini.';
+      $('[data-sf-stickytext]').textContent = pngBlob
+        ? `PNG ${plan.width}×${plan.height}px · ${pngBlob.size.toLocaleString('id-ID')} B`
+        : 'PNG gagal dirender';
+    }
+
+    async function readFile(f: File) {
+      fileName = f.name;
+      $('[data-sf-filename]').textContent = f.name;
+      svgText = await f.text();
+      ($('[data-sf-input]') as HTMLTextAreaElement).value = svgText;
+      analyze();
+    }
+
+    const drop = $('[data-sf-drop]');
+    drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('so-drop-over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('so-drop-over'));
+    drop.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      drop.classList.remove('so-drop-over');
+      const f = ev.dataTransfer?.files?.[0];
+      if (f) void readFile(f);
+    });
+
+    root.addEventListener('change', (ev) => {
+      const file = (ev.target as HTMLElement).closest<HTMLInputElement>('[data-sf-file]');
+      if (file?.files?.[0]) void readFile(file.files[0]);
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-sf-input]')) {
+        svgText = ($('[data-sf-input]') as HTMLTextAreaElement).value;
+        fileName = '';
+        $('[data-sf-filename]').textContent = 'Dari teks tempelan';
+        analyze();
+        return;
+      }
+      if (mode === 'png') refreshOutputs();
+    });
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const segBtn = t.closest<HTMLButtonElement>('[data-sf-seg] button');
+      if (segBtn) {
+        const seg = segBtn.closest<HTMLElement>('[data-sf-seg]')!;
+        seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === segBtn)));
+        const kind = seg.dataset.sfSeg;
+        if (kind === 'mode') mode = segBtn.dataset.val!;
+        else if (kind === 'pngmode') {
+          pngMode = segBtn.dataset.val!;
+          $('[data-sf-widthrow]').hidden = pngMode !== 'width' && pngMode !== 'explicit';
+          $('[data-sf-heightrow]').hidden = pngMode !== 'height' && pngMode !== 'explicit';
+          ($('[data-sf-scale]') as HTMLElement).style.display = pngMode === 'scale' ? '' : 'none';
+        } else if (kind === 'encoding') encoding = segBtn.dataset.val as 'utf8' | 'base64';
+        refreshOutputs();
+        return;
+      }
+      if (t.closest('[data-sf-sample]')) {
+        svgText = $('[data-sf-sampledata]').textContent ?? '';
+        fileName = '';
+        ($('[data-sf-input]') as HTMLTextAreaElement).value = svgText;
+        $('[data-sf-filename]').textContent = 'Contoh bawaan tool';
+        analyze();
+        return;
+      }
+      if (t.closest('[data-sf-clear]')) {
+        svgText = '';
+        ($('[data-sf-input]') as HTMLTextAreaElement).value = '';
+        $('[data-sf-filename]').textContent = 'Belum ada berkas';
+        analyze();
+        return;
+      }
+      if (t.closest('[data-sf-render]')) { void renderPng(); return; }
+      if (t.closest('[data-sf-download]')) {
+        if (mode === 'png') {
+          if (!pngBlob) { void renderPng().then(() => { if (pngBlob) downloadBlob(pngBlob, pngName()); }); return; }
+          downloadBlob(pngBlob, pngName());
+          return;
+        }
+        const text = codeEl.textContent ?? '';
+        if (!text) return;
+        downloadBlob(new Blob([text], { type: 'text/plain' }), mode === 'jsx' ? 'ikon.jsx' : 'data-uri.txt');
+      }
+    });
+
+    function pngName() {
+      const baseName = fileName ? fileName.replace(/\.svg$/i, '') : 'svg';
+      return `${baseName}.png`;
+    }
+    function downloadBlob(blob: Blob, name: string) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    analyze();
+  }
+
+  initConverter();
+  document.addEventListener('astro:page-load', initConverter);
+</script>

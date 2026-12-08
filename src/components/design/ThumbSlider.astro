@@ -1,0 +1,85 @@
+---
+// Slider ibu jari bersama Kategori 7: pasangan range + input angka yang
+// selalu sinkron dua arah. Area sentuh range 44px, ibu jari visual 28px
+// (delta 07-11b). Trek bisa diwarnai lewat CSS var --track (gradient hue,
+// alpha di atas papan catur, ujung kanal RGB, dst.) yang diatur pemanggil.
+// Event 'input' dari range merambat ke atas (bubbles) — pemanggil membaca
+// data-format/data-channel dari target untuk tahu kanal mana yang berubah.
+interface Props {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  unit?: string;
+  format?: string;
+  channel?: number;
+  track?: string;
+  ariaLabel?: string;
+}
+const { label, min, max, step, value, unit = '', format, channel, track, ariaLabel } = Astro.props;
+const uid = `ts-${Math.random().toString(36).slice(2, 9)}`;
+---
+<div class="dsg-slider" data-thumb-slider>
+  <div class="dsg-slider-top">
+    <label class="dsg-slider-label" for={uid}>{label}</label>
+    <span class="dsg-slider-value">
+      <input
+        type="number"
+        class="dsg-num"
+        data-num
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        data-format={format}
+        data-channel={channel}
+        aria-label={`${label} (angka)`}
+      />
+      {unit && <span class="dsg-unit" aria-hidden="true">{unit}</span>}
+    </span>
+  </div>
+  <input
+    type="range"
+    id={uid}
+    class="dsg-range"
+    data-range
+    min={min}
+    max={max}
+    step={step}
+    value={value}
+    data-format={format}
+    data-channel={channel}
+    aria-label={ariaLabel ?? label}
+    style={track ? `--track: ${track}` : undefined}
+  />
+</div>
+<script>
+  function initThumbSliders() {
+    document.querySelectorAll<HTMLElement>('[data-thumb-slider]:not([data-bound])').forEach((wrap) => {
+      wrap.dataset.bound = '1';
+      const range = wrap.querySelector<HTMLInputElement>('[data-range]');
+      const num = wrap.querySelector<HTMLInputElement>('[data-num]');
+      if (!range || !num) return;
+      range.addEventListener('input', () => {
+        if (document.activeElement !== num) num.value = range.value;
+      });
+      num.addEventListener('input', () => {
+        const v = Number(num.value);
+        if (num.value.trim() === '' || Number.isNaN(v)) return;
+        const min = Number(range.min);
+        const max = Number(range.max);
+        range.value = String(Math.min(max, Math.max(min, v)));
+      });
+      num.addEventListener('change', () => {
+        // Samakan angka tampil dengan nilai range (yang sudah di-clamp),
+        // lalu picu ulang event input dari range agar pemanggil membaca
+        // nilai final lewat jalur yang sama dengan drag.
+        num.value = range.value;
+        range.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+  }
+  initThumbSliders();
+  document.addEventListener('astro:page-load', initThumbSliders);
+</script>

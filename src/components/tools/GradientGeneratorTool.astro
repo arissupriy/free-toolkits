@@ -1,0 +1,481 @@
+---
+// #101 CSS Gradient Generator (DSG-3). Stop diseret di strip (klik =
+// tambah, seret = geser, seret keluar = hapus), dial arah, handle pusat
+// radial/conic, panel A/B ruang interpolasi sRGB vs OKLCH (Jebakan 5).
+// Semua serialisasi lewat css-pipeline/gradient.ts — tidak ada string
+// gradien yang dibangun di halaman ini. Sintaks interpolasi di-feature-
+// detect (konsep §1.B.7): bila browser tidak mendukungnya, catatan tampil.
+import ColorField from '../design/ColorField.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+import CodePanel from '../design/CodePanel.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const spaces = [
+  { value: 'srgb', label: 'sRGB' },
+  { value: 'srgb-linear', label: 'sRGB linear' },
+  { value: 'hsl', label: 'HSL' },
+  { value: 'hwb', label: 'HWB' },
+  { value: 'lab', label: 'Lab' },
+  { value: 'lch', label: 'LCH' },
+  { value: 'oklab', label: 'OKLab' },
+  { value: 'oklch', label: 'OKLCH' },
+];
+const compass = [
+  { value: '0', label: '0° ↑' }, { value: '45', label: '45° ↗' },
+  { value: '90', label: '90° →' }, { value: '135', label: '135° ↘' },
+  { value: '180', label: '180° ↓' }, { value: '225', label: '225° ↙' },
+  { value: '270', label: '270° ←' }, { value: '315', label: '315° ↖' },
+];
+const presets = [
+  { value: 'senja', label: 'Senja', swatch: 'linear-gradient(90deg,#f97316,#db2777 55%,#7c3aed)' },
+  { value: 'samudra', label: 'Samudra', swatch: 'linear-gradient(90deg,#0ea5e9,#2563eb)' },
+  { value: 'permen', label: 'Permen', swatch: 'linear-gradient(90deg,#f472b6,#a78bfa 50%,#22d3ee)' },
+  { value: 'hutan', label: 'Hutan', swatch: 'linear-gradient(90deg,#16a34a,#84cc16)' },
+  { value: 'biru-kuning', label: 'Biru → Kuning', swatch: 'linear-gradient(90deg,#2563eb,#facc15)' },
+  { value: 'monokrom', label: 'Monokrom', swatch: 'linear-gradient(90deg,#0f172a,#f8fafc)' },
+];
+---
+<div data-file-tool="css-gradient-generator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="gg-stagebox">
+        <div class="gg-stage" data-gg-stage>
+          <button type="button" class="gg-center" data-gg-center aria-label="Titik pusat gradien (seret, atau atur lewat slider Pusat X/Y)" hidden></button>
+        </div>
+        <div class="gg-strip" data-gg-strip role="group" aria-label="Strip stop gradien — ketuk untuk menambah stop, seret stop untuk menggeser"></div>
+        <p class="gg-hint">Ketuk strip = tambah stop · seret stop = geser · seret stop keluar strip = hapus · tombol panah pada stop terpilih = geser halus</p>
+      </div>
+
+      <section class="gg-stopedit" data-gg-stopedit aria-label="Editor stop terpilih">
+        <div class="gg-stopedit-head">
+          <h3 data-gg-stoplabel>Stop 1</h3>
+          <div class="gg-stopedit-actions">
+            <button type="button" class="gg-mini" data-gg-nudge="-1" aria-label="Geser stop 1% ke kiri">−1%</button>
+            <button type="button" class="gg-mini" data-gg-nudge="1" aria-label="Geser stop 1% ke kanan">+1%</button>
+            <button type="button" class="gg-mini danger" data-gg-delstop>Hapus stop</button>
+          </div>
+        </div>
+        <ColorField name="stop" label="Warna stop" value="#2563eb" />
+        <div data-gg-posslider>
+          <ThumbSlider label="Posisi stop" min={0} max={100} step={0.5} value={0} unit="%" ariaLabel="Posisi stop terpilih dalam persen" />
+        </div>
+      </section>
+
+      <section class="gg-examples" aria-label="Contoh penerapan gradien">
+        <h3>Contoh penerapan</h3>
+        <div class="gg-ex-row">
+          <span class="gg-ex-text" data-gg-ex="text">Teks Gradien</span>
+          <button type="button" class="gg-ex-btn" data-gg-ex="btn" tabindex="-1">Tombol</button>
+          <div class="gg-ex-card"><span class="gg-ex-cardbar" data-gg-ex="cardbar"></span><span>Kartu konten</span></div>
+        </div>
+        <div class="gg-ex-hero" data-gg-ex="hero"><span>Hero section</span></div>
+      </section>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Atur gradien">
+        <div class="gg-group">
+          <span class="gg-group-label">Jenis gradien</span>
+          <div class="gg-seg" role="group" aria-label="Jenis gradien" data-gg-kind>
+            <button type="button" data-kind="linear" aria-pressed="true">Linear</button>
+            <button type="button" data-kind="radial" aria-pressed="false">Radial</button>
+            <button type="button" data-kind="conic" aria-pressed="false">Conic</button>
+          </div>
+        </div>
+
+        <div class="gg-group" data-gg-angle-group>
+          <span class="gg-group-label">Arah linear</span>
+          <div class="gg-dialrow">
+            <div class="gg-dial" data-gg-dial role="slider" aria-label="Dial arah gradien" aria-valuemin="0" aria-valuemax="360" aria-valuenow="90" tabindex="0">
+              <span class="gg-dial-needle" data-gg-needle></span>
+              <span class="gg-dial-dot"></span>
+            </div>
+            <div class="gg-dialside">
+              <div data-gg-angleslider>
+                <ThumbSlider label="Sudut" min={0} max={360} step={1} value={90} unit="°" ariaLabel="Sudut arah gradien" />
+              </div>
+              <div data-gg-group="compass"><PresetChips label="Arah 8 mata angin" items={compass} /></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="gg-group" data-gg-radial-group hidden>
+          <span class="gg-group-label">Bentuk radial</span>
+          <div class="gg-seg" role="group" aria-label="Bentuk radial" data-gg-shape>
+            <button type="button" data-shape="ellipse" aria-pressed="true">Elips</button>
+            <button type="button" data-shape="circle" aria-pressed="false">Lingkaran</button>
+          </div>
+          <label class="gg-select-label" for="gg-size">Ukuran radial
+            <select id="gg-size" class="gg-select" data-gg-size>
+              <option value="farthest-corner" selected>farthest-corner</option>
+              <option value="closest-side">closest-side</option>
+              <option value="closest-corner">closest-corner</option>
+              <option value="farthest-side">farthest-side</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="gg-group" data-gg-conic-group hidden>
+          <span class="gg-group-label">Sudut awal conic</span>
+          <div data-gg-fromslider>
+            <ThumbSlider label="Dari sudut" min={0} max={360} step={1} value={0} unit="°" ariaLabel="Sudut awal conic" />
+          </div>
+        </div>
+
+        <div class="gg-group" data-gg-center-group hidden>
+          <span class="gg-group-label">Titik pusat (alternatif non-drag untuk handle di panggung)</span>
+          <div data-gg-cxslider><ThumbSlider label="Pusat X" min={0} max={100} step={1} value={50} unit="%" ariaLabel="Posisi horizontal titik pusat" /></div>
+          <div data-gg-cyslider><ThumbSlider label="Pusat Y" min={0} max={100} step={1} value={50} unit="%" ariaLabel="Posisi vertikal titik pusat" /></div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Ruang interpolasi warna</span>
+          <div data-gg-group="space"><PresetChips label="Ruang interpolasi" items={spaces} /></div>
+          <div data-gg-huewrap>
+            <span class="gg-group-label">Metode hue (ruang polar)</span>
+            <div class="gg-seg" role="group" aria-label="Metode interpolasi hue" data-gg-hue>
+              <button type="button" data-hue="shorter" aria-pressed="true">shorter</button>
+              <button type="button" data-hue="longer" aria-pressed="false">longer</button>
+              <button type="button" data-hue="increasing" aria-pressed="false">increasing</button>
+              <button type="button" data-hue="decreasing" aria-pressed="false">decreasing</button>
+            </div>
+          </div>
+          <p class="gg-note" data-gg-fdnote hidden>Browser ini tampaknya belum mendukung sintaks ruang interpolasi gradien — pratinjau memakai perilaku bawaan browser dan kode tetap menyertakan sintaksnya untuk browser modern.</p>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Preset</span>
+          <div data-gg-group="preset"><PresetChips label="Preset gradien" items={presets} /></div>
+        </div>
+      </BottomSheet>
+
+      <section class="gg-ab" aria-label="Perbandingan ruang interpolasi">
+        <h3>Ruang interpolasi: sRGB vs OKLCH</h3>
+        <p class="gg-note">Pasangan hue yang jauh (mis. biru → kuning) punya titik tengah “mati” keabu-abuan di sRGB — itu perilaku spek, bukan bug. OKLCH menjaga warna tetap hidup di tengah.</p>
+        <div class="gg-ab-row">
+          <span class="gg-ab-label">sRGB</span>
+          <div class="gg-ab-strip" data-gg-ab="srgb"></div>
+        </div>
+        <div class="gg-ab-row">
+          <span class="gg-ab-label">OKLCH</span>
+          <div class="gg-ab-strip" data-gg-ab="oklch"></div>
+        </div>
+      </section>
+
+      <CodePanel id="gg-code" label="CSS — salin" code="background: linear-gradient(90deg in oklch, #2563eb 0%, #facc15 100%);" />
+      <CodePanel id="gg-tw" label="Tailwind (nilai arbitrary — kemudahan, bukan standar)" code="bg-[linear-gradient(90deg_in_oklch,#2563eb_0%,#facc15_100%)]" />
+      <p class="gg-note">Pratinjau dirender browsermu sendiri, jadi yang kamu lihat persis yang browser itu tampilkan. Ekspor Tailwind adalah nilai arbitrary — kemudahan tempel, bukan kelas standar.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    serializeGradient,
+    sortStops,
+    addStop,
+    removeStop,
+    interpolateColorAt,
+    isPolarSpace,
+    type GradientState,
+    type GradientStop,
+  } from '../../lib/css-pipeline/gradient.ts';
+  import { attachDrag } from '../design/drag.ts';
+
+  interface PresetDef { angle: number; space: GradientState['space']; stops: [string, number][] }
+  const PRESETS: Record<string, PresetDef> = {
+    senja: { angle: 135, space: 'oklch', stops: [['#f97316', 0], ['#db2777', 55], ['#7c3aed', 100]] },
+    samudra: { angle: 90, space: 'oklch', stops: [['#0ea5e9', 0], ['#2563eb', 100]] },
+    permen: { angle: 45, space: 'oklch', stops: [['#f472b6', 0], ['#a78bfa', 50], ['#22d3ee', 100]] },
+    hutan: { angle: 90, space: 'oklch', stops: [['#16a34a', 0], ['#84cc16', 100]] },
+    'biru-kuning': { angle: 90, space: 'srgb', stops: [['#2563eb', 0], ['#facc15', 100]] },
+    monokrom: { angle: 90, space: 'srgb', stops: [['#0f172a', 0], ['#f8fafc', 100]] },
+  };
+
+  function initGradient() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="css-gradient-generator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const state: GradientState = {
+      kind: 'linear', angle: 90, fromAngle: 0, shape: 'ellipse', size: 'farthest-corner',
+      cx: 50, cy: 50, space: 'oklch', hue: 'shorter',
+      stops: [
+        { color: '#2563eb', pos: 0 },
+        { color: '#facc15', pos: 100 },
+      ],
+    };
+    let selected = 0;
+
+    const stage = $('[data-gg-stage]');
+    const strip = $('[data-gg-strip]');
+    const centerBtn = $<HTMLButtonElement>('[data-gg-center]');
+    const dial = $('[data-gg-dial]');
+    const needle = $('[data-gg-needle]');
+
+    const pairOf = (wrap: HTMLElement) => ({
+      range: wrap.querySelector<HTMLInputElement>('[data-range]'),
+      numEl: wrap.querySelector<HTMLInputElement>('[data-num]'),
+    });
+    function setPair(wrap: HTMLElement, v: number) {
+      const { range, numEl } = pairOf(wrap);
+      if (range && document.activeElement !== range) range.value = String(v);
+      if (numEl && document.activeElement !== numEl) numEl.value = String(v);
+    }
+    const pairValue = (wrap: HTMLElement) => Number(pairOf(wrap).range?.value ?? 0);
+
+    const posWrap = $('[data-gg-posslider]');
+    const angleWrap = $('[data-gg-angleslider]');
+    const fromWrap = $('[data-gg-fromslider]');
+    const cxWrap = $('[data-gg-cxslider]');
+    const cyWrap = $('[data-gg-cyslider]');
+
+    const stopField = () => root.querySelector<HTMLElement>('[data-color-field][data-name="stop"]')!;
+    const setStopField = (hex: string) =>
+      stopField().dispatchEvent(new CustomEvent('colorfield-set', { detail: { value: hex } }));
+
+    function horizontal(space: GradientState['space'], hue: GradientState['hue']): string {
+      return serializeGradient({ ...state, kind: 'linear', angle: 90, space, hue });
+    }
+
+    function render() {
+      const css = serializeGradient(state);
+      stage.style.background = css;
+      strip.style.background = horizontal(state.space, state.hue);
+      $('[data-gg-ex="text"]').style.backgroundImage = css;
+      $('[data-gg-ex="btn"]').style.backgroundImage = css;
+      $('[data-gg-ex="cardbar"]').style.backgroundImage = css;
+      $('[data-gg-ex="hero"]').style.backgroundImage = css;
+      $('[data-gg-ab="srgb"]').style.background = horizontal('srgb', 'shorter');
+      $('[data-gg-ab="oklch"]').style.background = horizontal('oklch', state.hue);
+
+      // Handle stop di strip.
+      const activeEl = document.activeElement as HTMLElement | null;
+      const focusIdx = activeEl && strip.contains(activeEl) && activeEl.dataset.ggHandle !== undefined
+        ? Number(activeEl.dataset.index) : -1;
+      strip.querySelectorAll('[data-gg-handle]').forEach((el) => el.remove());
+      state.stops.forEach((stop, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'gg-handle';
+        btn.dataset.ggHandle = '';
+        btn.dataset.index = String(i);
+        btn.style.left = `${stop.pos}%`;
+        btn.setAttribute('aria-label', `Stop ${i + 1}: ${stop.color} pada ${Math.round(stop.pos)} persen. Panah kiri/kanan menggeser.`);
+        btn.setAttribute('aria-pressed', String(i === selected));
+        const dot = document.createElement('span');
+        dot.className = 'gg-handle-dot';
+        dot.style.backgroundColor = stop.color;
+        btn.appendChild(dot);
+        strip.appendChild(btn);
+      });
+      if (focusIdx >= 0) {
+        strip.querySelector<HTMLElement>(`[data-gg-handle][data-index="${focusIdx}"]`)?.focus();
+      }
+
+      centerBtn.hidden = state.kind === 'linear';
+      centerBtn.style.left = `${state.cx}%`;
+      centerBtn.style.top = `${state.cy}%`;
+
+      const sel = state.stops[selected];
+      $('[data-gg-stoplabel]').textContent = `Stop ${selected + 1} dari ${state.stops.length} — ${sel.color}`;
+      setPair(posWrap, Math.round(sel.pos * 10) / 10);
+      ($('[data-gg-delstop]') as HTMLButtonElement).disabled = state.stops.length <= 2;
+
+      needle.style.transform = `rotate(${state.angle}deg)`;
+      dial.setAttribute('aria-valuenow', String(Math.round(state.angle)));
+      setPair(angleWrap, Math.round(state.angle));
+      setPair(fromWrap, Math.round(state.fromAngle));
+      setPair(cxWrap, Math.round(state.cx));
+      setPair(cyWrap, Math.round(state.cy));
+
+      root.querySelectorAll('[data-gg-kind] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.kind === state.kind)));
+      root.querySelectorAll('[data-gg-shape] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.shape === state.shape)));
+      root.querySelectorAll('[data-gg-hue] button').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.hue === state.hue)));
+      ($('[data-gg-size]') as HTMLSelectElement).value = state.size;
+      $('[data-gg-angle-group]').hidden = state.kind !== 'linear';
+      $('[data-gg-radial-group]').hidden = state.kind !== 'radial';
+      $('[data-gg-conic-group]').hidden = state.kind !== 'conic';
+      $('[data-gg-center-group]').hidden = state.kind === 'linear';
+      $('[data-gg-huewrap]').hidden = !isPolarSpace(state.space);
+      root.querySelectorAll('[data-gg-group="space"] [data-chip]').forEach((b) =>
+        b.setAttribute('aria-pressed', String((b as HTMLButtonElement).value === state.space)));
+
+      document.getElementById('gg-code')!.textContent = `background: ${css};\nbackground-image: ${css};`;
+      document.getElementById('gg-tw')!.textContent = `bg-[${css.replace(/\s+/g, '_')}]`;
+    }
+
+    // --- Interaksi strip: tambah/geser/hapus stop ---
+    let dragStop: GradientStop | null = null;
+    let grabDelta = 0;
+    let pendingDelete = false;
+
+    strip.addEventListener('pointerdown', (ev) => {
+      const handle = (ev.target as HTMLElement).closest<HTMLElement>('[data-gg-handle]');
+      if (handle) {
+        selected = Number(handle.dataset.index);
+        dragStop = state.stops[selected];
+        const r = strip.getBoundingClientRect();
+        grabDelta = dragStop.pos - ((ev.clientX - r.left) / Math.max(1, r.width)) * 100;
+      } else {
+        dragStop = null; // onMove attachDrag akan menambah stop di titik ini
+        grabDelta = 0;
+      }
+      pendingDelete = false;
+    });
+    attachDrag(strip, {
+      onMove: (fx, _fy, ev) => {
+        const pos = Math.round((fx * 100 + grabDelta) * 10) / 10;
+        if (!dragStop) {
+          const color = interpolateColorAt(state.stops, pos);
+          state.stops = addStop(state.stops, pos, color);
+          dragStop = state.stops.find((s) => s.pos === pos && s.color === color) ?? state.stops[state.stops.length - 1];
+          selected = state.stops.indexOf(dragStop);
+          setStopField(dragStop.color);
+        }
+        dragStop.pos = Math.min(100, Math.max(0, pos));
+        const r = strip.getBoundingClientRect();
+        pendingDelete = ev.clientY < r.top - 30 || ev.clientY > r.bottom + 30;
+        strip.classList.toggle('gg-strip-armed', pendingDelete);
+        render();
+      },
+      onEnd: () => {
+        if (dragStop && pendingDelete && state.stops.length > 2) {
+          const idx = state.stops.indexOf(dragStop);
+          state.stops = removeStop(state.stops, idx);
+          selected = Math.max(0, Math.min(idx, state.stops.length - 1));
+          setStopField(state.stops[selected].color);
+        }
+        state.stops = sortStops(state.stops);
+        const di = dragStop ? state.stops.indexOf(dragStop) : -1;
+        if (di >= 0) selected = di;
+        dragStop = null;
+        pendingDelete = false;
+        strip.classList.remove('gg-strip-armed');
+        render();
+      },
+    });
+    strip.addEventListener('keydown', (ev) => {
+      const handle = (ev.target as HTMLElement).closest<HTMLElement>('[data-gg-handle]');
+      if (!handle) return;
+      const step = ev.shiftKey ? 5 : 1;
+      const stop = state.stops[Number(handle.dataset.index)];
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
+        stop.pos = Math.max(0, stop.pos - step); ev.preventDefault(); render();
+      } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
+        stop.pos = Math.min(100, stop.pos + step); ev.preventDefault(); render();
+      }
+    });
+    strip.addEventListener('click', (ev) => {
+      const handle = (ev.target as HTMLElement).closest<HTMLElement>('[data-gg-handle]');
+      if (handle) {
+        selected = Number(handle.dataset.index);
+        setStopField(state.stops[selected].color);
+        render();
+      }
+    });
+
+    // --- Handle pusat radial/conic di panggung ---
+    attachDrag(stage, {
+      onMove: (fx, fy) => {
+        if (state.kind === 'linear') return;
+        state.cx = Math.round(fx * 100);
+        state.cy = Math.round(fy * 100);
+        render();
+      },
+    });
+
+    // --- Dial arah ---
+    attachDrag(dial, {
+      onMove: (fx, fy) => {
+        const deg = Math.atan2(fx - 0.5, -(fy - 0.5)) * (180 / Math.PI);
+        state.angle = Math.round((deg + 360) % 360);
+        render();
+      },
+    });
+    dial.addEventListener('keydown', (ev) => {
+      const step = ev.shiftKey ? 15 : 1;
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { state.angle = (state.angle + step) % 360; ev.preventDefault(); render(); }
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { state.angle = (state.angle - step + 360) % 360; ev.preventDefault(); render(); }
+    });
+
+    // --- Kontrol lain ---
+    root.addEventListener('colorfield-change', (ev) => {
+      const d = (ev as CustomEvent<{ name: string; hex: string }>).detail;
+      if (d.name === 'stop') {
+        state.stops[selected].color = d.hex;
+        render();
+      }
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      const wrap = t.closest<HTMLElement>('[data-gg-posslider],[data-gg-angleslider],[data-gg-fromslider],[data-gg-cxslider],[data-gg-cyslider]');
+      if (!wrap) return;
+      const v = pairValue(wrap);
+      if (wrap.hasAttribute('data-gg-posslider')) state.stops[selected].pos = v;
+      else if (wrap.hasAttribute('data-gg-angleslider')) state.angle = v;
+      else if (wrap.hasAttribute('data-gg-fromslider')) state.fromAngle = v;
+      else if (wrap.hasAttribute('data-gg-cxslider')) state.cx = v;
+      else if (wrap.hasAttribute('data-gg-cyslider')) state.cy = v;
+      render();
+    });
+    root.addEventListener('chip-select', (ev) => {
+      const wrap = (ev.target as HTMLElement).closest<HTMLElement>('[data-gg-group]');
+      const group = wrap?.dataset.ggGroup;
+      const value = (ev as CustomEvent<{ value: string }>).detail.value;
+      if (group === 'compass') state.angle = Number(value);
+      else if (group === 'space') state.space = value as GradientState['space'];
+      else if (group === 'preset') {
+        const p = PRESETS[value];
+        if (p) {
+          state.kind = 'linear';
+          state.angle = p.angle;
+          state.space = p.space;
+          state.stops = p.stops.map(([color, pos]) => ({ color, pos }));
+          selected = 0;
+          setStopField(state.stops[0].color);
+        }
+      }
+      render();
+    });
+    root.querySelectorAll('[data-gg-kind] button').forEach((b) =>
+      b.addEventListener('click', () => { state.kind = (b as HTMLElement).dataset.kind as GradientState['kind']; render(); }));
+    root.querySelectorAll('[data-gg-shape] button').forEach((b) =>
+      b.addEventListener('click', () => { state.shape = (b as HTMLElement).dataset.shape as GradientState['shape']; render(); }));
+    root.querySelectorAll('[data-gg-hue] button').forEach((b) =>
+      b.addEventListener('click', () => { state.hue = (b as HTMLElement).dataset.hue as GradientState['hue']; render(); }));
+    $('[data-gg-size]').addEventListener('change', (ev) => {
+      state.size = (ev.target as HTMLSelectElement).value;
+      render();
+    });
+    root.querySelectorAll('[data-gg-nudge]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const stop = state.stops[selected];
+        stop.pos = Math.min(100, Math.max(0, stop.pos + Number((b as HTMLElement).dataset.ggNudge)));
+        render();
+      }));
+    $('[data-gg-delstop]').addEventListener('click', () => {
+      state.stops = removeStop(state.stops, selected);
+      selected = Math.max(0, Math.min(selected, state.stops.length - 1));
+      setStopField(state.stops[selected].color);
+      render();
+    });
+
+    // Feature-detect sintaks interpolasi (konsep §1.B.7).
+    try {
+      const ok = CSS.supports('background-image', 'linear-gradient(in oklch, red, blue)');
+      $('[data-gg-fdnote]').hidden = ok;
+    } catch { $('[data-gg-fdnote]').hidden = false; }
+
+    setStopField(state.stops[0].color);
+    render();
+  }
+
+  initGradient();
+  document.addEventListener('astro:page-load', initGradient);
+</script>
