@@ -4,6 +4,8 @@ Platform utilitas web 100% client-side (zero-upload). Semua pemrosesan file, tek
 gambar, PDF, dan kriptografi berjalan di perangkat pengguna lewat Go / TinyGo
 yang dikompilasi ke WebAssembly dan dijalankan di Web Worker.
 
+**Situs live: [https://arc.ai.id](https://arc.ai.id)**
+
 ## Stack
 
 - Astro 7.4+ (output: 'static') + TypeScript strict + Tailwind CSS 4
