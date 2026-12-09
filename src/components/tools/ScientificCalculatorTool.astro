@@ -1,0 +1,368 @@
+---
+// #125 Scientific & Expression Calculator (MAT-2). Kalkulator FISIK di
+// atas math-pipeline/expr.ts: parser recursive-descent tulisan tangan —
+// TANPA eval/new Function (Jebakan 2), expr-eval ban keras (Jebakan 3).
+// Hasil float tampil apa adanya + penanda "≈ floating-point IEEE 754"
+// + tautan silang ke #127 (Jebakan 1); mode desimal TIDAK dibangun
+// (delta 09-08). Keypad ≥48px, dua halaman fungsi (geser ATAU tab).
+import ResultStatus from '../network/ResultStatus.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const examples = [
+  { label: '2+3*sqrt(16) = 14', value: '2+3*sqrt(16)' },
+  { label: '0.1+0.2 — artefak float', value: '0.1+0.2' },
+  { label: '-2^2 = -4 (konvensi)', value: '-2^2' },
+  { label: '2^3^2 = 512 (asosiatif-kanan)', value: '2^3^2' },
+  { label: 'sin(90) mode DEG', value: 'sin(90)' },
+  { label: '5! faktorial', value: '5!' },
+];
+
+const mainKeys: { label: string; insert?: string; action?: string; kind?: string }[] = [
+  { label: '(', insert: '(' }, { label: ')', insert: ')' },
+  { label: 'C', action: 'clear', kind: 'util' }, { label: '⌫', action: 'back', kind: 'util' },
+  { label: '÷', insert: '/', kind: 'op' },
+  { label: '7', insert: '7' }, { label: '8', insert: '8' }, { label: '9', insert: '9' },
+  { label: '×', insert: '*', kind: 'op' }, { label: '%', insert: '%', kind: 'op' },
+  { label: '4', insert: '4' }, { label: '5', insert: '5' }, { label: '6', insert: '6' },
+  { label: '−', insert: '-', kind: 'op' }, { label: '^', insert: '^', kind: 'op' },
+  { label: '1', insert: '1' }, { label: '2', insert: '2' }, { label: '3', insert: '3' },
+  { label: '+', insert: '+', kind: 'op' }, { label: '!', insert: '!', kind: 'op' },
+  { label: '0', insert: '0' }, { label: '.', insert: '.' },
+  { label: 'Ans', insert: 'ans', kind: 'util' }, { label: 'π', insert: 'pi', kind: 'util' },
+  { label: '=', action: 'equals', kind: 'eq' },
+];
+const fnKeys: { label: string; insert: string }[] = [
+  'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sqrt', 'cbrt', 'ln',
+  'log', 'log2', 'exp', 'abs', 'floor', 'ceil', 'round', 'pow', 'mod',
+].map((f) => ({ label: f, insert: `${f}(` }));
+fnKeys.push({ label: 'e (konstanta)', insert: 'e' });
+---
+<div data-file-tool="scientific-calculator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="calc-display">
+        <label class="net-ipfield-label" for="calc-expr">Ekspresi — ketik bebas atau pakai keypad</label>
+        <input type="text" id="calc-expr" class="calc-expr" data-calc-expr
+          placeholder="mis. 2+3*sqrt(16)" autocomplete="off" spellcheck="false"
+          autocapitalize="off" aria-describedby="calc-preview calc-err" />
+        <p class="calc-preview" data-calc-preview aria-live="polite"></p>
+        <p class="calc-err" data-calc-err role="alert" hidden></p>
+        <p class="calc-note" data-calc-note hidden></p>
+      </div>
+
+      <ResultStatus />
+
+      <div class="calc-mode-row">
+        <div class="ts-seg calc-angle" role="group" aria-label="Mode sudut trigonometri">
+          <button type="button" class="ts-seg-btn" data-calc-angle="deg" aria-pressed="true">DEG (derajat)</button>
+          <button type="button" class="ts-seg-btn" data-calc-angle="rad" aria-pressed="false">RAD (radian)</button>
+        </div>
+        <p class="gg-note" style="margin: 0;">Default <strong>DEG</strong> — dinyatakan, bukan ditebak.</p>
+      </div>
+
+      <div class="calc-keypad-wrap" data-calc-padwrap>
+        <div class="calc-pages" role="tablist" aria-label="Halaman keypad">
+          <button type="button" class="calc-page-tab" data-calc-page="0" aria-selected="true">123 · angka &amp; operator</button>
+          <button type="button" class="calc-page-tab" data-calc-page="1" aria-selected="false">fx · fungsi ilmiah</button>
+        </div>
+        <div class="calc-pad" data-calc-pad="0">
+          {mainKeys.map((k) => (
+            <button type="button" class="calc-key" data-kind={k.kind ?? 'num'}
+              data-insert={k.insert} data-action={k.action}>{k.label}</button>
+          ))}
+        </div>
+        <div class="calc-pad calc-pad-fn" data-calc-pad="1" hidden>
+          {fnKeys.map((k) => (
+            <button type="button" class="calc-key calc-key-fn" data-insert={k.insert}>{k.label}</button>
+          ))}
+          <button type="button" class="calc-key" data-kind="util" data-action="back">⌫</button>
+          <button type="button" class="calc-key" data-kind="eq" data-action="equals">=</button>
+        </div>
+        <p class="gg-note">Geser keypad untuk berpindah halaman angka ↔ fungsi — atau pakai tab di atasnya; setiap fungsi juga tombol biasa di halaman fx.</p>
+      </div>
+
+      <div class="ts-block">
+        <span class="gg-group-label">Tape riwayat — ketuk entri untuk memuat ulang ekspresinya, geser entri ke kiri untuk menghapus</span>
+        <div class="calc-tape" data-calc-tape>
+          <p class="gg-note" data-calc-tape-empty>Belum ada riwayat. Hasil tombol = masuk ke sini.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Contoh, grammar & kejujuran">
+        <div class="gg-group">
+          <span class="gg-group-label">Contoh</span>
+          <PresetChips label="Contoh ekspresi" items={examples} />
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Grammar — diputuskan terbuka, bukan ditebak</span>
+          <p class="gg-note">Parser-nya <strong>recursive-descent tulisan tangan</strong> — tanpa <code>eval</code>, tanpa pustaka ekspresi. Presedensi: <code>+ −</code> &lt; <code>* / %</code> &lt; <code>^</code>; <code>^</code> <strong>asosiatif-kanan</strong> (<code>2^3^2 = 512</code>); unary minus lebih longgar dari pangkat pada basis sehingga <code>-2^2 = -4</code> mengikuti konvensi matematika, dan <code>2^-2 = 0.25</code> tetap sah. <code>%</code> adalah <strong>modulo biner</strong> (pertanyaan "X% dari Y" adalah wilayah kalkulator persen, bukan operator di sini — % tidak berpura-pura jadi persen). <code>1e3</code> adalah token angka notasi ilmiah. <strong>Perkalian implisit tidak didukung</strong>: <code>2pi</code> dan <code>2(3)</code> ditolak dengan saran menulis <code>2*pi</code>. Bilangan heksadesimal <code>0x…</code> ditolak — rumahnya <a href="/tools/number-base-converter/">Konverter Basis Bilangan</a>. <code>log</code> = basis 10, <code>ln</code> = natural. Faktorial <code>!</code> hanya untuk bilangan bulat ≥ 0.</p>
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Kejujuran presisi</span>
+          <p class="gg-note">Tool ini menghitung dengan <strong>floating-point IEEE 754 (float64)</strong> dan menampilkannya <strong>apa adanya</strong>: <code>0.1+0.2</code> tampil <code>0.30000000000000004</code> dengan penanda <strong>≈</strong> karena desimal yang tercetak bukanlah nilai eksak yang tersimpan — membulatkannya diam-diam ke 0.3 dan menyebutnya eksak adalah kebohongan kecil yang tidak dilakukan tool ini. Hasil yang representasinya persis nilai tersimpan tampil tanpa ≈. Mengapa 0.1 tidak eksak? Lihat bitnya sendiri di <a href="/tools/ieee-754-visualizer/">Visualizer IEEE 754</a>. Pembagian oleh nol tampil <code>Infinity</code> <em>dengan konteksnya</em>; error domain seperti <code>sqrt(-1)</code> dijelaskan — bukan <code>NaN</code> telanjang. Mode desimal eksak <strong>bukan</strong> bagian tool ini di v1.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { evaluateExpression, ExprError, type AngleMode } from '../../lib/math-pipeline/index.ts';
+
+  interface TapeEntry { expr: string; display: string; exact: boolean; }
+
+  function initCalculator() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="scientific-calculator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const input = $<HTMLInputElement>('[data-calc-expr]');
+    const preview = $('[data-calc-preview]');
+    const errBox = $('[data-calc-err]');
+    const noteBox = $('[data-calc-note]');
+    const tape = $('[data-calc-tape]');
+    let angle: AngleMode = 'deg';
+    let ans = 0;
+    const entries: TapeEntry[] = [];
+
+    function setStatus(stateName: 'ok' | 'partial' | 'error', title: string, reason: string) {
+      const status = $('[data-status]');
+      status.hidden = false;
+      status.dataset.state = stateName;
+      $('[data-status-title]').textContent = title;
+      $('[data-status-reason]').textContent = reason;
+    }
+
+    function noteText(r: { notes: string[] }): string {
+      const parts: string[] = [];
+      if (r.notes.includes('division-by-zero')) parts.push('Pembagian oleh nol menghasilkan Infinity — ditampilkan dengan konteks ini, bukan disembunyikan.');
+      if (r.notes.includes('factorial-overflow')) parts.push('Faktorial ini melampaui rentang float64 (di atas 170!) sehingga hasilnya Infinity.');
+      if (r.notes.includes('overflow')) parts.push('Hasil melampaui rentang float64 sehingga menjadi Infinity.');
+      return parts.join(' ');
+    }
+
+    function showPreview() {
+      errBox.hidden = true;
+      const src = input.value;
+      if (src.trim() === '') { preview.textContent = ''; noteBox.hidden = true; return; }
+      try {
+        const r = evaluateExpression(src, { angleMode: angle, ans });
+        preview.dataset.dim = '0';
+        preview.textContent = '= ' + (r.exact ? r.display : '≈ ' + r.display);
+        const n = noteText(r);
+        noteBox.hidden = !n;
+        noteBox.textContent = n;
+      } catch {
+        // Parsial: coba tanpa ekor operator/kurung yang belum selesai → tampil redup.
+        const stripped = src.replace(/[\s+\-*/%^(!,]+$/, '').replace(/\(\s*$/, '');
+        let dimmed = '';
+        if (stripped && stripped !== src) {
+          try {
+            const r = evaluateExpression(stripped, { angleMode: angle, ans });
+            dimmed = '= ' + (r.exact ? r.display : '≈ ' + r.display);
+          } catch { /* tetap diam */ }
+        }
+        preview.dataset.dim = '1';
+        preview.textContent = dimmed;
+        noteBox.hidden = true;
+      }
+    }
+
+    function showError(e: unknown) {
+      const msg = e instanceof ExprError ? e.message : 'Ekspresi tidak dapat dievaluasi.';
+      errBox.hidden = false;
+      errBox.replaceChildren();
+      if (e instanceof ExprError && input.value) {
+        const src = input.value;
+        const pre = document.createElement('span');
+        pre.textContent = 'Posisi salah: ' + src.slice(0, e.position);
+        const bad = document.createElement('u');
+        bad.textContent = src[e.position] ?? '␄';
+        const post = document.createElement('span');
+        post.textContent = src.slice(e.position + 1) + ' — ' + msg;
+        errBox.append(pre, bad, post);
+      } else {
+        errBox.textContent = msg;
+      }
+      setStatus('error', 'Ekspresi ditolak', msg);
+    }
+
+    function renderTape() {
+      tape.replaceChildren();
+      if (entries.length === 0) {
+        const p = document.createElement('p');
+        p.className = 'gg-note';
+        p.textContent = 'Belum ada riwayat. Hasil tombol = masuk ke sini.';
+        tape.appendChild(p);
+        return;
+      }
+      [...entries].reverse().forEach((entry) => {
+        const idx = entries.indexOf(entry);
+        const row = document.createElement('div');
+        row.className = 'calc-tape-row';
+        const load = document.createElement('button');
+        load.type = 'button';
+        load.className = 'calc-tape-load';
+        load.dataset.tapeLoad = String(idx);
+        const exprSpan = document.createElement('span');
+        exprSpan.className = 'calc-tape-expr';
+        exprSpan.textContent = entry.expr;
+        const resSpan = document.createElement('span');
+        resSpan.className = 'calc-tape-res';
+        resSpan.textContent = '= ' + (entry.exact ? entry.display : '≈ ' + entry.display);
+        load.append(exprSpan, resSpan);
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'calc-tape-del';
+        del.dataset.tapeDel = String(idx);
+        del.setAttribute('aria-label', `Hapus riwayat ${entry.expr}`);
+        del.textContent = '✕';
+        row.append(load, del);
+        // Geser ke kiri menghapus (jalur gestur; tombol ✕ adalah jalur non-gestur).
+        let startX = 0;
+        row.addEventListener('touchstart', (ev) => { startX = ev.touches[0].clientX; }, { passive: true });
+        row.addEventListener('touchend', (ev) => {
+          if (startX - ev.changedTouches[0].clientX > 72) removeEntry(idx);
+        }, { passive: true });
+        tape.appendChild(row);
+      });
+    }
+
+    function removeEntry(idx: number) {
+      entries.splice(idx, 1);
+      renderTape();
+    }
+
+    function equals() {
+      const src = input.value.trim();
+      if (!src) return;
+      try {
+        const r = evaluateExpression(src, { angleMode: angle, ans });
+        ans = r.value;
+        entries.push({ expr: src, display: r.display, exact: r.exact });
+        renderTape();
+        input.value = r.display;
+        input.setSelectionRange(input.value.length, input.value.length);
+        preview.textContent = '';
+        const n = noteText(r);
+        setStatus(
+          r.exact && !n ? 'ok' : 'partial',
+          (r.exact ? '= ' : '= ≈ ') + r.display,
+          r.exact
+            ? 'Hasil eksak: representasi ini persis nilai float64 yang tersimpan.' + (n ? ' ' + n : '')
+            : '≈ hasil floating-point IEEE 754 — desimal tercetak bukan nilai eksak tersimpan. Lihat Visualizer IEEE 754 untuk bitnya.' + (n ? ' ' + n : ''),
+        );
+        noteBox.hidden = true;
+        errBox.hidden = true;
+      } catch (e) {
+        showError(e);
+      }
+    }
+
+    function insertText(text: string) {
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      input.value = input.value.slice(0, start) + text + input.value.slice(end);
+      const caret = start + text.length;
+      input.focus();
+      input.setSelectionRange(caret, caret);
+      showPreview();
+    }
+
+    function setPage(page: number) {
+      root.querySelectorAll<HTMLElement>('[data-calc-pad]').forEach((pad) => {
+        pad.hidden = pad.dataset.calcPad !== String(page);
+      });
+      root.querySelectorAll('[data-calc-page]').forEach((tab) => {
+        tab.setAttribute('aria-selected', tab.getAttribute('data-calc-page') === String(page) ? 'true' : 'false');
+      });
+    }
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const angleBtn = t.closest<HTMLButtonElement>('[data-calc-angle]');
+      if (angleBtn) {
+        angle = angleBtn.dataset.calcAngle as AngleMode;
+        root.querySelectorAll('[data-calc-angle]').forEach((b) =>
+          b.setAttribute('aria-pressed', b === angleBtn ? 'true' : 'false'));
+        showPreview();
+        return;
+      }
+      const pageTab = t.closest<HTMLButtonElement>('[data-calc-page]');
+      if (pageTab) { setPage(Number(pageTab.dataset.calcPage)); return; }
+      const loadBtn = t.closest<HTMLButtonElement>('[data-tape-load]');
+      if (loadBtn) {
+        const entry = entries[Number(loadBtn.dataset.tapeLoad)];
+        if (entry) { input.value = entry.expr; input.focus(); showPreview(); }
+        return;
+      }
+      const delBtn = t.closest<HTMLButtonElement>('[data-tape-del]');
+      if (delBtn) { removeEntry(Number(delBtn.dataset.tapeDel)); return; }
+      const key = t.closest<HTMLButtonElement>('.calc-key');
+      if (key) {
+        const action = key.dataset.action;
+        if (action === 'equals') { equals(); return; }
+        if (action === 'clear') {
+          input.value = '';
+          preview.textContent = '';
+          errBox.hidden = true;
+          noteBox.hidden = true;
+          $<HTMLElement>('[data-status]').hidden = true;
+          input.focus();
+          return;
+        }
+        if (action === 'back') {
+          const start = input.selectionStart ?? input.value.length;
+          const end = input.selectionEnd ?? input.value.length;
+          if (start !== end) insertText('');
+          else if (start > 0) {
+            input.value = input.value.slice(0, start - 1) + input.value.slice(start);
+            input.focus();
+            input.setSelectionRange(start - 1, start - 1);
+            showPreview();
+          }
+          return;
+        }
+        if (key.dataset.insert) insertText(key.dataset.insert);
+      }
+    });
+
+    input.addEventListener('input', showPreview);
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); equals(); }
+      if (ev.key === 'Escape') {
+        input.value = '';
+        preview.textContent = '';
+        errBox.hidden = true;
+        noteBox.hidden = true;
+      }
+    });
+
+    // Geser antar halaman keypad (tab adalah alternatif non-gestur).
+    const wrap = $('[data-calc-padwrap]');
+    let swipeX = 0;
+    wrap.addEventListener('touchstart', (ev) => { swipeX = ev.touches[0].clientX; }, { passive: true });
+    wrap.addEventListener('touchend', (ev) => {
+      const dx = ev.changedTouches[0].clientX - swipeX;
+      if (Math.abs(dx) < 56) return;
+      const current = root.querySelector('[data-calc-pad="1"]')!.hidden ? 0 : 1;
+      setPage(dx < 0 ? Math.min(1, current + 1) : Math.max(0, current - 1));
+    }, { passive: true });
+
+    root.addEventListener('chip-select', (ev) => {
+      const detail = (ev as CustomEvent).detail as { value: string };
+      input.value = detail.value;
+      input.focus();
+      showPreview();
+    });
+
+    renderTape();
+  }
+
+  initCalculator();
+  document.addEventListener('astro:page-load', initCalculator);
+</script>

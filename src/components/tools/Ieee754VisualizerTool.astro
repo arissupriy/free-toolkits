@@ -1,0 +1,321 @@
+---
+// #127 IEEE 754 Floating-Point Visualizer (MAT-1). Bit field yang dapat
+// disentuh di atas math-pipeline/ieee754.ts: nilai desimal EKSAK dari
+// pola bit via BigInt (Number.toString() hanya "representasi terpendek",
+// tidak pernah disebut eksak), bias 1023/127 per mode (Jebakan 17),
+// stepper tetangga ULP dari pola bit — Math.nextafter TIDAK ADA di JS.
+import BitField from '../math/BitField.astro';
+import ResultStatus from '../network/ResultStatus.astro';
+import NetStepper from '../network/NetStepper.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const presets = [
+  { label: '0.1 — yang tidak eksak', value: '0.1' },
+  { label: '1', value: '1' },
+  { label: '−1.5', value: '-1.5' },
+  { label: '1/3', value: '0.333333333333333333333' },
+  { label: 'π', value: '3.141592653589793238462643' },
+  { label: '5e−324 — subnormal terkecil', value: '5e-324' },
+];
+const bands64 = [
+  { key: 'sign', label: 'Sign (1 bit)', count: 1, tone: 'sign' as const },
+  { key: 'exp', label: 'Exponent (11 bit) — bias 1023', count: 11, tone: 'exp' as const },
+  { key: 'frac', label: 'Fraction (52 bit)', count: 52, tone: 'frac' as const },
+];
+const bands32 = [
+  { key: 'sign', label: 'Sign (1 bit)', count: 1, tone: 'sign' as const },
+  { key: 'exp', label: 'Exponent (8 bit) — bias 127', count: 8, tone: 'exp' as const },
+  { key: 'frac', label: 'Fraction (23 bit)', count: 23, tone: 'frac' as const },
+];
+---
+<div data-file-tool="ieee-754-visualizer">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="ts-seg" style="grid-template-columns: repeat(2, minmax(0, 1fr));" role="group" aria-label="Mode presisi">
+        <button type="button" class="ts-seg-btn" data-fp-mode="f64" aria-pressed="true">binary64 (double)</button>
+        <button type="button" class="ts-seg-btn" data-fp-mode="f32" aria-pressed="false">binary32 (float)</button>
+      </div>
+
+      <div class="ts-block">
+        <label class="net-ipfield-label" for="fp-dec-in">Nilai desimal</label>
+        <input type="text" id="fp-dec-in" class="net-ipfield-input" data-fp-dec placeholder="mis. 0.1" autocomplete="off" spellcheck="false" inputmode="decimal" />
+        <p class="net-ipfield-msg" data-fp-dec-msg role="alert" hidden></p>
+      </div>
+      <div class="ts-block">
+        <label class="net-ipfield-label" for="fp-hex-in">Pola bit heksadesimal (16 digit untuk binary64, 8 untuk binary32)</label>
+        <input type="text" id="fp-hex-in" class="net-ipfield-input" data-fp-hex placeholder="mis. 3FB999999999999A" autocomplete="off" spellcheck="false" />
+        <p class="net-ipfield-msg" data-fp-hex-msg role="alert" hidden></p>
+      </div>
+
+      <div data-fp-field="f64">
+        <BitField name="f64" bands={bands64} />
+      </div>
+      <div data-fp-field="f32" hidden>
+        <BitField name="f32" bands={bands32} />
+      </div>
+
+      <div class="ts-block">
+        <span class="gg-group-label">Jalur non-ketuk-presisi — sunting per bidang</span>
+        <div style="max-width: 340px;">
+          <NetStepper label="Bidang eksponen (mentah)" name="exp-field" value={1019} min={0} max={2047} />
+        </div>
+        <div class="cm-input-row" style="margin-top: 0.6rem;">
+          <button type="button" class="btn" data-fp-sign-toggle style="min-height: 44px;">Balik bit tanda</button>
+        </div>
+        <label class="net-ipfield-label" for="fp-frac-in" style="margin-top: 0.7rem; display: block;">Bidang fraction sebagai heks (maks 13 digit binary64 / 6 digit binary32)</label>
+        <div class="cm-input-row">
+          <input type="text" id="fp-frac-in" class="net-ipfield-input" data-fp-frac autocomplete="off" spellcheck="false" />
+          <button type="button" class="btn cm-apply" data-fp-frac-apply style="min-height: 44px;">Terapkan</button>
+        </div>
+        <p class="net-ipfield-msg" data-fp-frac-msg role="alert" hidden></p>
+      </div>
+
+      <div class="ts-block">
+        <span class="gg-group-label">Tetangga ULP — satu float per ketuk, dari pola bit</span>
+        <div class="net-endpoint-steps" style="padding: 0;">
+          <button type="button" class="net-step-btn" data-fp-ulp="-1" aria-label="Satu ULP ke bawah">− 1 ULP</button>
+          <button type="button" class="net-step-btn" data-fp-ulp="1" aria-label="Satu ULP ke atas">+ 1 ULP</button>
+        </div>
+        <p class="gg-note" data-fp-ulp-count>Jarak dari nilai acuan: 0 ULP</p>
+      </div>
+
+      <ResultStatus />
+      <div class="net-results">
+        <div class="net-row"><span class="net-row-label">Kelas</span><code class="net-row-value" data-fp-out="cls"></code></div>
+        <div class="net-row"><span class="net-row-label">Nilai (terpendek)</span><code class="net-row-value" data-fp-out="shortest"></code></div>
+        <div class="net-row"><span class="net-row-label">Nilai EKSAK tersimpan</span><code class="net-row-value" data-fp-out="exact"></code></div>
+        <div class="net-row"><span class="net-row-label">ULP di binade ini</span><code class="net-row-value" data-fp-out="ulp"></code></div>
+        <div class="net-row"><span class="net-row-label">Tetangga bawah</span><code class="net-row-value" data-fp-out="down"></code></div>
+        <div class="net-row"><span class="net-row-label">Tetangga atas</span><code class="net-row-value" data-fp-out="up"></code></div>
+      </div>
+      <p class="gg-note" data-fp-class-note></p>
+
+      <div class="math-numline" aria-hidden="true">
+        <div class="math-numline-track">
+          <span class="math-numline-mark" style="left: 12%;"><span class="math-numline-cap" data-fp-cap="down"></span></span>
+          <span class="math-numline-mark" data-center="1" style="left: 50%;"><span class="math-numline-cap" data-fp-cap="mid"></span></span>
+          <span class="math-numline-mark" style="left: 88%;"><span class="math-numline-cap" data-fp-cap="up"></span></span>
+        </div>
+        <p class="math-numline-note">Garis bilangan skematik — posisi penanda TIDAK diskalakan; jarak sebenarnya adalah tepat 1 ULP ke masing-masing tetangga (lihat nilai eksaknya di atas).</p>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Preset & cara membaca">
+        <div class="gg-group">
+          <span class="gg-group-label">Preset</span>
+          <PresetChips label="Preset nilai" items={presets} />
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Kejujuran tool ini</span>
+          <p class="gg-note"><strong>“Nilai EKSAK tersimpan”</strong> dihitung dari pola bit dengan BigInt (mantissa × 2^k) — itulah angka yang benar-benar dipegang komputer. Baris “Nilai (terpendek)” adalah <code>Number.toString()</code>: representasi terpendek yang round-trip ke pola bit yang sama, <strong>bukan</strong> nilai eksaknya — 0.1 tampil “0.1” padahal yang tersimpan adalah 0.1000000000000000055511151231257827…</p>
+          <p class="gg-note">Bias eksponen binary64 adalah <strong>1023</strong> dan binary32 <strong>127</strong> — tertukar adalah kesalahan faktual. Tetangga float dihitung dari pola bit sebagai integer; JavaScript <strong>tidak memiliki</strong> <code>Math.nextafter</code>, dan tool ini tidak mengklaim sebaliknya. ±0 adalah dua pola bit berbeda yang sama dalam perbandingan; NaN ditampilkan sebagai kelas, payload-nya tidak divisualkan melampaui keberadaannya. Bandingkan dengan <a href="/tools/number-base-converter/">Konverter Basis Bilangan</a> untuk bit integer.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    decomposeBits, valueToBits, stepBits, parseHexBits, ulpDistance,
+    FLOAT_SPECS, type FloatMode,
+  } from '../../lib/math-pipeline/index.ts';
+
+  function initIeee() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="ieee-754-visualizer"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    let mode: FloatMode = 'f64';
+    let bits = valueToBits(0.1, 'f64');
+    let anchor = bits;
+
+    const CLASS_LABEL: Record<string, string> = {
+      zero: 'Zero (±0)', subnormal: 'Subnormal', normal: 'Normal', infinity: 'Infinity', nan: 'NaN',
+    };
+    const CLASS_NOTE: Record<string, string> = {
+      zero: 'Pola bit ini adalah nol. Ada DUA pola nol: +0 (tanda 0) dan −0 (tanda 1) — keduanya sama dalam perbandingan (0 === −0) tetapi berbeda bit, dan 1/+0 = +Infinity sedangkan 1/−0 = −Infinity.',
+      subnormal: 'Kelas subnormal: bidang eksponen 0 dan fraction ≠ 0, tanpa bit implisit 1. Presisi menyusut mendekati nol — jarak antar nilai tetap sebesar ULP subnormal, tetapi digit signifikan makin sedikit.',
+      normal: 'Kelas normal: nilai = (−1)^tanda × 1.fraction × 2^(eksponen − bias), dengan bit implisit 1 di depan fraction.',
+      infinity: 'Kelas Infinity: bidang eksponen semua-1 dan fraction 0. Tetangga ke dalam adalah finite terbesar; ke luar tidak ada — Infinity diam di tempat.',
+      nan: 'Kelas NaN (Not a Number): bidang eksponen semua-1 dan fraction ≠ 0. NaN ditampilkan sebagai kelas; bit fraction adalah payload yang tidak divisualkan melampaui keberadaannya. NaN tidak punya tetangga ULP.',
+    };
+
+    function setOut(key: string, text: string) {
+      const el = root.querySelector<HTMLElement>(`[data-fp-out="${key}"]`);
+      if (el) el.textContent = text;
+    }
+
+    function render() {
+      const spec = FLOAT_SPECS[mode];
+      const d = decomposeBits(bits, mode);
+      // Lukis sel bit pada field mode aktif.
+      const field = $(`[data-fp-field="${mode}"]`);
+      field.querySelectorAll<HTMLButtonElement>('[data-bit-cell]').forEach((cell) => {
+        const pos = Number(cell.dataset.pos);
+        const on = d.bitString[pos] === '1';
+        cell.dataset.on = on ? '1' : '0';
+        cell.textContent = on ? '1' : '0';
+        cell.setAttribute('aria-pressed', String(on));
+      });
+      // Input yang saling mengunci (jangan timpa yang sedang diedit).
+      const decIn = $<HTMLInputElement>('[data-fp-dec]');
+      if (document.activeElement !== decIn) decIn.value = d.shortest;
+      const hexIn = $<HTMLInputElement>('[data-fp-hex]');
+      if (document.activeElement !== hexIn) hexIn.value = d.hex;
+      // Stepper bidang eksponen (jalur non-ketuk-presisi).
+      const expWrap = root.querySelector<HTMLElement>('[data-net-stepper="exp-field"]');
+      const expNum = expWrap?.querySelector<HTMLInputElement>('[data-step-num]');
+      if (expNum) {
+        expNum.max = String((1 << spec.expBits) - 1);
+        if (document.activeElement !== expNum) expNum.value = String(d.expField);
+      }
+      const fracIn = $<HTMLInputElement>('[data-fp-frac]');
+      if (document.activeElement !== fracIn) {
+        fracIn.value = d.fracField.toString(16).toUpperCase();
+      }
+      // Panel hasil.
+      setOut('cls', `${CLASS_LABEL[d.cls]} · tanda ${d.sign} · eksponen mentah ${d.expField} (bias ${d.bias}${d.expUnbiased !== null ? `, tak bias ${d.expUnbiased}` : ''})`);
+      setOut('shortest', d.shortest);
+      setOut('exact', d.exact);
+      setOut('ulp', d.ulpExact || '— (bukan nilai finite)');
+      const down = stepBits(bits, -1, mode);
+      const up = stepBits(bits, 1, mode);
+      const dd = decomposeBits(down, mode);
+      const du = decomposeBits(up, mode);
+      setOut('down', d.cls === 'nan' ? '— (NaN tidak punya tetangga)' : `${dd.exact}  [${dd.shortest}]`);
+      setOut('up', d.cls === 'nan' ? '— (NaN tidak punya tetangga)' : `${du.exact}  [${du.shortest}]`);
+      $('[data-fp-cap="down"]').textContent = dd.shortest;
+      $('[data-fp-cap="mid"]').textContent = d.shortest;
+      $('[data-fp-cap="up"]').textContent = du.shortest;
+      $('[data-fp-class-note]').textContent = CLASS_NOTE[d.cls];
+      const dist = ulpDistance(bits, anchor, mode);
+      $('[data-fp-ulp-count]').textContent = d.cls === 'nan'
+        ? 'NaN tidak punya jarak ULP.'
+        : `Jarak dari nilai acuan: ${dist.toString()} ULP`;
+      const status = $('[data-status]');
+      status.hidden = false;
+      status.dataset.state = 'ok';
+      $('[data-status-title]').textContent = `${mode === 'f64' ? 'binary64' : 'binary32'} · pola ${d.hex}`;
+      $('[data-status-reason]').textContent = d.cls === 'normal'
+        ? `Nilai eksak tersimpan ${d.exact} — “${d.shortest}” hanyalah representasi terpendeknya.`
+        : CLASS_LABEL[d.cls];
+    }
+
+    function setBits(next: bigint, reanchor = false) {
+      bits = next;
+      if (reanchor) anchor = next;
+      render();
+    }
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const modeBtn = t.closest<HTMLButtonElement>('[data-fp-mode]');
+      if (modeBtn) {
+        const next = modeBtn.dataset.fpMode as FloatMode;
+        if (next !== mode) {
+          // Nilai numerik yang sama dibawa ke presisi baru (f32 membulatkan).
+          const value = decomposeBits(bits, mode).value;
+          mode = next;
+          root.querySelectorAll('[data-fp-mode]').forEach((b) =>
+            b.setAttribute('aria-pressed', b === modeBtn ? 'true' : 'false'));
+          $('[data-fp-field="f64"]').hidden = mode !== 'f64';
+          $('[data-fp-field="f32"]').hidden = mode !== 'f32';
+          setBits(valueToBits(value, mode), true);
+        }
+        return;
+      }
+      const cell = t.closest<HTMLButtonElement>('[data-bit-cell]');
+      if (cell && cell.closest(`[data-fp-field="${mode}"]`)) {
+        const pos = Number(cell.dataset.pos);
+        const spec = FLOAT_SPECS[mode];
+        setBits(bits ^ (1n << BigInt(spec.totalBits - 1 - pos)));
+        return;
+      }
+      const ulpBtn = t.closest<HTMLButtonElement>('[data-fp-ulp]');
+      if (ulpBtn) {
+        setBits(stepBits(bits, Number(ulpBtn.dataset.fpUlp) as 1 | -1, mode));
+        return;
+      }
+      if (t.closest('[data-fp-sign-toggle]')) {
+        const spec = FLOAT_SPECS[mode];
+        setBits(bits ^ (1n << BigInt(spec.totalBits - 1)));
+        return;
+      }
+      if (t.closest('[data-fp-frac-apply]')) {
+        const spec = FLOAT_SPECS[mode];
+        const raw = $<HTMLInputElement>('[data-fp-frac]').value.trim().replace(/^0[xX]/, '');
+        const msg = $('[data-fp-frac-msg]');
+        if (!/^[0-9a-fA-F]+$/.test(raw) || BigInt('0x' + (raw || '0')) >= (1n << BigInt(spec.fracBits))) {
+          msg.hidden = false;
+          msg.textContent = `Fraction harus hex di bawah 2^${spec.fracBits} (maks ${spec.fracBits === 52 ? '13' : '6'} digit hex).`;
+          return;
+        }
+        msg.hidden = true;
+        const mask = (1n << BigInt(spec.fracBits)) - 1n;
+        setBits((bits & ~mask) | BigInt('0x' + raw));
+      }
+    });
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      const stepper = t.closest<HTMLElement>('[data-net-stepper="exp-field"]');
+      if (stepper) {
+        const num = stepper.querySelector<HTMLInputElement>('[data-step-num]');
+        const v = Number(num?.value);
+        const spec = FLOAT_SPECS[mode];
+        if (Number.isInteger(v) && v >= 0 && v < (1 << spec.expBits)) {
+          const fracMask = (1n << BigInt(spec.fracBits)) - 1n;
+          const signBits = bits & (1n << BigInt(spec.totalBits - 1));
+          setBits(signBits | (BigInt(v) << BigInt(spec.fracBits)) | (bits & fracMask));
+        }
+        return;
+      }
+    });
+
+    $<HTMLInputElement>('[data-fp-dec]').addEventListener('input', (ev) => {
+      const input = ev.target as HTMLInputElement;
+      const msg = $('[data-fp-dec-msg]');
+      const raw = input.value.trim();
+      if (raw === '') { msg.hidden = true; return; }
+      const value = Number(raw);
+      if (Number.isNaN(value) && !/^-?nan$/i.test(raw)) {
+        msg.hidden = false;
+        msg.textContent = 'Bukan angka desimal yang sah — panel mempertahankan nilai terakhir.';
+        return;
+      }
+      msg.hidden = true;
+      setBits(valueToBits(value, mode), true);
+    });
+
+    $<HTMLInputElement>('[data-fp-hex]').addEventListener('input', (ev) => {
+      const input = ev.target as HTMLInputElement;
+      const msg = $('[data-fp-hex-msg]');
+      if (input.value.trim() === '') { msg.hidden = true; return; }
+      const parsed = parseHexBits(input.value, mode);
+      if (parsed === null) {
+        msg.hidden = false;
+        msg.textContent = `Pola hex tidak sah untuk ${mode === 'f64' ? 'binary64 (maks 16 digit hex)' : 'binary32 (maks 8 digit hex)'} — panel mempertahankan nilai terakhir.`;
+        return;
+      }
+      msg.hidden = true;
+      // Hanya terapkan bila panjangnya lengkap agar mengetik tidak melompat.
+      const want = FLOAT_SPECS[mode].totalBits / 4;
+      if (input.value.trim().replace(/^0[xX]/, '').length === want) setBits(parsed, true);
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const detail = (ev as CustomEvent).detail as { value: string };
+      const value = Number(detail.value);
+      if (!Number.isNaN(value)) setBits(valueToBits(value, mode), true);
+    });
+
+    render();
+  }
+
+  initIeee();
+  document.addEventListener('astro:page-load', initIeee);
+</script>

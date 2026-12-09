@@ -1,0 +1,537 @@
+---
+// #130 Percentage, Change & Ratio Calculator (MAT-4, konsep §2 #130).
+// KARTU MODE KALIMAT: setiap keluarga pertanyaan adalah kartu kalimat
+// templat dengan input inline — definisinya terbaca dari kalimatnya.
+// Definisi DIPISAH tegas: perubahan persen berbasis nilai awal (basis
+// 0 = tidak terdefinisi); pemulihan nilai awal MEMBAGI faktor; dua
+// persen dibandingkan sebagai poin persentase DAN persen relatif
+// berlabel; persen bertingkat berkompon berurutan dengan langkah
+// ditunjukkan. Parser ekspresi TIDAK ditanam — ekspresi ditolak
+// dengan saran ke #125. Asimetri +50%/−50% diajarkan secara visual.
+const modes = [
+  { id: 'of', label: '% dari' },
+  { id: 'what', label: 'Berapa %?' },
+  { id: 'change', label: 'Perubahan %' },
+  { id: 'apply', label: 'Naik / Turun %' },
+  { id: 'compare', label: 'Bandingkan 2 %' },
+  { id: 'ratio', label: 'Rasio & Bagi' },
+  { id: 'compound', label: 'Persen Bertingkat' },
+];
+---
+
+<div data-file-tool="percentage-calculator">
+  <div class="pc-tabs" role="group" aria-label="Keluarga pertanyaan persen" data-pc-tabs>
+    {modes.map((m, i) => (
+      <button type="button" class="pc-tab" data-pc-tab={m.id} aria-pressed={i === 0 ? 'true' : 'false'}>{m.label}</button>
+    ))}
+  </div>
+
+  <!-- Mode 1: X% dari Y (dua arah) -->
+  <section class="pc-card" data-pc-panel="of" aria-label="X persen dari Y">
+    <p class="pc-sentence">
+      <input class="pc-in" data-pc="of-pct" inputmode="decimal" value="50" aria-label="Persen" />
+      <span>% dari</span>
+      <input class="pc-in" data-pc="of-base" inputmode="decimal" value="200" aria-label="Nilai dasar" />
+      <span>=</span>
+      <input class="pc-in pc-in-result" data-pc="of-result" inputmode="decimal" value="100" aria-label="Hasil (dapat diedit — menghitung mundur nilai dasar)" />
+    </p>
+    <div class="pc-bar" aria-hidden="true"><div class="pc-bar-fill" data-pc-bar="of"></div></div>
+    <p class="pc-note" data-pc-note="of">Batang = pangsa hasil terhadap nilai dasar. Hasil dapat diedit: tool menghitung mundur nilai dasarnya.</p>
+    <p class="pc-msg" data-pc-msg="of" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode 2: X adalah berapa % dari Y (dua arah) -->
+  <section class="pc-card" data-pc-panel="what" aria-label="X adalah berapa persen dari Y" hidden>
+    <p class="pc-sentence">
+      <input class="pc-in" data-pc="what-part" inputmode="decimal" value="25" aria-label="Bagian" />
+      <span>adalah</span>
+      <input class="pc-in pc-in-result" data-pc="what-result" inputmode="decimal" value="12.5" aria-label="Hasil persen (dapat diedit — menghitung mundur bagian)" />
+      <span>% dari</span>
+      <input class="pc-in" data-pc="what-whole" inputmode="decimal" value="200" aria-label="Keseluruhan" />
+    </p>
+    <div class="pc-bar" aria-hidden="true"><div class="pc-bar-fill" data-pc-bar="what"></div></div>
+    <p class="pc-note" data-pc-note="what">Persen hasil dapat diedit: tool menghitung mundur bagiannya.</p>
+    <p class="pc-msg" data-pc-msg="what" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode 3: perubahan persen -->
+  <section class="pc-card" data-pc-panel="change" aria-label="Perubahan persen dari A ke B" hidden>
+    <p class="pc-sentence">
+      <span>Dari</span>
+      <input class="pc-in" data-pc="ch-from" inputmode="decimal" value="200" aria-label="Nilai awal A" />
+      <span>ke</span>
+      <input class="pc-in" data-pc="ch-to" inputmode="decimal" value="250" aria-label="Nilai akhir B" />
+      <span>berubah sebesar</span>
+      <strong class="pc-big" data-pc-out="ch-result">—</strong>
+    </p>
+    <div class="pc-ab" aria-hidden="true">
+      <div class="pc-ab-row"><span class="pc-ab-label">A</span><div class="pc-bar"><div class="pc-bar-fill" data-pc-bar="ch-a"></div></div></div>
+      <div class="pc-ab-row"><span class="pc-ab-label">B</span><div class="pc-bar"><div class="pc-bar-fill pc-bar-fill-b" data-pc-bar="ch-b"></div></div></div>
+    </div>
+    <p class="pc-note" data-pc-note="change">Rumus: (B − A) / |A| × 100% — basisnya selalu nilai awal A.</p>
+    <p class="pc-msg" data-pc-msg="change" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode 4: naik/turun + pulihkan -->
+  <section class="pc-card" data-pc-panel="apply" aria-label="Terapkan atau pulihkan perubahan persen" hidden>
+    <div class="ts-seg ts-seg-2" role="group" aria-label="Arah hitung" data-pc-apply-mode>
+      <button type="button" class="ts-seg-btn" data-applymode="apply" aria-pressed="true">Terapkan perubahan</button>
+      <button type="button" class="ts-seg-btn" data-applymode="recover" aria-pressed="false">Pulihkan nilai awal</button>
+    </div>
+    <p class="pc-sentence" data-pc-apply-sentence>
+      <input class="pc-in" data-pc="ap-start" inputmode="decimal" value="100" aria-label="Nilai awal" />
+      <span data-pc-apply-mid>naik sebesar</span>
+      <input class="pc-in" data-pc="ap-pct" inputmode="decimal" value="50" aria-label="Persen perubahan" />
+      <span>% menjadi</span>
+      <strong class="pc-big" data-pc-out="ap-result">—</strong>
+    </p>
+    <div class="ts-seg ts-seg-2" role="group" aria-label="Arah perubahan" data-pc-apply-dir>
+      <button type="button" class="ts-seg-btn" data-applydir="up" aria-pressed="true">Naik ▲</button>
+      <button type="button" class="ts-seg-btn" data-applydir="down" aria-pressed="false">Turun ▼</button>
+    </div>
+    <div class="pc-ab" aria-hidden="true">
+      <div class="pc-ab-row"><span class="pc-ab-label">Awal</span><div class="pc-bar"><div class="pc-bar-fill" data-pc-bar="ap-a"></div></div></div>
+      <div class="pc-ab-row"><span class="pc-ab-label">Akhir</span><div class="pc-bar"><div class="pc-bar-fill pc-bar-fill-b" data-pc-bar="ap-b"></div></div></div>
+    </div>
+    <p class="pc-note" data-pc-note="apply"></p>
+    <div class="pc-asym" data-pc-asym></div>
+    <p class="pc-msg" data-pc-msg="apply" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode 5: bandingkan dua persen -->
+  <section class="pc-card" data-pc-panel="compare" aria-label="Bandingkan dua persen" hidden>
+    <p class="pc-sentence">
+      <span>Dari</span>
+      <input class="pc-in" data-pc="cmp-a" inputmode="decimal" value="10" aria-label="Persen awal" />
+      <span>% ke</span>
+      <input class="pc-in" data-pc="cmp-b" inputmode="decimal" value="12" aria-label="Persen akhir" />
+      <span>%:</span>
+    </p>
+    <dl class="pc-rows">
+      <div class="pc-row"><dt>Selisih (poin persentase)</dt><dd data-pc-out="cmp-points">—</dd></div>
+      <div class="pc-row"><dt>Perubahan relatif (persen)</dt><dd data-pc-out="cmp-relative">—</dd></div>
+    </dl>
+    <div class="pc-ab" aria-hidden="true">
+      <div class="pc-ab-row"><span class="pc-ab-label">A%</span><div class="pc-bar"><div class="pc-bar-fill" data-pc-bar="cmp-a"></div></div></div>
+      <div class="pc-ab-row"><span class="pc-ab-label">B%</span><div class="pc-bar"><div class="pc-bar-fill pc-bar-fill-b" data-pc-bar="cmp-b"></div></div></div>
+    </div>
+    <p class="pc-note">Dua angka ini BUKAN hal yang sama: poin persentase adalah selisih aritmetika dua persen; persen relatif membandingkan selisih itu terhadap nilai awalnya. Menyebut kenaikan 10% → 12% sebagai "naik 2%" adalah salah — yang benar +2 poin, atau +20% relatif.</p>
+    <p class="pc-msg" data-pc-msg="compare" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode 6: rasio & pembagian proporsional -->
+  <section class="pc-card" data-pc-panel="ratio" aria-label="Rasio dan pembagian proporsional" hidden>
+    <p class="pc-sentence">
+      <span>Rasio</span>
+      <input class="pc-in" data-pc="rt-a" inputmode="decimal" value="6" aria-label="Rasio bagian A" />
+      <span>:</span>
+      <input class="pc-in" data-pc="rt-b" inputmode="decimal" value="4" aria-label="Rasio bagian B" />
+      <span>:</span>
+      <input class="pc-in" data-pc="rt-c" inputmode="decimal" value="" placeholder="opsional" aria-label="Rasio bagian C (opsional)" />
+      <span>· total</span>
+      <input class="pc-in" data-pc="rt-total" inputmode="decimal" value="100" aria-label="Total yang dibagi" />
+    </p>
+    <dl class="pc-rows" data-pc-ratio-out></dl>
+    <p class="pc-note" data-pc-note="ratio"></p>
+    <p class="pc-msg" data-pc-msg="ratio" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode 7: persen bertingkat -->
+  <section class="pc-card" data-pc-panel="compound" aria-label="Persen bertingkat berkompon" hidden>
+    <p class="pc-sentence">
+      <span>Nilai awal</span>
+      <input class="pc-in" data-pc="cp-start" inputmode="decimal" value="100" aria-label="Nilai awal" />
+    </p>
+    <div data-pc-cp-steps></div>
+    <button type="button" class="pc-btn" data-pc-cp-add>+ Tambah langkah</button>
+    <dl class="pc-rows" data-pc-cp-out></dl>
+    <p class="pc-note">Setiap langkah menerapkan faktornya ke nilai BERJALAN — bukan ke nilai awal. Karena itu diskon 20% lalu 10% berjumlah 28%, bukan 30%: persen tidak dijumlahkan begitu saja.</p>
+    <p class="pc-msg" data-pc-msg="compound" aria-live="polite"></p>
+  </section>
+
+  <div class="pc-sticky" data-pc-sticky>
+    <span class="pc-sticky-text" data-pc-sticky-text aria-live="polite">—</span>
+    <button type="button" class="pc-copy" data-pc-copy>Salin hasil</button>
+  </div>
+
+  <p class="gg-note">Semua mode memakai aritmetika floating-point IEEE 754 dan konvensi tampilan angka
+    kategori ini (digit signifikan, trailing zero dipangkas). Tool ini sengaja hanya menerima angka
+    polos — pertanyaan persen adalah wilayahnya; ekspresi umum seperti <code>2 + 3·sqrt(16)</code>
+    dihitung di <a href="/tools/scientific-calculator/">Kalkulator Ilmiah &amp; Ekspresi</a>.</p>
+</div>
+
+<script>
+  import {
+    parsePlainNumber, percentOf, whatPercent, percentChange,
+    applyPercentChange, recoverOriginal, comparePercents,
+    simplifyRatioN, ratioShares, splitProportional, compoundPercents,
+    formatFloat,
+  } from '../../lib/math-pipeline/index.ts';
+
+  function initPercent() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="percentage-calculator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    let mode = 'of';
+    let copyText = '';
+    const stickyText = $('[data-pc-sticky-text]');
+    const fmt = (v: number) => formatFloat(v);
+    const fmtPct = (v: number) => `${v > 0 ? '+' : ''}${formatFloat(v)}%`;
+
+    function setSticky(text: string, copy: string) {
+      stickyText.textContent = text;
+      copyText = copy;
+    }
+    function msg(panel: string, text: string) {
+      const el = root.querySelector<HTMLElement>(`[data-pc-msg="${panel}"]`);
+      if (el) el.textContent = text;
+    }
+    function bar(name: string, pct: number) {
+      const el = root.querySelector<HTMLElement>(`[data-pc-bar="${name}"]`);
+      if (el) el.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    }
+    function read(sel: string, panel: string): number | null {
+      const input = $<HTMLInputElement>(`[data-pc="${sel}"]`);
+      const p = parsePlainNumber(input.value);
+      if (!p.ok) {
+        if (p.kind !== 'empty') msg(panel, p.message);
+        return null;
+      }
+      return p.value;
+    }
+
+    // --- Mode 1: X% dari Y (edit hasil → hitung mundur nilai dasar)
+    let ofLast: 'pct' | 'base' | 'result' = 'base';
+    function renderOf() {
+      const pctEl = $<HTMLInputElement>('[data-pc="of-pct"]');
+      const baseEl = $<HTMLInputElement>('[data-pc="of-base"]');
+      const resEl = $<HTMLInputElement>('[data-pc="of-result"]');
+      const pct = parsePlainNumber(pctEl.value);
+      const base = parsePlainNumber(baseEl.value);
+      const res = parsePlainNumber(resEl.value);
+      msg('of', '');
+      if (ofLast === 'result') {
+        if (!res.ok) { if (res.kind !== 'empty') msg('of', res.message); return; }
+        if (!pct.ok) { if (pct.kind !== 'empty') msg('of', pct.message); return; }
+        if (pct.value === 0) { msg('of', 'Tidak dapat menghitung mundur: 0% dari nilai berapa pun adalah 0.'); return; }
+        const recovered = (res.value * 100) / pct.value;
+        baseEl.value = fmt(recovered);
+        bar('of', Math.abs(pct.value));
+        setSticky(`${fmt(pct.value)}% dari ${fmt(recovered)} = ${fmt(res.value)}`, `${fmt(pct.value)}% dari ${fmt(recovered)} = ${fmt(res.value)}`);
+        return;
+      }
+      if (!pct.ok) { if (pct.kind !== 'empty') msg('of', pct.message); return; }
+      if (!base.ok) { if (base.kind !== 'empty') msg('of', base.message); return; }
+      const result = percentOf(pct.value, base.value);
+      resEl.value = fmt(result);
+      bar('of', base.value !== 0 ? Math.abs((result / base.value) * 100) : 0);
+      setSticky(`${fmt(pct.value)}% dari ${fmt(base.value)} = ${fmt(result)}`, `${fmt(pct.value)}% dari ${fmt(base.value)} = ${fmt(result)}`);
+    }
+
+    // --- Mode 2: X berapa % dari Y (edit persen → hitung mundur bagian)
+    let whatLast: 'part' | 'whole' | 'result' = 'part';
+    function renderWhat() {
+      const partEl = $<HTMLInputElement>('[data-pc="what-part"]');
+      const wholeEl = $<HTMLInputElement>('[data-pc="what-whole"]');
+      const resEl = $<HTMLInputElement>('[data-pc="what-result"]');
+      const part = parsePlainNumber(partEl.value);
+      const whole = parsePlainNumber(wholeEl.value);
+      const res = parsePlainNumber(resEl.value);
+      msg('what', '');
+      if (whatLast === 'result') {
+        if (!res.ok) { if (res.kind !== 'empty') msg('what', res.message); return; }
+        if (!whole.ok) { if (whole.kind !== 'empty') msg('what', whole.message); return; }
+        const recovered = percentOf(res.value, whole.value);
+        partEl.value = fmt(recovered);
+        bar('what', Math.abs(res.value));
+        setSticky(`${fmt(recovered)} adalah ${fmt(res.value)}% dari ${fmt(whole.value)}`, `${fmt(recovered)} adalah ${fmt(res.value)}% dari ${fmt(whole.value)}`);
+        return;
+      }
+      if (!part.ok) { if (part.kind !== 'empty') msg('what', part.message); return; }
+      if (!whole.ok) { if (whole.kind !== 'empty') msg('what', whole.message); return; }
+      const pct = whatPercent(part.value, whole.value);
+      if (pct === null) {
+        resEl.value = '';
+        msg('what', 'Tidak terdefinisi: "berapa % dari 0" tidak memiliki jawaban — keseluruhan tidak boleh nol.');
+        setSticky('Tidak terdefinisi (keseluruhan = 0)', '');
+        return;
+      }
+      resEl.value = fmt(pct);
+      bar('what', Math.abs(pct));
+      setSticky(`${fmt(part.value)} adalah ${fmt(pct)}% dari ${fmt(whole.value)}`, `${fmt(part.value)} adalah ${fmt(pct)}% dari ${fmt(whole.value)}`);
+    }
+
+    // --- Mode 3: perubahan persen
+    function renderChange() {
+      msg('change', '');
+      const from = read('ch-from', 'change');
+      const to = read('ch-to', 'change');
+      const out = $('[data-pc-out="ch-result"]');
+      if (from === null || to === null) { out.textContent = '—'; return; }
+      const change = percentChange(from, to);
+      if (change === null) {
+        out.textContent = 'tidak terdefinisi';
+        msg('change', 'Perubahan persen dari basis 0 tidak terdefinisi: pembaginya (nilai awal) nol — bukan ∞% dan bukan angka. Isi nilai awal bukan nol.');
+        setSticky('Perubahan dari 0: tidak terdefinisi', '');
+        bar('ch-a', 0); bar('ch-b', 0);
+        return;
+      }
+      out.textContent = fmtPct(change);
+      const maxAbs = Math.max(Math.abs(from), Math.abs(to), 1e-12);
+      bar('ch-a', (Math.abs(from) / maxAbs) * 100);
+      bar('ch-b', (Math.abs(to) / maxAbs) * 100);
+      const diff = to - from;
+      setSticky(`Dari ${fmt(from)} ke ${fmt(to)}: ${fmtPct(change)} (selisih ${fmt(diff)})`,
+        `Dari ${fmt(from)} ke ${fmt(to)} berubah ${fmtPct(change)} (selisih ${fmt(diff)})`);
+    }
+
+    // --- Mode 4: terapkan / pulihkan + demo asimetri
+    let applyMode: 'apply' | 'recover' = 'apply';
+    let applyDir: 'up' | 'down' = 'up';
+    function renderApply() {
+      msg('apply', '');
+      const start = read('ap-start', 'apply');
+      const pctRaw = read('ap-pct', 'apply');
+      const out = $('[data-pc-out="ap-result"]');
+      const note = $('[data-pc-note="apply"]');
+      const asym = $('[data-pc-asym]');
+      const mid = $('[data-pc-apply-mid]');
+      if (start === null || pctRaw === null) { out.textContent = '—'; asym.innerHTML = ''; return; }
+      const signed = applyDir === 'up' ? Math.abs(pctRaw) : -Math.abs(pctRaw);
+      const dirWord = applyDir === 'up' ? 'naik' : 'turun';
+      if (applyMode === 'apply') {
+        mid.textContent = `${dirWord} sebesar`;
+        const final = applyPercentChange(start, signed);
+        out.textContent = fmt(final);
+        note.textContent = `Rumus: ${fmt(start)} × (1 ${signed >= 0 ? '+' : '−'} ${fmt(Math.abs(signed))}%) = ${fmt(start)} × ${fmt(1 + signed / 100)}.`;
+        const back = applyPercentChange(final, -signed);
+        asym.innerHTML = '';
+        const p = document.createElement('p');
+        p.className = 'pc-asym-text';
+        p.textContent = `Demo asimetri: dari nilai akhir ${fmt(final)}, terapkan ${signed >= 0 ? '−' : '+'}${fmt(Math.abs(signed))}% (arah berlawanan, persen sama) → ${fmt(back)}. Hasilnya ${fmt(back) === fmt(start) ? 'kembali ke awal hanya karena salah satu nilai nol/khusus' : `TIDAK kembali ke ${fmt(start)}`} — persen yang sama dihitung dari basis yang berbeda. Untuk benar-benar kembali, persen lawannya adalah ${fmtPct(percentChange(final, start) ?? 0)}.`;
+        asym.appendChild(p);
+        const maxAbs = Math.max(Math.abs(start), Math.abs(final), 1e-12);
+        bar('ap-a', (Math.abs(start) / maxAbs) * 100);
+        bar('ap-b', (Math.abs(final) / maxAbs) * 100);
+        setSticky(`${fmt(start)} ${dirWord} ${fmt(Math.abs(signed))}% = ${fmt(final)}`, `${fmt(start)} ${dirWord} ${fmt(Math.abs(signed))}% = ${fmt(final)}`);
+      } else {
+        mid.textContent = `adalah hasil setelah ${dirWord} sebesar`;
+        const original = recoverOriginal(start, signed);
+        if (original === null) {
+          out.textContent = 'tidak dapat dipulihkan';
+          note.textContent = 'Perubahan −100% membuat faktornya 0: nilai akhir 0 dapat berasal dari nilai awal berapa pun.';
+          asym.innerHTML = '';
+          setSticky('Nilai awal tidak dapat dipulihkan (faktor 0)', '');
+          return;
+        }
+        out.textContent = fmt(original);
+        note.textContent = `Pemulihan MEMBAGI faktor yang sama: ${fmt(start)} ÷ ${fmt(1 + signed / 100)} = ${fmt(original)}. Mengurangi ${fmt(Math.abs(signed))}% dari nilai akhir adalah kesalahan klasik — itu menjawab pertanyaan yang berbeda.`;
+        asym.innerHTML = '';
+        const maxAbs = Math.max(Math.abs(start), Math.abs(original), 1e-12);
+        bar('ap-a', (Math.abs(original) / maxAbs) * 100);
+        bar('ap-b', (Math.abs(start) / maxAbs) * 100);
+        setSticky(`Nilai awal sebelum ${dirWord} ${fmt(Math.abs(signed))}%: ${fmt(original)}`, `Nilai awal = ${fmt(start)} ÷ ${fmt(1 + signed / 100)} = ${fmt(original)}`);
+      }
+    }
+
+    // --- Mode 5: bandingkan dua persen
+    function renderCompare() {
+      msg('compare', '');
+      const a = read('cmp-a', 'compare');
+      const b = read('cmp-b', 'compare');
+      if (a === null || b === null) return;
+      const c = comparePercents(a, b);
+      $('[data-pc-out="cmp-points"]').textContent = `${c.points > 0 ? '+' : ''}${fmt(c.points)} poin persentase`;
+      $('[data-pc-out="cmp-relative"]').textContent = c.relative === null
+        ? 'tidak terdefinisi (basis 0%)'
+        : `${fmtPct(c.relative)} relatif`;
+      const maxAbs = Math.max(Math.abs(a), Math.abs(b), 1e-12);
+      bar('cmp-a', (Math.abs(a) / maxAbs) * 100);
+      bar('cmp-b', (Math.abs(b) / maxAbs) * 100);
+      setSticky(`${fmt(a)}% → ${fmt(b)}%: ${c.points > 0 ? '+' : ''}${fmt(c.points)} poin persentase${c.relative === null ? '' : `, ${fmtPct(c.relative)} relatif`}`,
+        `Dari ${fmt(a)}% ke ${fmt(b)}%: ${c.points > 0 ? '+' : ''}${fmt(c.points)} poin persentase${c.relative === null ? '' : ` dan ${fmtPct(c.relative)} secara relatif`}`);
+    }
+
+    // --- Mode 6: rasio & bagi proporsional
+    function renderRatio() {
+      msg('ratio', '');
+      const a = read('rt-a', 'ratio');
+      const b = read('rt-b', 'ratio');
+      const cRaw = $<HTMLInputElement>('[data-pc="rt-c"]').value.trim();
+      const c = cRaw === '' ? null : read('rt-c', 'ratio');
+      const total = read('rt-total', 'ratio');
+      const outBox = $('[data-pc-ratio-out]');
+      const note = $('[data-pc-note="ratio"]');
+      outBox.innerHTML = '';
+      if (a === null || b === null || (cRaw !== '' && c === null) || total === null) return;
+      const parts = c === null ? [a, b] : [a, b, c];
+      const labels = ['A', 'B', 'C'];
+      const simple = simplifyRatioN(parts);
+      if (simple === null) {
+        msg('ratio', 'Rasio tidak terdefinisi: semua bagian nol, atau ada bagian negatif (rasio proporsional memakai besaran tak-negatif).');
+        setSticky('Rasio tidak terdefinisi', '');
+        return;
+      }
+      const split = splitProportional(total, parts);
+      const rows: [string, string][] = [
+        ['Rasio paling sederhana', simple.parts.join(' : ')],
+      ];
+      if (simple.scale > 1) rows.push(['Faktor skala desimal', `× ${fmt(simple.scale)} ke integer sebelum dibagi FPB`]);
+      if (split) {
+        parts.forEach((p, i) => {
+          const share = parts.reduce((x, y) => x + y, 0) === 0 ? 0 : (p / parts.reduce((x, y) => x + y, 0)) * 100;
+          rows.push([`Bagian ${labels[i]} — pangsa`, `${fmt(share)}% dari total`]);
+          rows.push([`Bagian ${labels[i]} — jatah dari total ${fmt(total)}`, fmt(split[i])]);
+        });
+      }
+      if (parts.length === 2) {
+        const shares = ratioShares(parts[0], parts[1]);
+        if (shares) rows.push(['Rasio sebagai persen (A : B dari total)', `${fmt(shares.aPct)}% : ${fmt(shares.bPct)}%`]);
+      }
+      for (const [dt, dd] of rows) {
+        const row = document.createElement('div');
+        row.className = 'pc-row';
+        const t = document.createElement('dt'); t.textContent = dt;
+        const d = document.createElement('dd'); d.textContent = dd;
+        row.append(t, d);
+        outBox.appendChild(row);
+      }
+      note.textContent = 'Penyederhanaan membagi semua bagian dengan FPB-nya; jatah membagi total sebanding dengan pangsa masing-masing bagian.';
+      setSticky(`Rasio ${parts.join(' : ')} = ${simple.parts.join(' : ')}`, `Rasio ${parts.join(':')} disederhanakan menjadi ${simple.parts.join(':')}`);
+    }
+
+    // --- Mode 7: persen bertingkat
+    function cpRow(pct: string) {
+      const row = document.createElement('div');
+      row.className = 'pc-cp-row';
+      const label = document.createElement('span');
+      label.textContent = 'Langkah: ';
+      const input = document.createElement('input');
+      input.className = 'pc-in';
+      input.setAttribute('inputmode', 'decimal');
+      input.value = pct;
+      input.dataset.pcCp = 'step';
+      input.setAttribute('aria-label', 'Persen langkah (bertanda: −20 untuk diskon 20%)');
+      const suffix = document.createElement('span');
+      suffix.textContent = '%';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'pc-btn pc-btn-del';
+      del.textContent = 'Hapus';
+      del.addEventListener('click', () => { row.remove(); renderCompound(); });
+      input.addEventListener('input', renderCompound);
+      row.append(label, input, suffix, del);
+      return row;
+    }
+    function renderCompound() {
+      msg('compound', '');
+      const start = read('cp-start', 'compound');
+      const outBox = $('[data-pc-cp-out]');
+      outBox.innerHTML = '';
+      if (start === null) return;
+      const pcts: number[] = [];
+      for (const input of $$<HTMLInputElement>('[data-pc-cp="step"]')) {
+        const p = parsePlainNumber(input.value);
+        if (!p.ok) { if (p.kind !== 'empty') msg('compound', p.message); return; }
+        pcts.push(p.value);
+      }
+      if (pcts.length === 0) { setSticky('Tambahkan minimal satu langkah persen', ''); return; }
+      const result = compoundPercents(start, pcts);
+      const rows: [string, string][] = result.steps.map((s, i) => [
+        `Langkah ${i + 1}: ${fmtPct(s.pct)}`,
+        `${fmt(s.before)} → ${fmt(s.after)}`,
+      ]);
+      rows.push(['Nilai akhir', fmt(result.final)]);
+      rows.push(['Efek total berkompon', result.effectivePct === null ? 'tidak terdefinisi (awal 0)' : fmtPct(result.effectivePct)]);
+      const naive = pcts.reduce((x, y) => x + y, 0);
+      rows.push(['Bila persen dijumlahkan langsung (SALAH)', `${fmtPct(naive)} — persen tidak dijumlahkan begitu saja`]);
+      for (const [dt, dd] of rows) {
+        const row = document.createElement('div');
+        row.className = 'pc-row';
+        const t = document.createElement('dt'); t.textContent = dt;
+        const d = document.createElement('dd'); d.textContent = dd;
+        row.append(t, d);
+        outBox.appendChild(row);
+      }
+      setSticky(`Bertingkat ${pcts.map((p) => fmtPct(p)).join(' lalu ')}: ${fmt(start)} → ${fmt(result.final)}`,
+        `${fmt(start)} dengan langkah ${pcts.map((p) => fmtPct(p)).join(', ')} = ${fmt(result.final)} (efek total ${result.effectivePct === null ? '—' : fmtPct(result.effectivePct)})`);
+    }
+
+    const renderers: Record<string, () => void> = {
+      of: renderOf, what: renderWhat, change: renderChange,
+      apply: renderApply, compare: renderCompare, ratio: renderRatio, compound: renderCompound,
+    };
+    function render() { renderers[mode](); }
+
+    // Tab mode
+    $$('[data-pc-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mode = btn.dataset.pcTab!;
+        $$('[data-pc-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        $$('[data-pc-panel]').forEach((p) => { p.hidden = p.dataset.pcPanel !== mode; });
+        render();
+      });
+    });
+
+    // Pengikatan input per mode
+    const bind = (sel: string, fn: () => void) => {
+      $<HTMLInputElement>(`[data-pc="${sel}"]`).addEventListener('input', fn);
+    };
+    bind('of-pct', () => { ofLast = 'pct'; renderOf(); });
+    bind('of-base', () => { ofLast = 'base'; renderOf(); });
+    bind('of-result', () => { ofLast = 'result'; renderOf(); });
+    bind('what-part', () => { whatLast = 'part'; renderWhat(); });
+    bind('what-whole', () => { whatLast = 'whole'; renderWhat(); });
+    bind('what-result', () => { whatLast = 'result'; renderWhat(); });
+    bind('ch-from', renderChange);
+    bind('ch-to', renderChange);
+    bind('ap-start', renderApply);
+    bind('ap-pct', renderApply);
+    bind('cmp-a', renderCompare);
+    bind('cmp-b', renderCompare);
+    bind('rt-a', renderRatio);
+    bind('rt-b', renderRatio);
+    bind('rt-c', renderRatio);
+    bind('rt-total', renderRatio);
+    bind('cp-start', renderCompound);
+
+    $$('[data-pc-apply-mode] .ts-seg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        applyMode = b.dataset.applymode as 'apply' | 'recover';
+        $$('[data-pc-apply-mode] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        $('[data-pc="ap-start"]').setAttribute('aria-label', applyMode === 'apply' ? 'Nilai awal' : 'Nilai akhir');
+        renderApply();
+      });
+    });
+    $$('[data-pc-apply-dir] .ts-seg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        applyDir = b.dataset.applydir as 'up' | 'down';
+        $$('[data-pc-apply-dir] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        renderApply();
+      });
+    });
+
+    const stepsBox = $('[data-pc-cp-steps]');
+    stepsBox.append(cpRow('-20'), cpRow('-10'));
+    $('[data-pc-cp-add]').addEventListener('click', () => {
+      stepsBox.appendChild(cpRow('5'));
+      renderCompound();
+    });
+
+    $('[data-pc-copy]').addEventListener('click', async (ev) => {
+      if (!copyText) return;
+      const btn = ev.currentTarget as HTMLButtonElement;
+      try { await navigator.clipboard.writeText(copyText); btn.textContent = 'Tersalin ✓'; }
+      catch { btn.textContent = 'Gagal menyalin'; }
+      window.setTimeout(() => { btn.textContent = 'Salin hasil'; }, 1600);
+    });
+
+    render();
+  }
+
+  initPercent();
+  document.addEventListener('astro:page-load', initPercent);
+</script>

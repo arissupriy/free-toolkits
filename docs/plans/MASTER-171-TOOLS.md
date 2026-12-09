@@ -256,20 +256,26 @@ Seluruh 12 tool selesai dibangun & terverifikasi (sprint NET-1..NET-7,
 | 123 | .gitignore Generator | JS | selesai |
 | 124 | Robots.txt & Sitemap.xml Generator | JS | selesai |
 
-## 9. Matematika, Statistik & Konversi (125-134)
+## 9. Matematika, Statistik & Konversi (125-134) — SELESAI
+
+Seluruh 10 tool selesai dibangun & terverifikasi (sprint MAT-1..MAT-7, 2026-12-09): registry 163 tool, sitemap 175 loc, build 176 halaman.
+
+> Konsep production-grade: `docs/concepts/kategori-9/spec.md` (riset 9 Des 2026, tanpa asumsi). Keputusan engine hasil probe nyata: **10/10 JS, tanpa modul Wasm baru, tanpa dependensi eksternal baru** — kelima tebakan TinyGo gugur oleh probe (#125 194.915 B/65.272 B Brotli vs parser tangan 1.256 B/535 B; #126 242.736/60.332; #127 250.183/64.373; #128 375.787/105.652; #129 200.400/66.358; delta 09-05). Mesin bersama: `math-pipeline` (parser ekspresi recursive-descent #125; inti BigInt/pecahan eksak #126/#127/#128; statistik #129; kalender days-from-civil #132; acak tak-bias WebCrypto #134) + chunk bersama 29.253 B/8.139 B Brotli, chunk tool terbesar #128 17.280 B/5.410 B (adendum MAT-7 menutup U1). `expr-eval` BAN KERAS (CVE-2025-12735 + CVE-2025-13204, keduanya CVSS 9.8) dan `mathjs` ditolak (delta 09-07); `eval()`/`new Function`/`Math.random` 0 di seluruh kode kategori.
+> Delta adaptasi: `docs/plans/09-mathematics-statistics-conversion.md` · Rencana: `tasks/plan-math.md` + `tasks/todo-math.md` (7 sprint MAT-1..7, 39 item). Dataset libur #132 DIBEKUKAN dari verifikasi PDF SKB resmi (adendum MAT-5, menutup U4): SKB 1497/2/5 Tahun 2025 (17 nasional + 8 cuti bersama) dan SKB 1205/3/2 Tahun 2026 (18 + 8), 51 tanggal cocok hari tercetak lampiran, berlabel provenans lengkap di UI. Metode kuartil #129 selalu BERLABEL (Type 7 default + Type 6/Tukey/Moore–McCabe dapat dipilih; box plot bergerak mengikuti metode). Koreksi MAT-2: daftar fungsi spek dienumerasi 19 fungsi bernama + faktorial postfix — bukan "20 fungsi" seperti tertulis awal di spek/delta (kekeliruan hitung spek, dikoreksi di adendum MAT-7); tidak ada fungsi yang hilang. Keputusan delta 09-21: pola acak #70 TIDAK dibagikan ke #134 (kontrak `randomIndex` #70 satu-byte max ≤256 tak melayani rentang arbitrer; #70 tidak diubah). Status akhir register UNVERIFIED U1–U10: adendum MAT-7 di plan 09 (U1/U4/U8 tertutup bukti; U5/U6/U9 tertutup keputusan tercatat; U2/U3/U7/U10 terbawa sebagai jalur tidak diambil).
+> Penundaan kategori ini: **mode desimal decimal.js #125 DITUNDA** (keputusan pemilik §7.1 konsep/delta 09-08 — v1 float64 dengan label jujur "≈ floating-point IEEE 754"); mode komplemen dua #126, konvensi 30/360 #132, dan besaran percepatan & torsi #131 TIDAK masuk v1 dan dinyatakan sebagai belum tercakup di halaman toolnya.
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 125 | Scientific & Expression Calculator | TinyGo | plan |
-| 126 | Number Base Converter | TinyGo | plan |
-| 127 | IEEE 754 Floating-Point Visualizer | TinyGo | plan |
-| 128 | Matrix Calculator | TinyGo | plan |
-| 129 | Descriptive Statistics Calculator | TinyGo | plan |
-| 130 | Percentage, Change & Ratio Calculator | JS | plan |
-| 131 | Unit Converter Lengkap | JS | plan |
-| 132 | Date Difference, Working Days & Age Calculator | JS | plan |
-| 133 | Roman Numeral Converter | JS | plan |
-| 134 | Random Number, Dice, Coin & Weighted Wheel Picker | JS | plan |
+| 125 | Scientific & Expression Calculator | JS | selesai |
+| 126 | Number Base Converter | JS | selesai |
+| 127 | IEEE 754 Floating-Point Visualizer | JS | selesai |
+| 128 | Matrix Calculator | JS | selesai |
+| 129 | Descriptive Statistics Calculator | JS | selesai |
+| 130 | Percentage, Change & Ratio Calculator | JS | selesai |
+| 131 | Unit Converter Lengkap | JS | selesai |
+| 132 | Date Difference, Working Days & Age Calculator | JS | selesai |
+| 133 | Roman Numeral Converter | JS | selesai |
+| 134 | Random Number, Dice, Coin & Weighted Wheel Picker | JS | selesai |
 
 ## 10. Keuangan, Bisnis & Produktivitas (135-142)
 

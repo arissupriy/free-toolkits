@@ -1,0 +1,518 @@
+---
+// #132 Date Difference, Working Days & Age Calculator (MAT-5, konsep
+// §2 #132, delta 09-10). Aritmetika kalender komponen Y/M/D via
+// days-from-civil — TIDAK PERNAH milidetik lokal (Jebakan 16). Tiga
+// sub-tool berkontrak terpisah + tambah/kurang: Selisih (rincian
+// tahun/bulan/hari metode PINJAM yang dinyatakan; saklar inklusif/
+// eksklusif ujung berlabel), Hari Kerja (akhir pekan dapat dipilih;
+// dataset SKB terverifikasi PDF resmi — saklar berlabel provenans
+// lengkap; cuti bersama saklar TERPISAH; libur kustom kelas satu),
+// Usia (aturan 29 Feb = 1 Maret BERLABEL — keputusan produk §7.4).
+// Strip kalender terarsir menggambar rentang yang sedang dihitung.
+import ResultStatus from '../network/ResultStatus.astro';
+
+const WEEKDAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+---
+
+<div data-file-tool="date-difference-calculator">
+  <!-- Rentang bersama untuk Selisih & Hari Kerja -->
+  <div class="dd-range">
+    <div class="dd-field">
+      <label class="net-ipfield-label" for="dd-start">Tanggal mulai</label>
+      <input id="dd-start" type="date" class="dd-date" data-dd-start value="2026-03-20" />
+      <div class="dd-steps" role="group" aria-label="Geser tanggal mulai">
+        <button type="button" class="dd-step" data-step-target="start" data-step-days="-1">−1 hari</button>
+        <button type="button" class="dd-step" data-step-target="start" data-step-days="1">+1 hari</button>
+        <button type="button" class="dd-step" data-step-target="start" data-step-months="-1">−1 bulan</button>
+        <button type="button" class="dd-step" data-step-target="start" data-step-months="1">+1 bulan</button>
+      </div>
+    </div>
+    <button type="button" class="uc-swap" data-dd-swap aria-label="Tukar tanggal mulai dan akhir">⇄</button>
+    <div class="dd-field">
+      <label class="net-ipfield-label" for="dd-end">Tanggal akhir</label>
+      <input id="dd-end" type="date" class="dd-date" data-dd-end value="2026-03-24" />
+      <div class="dd-steps" role="group" aria-label="Geser tanggal akhir">
+        <button type="button" class="dd-step" data-step-target="end" data-step-days="-1">−1 hari</button>
+        <button type="button" class="dd-step" data-step-target="end" data-step-days="1">+1 hari</button>
+        <button type="button" class="dd-step" data-step-target="end" data-step-months="-1">−1 bulan</button>
+        <button type="button" class="dd-step" data-step-target="end" data-step-months="1">+1 bulan</button>
+      </div>
+    </div>
+  </div>
+  <p class="pc-note" data-dd-range-note aria-live="polite"></p>
+
+  <!-- Strip kalender terarsir -->
+  <section aria-label="Strip kalender rentang">
+    <div class="dd-strip" data-dd-strip></div>
+    <div class="dd-legend">
+      <span><i class="dd-swatch dd-k-work"></i> Hari kerja</span>
+      <span><i class="dd-swatch dd-k-weekend"></i> Akhir pekan</span>
+      <span><i class="dd-swatch dd-k-dataset"></i> Libur dataset SKB</span>
+      <span><i class="dd-swatch dd-k-cuti"></i> Cuti bersama</span>
+      <span><i class="dd-swatch dd-k-custom"></i> Libur kustom</span>
+    </div>
+    <p class="pc-note" data-dd-strip-note></p>
+  </section>
+
+  <div class="ts-seg dd-tabs" role="group" aria-label="Sub-tool tanggal" data-dd-tabs>
+    <button type="button" class="ts-seg-btn" data-dd-tab="diff" aria-pressed="true">Selisih</button>
+    <button type="button" class="ts-seg-btn" data-dd-tab="work" aria-pressed="false">Hari Kerja</button>
+    <button type="button" class="ts-seg-btn" data-dd-tab="add" aria-pressed="false">Tambah / Kurang</button>
+    <button type="button" class="ts-seg-btn" data-dd-tab="age" aria-pressed="false">Usia</button>
+  </div>
+
+  <!-- SELISIH -->
+  <section class="rn-card" data-dd-panel="diff" aria-label="Selisih tanggal">
+    <button type="button" class="dd-toggle" data-dd-inclusive aria-pressed="false">
+      Hitung tanggal akhir (inklusif): <strong data-dd-inclusive-state>mati</strong>
+      <span class="rn-vinculum-note">Eksklusif (bawaan): selisih murni akhir − awal. Inklusif menghitung kedua ujung — total selalu tepat <em>satu hari lebih banyak</em>. Pilih sesuai pertanyaanmu; keduanya sah.</span>
+    </button>
+    <div class="dd-bigstats">
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-total>0</span><span class="dd-bigstat-label">total hari kalender</span></div>
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-ymd>—</span><span class="dd-bigstat-label">rincian tahun · bulan · hari</span></div>
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-weeks>—</span><span class="dd-bigstat-label">dalam minggu</span></div>
+    </div>
+    <p class="pc-note">Rincian memakai <strong>metode pinjam</strong> (dinyatakan): kurangi komponen tahun/bulan/hari;
+      hari negatif meminjam panjang nyata bulan sebelumnya, bulan negatif meminjam 12 dari tahun.
+      Konvensi finansial 30/360 <strong>bukan</strong> bagian tool ini di v1.</p>
+  </section>
+
+  <!-- HARI KERJA -->
+  <section class="rn-card" data-dd-panel="work" aria-label="Hari kerja" hidden>
+    <p class="net-ipfield-label">Akhir pekan</p>
+    <div class="ts-seg ts-seg-3" role="group" aria-label="Pola akhir pekan" data-dd-weekend-mode>
+      <button type="button" class="ts-seg-btn" data-wmode="sat-sun" aria-pressed="true">Sabtu–Minggu</button>
+      <button type="button" class="ts-seg-btn" data-wmode="fri-sat" aria-pressed="false">Jumat–Sabtu</button>
+      <button type="button" class="ts-seg-btn" data-wmode="custom" aria-pressed="false">Kustom</button>
+    </div>
+    <div class="dd-weekcustom" data-dd-weekcustom hidden>
+      {WEEKDAY_NAMES.map((n, i) => (
+        <button type="button" class="dd-daychip" data-dd-day={i} aria-pressed={i === 0 || i === 6 ? 'true' : 'false'}>{n.slice(0, 3)}</button>
+      ))}
+    </div>
+
+    <button type="button" class="dd-toggle" data-dd-dataset aria-pressed="true">
+      Dataset libur Indonesia: <strong>aktif</strong>
+      <span class="rn-vinculum-note" data-dd-prov></span>
+    </button>
+    <button type="button" class="dd-toggle" data-dd-cuti aria-pressed="false">
+      Cuti bersama ikut dihitung: <strong data-dd-cuti-state>mati</strong>
+      <span class="rn-vinculum-note">Saklar TERPISAH dari libur nasional — cuti bersama bersifat fakultatif bagi swasta dan memotong cuti tahunan; banyak kantor tidak menganggapnya hari libur kerja.</span>
+    </button>
+    <p class="pc-msg" data-dd-cover-note aria-live="polite"></p>
+
+    <p class="net-ipfield-label">Libur kustom (fitur kelas satu — selalu tersedia, dataset atau bukan)</p>
+    <div class="dd-custom-add">
+      <input type="date" class="dd-date" data-dd-custom-date aria-label="Tanggal libur kustom" />
+      <button type="button" class="pc-btn" data-dd-custom-add>Tambah tanggal</button>
+    </div>
+    <label class="net-ipfield-label" for="dd-custom-paste">atau tempel daftar (satu tanggal per baris, format YYYY-MM-DD)</label>
+    <textarea id="dd-custom-paste" class="dd-paste" data-dd-custom-paste rows="3" placeholder={'2026-12-28\n2026-12-29'}></textarea>
+    <button type="button" class="pc-btn" data-dd-custom-paste-btn>Tambahkan daftar</button>
+    <div class="dd-custom-list" data-dd-custom-list></div>
+
+    <div class="dd-bigstats">
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-working>0</span><span class="dd-bigstat-label">hari kerja</span></div>
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-nonworking>0</span><span class="dd-bigstat-label">hari non-kerja</span></div>
+    </div>
+    <dl class="pc-rows">
+      <div class="pc-row"><dt>Total hari (inklusif kedua ujung)</dt><dd data-dd-w-total>—</dd></div>
+      <div class="pc-row"><dt>Akhir pekan</dt><dd data-dd-w-weekend>—</dd></div>
+      <div class="pc-row"><dt>Libur nasional dataset</dt><dd data-dd-w-dataset>—</dd></div>
+      <div class="pc-row"><dt>Cuti bersama dataset</dt><dd data-dd-w-cuti>—</dd></div>
+      <div class="pc-row"><dt>Libur kustom</dt><dd data-dd-w-custom>—</dd></div>
+    </dl>
+  </section>
+
+  <!-- TAMBAH / KURANG -->
+  <section class="rn-card" data-dd-panel="add" aria-label="Tambah kurang tanggal" hidden>
+    <label class="net-ipfield-label" for="dd-add-base">Tanggal dasar</label>
+    <input id="dd-add-base" type="date" class="dd-date" data-dd-add-base value="2026-01-31" />
+    <div class="dd-addrow">
+      <div class="ts-seg ts-seg-2" role="group" aria-label="Arah" data-dd-add-dir>
+        <button type="button" class="ts-seg-btn" data-adir="1" aria-pressed="true">Tambah</button>
+        <button type="button" class="ts-seg-btn" data-adir="-1" aria-pressed="false">Kurang</button>
+      </div>
+      <input class="uc-big-input dd-addnum" data-dd-add-amount inputmode="numeric" value="1" aria-label="Jumlah" />
+      <div class="ts-seg ts-seg-4" role="group" aria-label="Satuan" data-dd-add-unit>
+        <button type="button" class="ts-seg-btn" data-aunit="days" aria-pressed="false">Hari</button>
+        <button type="button" class="ts-seg-btn" data-aunit="weeks" aria-pressed="false">Minggu</button>
+        <button type="button" class="ts-seg-btn" data-aunit="months" aria-pressed="true">Bulan</button>
+        <button type="button" class="ts-seg-btn" data-aunit="years" aria-pressed="false">Tahun</button>
+      </div>
+    </div>
+    <div data-dd-add-status><ResultStatus /></div>
+    <p class="pc-note">Aturan clamping (dinyatakan): menambah bulan/tahun menjepit hari ke akhir bulan tujuan —
+      31 Januari + 1 bulan = 28/29 Februari, bukan 3 Maret.</p>
+  </section>
+
+  <!-- USIA -->
+  <section class="rn-card" data-dd-panel="age" aria-label="Kalkulator usia" hidden>
+    <div class="dd-range">
+      <div class="dd-field">
+        <label class="net-ipfield-label" for="dd-birth">Tanggal lahir</label>
+        <input id="dd-birth" type="date" class="dd-date" data-dd-birth value="2000-02-29" />
+      </div>
+      <div class="dd-field">
+        <label class="net-ipfield-label" for="dd-ref">Tanggal acuan</label>
+        <input id="dd-ref" type="date" class="dd-date" data-dd-ref />
+      </div>
+    </div>
+    <div class="dd-bigstats">
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-age-ymd>—</span><span class="dd-bigstat-label">usia eksak (th · bl · hr)</span></div>
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-age-days>0</span><span class="dd-bigstat-label">total hari hidup</span></div>
+      <div class="dd-bigstat"><span class="dd-bigstat-num" data-dd-age-next>—</span><span class="dd-bigstat-label">ulang tahun berikutnya</span></div>
+    </div>
+    <div class="dd-timeline"><div class="dd-timeline-fill" data-dd-age-progress></div></div>
+    <p class="pc-note" data-dd-age-note aria-live="polite"></p>
+    <p class="pc-note"><strong>Aturan tool (berlabel):</strong> kelahiran 29 Februari dianggap berulang tahun pada
+      <strong>1 Maret</strong> di tahun non-kabisat. Ini keputusan produk tool ini — bukan klaim hukum yurisdiksi mana pun.</p>
+    <div data-dd-age-status><ResultStatus /></div>
+  </section>
+
+  <div class="pc-sticky" data-dd-sticky>
+    <span class="pc-sticky-text" data-dd-sticky-text aria-live="polite">—</span>
+    <button type="button" class="pc-copy" data-dd-copy>Salin ringkasan</button>
+  </div>
+
+  <p class="gg-note">Semua hitungan berasal dari komponen kalender (algoritme days-from-civil) — tidak pernah dari
+    milidetik lokal dibagi 86.400.000, jadi selisih melintasi transisi DST tetap bulat. Tool ini sengaja bebas
+    zona waktu dan jam: tanggal adalah tanggal. Untuk epoch/timestamp lihat <a href="/tools/unix-timestamp-converter/">#115</a>;
+    untuk pemetaan jam antar zona lihat <a href="/tools/timezone-converter/">#116</a>.</p>
+</div>
+
+<script>
+  import {
+    parseISO, toISO, addDays, addMonths, addYears, diffDays, diffYMD, weekday,
+    ageOn, countWorkingDays, todayCivil, holidaySet, holidayName,
+    holidayProvenanceLabel, HOLIDAY_COVERED_YEARS,
+    type CivilDate,
+  } from '../../lib/math-pipeline/index.ts';
+
+  const WEEKDAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function initDateDiff() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="date-difference-calculator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    const startIn = $<HTMLInputElement>('[data-dd-start]');
+    const endIn = $<HTMLInputElement>('[data-dd-end]');
+    const national = holidaySet('national');
+    const cuti = holidaySet('cutiBersama');
+    const custom = new Set<string>();
+
+    let inclusive = false;
+    let weekendMode: 'sat-sun' | 'fri-sat' | 'custom' = 'sat-sun';
+    let datasetOn = true;
+    let cutiOn = false;
+    let copyText = '';
+
+    $('[data-dd-prov]').textContent = holidayProvenanceLabel();
+    $<HTMLInputElement>('[data-dd-ref]').value = toISO(todayCivil());
+
+    function weekendSet(): Set<number> {
+      if (weekendMode === 'sat-sun') return new Set([0, 6]);
+      if (weekendMode === 'fri-sat') return new Set([5, 6]);
+      return new Set($$('[data-dd-day]').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => Number(b.dataset.ddDay)));
+    }
+
+    function animateNum(el: HTMLElement, to: number) {
+      const from = Number(el.dataset.v ?? '0');
+      el.dataset.v = String(to);
+      if (reduced() || from === to) { el.textContent = to.toLocaleString('id-ID'); return; }
+      const t0 = performance.now();
+      const tick = (t: number) => {
+        const p = Math.min(1, (t - t0) / 450);
+        el.textContent = Math.round(from + (to - from) * p).toLocaleString('id-ID');
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    function fmtDate(c: CivilDate): string {
+      return `${WEEKDAY_NAMES[weekday(c)]}, ${c.d} ${MONTH_NAMES[c.m - 1]} ${c.y}`;
+    }
+
+    function range(): [CivilDate, CivilDate] | null {
+      const a = parseISO(startIn.value); const b = parseISO(endIn.value);
+      if (!a || !b) return null;
+      return diffDays(a, b) < 0 ? [b, a] : [a, b];
+    }
+
+    function breakdown() {
+      const r = range();
+      if (!r) return null;
+      return countWorkingDays(r[0], r[1], {
+        weekend: weekendSet(), datasetNational: national, datasetCuti: cuti,
+        includeDataset: datasetOn, includeCutiBersama: cutiOn, custom,
+      });
+    }
+
+    function renderStrip(bd: ReturnType<typeof breakdown>, s: CivilDate, e: CivilDate) {
+      const strip = $('[data-dd-strip]');
+      strip.innerHTML = '';
+      const total = diffDays(s, e) + 1;
+      const cap = 372;
+      const shown = Math.min(total, cap);
+      let cur: CivilDate | null = null;
+      let monthBox: HTMLElement | null = null;
+      let grid: HTMLElement | null = null;
+      for (let i = 0; i < shown; i++) {
+        const day = addDays(s, i);
+        if (!cur || day.m !== cur.m || day.y !== cur.y) {
+          cur = day;
+          monthBox = document.createElement('div');
+          monthBox.className = 'dd-month';
+          const title = document.createElement('p');
+          title.className = 'dd-month-title';
+          title.textContent = `${MONTH_NAMES[day.m - 1]} ${day.y}`;
+          grid = document.createElement('div');
+          grid.className = 'dd-month-grid';
+          // sel kosong penyejajar kolom hari (Senin = kolom 0) dari
+          // hari pertama yang digambar pada kotak bulan ini
+          const lead = (weekday(day) + 6) % 7;
+          for (let k = 0; k < lead; k++) { const sp = document.createElement('span'); sp.className = 'dd-cell dd-cell-pad'; grid.appendChild(sp); }
+          monthBox.append(title, grid);
+          strip.appendChild(monthBox);
+        }
+        const cell = document.createElement('span');
+        const kind = bd ? bd.kinds[i] : 'work';
+        cell.className = `dd-cell dd-k-${kind}`;
+        cell.textContent = String(day.d);
+        const iso = toISO(day);
+        const holName = kind === 'dataset' || kind === 'cuti' ? holidayName(iso) : kind === 'custom' ? 'Libur kustom' : null;
+        cell.title = `${fmtDate(day)}${holName ? ` — ${holName}` : ''}`;
+        grid!.appendChild(cell);
+      }
+      $('[data-dd-strip-note]').textContent = total > cap
+        ? `Strip menampilkan ${cap} hari pertama dari ${total.toLocaleString('id-ID')} hari (batas tampilan, dinyatakan) — hitungan di bawah tetap atas seluruh rentang.`
+        : '';
+    }
+
+    function render() {
+      const a = parseISO(startIn.value); const b = parseISO(endIn.value);
+      const note = $('[data-dd-range-note]');
+      if (!a || !b) { note.textContent = 'Pilih tanggal yang valid di kedua ujung.'; return; }
+      const r = range()!;
+      const [s, e] = r;
+      const rawDiff = diffDays(a, b);
+      note.textContent = `${fmtDate(a)} → ${fmtDate(b)}${rawDiff < 0 ? ' (urutan dibalik untuk hitungan)' : ''}`;
+      const bd = breakdown()!;
+
+      // Selisih
+      const total = inclusive ? rawDiff + (rawDiff >= 0 ? 1 : -1) : rawDiff;
+      animateNum($('[data-dd-total]'), Math.abs(total));
+      const ymd = diffYMD(a, b);
+      $('[data-dd-ymd]').textContent = `${ymd.years} th · ${ymd.months} bl · ${ymd.days} hr${ymd.negative ? ' (mundur)' : ''}`;
+      const absDays = Math.abs(rawDiff);
+      $('[data-dd-weeks]').textContent = `${Math.floor(absDays / 7)} minggu ${absDays % 7} hari`;
+
+      // Hari kerja
+      animateNum($('[data-dd-working]'), bd.workingDays);
+      animateNum($('[data-dd-nonworking]'), bd.totalDays - bd.workingDays);
+      $('[data-dd-w-total]').textContent = bd.totalDays.toLocaleString('id-ID');
+      $('[data-dd-w-weekend]').textContent = bd.weekendDays.toLocaleString('id-ID');
+      $('[data-dd-w-dataset]').textContent = datasetOn ? bd.datasetNationalDays.toLocaleString('id-ID') : 'dataset mati';
+      $('[data-dd-w-cuti]').textContent = datasetOn && cutiOn ? bd.datasetCutiDays.toLocaleString('id-ID') : 'saklar mati';
+      $('[data-dd-w-custom]').textContent = bd.customDays.toLocaleString('id-ID');
+
+      // Cakupan dataset
+      const cover = $('[data-dd-cover-note]');
+      if (datasetOn) {
+        const years: number[] = [];
+        for (let d = s; diffDays(d, e) >= 0; d = { y: d.y + 1, m: 1, d: 1 }) { years.push(d.y); if (d.y >= e.y) break; }
+        const outside = [...new Set(years)].filter((y) => !HOLIDAY_COVERED_YEARS.includes(y));
+        cover.textContent = outside.length
+          ? `Dataset libur tidak mencakup tahun ${outside.join(', ')} — untuk tahun itu hanya akhir pekan + libur kustom yang dikecualikan.`
+          : '';
+      } else cover.textContent = '';
+
+      renderStrip(bd, s, e);
+      const sticky = `${fmtDate(s)} → ${fmtDate(e)}: ${bd.totalDays} hari kalender · ${bd.workingDays} hari kerja`;
+      $('[data-dd-sticky-text]').textContent = sticky;
+      copyText = sticky;
+    }
+
+    // Stepper tanggal (alternatif non-drag, ≥44px)
+    $$('[data-step-target]').forEach((btn) => btn.addEventListener('click', () => {
+      const input = btn.dataset.stepTarget === 'start' ? startIn : endIn;
+      const c = parseISO(input.value);
+      if (!c) return;
+      const next = btn.dataset.stepDays ? addDays(c, Number(btn.dataset.stepDays)) : addMonths(c, Number(btn.dataset.stepMonths));
+      input.value = toISO(next);
+      render();
+    }));
+    $('[data-dd-swap]').addEventListener('click', () => {
+      const t = startIn.value; startIn.value = endIn.value; endIn.value = t;
+      render();
+    });
+    startIn.addEventListener('input', render);
+    endIn.addEventListener('input', render);
+
+    // Tab
+    $$('[data-dd-tabs] .ts-seg-btn').forEach((b) => b.addEventListener('click', () => {
+      const tab = b.dataset.ddTab!;
+      $$('[data-dd-tabs] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $$('[data-dd-panel]').forEach((p) => (p.hidden = p.dataset.ddPanel !== tab));
+    }));
+
+    // Inklusif
+    const inclBtn = $<HTMLButtonElement>('[data-dd-inclusive]');
+    inclBtn.addEventListener('click', () => {
+      inclusive = !inclusive;
+      inclBtn.setAttribute('aria-pressed', String(inclusive));
+      $('[data-dd-inclusive-state]').textContent = inclusive ? 'AKTIF (kedua ujung dihitung)' : 'mati';
+      render();
+    });
+
+    // Akhir pekan
+    $$('[data-dd-weekend-mode] .ts-seg-btn').forEach((b) => b.addEventListener('click', () => {
+      weekendMode = b.dataset.wmode as typeof weekendMode;
+      $$('[data-dd-weekend-mode] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $('[data-dd-weekcustom]').hidden = weekendMode !== 'custom';
+      render();
+    }));
+    $$('[data-dd-day]').forEach((b) => b.addEventListener('click', () => {
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      render();
+    }));
+
+    // Dataset + cuti bersama (saklar terpisah)
+    const dsBtn = $<HTMLButtonElement>('[data-dd-dataset]');
+    dsBtn.addEventListener('click', () => {
+      datasetOn = !datasetOn;
+      dsBtn.setAttribute('aria-pressed', String(datasetOn));
+      dsBtn.querySelector('strong')!.textContent = datasetOn ? 'aktif' : 'mati';
+      render();
+    });
+    const cutiBtn = $<HTMLButtonElement>('[data-dd-cuti]');
+    cutiBtn.addEventListener('click', () => {
+      cutiOn = !cutiOn;
+      cutiBtn.setAttribute('aria-pressed', String(cutiOn));
+      $('[data-dd-cuti-state]').textContent = cutiOn ? 'AKTIF' : 'mati';
+      render();
+    });
+
+    // Libur kustom
+    function renderCustomList() {
+      const box = $('[data-dd-custom-list]');
+      box.innerHTML = '';
+      for (const iso of [...custom].sort()) {
+        const chip = document.createElement('span');
+        chip.className = 'dd-custom-chip';
+        const c = parseISO(iso)!;
+        const label = document.createElement('span');
+        label.textContent = `${iso} (${WEEKDAY_NAMES[weekday(c)]})`;
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'dd-custom-x';
+        x.textContent = '×';
+        x.setAttribute('aria-label', `Hapus libur kustom ${iso}`);
+        x.addEventListener('click', () => { custom.delete(iso); renderCustomList(); render(); });
+        chip.append(label, x);
+        box.appendChild(chip);
+      }
+    }
+    $('[data-dd-custom-add]').addEventListener('click', () => {
+      const v = $<HTMLInputElement>('[data-dd-custom-date]').value;
+      if (parseISO(v)) { custom.add(v); renderCustomList(); render(); }
+    });
+    $('[data-dd-custom-paste-btn]').addEventListener('click', () => {
+      const text = $<HTMLTextAreaElement>('[data-dd-custom-paste]').value;
+      for (const line of text.split(/\r?\n/)) {
+        const t = line.trim();
+        if (t && parseISO(t)) custom.add(t);
+      }
+      renderCustomList();
+      render();
+    });
+
+    // Tambah / Kurang
+    let addDir = 1; let addUnit = 'months';
+    function renderAdd() {
+      const base = parseISO($<HTMLInputElement>('[data-dd-add-base]').value);
+      const amountRaw = $<HTMLInputElement>('[data-dd-add-amount]').value.trim();
+      const amount = amountRaw === '' ? NaN : Number(amountRaw);
+      const status = $('[data-dd-add-status]');
+      const box = status.querySelector<HTMLElement>('[data-status]')!;
+      if (!base || !Number.isFinite(amount) || amount < 0) {
+        box.hidden = true;
+        return;
+      }
+      const n = Math.trunc(amount) * addDir;
+      const result = addUnit === 'days' ? addDays(base, n)
+        : addUnit === 'weeks' ? addDays(base, n * 7)
+        : addUnit === 'months' ? addMonths(base, n)
+        : addYears(base, n);
+      box.hidden = false;
+      box.dataset.state = 'ok';
+      status.querySelector('[data-status-title]')!.textContent = `${fmtDate(base)} ${addDir > 0 ? '+' : '−'} ${Math.trunc(amount)} ${{ days: 'hari', weeks: 'minggu', months: 'bulan', years: 'tahun' }[addUnit]} = ${fmtDate(result)}`;
+      status.querySelector('[data-status-reason]')!.textContent = `Hasil: ${toISO(result)} · ${diffDays(base, result)} hari kalender dari tanggal dasar.`;
+    }
+    $$('[data-dd-add-dir] .ts-seg-btn').forEach((b) => b.addEventListener('click', () => {
+      addDir = Number(b.dataset.adir);
+      $$('[data-dd-add-dir] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      renderAdd();
+    }));
+    $$('[data-dd-add-unit] .ts-seg-btn').forEach((b) => b.addEventListener('click', () => {
+      addUnit = b.dataset.aunit!;
+      $$('[data-dd-add-unit] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      renderAdd();
+    }));
+    $<HTMLInputElement>('[data-dd-add-base]').addEventListener('input', renderAdd);
+    $<HTMLInputElement>('[data-dd-add-amount]').addEventListener('input', renderAdd);
+
+    // Usia
+    function renderAge() {
+      const birth = parseISO($<HTMLInputElement>('[data-dd-birth]').value);
+      const ref = parseISO($<HTMLInputElement>('[data-dd-ref]').value);
+      const status = $('[data-dd-age-status]');
+      const box = status.querySelector<HTMLElement>('[data-status]')!;
+      if (!birth || !ref) { box.hidden = true; return; }
+      const age = ageOn(birth, ref);
+      if (!age) {
+        box.hidden = false;
+        box.dataset.state = 'error';
+        status.querySelector('[data-status-title]')!.textContent = 'Tanggal lahir setelah tanggal acuan';
+        status.querySelector('[data-status-reason]')!.textContent = 'Tukar kedua tanggal atau perbaiki tanggal lahirnya.';
+        return;
+      }
+      box.hidden = true;
+      $('[data-dd-age-ymd]').textContent = `${age.ymd.years} th · ${age.ymd.months} bl · ${age.ymd.days} hr`;
+      animateNum($('[data-dd-age-days]'), age.totalDays);
+      $('[data-dd-age-next]').textContent = age.daysToNextBirthday === 0
+        ? `hari ini — genap ${age.turningAge} tahun!`
+        : `${fmtDate(age.nextBirthday)} (${age.daysToNextBirthday} hari lagi, genap ${age.turningAge})`;
+      const yearStart = addYears(birth, age.ymd.years);
+      const yearEnd = addYears(birth, age.ymd.years + 1);
+      const pct = Math.min(100, Math.max(0, (diffDays(yearStart, ref) / Math.max(1, diffDays(yearStart, yearEnd))) * 100));
+      ($('[data-dd-age-progress]') as HTMLElement).style.width = `${pct}%`;
+      $('[data-dd-age-note]').textContent = age.feb29RuleApplied
+        ? 'Ulang tahun berikutnya jatuh 1 Maret karena tahun itu bukan kabisat — aturan tool untuk kelahiran 29 Februari (berlabel di bawah).'
+        : `Lahir pada ${fmtDate(birth)} (${toISO(birth)}). Garis waktu menunjukkan posisi tanggal acuan di tahun usia yang sedang berjalan.`;
+    }
+    $<HTMLInputElement>('[data-dd-birth]').addEventListener('input', renderAge);
+    $<HTMLInputElement>('[data-dd-ref]').addEventListener('input', renderAge);
+
+    $('[data-dd-copy]').addEventListener('click', async (ev) => {
+      if (!copyText) return;
+      const btn = ev.currentTarget as HTMLButtonElement;
+      try { await navigator.clipboard.writeText(copyText); btn.textContent = 'Tersalin ✓'; }
+      catch { btn.textContent = 'Gagal menyalin'; }
+      window.setTimeout(() => { btn.textContent = 'Salin ringkasan'; }, 1600);
+    });
+
+    render();
+    renderAdd();
+    renderAge();
+  }
+
+  initDateDiff();
+  document.addEventListener('astro:page-load', initDateDiff);
+</script>

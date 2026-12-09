@@ -1,0 +1,479 @@
+---
+// #128 Matrix Calculator (MAT-3, delta 09-12). Grid editor yang dapat
+// diketuk + pratinjau kompatibilitas dimensi SEBELUM menghitung +
+// mode langkah eliminasi (maju/mundur bertombol) + dua mode yang tak
+// pernah dicampur diam-diam: FLOAT (float64, partial pivoting,
+// toleransi singularitas relatif dinyatakan, hasil 10 digit
+// signifikan berlabel aproksimasi) dan EKSAK (pecahan BigInt p/q,
+// dibatasi 5×5 sebagai KEBIJAKAN TOOL tertulis). Matriks singular
+// adalah jawaban: "determinan 0 — matriks singular, tidak memiliki
+// invers". Input tempel teks kelas satu di semua platform.
+import ResultStatus from '../network/ResultStatus.astro';
+import PresetChips from '../design/PresetChips.astro';
+
+const presets = [
+  { label: 'Identitas 3×3', value: 'identity' },
+  { label: 'Singular [[1,2],[2,4]]', value: 'singular' },
+  { label: 'Matriks ajaib 3×3', value: 'magic' },
+  { label: 'Uji pivoting [[1e-20,1],[1,1]]', value: 'pivot' },
+];
+---
+
+<div data-file-tool="matrix-calculator">
+  <div class="mx-topbar">
+    <div>
+      <p class="net-ipfield-label" id="mx-mode-label">Mode aritmetika</p>
+      <div class="ts-seg mx-mode" role="group" aria-labelledby="mx-mode-label" data-mx-mode>
+        <button type="button" class="ts-seg-btn" data-mode="float" aria-pressed="true">Float (≤ 8×8)</button>
+        <button type="button" class="ts-seg-btn" data-mode="exact" aria-pressed="false">Eksak p/q (≤ 5×5)</button>
+      </div>
+    </div>
+    <p class="gg-note" data-mx-mode-note>
+      Mode float: aproksimasi floating-point, hasil ditampilkan dengan 10 digit signifikan (zero ekor
+      dipangkas). Batas 8×8 / 5×5 adalah <strong>kebijakan tool</strong> — bukan batas matematika atau platform.
+    </p>
+  </div>
+
+  <PresetChips label="Preset matriks A" items={presets} />
+
+  <div class="mx-editors">
+    <section class="mx-editor" aria-label="Matriks A">
+      <div class="mx-editor-head">
+        <h3 class="st-h">Matriks A</h3>
+        <div class="mx-stepper" data-mx-stepper="A"></div>
+      </div>
+      <div class="mx-grid-wrap"><div class="mx-grid" data-mx-grid="A"></div></div>
+      <details class="mx-paste">
+        <summary>Tempel teks ke A</summary>
+        <textarea class="mx-paste-input" data-mx-paste="A" rows="3" spellcheck="false" placeholder="1 2 3&#10;4 5 6"></textarea>
+        <button type="button" class="mx-btn" data-mx-load="A">Muat ke A</button>
+      </details>
+    </section>
+
+    <div class="mx-swap-row">
+      <button type="button" class="mx-btn" data-mx-swap>Tukar A ↔ B</button>
+    </div>
+
+    <section class="mx-editor" aria-label="Matriks B">
+      <div class="mx-editor-head">
+        <h3 class="st-h">Matriks B</h3>
+        <div class="mx-stepper" data-mx-stepper="B"></div>
+      </div>
+      <div class="mx-grid-wrap"><div class="mx-grid" data-mx-grid="B"></div></div>
+      <details class="mx-paste">
+        <summary>Tempel teks ke B</summary>
+        <textarea class="mx-paste-input" data-mx-paste="B" rows="3" spellcheck="false" placeholder="7 8&#10;9 10"></textarea>
+        <button type="button" class="mx-btn" data-mx-load="B">Muat ke B</button>
+      </details>
+    </section>
+  </div>
+
+  <p class="mx-dimprev" data-mx-dimprev aria-live="polite"></p>
+  <ResultStatus />
+
+  <div class="mx-oprack" role="group" aria-label="Operasi matriks">
+    <button type="button" class="mx-op" data-mx-op="add">A + B</button>
+    <button type="button" class="mx-op" data-mx-op="sub">A − B</button>
+    <button type="button" class="mx-op" data-mx-op="mul">A × B</button>
+    <button type="button" class="mx-op" data-mx-op="transpose">Aᵀ transpos</button>
+    <button type="button" class="mx-op" data-mx-op="det">det(A)</button>
+    <button type="button" class="mx-op" data-mx-op="inverse">A⁻¹ invers</button>
+    <button type="button" class="mx-op" data-mx-op="trace">tr(A) trace</button>
+    <span class="mx-scalar">
+      <label for="mx-scalar">k·A, k =</label>
+      <input id="mx-scalar" class="mx-scalar-input" data-mx-scalar value="2" inputmode="decimal" />
+      <button type="button" class="mx-op" data-mx-op="scalar">Hitung k·A</button>
+    </span>
+  </div>
+
+  <section class="mx-result" data-mx-result hidden aria-label="Hasil">
+    <div class="mx-result-head">
+      <h3 class="st-h" data-mx-result-title>Hasil</h3>
+      <span class="mx-badge" data-mx-result-badge></span>
+    </div>
+    <p class="mx-result-note" data-mx-result-note></p>
+    <div class="mx-grid-wrap"><div class="mx-grid mx-grid-result" data-mx-result-grid></div></div>
+    <p class="mx-scalar-result" data-mx-result-scalar></p>
+  </section>
+
+  <section class="mx-steps" data-mx-steps hidden aria-label="Mode langkah eliminasi">
+    <div class="mx-steps-head">
+      <h3 class="st-h">Mode langkah — eliminasi (partial pivoting)</h3>
+      <div class="mx-steps-nav">
+        <button type="button" class="mx-btn" data-mx-step-prev>◀ Langkah sebelumnya</button>
+        <span data-mx-step-pos aria-live="polite"></span>
+        <button type="button" class="mx-btn" data-mx-step-next>Langkah berikutnya ▶</button>
+      </div>
+    </div>
+    <p class="mx-step-title" data-mx-step-title></p>
+    <div class="mx-grid-wrap"><div class="mx-grid mx-grid-result" data-mx-step-grid></div></div>
+  </section>
+
+  <p class="gg-note">Singularitas dideteksi terhadap toleransi relatif 1e-10 × skala matriks (elemen
+    terbesar) — dinyatakan, bukan epsilon ajaib. Mode eksak memakai aritmetika rasional BigInt dan
+    <strong>tidak pernah</strong> jatuh diam-diam ke float; di luar 5×5 ia menolak dengan pesan dan
+    menawarkan mode float secara eksplisit. Residu invers (deviasi maksimum A·A⁻¹ dari I) ditampilkan
+    sebagai bukti kualitas hasil float.</p>
+</div>
+
+<script>
+  import {
+    MatrixError, Fraction, parseFraction, formatFloat,
+    addFloat, subFloat, multiplyFloat, transposeFloat, scalarFloat, traceFloat,
+    determinantFloat, inverseFloat,
+    addExact, subExact, multiplyExact, transposeExact, scalarExact, traceExact,
+    determinantExact, inverseExact, parseMatrixText, parseMatrixTextExact,
+    MAX_FLOAT_DIM, MAX_EXACT_DIM,
+    type NumMatrix, type FracMatrix, type ElimStep,
+  } from '../../lib/math-pipeline/index.ts';
+
+  type Mode = 'float' | 'exact';
+  type Op = 'add' | 'sub' | 'mul' | 'transpose' | 'det' | 'inverse' | 'trace' | 'scalar';
+  interface EditorState { rows: number; cols: number; vals: string[][] }
+
+  const blank = (rows: number, cols: number, fill: (i: number, j: number) => string): EditorState => ({
+    rows, cols,
+    vals: Array.from({ length: rows }, (_, i) => Array.from({ length: cols }, (_, j) => fill(i, j))),
+  });
+
+  function initMatrix() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="matrix-calculator"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    let mode: Mode = 'float';
+    let lastOp: Op = 'mul';
+    let steps: ElimStep[] = [];
+    let stepIdx = 0;
+    let stepAugCols = 0; // >0 → gambar garis pemisah sesudah kolom ini (matriks diperluas)
+
+    const A: EditorState = blank(3, 3, (i, j) => String([[2, 7, 6], [9, 5, 1], [4, 3, 8]][i][j]));
+    const B: EditorState = blank(3, 3, (i, j) => (i === j ? '1' : '0'));
+
+    const status = $('[data-status]');
+    const statusTitle = $('[data-status-title]');
+    const statusReason = $('[data-status-reason]');
+    const dimprev = $('[data-mx-dimprev]');
+    const resultBox = $('[data-mx-result]');
+    const stepsBox = $('[data-mx-steps]');
+
+    function showStatus(state: string, title: string, reason: string) {
+      status.hidden = false;
+      status.dataset.state = state;
+      statusTitle.textContent = title;
+      statusReason.textContent = reason;
+    }
+    function hideStatus() { status.hidden = true; }
+
+    function maxDim() { return mode === 'exact' ? MAX_EXACT_DIM : MAX_FLOAT_DIM; }
+
+    function renderStepper(which: 'A' | 'B', st: EditorState) {
+      const box = $(`[data-mx-stepper="${which}"]`);
+      box.innerHTML = `
+        <span class="mx-stepper-label">Baris</span>
+        <button type="button" class="mx-step-btn" data-step="${which}-rows--" aria-label="Kurangi baris ${which}">−</button>
+        <span class="mx-step-val">${st.rows}</span>
+        <button type="button" class="mx-step-btn" data-step="${which}-rows++" aria-label="Tambah baris ${which}">+</button>
+        <span class="mx-stepper-label">Kolom</span>
+        <button type="button" class="mx-step-btn" data-step="${which}-cols--" aria-label="Kurangi kolom ${which}">−</button>
+        <span class="mx-step-val">${st.cols}</span>
+        <button type="button" class="mx-step-btn" data-step="${which}-cols++" aria-label="Tambah kolom ${which}">+</button>`;
+      box.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [, dim, delta] = b.dataset.step!.match(/^([AB])-(rows|cols)(--|\+\+)$/)!.slice(1) as unknown as [string, string, string];
+          const d = delta === '++' ? 1 : -1;
+          resize(st, dim === 'rows' ? st.rows + d : st.rows, dim === 'cols' ? st.cols + d : st.cols);
+          renderEditor(which, st);
+          updateDimPreview();
+        });
+      });
+    }
+
+    function resize(st: EditorState, rows: number, cols: number) {
+      rows = Math.max(1, Math.min(maxDim(), rows));
+      cols = Math.max(1, Math.min(maxDim(), cols));
+      const next = blank(rows, cols, (i, j) => st.vals[i]?.[j] ?? '0');
+      st.rows = rows; st.cols = cols; st.vals = next.vals;
+    }
+
+    function renderEditor(which: 'A' | 'B', st: EditorState) {
+      renderStepper(which, st);
+      const grid = $(`[data-mx-grid="${which}"]`);
+      grid.style.gridTemplateColumns = `repeat(${st.cols}, minmax(52px, 1fr))`;
+      grid.innerHTML = '';
+      st.vals.forEach((rowArr, i) => rowArr.forEach((v, j) => {
+        const inp = document.createElement('input');
+        inp.className = 'mx-cell';
+        inp.value = v;
+        inp.inputMode = 'decimal';
+        inp.setAttribute('aria-label', `${which}${i + 1}${j + 1}`);
+        inp.addEventListener('input', () => { st.vals[i][j] = inp.value; updateDimPreview(); });
+        grid.appendChild(inp);
+      }));
+    }
+
+    function readFloat(st: EditorState): { m: NumMatrix; emptyCells: number } {
+      let emptyCells = 0;
+      const m = st.vals.map((rowArr, i) => rowArr.map((v, j) => {
+        if (v.trim() === '') { emptyCells++; return 0; }
+        const num = Number(v.replace(',', '.'));
+        if (!Number.isFinite(num)) throw new MatrixError('parse', `Sel ${i + 1},${j + 1} ("${v}") bukan angka.`);
+        return num;
+      }));
+      return { m, emptyCells };
+    }
+    function readExact(st: EditorState): FracMatrix {
+      return st.vals.map((rowArr, i) => rowArr.map((v, j) => {
+        const f = parseFraction(v.trim() === '' ? '0' : v);
+        if (!f) throw new MatrixError('parse', `Sel ${i + 1},${j + 1} ("${v}") bukan angka/pecahan yang sah untuk mode eksak.`);
+        return f;
+      }));
+    }
+
+    function dimsText(st: EditorState) { return `${st.rows}×${st.cols}`; }
+
+    function updateDimPreview() {
+      const op = lastOp;
+      let text = '', ok = true;
+      try {
+        if (op === 'add' || op === 'sub') {
+          const same = A.rows === B.rows && A.cols === B.cols;
+          text = same
+            ? `A ${dimsText(A)} ${op === 'add' ? '+' : '−'} B ${dimsText(B)} → ${dimsText(A)} ✓ dimensi cocok`
+            : `A ${dimsText(A)} ${op === 'add' ? '+' : '−'} B ${dimsText(B)} ✗ dimensi harus sama persis`;
+          ok = same;
+        } else if (op === 'mul') {
+          const fit = A.cols === B.rows;
+          text = fit
+            ? `A ${dimsText(A)} · B ${dimsText(B)} → ${A.rows}×${B.cols} ✓ kolom A = baris B`
+            : `A ${dimsText(A)} · B ${dimsText(B)} ✗ kolom A (${A.cols}) ≠ baris B (${B.rows}) — perkalian tidak terdefinisi`;
+          ok = fit;
+        } else if (op === 'det' || op === 'inverse' || op === 'trace') {
+          const sq = A.rows === A.cols;
+          text = sq ? `A ${dimsText(A)} persegi ✓` : `A ${dimsText(A)} ✗ operasi ini hanya untuk matriks persegi`;
+          ok = sq;
+        } else if (op === 'transpose') text = `A ${dimsText(A)} → Aᵀ ${A.cols}×${A.rows} ✓ selalu terdefinisi`;
+        else text = `k·A dengan A ${dimsText(A)} ✓ selalu terdefinisi`;
+      } catch { text = ''; }
+      dimprev.textContent = `Pratinjau dimensi (${op}): ${text}`;
+      dimprev.dataset.ok = String(ok);
+    }
+
+    function renderResultGrid(grid: HTMLElement, cells: string[][], approx?: (string | null)[][]) {
+      const cols = cells[0]?.length ?? 0;
+      grid.style.gridTemplateColumns = `repeat(${cols}, minmax(52px, 1fr))`;
+      grid.innerHTML = cells.map((rowArr, i) => rowArr.map((v, j) =>
+        `<div class="mx-cell mx-cell-out">${v}${approx?.[i]?.[j] ? `<span class="mx-cell-approx">≈ ${approx[i][j]}</span>` : ''}</div>`).join('')).join('');
+    }
+
+    function renderSteps() {
+      if (!steps.length) { stepsBox.hidden = true; return; }
+      stepsBox.hidden = false;
+      const step = steps[stepIdx];
+      $('[data-mx-step-pos]').textContent = `Langkah ${stepIdx + 1} dari ${steps.length}`;
+      $('[data-mx-step-title]').textContent = step.title;
+      const grid = $('[data-mx-step-grid]');
+      const cells = step.matrix.map((r) => r.map((v) => formatFloat(v, 10)));
+      renderResultGrid(grid, cells);
+      if (stepAugCols > 0) {
+        grid.querySelectorAll<HTMLElement>('.mx-cell-out').forEach((c, idx) => {
+          if (idx % step.matrix[0].length === stepAugCols - 1) c.classList.add('mx-aug-sep');
+        });
+      }
+      ($('[data-mx-step-prev]') as HTMLButtonElement).disabled = stepIdx === 0;
+      ($('[data-mx-step-next]') as HTMLButtonElement).disabled = stepIdx === steps.length - 1;
+    }
+
+    function setResult(title: string, badge: string, note: string, cells: string[][] | null, scalarText = '', approx?: (string | null)[][]) {
+      resultBox.hidden = false;
+      $('[data-mx-result-title]').textContent = title;
+      $('[data-mx-result-badge]').textContent = badge;
+      $('[data-mx-result-note]').textContent = note;
+      $('[data-mx-result-scalar]').textContent = scalarText;
+      const grid = $('[data-mx-result-grid]');
+      if (cells) { grid.style.display = ''; renderResultGrid(grid, cells, approx); }
+      else grid.style.display = 'none';
+    }
+
+    function compute(op: Op) {
+      lastOp = op;
+      updateDimPreview();
+      steps = []; stepAugCols = 0; stepsBox.hidden = true;
+      try {
+        if (mode === 'float') computeFloat(op); else computeExact(op);
+      } catch (e) {
+        resultBox.hidden = true;
+        if (e instanceof MatrixError && e.kind === 'singular') {
+          showStatus('error', 'Matriks singular', e.message + ' Ini jawaban matematisnya — bukan kegagalan hitung.');
+        } else if (e instanceof MatrixError) {
+          showStatus('error', 'Tidak dapat dihitung', e.message);
+        } else throw e;
+      }
+    }
+
+    function noteEmpty(emptyCells: number) {
+      if (emptyCells > 0) showStatus('partial', `${emptyCells} sel kosong dihitung sebagai 0`, 'Isi sel untuk hasil tanpa catatan ini.');
+    }
+
+    function computeFloat(op: Op) {
+      const { m: a, emptyCells: ea } = readFloat(A);
+      const badge = 'aproksimasi floating-point · 10 digit signifikan';
+      const fmt = (v: number) => formatFloat(v, 10);
+      const gridOf = (m: NumMatrix) => m.map((r) => r.map(fmt));
+      hideStatus();
+      if (op === 'add' || op === 'sub') {
+        const { m: b, emptyCells: eb } = readFloat(B);
+        setResult(op === 'add' ? 'A + B' : 'A − B', badge, '', gridOf(op === 'add' ? addFloat(a, b) : subFloat(a, b)));
+        noteEmpty(ea + eb);
+      } else if (op === 'mul') {
+        const { m: b, emptyCells: eb } = readFloat(B);
+        setResult('A × B', badge, '', gridOf(multiplyFloat(a, b)));
+        noteEmpty(ea + eb);
+      } else if (op === 'transpose') {
+        setResult('Aᵀ (transpos)', badge, '', gridOf(transposeFloat(a)));
+        noteEmpty(ea);
+      } else if (op === 'scalar') {
+        const k = Number(($<HTMLInputElement>('[data-mx-scalar]')).value.replace(',', '.'));
+        if (!Number.isFinite(k)) throw new MatrixError('parse', 'Skalar k bukan angka.');
+        setResult(`k·A dengan k = ${fmt(k)}`, badge, '', gridOf(scalarFloat(a, k)));
+        noteEmpty(ea);
+      } else if (op === 'trace') {
+        setResult('tr(A) — trace (jumlah diagonal)', badge, '', null, `tr(A) = ${fmt(traceFloat(a))}`);
+        noteEmpty(ea);
+      } else if (op === 'det') {
+        const r = determinantFloat(a);
+        steps = r.steps; stepIdx = 0; stepAugCols = 0; renderSteps();
+        if (r.singular) {
+          setResult('det(A)', badge, '', null,
+            'Determinan 0 — matriks singular, tidak memiliki invers.');
+          showStatus('partial', 'Matriks singular', 'Determinan 0 adalah jawaban: baris/kolomnya bergantung linear, jadi invers tidak ada.');
+        } else {
+          setResult('det(A)', badge, 'Dihitung via eliminasi Gauss + partial pivoting; jejaknya ada di mode langkah di bawah.', null, `det(A) = ${fmt(r.det)}`);
+        }
+        noteEmpty(ea);
+      } else if (op === 'inverse') {
+        const r = inverseFloat(a);
+        steps = r.steps; stepIdx = 0; stepAugCols = a.length; renderSteps();
+        setResult('A⁻¹ (invers)', badge,
+          `Via Gauss–Jordan + partial pivoting. Residu: deviasi maksimum A·A⁻¹ dari I = ${formatFloat(r.residualMax, 4)} — makin kecil, makin dapat dipercaya.`,
+          gridOf(r.inverse));
+        noteEmpty(ea);
+      }
+    }
+
+    function computeExact(op: Op) {
+      const a = readExact(A);
+      const badge = 'eksak · pecahan BigInt p/q';
+      const strOf = (m: FracMatrix) => m.map((r) => r.map((f) => f.toString()));
+      const approxOf = (m: FracMatrix) => m.map((r) => r.map((f) => (f.den === 1n ? null : formatFloat(f.toNumber(), 10))));
+      hideStatus();
+      if (op === 'add' || op === 'sub') {
+        const b = readExact(B);
+        const r = op === 'add' ? addExact(a, b) : subExact(a, b);
+        setResult(op === 'add' ? 'A + B' : 'A − B', badge, '', strOf(r), '', approxOf(r));
+      } else if (op === 'mul') {
+        const b = readExact(B);
+        const r = multiplyExact(a, b);
+        setResult('A × B', badge, '', strOf(r), '', approxOf(r));
+      } else if (op === 'transpose') {
+        const r = transposeExact(a);
+        setResult('Aᵀ (transpos)', badge, '', strOf(r), '', approxOf(r));
+      } else if (op === 'scalar') {
+        const k = parseFraction(($<HTMLInputElement>('[data-mx-scalar]')).value);
+        if (!k) throw new MatrixError('parse', 'Skalar k bukan angka/pecahan yang sah untuk mode eksak.');
+        const r = scalarExact(a, k);
+        setResult(`k·A dengan k = ${k.toString()}`, badge, '', strOf(r), '', approxOf(r));
+      } else if (op === 'trace') {
+        setResult('tr(A) — trace (jumlah diagonal)', badge, '', null, `tr(A) = ${traceExact(a).toString()}`);
+      } else if (op === 'det') {
+        const r = determinantExact(a);
+        if (r.singular) {
+          setResult('det(A)', badge, '', null, 'Determinan 0 — matriks singular, tidak memiliki invers.');
+          showStatus('partial', 'Matriks singular', 'Determinan 0 adalah jawaban: baris/kolomnya bergantung linear, jadi invers tidak ada.');
+        } else {
+          setResult('det(A)', badge, 'Dihitung dengan aritmetika rasional eksak — tanpa pembulatan di tengah jalan.', null,
+            `det(A) = ${r.det.toString()}${r.det.den !== 1n ? ` (≈ ${formatFloat(r.det.toNumber(), 10)})` : ''}`);
+        }
+      } else if (op === 'inverse') {
+        const r = inverseExact(a);
+        setResult('A⁻¹ (invers)', badge, 'Setiap sel adalah pecahan eksak p/q — A·A⁻¹ = I persis, tanpa residu.', strOf(r), '', approxOf(r));
+      }
+    }
+
+    // --- wiring
+    root.querySelectorAll<HTMLButtonElement>('[data-mx-mode] .ts-seg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        mode = b.dataset.mode as Mode;
+        root.querySelectorAll('[data-mx-mode] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        $('[data-mx-mode-note]').innerHTML = mode === 'exact'
+          ? 'Mode eksak: aritmetika rasional BigInt, hasil pecahan p/q yang eksak. Dibatasi <strong>5×5 sebagai kebijakan tool</strong> (penyebut membesar sangat cepat) — mode eksak tidak pernah jatuh diam-diam ke float.'
+          : 'Mode float: aproksimasi floating-point, hasil ditampilkan dengan 10 digit signifikan (zero ekor dipangkas). Batas 8×8 / 5×5 adalah <strong>kebijakan tool</strong> — bukan batas matematika atau platform.';
+        if (mode === 'exact') {
+          let clamped = false;
+          for (const st of [A, B]) if (st.rows > MAX_EXACT_DIM || st.cols > MAX_EXACT_DIM) { resize(st, Math.min(st.rows, MAX_EXACT_DIM), Math.min(st.cols, MAX_EXACT_DIM)); clamped = true; }
+          if (clamped) showStatus('partial', 'Ukuran dipangkas ke 5×5', 'Mode eksak dibatasi 5×5 (kebijakan tool). Nilai di luar batas tidak ikut; beralihlah ke mode float untuk grid penuh.');
+        }
+        renderEditor('A', A); renderEditor('B', B);
+        updateDimPreview();
+      });
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const v = (ev as CustomEvent).detail.value as string;
+      const set = (rows: string[][]) => {
+        A.rows = rows.length; A.cols = rows[0].length;
+        A.vals = rows.map((r) => [...r]);
+        renderEditor('A', A); updateDimPreview();
+      };
+      if (v === 'identity') set([['1', '0', '0'], ['0', '1', '0'], ['0', '0', '1']]);
+      else if (v === 'singular') set([['1', '2'], ['2', '4']]);
+      else if (v === 'magic') set([['2', '7', '6'], ['9', '5', '1'], ['4', '3', '8']]);
+      else if (v === 'pivot') set([['1e-20', '1'], ['1', '1']]);
+      hideStatus();
+    });
+
+    $<HTMLButtonElement>('[data-mx-swap]').addEventListener('click', () => {
+      const tr = A.rows, tc = A.cols, tv = A.vals;
+      A.rows = B.rows; A.cols = B.cols; A.vals = B.vals;
+      B.rows = tr; B.cols = tc; B.vals = tv;
+      renderEditor('A', A); renderEditor('B', B); updateDimPreview();
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-mx-load]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const which = b.dataset.mxLoad as 'A' | 'B';
+        const st = which === 'A' ? A : B;
+        const text = $<HTMLTextAreaElement>(`[data-mx-paste="${which}"]`).value;
+        try {
+          if (mode === 'exact') {
+            const m = parseMatrixTextExact(text);
+            st.rows = m.length; st.cols = m[0].length;
+            st.vals = m.map((r) => r.map((f) => f.toString()));
+          } else {
+            const m = parseMatrixText(text);
+            st.rows = m.length; st.cols = m[0].length;
+            st.vals = m.map((r) => r.map((v) => String(v)));
+          }
+          renderEditor(which, st); updateDimPreview(); hideStatus();
+        } catch (e) {
+          if (e instanceof MatrixError) showStatus('error', 'Tempelan tidak dapat dimuat', e.message);
+          else throw e;
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-mx-op]').forEach((b) => {
+      b.addEventListener('click', () => compute(b.dataset.mxOp as Op));
+    });
+    $<HTMLButtonElement>('[data-mx-step-prev]').addEventListener('click', () => { if (stepIdx > 0) { stepIdx--; renderSteps(); } });
+    $<HTMLButtonElement>('[data-mx-step-next]').addEventListener('click', () => { if (stepIdx < steps.length - 1) { stepIdx++; renderSteps(); } });
+
+    renderEditor('A', A);
+    renderEditor('B', B);
+    updateDimPreview();
+  }
+
+  initMatrix();
+  document.addEventListener('astro:page-load', initMatrix);
+</script>

@@ -21,6 +21,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Arsip, File, Biner & CSV': ['#f59e0b', '#b45309'], // amber-500 -> amber-700 (delta 06-03; terverifikasi berbeda dari semua pasangan lama)
   'Desain, CSS, Warna & SVG': ['#c026d3', '#7c3aed'], // fuchsia-600 -> violet-600 (delta 07-03; BUKAN kunci lama 'Desain & CSS')
   'Jaringan, Sistem & DevOps': ['#06b6d4', '#1d4ed8'], // cyan-500 -> blue-700 (delta 08-03; BUKAN kunci konsep lama 'Jaringan & DevOps')
+  'Matematika, Statistik & Konversi': ['#4f46e5', '#d946ef'], // indigo-600 -> fuchsia-500 (delta 09-03; BUKAN kunci konsep lama 'Matematika' yang berduplikat dengan exif-viewer)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -193,6 +194,16 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'docker-compose-to-run': ['#2563eb', '#0ea5e9'], // blue-600 -> sky-500 (delta 08-22)
   'gitignore-generator': ['#0e7490', '#2563eb'], // cyan-700 -> blue-600 (delta 08-22)
   'robots-sitemap-generator': ['#7dd3fc', '#0284c7'], // sky-300 -> sky-600 (delta 08-22)
+  'number-base-converter': ['#60a5fa', '#7c3aed'], // blue-400 -> violet-600 (delta 09-22)
+  'ieee-754-visualizer': ['#38bdf8', '#6366f1'], // sky-400 -> indigo-500 (delta 09-22)
+  'scientific-calculator': ['#818cf8', '#4f46e5'], // indigo-400 -> indigo-600 (delta 09-22)
+  'matrix-calculator': ['#a78bfa', '#6d28d9'], // violet-400 -> violet-700 (delta 09-22)
+  'statistics-calculator': ['#818cf8', '#7c3aed'], // indigo-400 -> violet-600 (delta 09-22)
+  'percentage-calculator': ['#e879f9', '#9333ea'], // fuchsia-400 -> purple-600 (delta 09-22)
+  'roman-numeral-converter': ['#c084fc', '#6d28d9'], // purple-400 -> violet-700 (delta 09-22)
+  'unit-converter': ['#6366f1', '#db2777'], // indigo-500 -> pink-600 (delta 09-22)
+  'date-difference-calculator': ['#93c5fd', '#4f46e5'], // blue-300 -> indigo-600 (delta 09-22)
+  'random-picker': ['#f0abfc', '#a21caf'], // fuchsia-300 -> fuchsia-700 (delta 09-22)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -259,6 +270,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Jaringan, Sistem & DevOps': [
     'Dua belas tool gratis untuk jaringan, sistem, dan DevOps yang berjalan langsung di browser: kalkulator subnet IPv4/IPv6 dan konverter rentang IP ke CIDR dengan aritmetika BigInt yang eksak; konverter timestamp Unix dan pemeta zona waktu dengan pencari irisan jam kerja yang sadar DST; kalkulator izin chmod; referensi kode status dan header HTTP dari snapshot registry IANA; pembedah string User-Agent; generator alamat MAC dan kalkulator bandwidth; konverter Docker Compose ke docker run yang melaporkan field yang tidak diterjemahkan; generator .gitignore dari subset terkurasi github/gitignore (CC0-1.0); serta generator robots.txt dan sitemap.xml dengan simulator aturan.',
     'Semua tool di kategori ini dihitung dan diproses sepenuhnya lokal di perangkatmu — tanpa pemeriksaan jaringan live, tanpa proxy, dan tanpa unggahan: alamat IP, string UA, dan berkas Compose yang kamu tempel tidak pernah meninggalkan browser, tanpa akun.',
+  ],
+  'Matematika, Statistik & Konversi': [
+    'Sepuluh tool gratis untuk matematika, statistik, dan konversi yang berjalan langsung di browser: kalkulator ekspresi ilmiah dengan parser tulisan tangan yang aman — tanpa eval; konverter basis bilangan 2–36 yang eksak dengan BigInt sampai ratusan digit; visualizer floating-point IEEE 754 yang membiarkanmu menyentuh bit sign, exponent, dan fraction; kalkulator matriks dengan mode pecahan eksak; statistik deskriptif dengan metode kuartil yang selalu dilabeli; kalkulator persen, perubahan, dan rasio yang membedakan poin persentase dari persen; konverter satuan bersumber NIST SP 811; kalkulator selisih tanggal, hari kerja, dan usia dengan dataset libur berprovenance; konverter angka Romawi dengan validasi beralasan; serta generator angka acak, dadu, koin, dan roda berbobot yang keadilannya dapat diaudit.',
+    'Semua tool di kategori ini dihitung sepenuhnya lokal di perangkatmu dengan JavaScript — tanpa modul WebAssembly baru, tanpa unggahan, dan tanpa akun: ekspresi, dataset angka, dan daftar tanggalmu tidak pernah meninggalkan browser.',
   ],
 };
 

@@ -1,0 +1,282 @@
+---
+// #126 Number Base Converter (MAT-1). Papan basis simultan di atas
+// math-pipeline/bigint-base.ts: BigInt murni sampai render (Jebakan 12),
+// pecahan rasional eksak berlabel terpotong pada 64 digit (Jebakan 13),
+// digit tak sah ditolak menunjuk digitnya, grup bit biner lebar tetap
+// yang dapat diketuk. Negatif sign-magnitude; komplemen dua BUKAN v1.
+import ValueCard from '../math/ValueCard.astro';
+import ResultStatus from '../network/ResultStatus.astro';
+import NetStepper from '../network/NetStepper.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const presets = [
+  { label: '255 (desimal)', value: '10:255' },
+  { label: 'deadbeef (heksadesimal)', value: '16:deadbeef' },
+  { label: '0.1 (desimal — berulang di biner)', value: '10:0.1' },
+  { label: '2^128 (desimal)', value: '10:340282366920938463463374607431768211456' },
+  { label: '-42 (desimal)', value: '10:-42' },
+];
+const widths = [
+  { label: '8 bit', value: '8' },
+  { label: '16 bit', value: '16' },
+  { label: '32 bit', value: '32' },
+  { label: '64 bit', value: '64' },
+];
+---
+<div data-file-tool="number-base-converter">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <ResultStatus />
+
+      <div class="math-cards">
+        <ValueCard name="b2" label="Basis 2" sub="biner" />
+        <ValueCard name="b8" label="Basis 8" sub="oktal" />
+        <ValueCard name="b10" label="Basis 10" sub="desimal" />
+        <ValueCard name="b16" label="Basis 16" sub="heksadesimal" />
+        <ValueCard name="bc" label="Basis kustom" sub="stepper 2–36" />
+      </div>
+      <div style="max-width: 320px; margin-top: 0.85rem;">
+        <NetStepper label="Basis kustom" name="custom-base" value={36} min={2} max={36} />
+      </div>
+      <p class="gg-note" data-nbc-prefix-note hidden></p>
+
+      <div class="ts-block">
+        <span class="gg-group-label">Grup bit biner — lebar tetap (ketuk bit untuk membalik)</span>
+        <PresetChips label="Lebar bit" items={widths} />
+        <div class="math-bitgroups" data-nbc-bitgroups></div>
+        <p class="gg-note" data-nbc-bit-note></p>
+      </div>
+
+      <div class="math-minibar" aria-label="Nilai desimal dan heksadesimal saat ini">
+        <span><b>10</b><span data-nbc-mini="dec">255</span></span>
+        <span><b>16</b><span data-nbc-mini="hex">ff</span></span>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Contoh & cara membaca">
+        <div class="gg-group">
+          <span class="gg-group-label">Contoh</span>
+          <PresetChips label="Contoh nilai" items={presets} />
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Kejujuran tool ini</span>
+          <p class="gg-note">Semua konversi dihitung dengan <strong>BigInt murni sampai render</strong> — nilai ratusan digit tetap eksak, tidak pernah diturunkan ke Number (di atas 2^53 Number akan mengubah digit ekor diam-diam). Pecahan dihitung sebagai pecahan rasional eksak: lencana <strong>“eksak”</strong> berarti pecahan berhenti sempurna di basis itu; lencana <strong>“dipotong pada 64 digit”</strong> berarti pecahan aslinya berulang dan nilai eksaknya adalah pecahan berulang itu — digit terakhir tidak dibulatkan diam-diam.</p>
+          <p class="gg-note">Negatif ditulis sign-magnitude (tanda di depan). <strong>Mode komplemen dua tidak masuk tool ini</strong> — representasi lebar tetap adalah wilayah <a href="/tools/ieee-754-visualizer/">Visualizer IEEE 754</a> dan penampil byte berkas. Awalan <code>0x</code>/<code>0b</code>/<code>0o</code> diterima sebagai petunjuk basis dan <em>dinyatakan</em> di atas papan, tidak ditebak diam-diam. Tool ini mengonversi <strong>nilai numerik</strong>; untuk byte berkas lihat Hex Viewer.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    parseBaseValue, convertParsedValue, detectPrefix, groupDigits,
+    BaseConvertError, type ParsedBaseValue,
+  } from '../../lib/math-pipeline/index.ts';
+
+  function initBaseConverter() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="number-base-converter"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const CARD_BASES: Record<string, () => number> = {
+      b2: () => 2, b8: () => 8, b10: () => 10, b16: () => 16,
+      bc: () => customBase,
+    };
+    let customBase = 36;
+    let width = 16;
+    let state: ParsedBaseValue | null = null;
+
+    const cardEl = (name: string) => root.querySelector<HTMLElement>(`[data-value-card="${name}"]`)!;
+    const cardInput = (name: string) => cardEl(name).querySelector<HTMLTextAreaElement>('[data-card-input]')!;
+    const cardMsg = (name: string) => cardEl(name).querySelector<HTMLElement>('[data-card-msg]')!;
+    const cardBadge = (name: string) => cardEl(name).querySelector<HTMLElement>('[data-card-badge]')!;
+
+    function setStatus(stateName: 'ok' | 'partial' | 'error', title: string, reason: string) {
+      const status = $('[data-status]');
+      status.hidden = false;
+      status.dataset.state = stateName;
+      $('[data-status-title]').textContent = title;
+      $('[data-status-reason]').textContent = reason;
+    }
+
+    function renderAll(exceptCard?: string) {
+      if (!state) return;
+      for (const name of Object.keys(CARD_BASES)) {
+        const base = CARD_BASES[name]();
+        const conv = convertParsedValue(state, base);
+        if (name !== exceptCard) cardInput(name).value = conv.text;
+        const badge = cardBadge(name);
+        if (state.fracNum > 0n) {
+          badge.hidden = false;
+          badge.textContent = conv.truncated ? 'dipotong pada 64 digit' : 'eksak';
+          badge.dataset.kind = conv.truncated ? 'truncated' : 'exact';
+        } else {
+          badge.hidden = true;
+        }
+        if (name !== exceptCard) { const m = cardMsg(name); m.hidden = true; m.textContent = ''; }
+      }
+      // Mini-bar lengket: desimal + heksadesimal selalu terlihat.
+      $('[data-nbc-mini="dec"]').textContent = convertParsedValue(state, 10).text;
+      $('[data-nbc-mini="hex"]').textContent = convertParsedValue(state, 16).text;
+      renderBits();
+    }
+
+    function renderBits() {
+      const wrap = $('[data-nbc-bitgroups]');
+      const note = $('[data-nbc-bit-note]');
+      wrap.innerHTML = '';
+      if (!state) { note.textContent = ''; return; }
+      if (state.negative || state.fracNum > 0n) {
+        note.textContent = 'Panel bit hanya untuk bilangan bulat non-negatif (lebar tetap, tanpa tanda dan tanpa pecahan). Nilai saat ini tetap tampil eksak di semua kartu.';
+        return;
+      }
+      if (state.intValue >= (1n << BigInt(width))) {
+        note.textContent = `Nilai ini butuh lebih dari ${width} bit — naikkan lebar atau kecilkan nilai. Kartu basis tidak terpengaruh.`;
+        return;
+      }
+      note.textContent = `Nilai sebagai ${width} bit (grup 4 bit). Ketuk bit untuk membaliknya — semua basis mengikuti. Ini representasi lebar tetap untuk dijelajahi, bukan mode komplemen dua.`;
+      const bin = state.intValue.toString(2).padStart(width, '0');
+      const groups = groupDigits(bin, 4, true);
+      groups.forEach((g, gi) => {
+        const row = document.createElement('div');
+        row.className = 'math-bitgroup';
+        const hi = width - gi * 4 - 1;
+        const lo = hi - 3;
+        const label = document.createElement('span');
+        label.className = 'math-bitgroup-label';
+        label.textContent = `bit ${hi}–${lo}`;
+        const cells = document.createElement('div');
+        cells.className = 'math-bitcells math-bitcells-plain';
+        [...g].forEach((ch, ci) => {
+          const posFromMsb = gi * 4 + ci;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'math-bitcell';
+          btn.dataset.on = ch;
+          btn.dataset.nbcBit = String(width - 1 - posFromMsb);
+          btn.setAttribute('aria-pressed', String(ch === '1'));
+          btn.setAttribute('aria-label', `Bit ${width - 1 - posFromMsb} (nilai ${(1n << BigInt(width - 1 - posFromMsb)).toString()})`);
+          btn.textContent = ch;
+          cells.appendChild(btn);
+        });
+        row.appendChild(label);
+        row.appendChild(cells);
+        wrap.appendChild(row);
+      });
+    }
+
+    function editFromCard(name: string) {
+      const input = cardInput(name);
+      const msg = cardMsg(name);
+      const raw = input.value;
+      if (raw.trim() === '') {
+        msg.hidden = false;
+        msg.textContent = 'Kartu kosong — kartu lain mempertahankan nilai terakhir yang sah.';
+        return;
+      }
+      let base = CARD_BASES[name]();
+      let body = raw;
+      let prefixNote = '';
+      const prefix = detectPrefix(raw);
+      if (prefix) {
+        base = prefix.base;
+        body = prefix.body;
+        prefixNote = `Awalan ${prefix.prefix} dikenali: nilai dibaca sebagai basis ${prefix.base} (dinyatakan, bukan ditebak).`;
+      }
+      try {
+        state = parseBaseValue(body, base);
+      } catch (e) {
+        msg.hidden = false;
+        msg.textContent = e instanceof BaseConvertError ? e.message : 'Nilai tidak dapat diurai.';
+        setStatus('error', 'Input ditolak — nilai tidak berubah', msg.textContent);
+        return;
+      }
+      msg.hidden = true;
+      msg.textContent = '';
+      const note = $('[data-nbc-prefix-note]');
+      note.hidden = !prefixNote;
+      note.textContent = prefixNote;
+      if (state.fracNum > 0n) {
+        setStatus('partial', 'Pecahan rasional eksak', 'Lencana per kartu menunjukkan pecahan berhenti eksak atau terpotong pada batas kebijakan 64 digit di basis itu.');
+      } else {
+        $('[data-status]').hidden = true;
+      }
+      renderAll(name);
+    }
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      const card = t.closest<HTMLElement>('[data-value-card]');
+      if (card && t.hasAttribute('data-card-input')) {
+        editFromCard(card.dataset.valueCard!);
+        return;
+      }
+      const stepper = t.closest<HTMLElement>('[data-net-stepper="custom-base"]');
+      if (stepper) {
+        const num = stepper.querySelector<HTMLInputElement>('[data-step-num]');
+        const v = Number(num?.value);
+        if (Number.isInteger(v) && v >= 2 && v <= 36) {
+          customBase = v;
+          renderAll();
+        }
+      }
+    });
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const bitBtn = t.closest<HTMLButtonElement>('[data-nbc-bit]');
+      if (bitBtn && state) {
+        const bit = BigInt(bitBtn.dataset.nbcBit!);
+        const next = state.intValue ^ (1n << bit);
+        state = { ...state, intValue: next, intDigits: next.toString(), negative: false };
+        $('[data-status]').hidden = true;
+        renderAll();
+        return;
+      }
+      const copyBtn = t.closest<HTMLButtonElement>('[data-card-copy]');
+      if (copyBtn) {
+        const card = copyBtn.closest<HTMLElement>('[data-value-card]');
+        const input = card?.querySelector<HTMLTextAreaElement>('[data-card-input]');
+        if (input?.value) {
+          navigator.clipboard.writeText(input.value).then(() => {
+            const old = copyBtn.textContent;
+            copyBtn.textContent = 'Tersalin';
+            setTimeout(() => { copyBtn.textContent = old; }, 1200);
+          });
+        }
+      }
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const detail = (ev as CustomEvent).detail as { value: string };
+      const group = (ev.target as HTMLElement).closest('[data-chips]');
+      const label = group?.getAttribute('aria-label') ?? '';
+      if (label === 'Lebar bit') {
+        width = Number(detail.value);
+        renderBits();
+        return;
+      }
+      if (label === 'Contoh nilai') {
+        const [baseStr, ...rest] = detail.value.split(':');
+        const base = Number(baseStr);
+        const value = rest.join(':');
+        try {
+          state = parseBaseValue(value, base);
+          $('[data-status]').hidden = true;
+          renderAll();
+        } catch { /* preset selalu sah */ }
+      }
+    });
+
+    // Keadaan awal: 255 desimal.
+    state = parseBaseValue('255', 10);
+    renderAll();
+  }
+
+  initBaseConverter();
+  document.addEventListener('astro:page-load', initBaseConverter);
+</script>

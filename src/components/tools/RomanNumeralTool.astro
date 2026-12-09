@@ -1,0 +1,350 @@
+---
+// #133 Roman Numeral Converter (MAT-4, konsep §2 #133). Dua arah
+// dengan validasi ketat BERALASAN: penolakan mengajarkan aturannya
+// (IIII + tradisi jam, IC/XM/VX subtraktif ilegal, VIV tak monoton),
+// nol dijawab sebagai FAKTA. Papan huruf MENCEGAH huruf ilegal secara
+// visual: tombol pelanggar berdenyut merah + menjelaskan aturan —
+// bukan disable diam-diam. Vinculum adalah saklar TERPISAH berlabel
+// "ekstensi — bukan bentuk standar" (Jebakan 8), tak pernah tercampur
+// ke keluaran standar.
+import ResultStatus from '../network/ResultStatus.astro';
+import PresetChips from '../design/PresetChips.astro';
+
+const yearChips = [
+  { label: 'Tahun ini · 2026', value: '2026' },
+  { label: 'Kemerdekaan RI · 1945', value: '1945' },
+  { label: 'Millennium · 2000', value: '2000' },
+  { label: 'Contoh soal · 1994', value: '1994' },
+  { label: 'Maksimum standar · 3999', value: '3999' },
+];
+const letters = ['M', 'D', 'C', 'L', 'X', 'V', 'I'];
+---
+
+<div data-file-tool="roman-numeral-converter">
+  <div class="ts-seg ts-seg-2 rn-dir" role="group" aria-label="Arah konversi" data-rn-dir>
+    <button type="button" class="ts-seg-btn" data-dir="toRoman" aria-pressed="true">Angka → Romawi</button>
+    <button type="button" class="ts-seg-btn" data-dir="toNumber" aria-pressed="false">Romawi → Angka</button>
+  </div>
+
+  <button type="button" class="rn-vinculum-toggle" data-rn-vinculum aria-pressed="false">
+    Mode vinculum: <strong data-rn-vinculum-state>mati</strong>
+    <span class="rn-vinculum-note">Ekstensi skolastik/modern (overline = ×1000, hingga 3.999.999) — <em>bukan</em> bentuk standar klasik. Keluaran mode ini tidak pernah tercampur ke mode standar.</span>
+  </button>
+
+  <!-- Arah 1: angka → Romawi -->
+  <section class="rn-card" data-rn-panel="toRoman" aria-label="Angka ke Romawi">
+    <label class="net-ipfield-label" for="rn-num">Angka (1 – <span data-rn-max>3999</span>)</label>
+    <input id="rn-num" class="rn-input" data-rn-num inputmode="numeric" value="1994" />
+    <PresetChips label="Contoh tahun" items={yearChips} />
+    <div class="rn-display" data-rn-display aria-live="polite"></div>
+    <p class="rn-alt" data-rn-alt></p>
+    <div data-rn-breakdown-wrap>
+      <p class="net-ipfield-label">Rincian penjumlahan — sentuh kelompok untuk menyorot hurufnya</p>
+      <div class="rn-breakdown" data-rn-breakdown></div>
+    </div>
+    <div data-rn-zero hidden>
+      <ResultStatus />
+    </div>
+    <p class="pc-msg" data-rn-msg="toRoman" aria-live="polite"></p>
+  </section>
+
+  <!-- Arah 2: Romawi → angka -->
+  <section class="rn-card" data-rn-panel="toNumber" aria-label="Romawi ke angka" hidden>
+    <label class="net-ipfield-label" for="rn-text">Angka Romawi (huruf kecil diterima — dinormalisasi ke huruf besar)</label>
+    <input id="rn-text" class="rn-input rn-input-roman" data-rn-text value="MCMXCIV" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+    <div class="rn-pad" role="group" aria-label="Papan huruf Romawi">
+      {letters.map((l) => (
+        <button type="button" class="rn-key" data-rn-key={l}>{l}</button>
+      ))}
+      <button type="button" class="rn-key rn-key-util" data-rn-back aria-label="Hapus huruf terakhir">⌫</button>
+      <button type="button" class="rn-key rn-key-util" data-rn-clear aria-label="Bersihkan">C</button>
+    </div>
+    <p class="rn-pad-note">Papan huruf mencegah huruf ilegal: tombol yang akan melanggar aturan berdenyut merah dan aturannya dijelaskan di bawah — tidak dinonaktifkan diam-diam.</p>
+    <div class="rn-display" data-rn-value aria-live="polite"></div>
+    <div data-rn-status-wrap>
+      <ResultStatus />
+    </div>
+    <button type="button" class="pc-btn" data-rn-suggest hidden></button>
+    <div data-rn-breakdown2-wrap>
+      <p class="net-ipfield-label">Rincian kelompok bentuk baku</p>
+      <div class="rn-breakdown" data-rn-breakdown2></div>
+    </div>
+    <p class="pc-msg" data-rn-msg="toNumber" aria-live="polite"></p>
+  </section>
+
+  <div class="pc-sticky" data-rn-sticky>
+    <span class="pc-sticky-text" data-rn-sticky-text aria-live="polite">—</span>
+    <button type="button" class="pc-copy" data-rn-copy>Salin hasil</button>
+  </div>
+
+  <p class="gg-note">Aturan yang ditegakkan: hanya enam pasangan subtraktif (IV, IX, XL, XC, CD, CM);
+    I/X/C/M berulang maks 3×; V/L/D tidak pernah berulang dan tidak pernah mengurangi. IIII ditolak
+    dengan penjelasan — bentuk itu hidup sebagai tradisi angka 4 pada banyak jam dinding, tetapi
+    bukan bentuk baku. Nol tidak memiliki angka Romawi.</p>
+</div>
+
+<script>
+  import {
+    toRoman, parseRoman, toRomanVinculum, parseRomanVinculum, ROMAN_ZERO_FACT,
+    type RomanGroup,
+  } from '../../lib/math-pipeline/index.ts';
+
+  function initRoman() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="roman-numeral-converter"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    let dir: 'toRoman' | 'toNumber' = 'toRoman';
+    let vinculum = false;
+    let copyText = '';
+    const stickyText = $('[data-rn-sticky-text]');
+    const OVERLINE = '\u0305';
+
+    function setSticky(text: string, copy: string) {
+      stickyText.textContent = text;
+      copyText = copy;
+    }
+    function statusIn(wrapSel: string, state: 'ok' | 'partial' | 'error', title: string, reason: string) {
+      const wrap = $(wrapSel);
+      const status = wrap.querySelector<HTMLElement>('[data-status]')!;
+      status.hidden = false;
+      status.dataset.state = state;
+      wrap.querySelector('[data-status-title]')!.textContent = title;
+      wrap.querySelector('[data-status-reason]')!.textContent = reason;
+    }
+    function hideStatus(wrapSel: string) {
+      const status = $(wrapSel).querySelector<HTMLElement>('[data-status]')!;
+      status.hidden = true;
+    }
+
+    function breakdown(box: HTMLElement, groups: RomanGroup[], highlight: (idx: number | null) => void) {
+      box.innerHTML = '';
+      groups.forEach((g, idx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'rn-chip';
+        chip.textContent = `${g.symbol} = ${g.value.toLocaleString('id-ID')}`;
+        chip.addEventListener('click', () => highlight(idx));
+        box.appendChild(chip);
+        if (idx < groups.length - 1) {
+          const plus = document.createElement('span');
+          plus.className = 'rn-plus';
+          plus.textContent = '+';
+          box.appendChild(plus);
+        }
+      });
+    }
+
+    // --- Arah 1: angka → Romawi
+    function renderToRoman() {
+      const input = $<HTMLInputElement>('[data-rn-num]');
+      const display = $('[data-rn-display]');
+      const alt = $('[data-rn-alt]');
+      const msgEl = $('[data-rn-msg="toRoman"]');
+      const breakdownBox = $('[data-rn-breakdown]');
+      msgEl.textContent = '';
+      alt.textContent = '';
+      hideStatus('[data-rn-zero]');
+      $('[data-rn-breakdown-wrap]').style.display = '';
+      const raw = input.value.trim();
+      const max = vinculum ? 3_999_999 : 3999;
+      if (raw === '') { display.textContent = '—'; breakdownBox.innerHTML = ''; setSticky('Ketik angka untuk melihat bentuk Romawinya', ''); return; }
+      if (!/^[+-]?\d+$/.test(raw)) {
+        display.textContent = '—';
+        breakdownBox.innerHTML = '';
+        msgEl.textContent = 'Masukkan bilangan bulat (tanpa pecahan atau huruf).';
+        setSticky('Bukan bilangan bulat', '');
+        return;
+      }
+      const n = Number(raw);
+      if (n === 0) {
+        display.textContent = '0';
+        breakdownBox.innerHTML = '';
+        $('[data-rn-breakdown-wrap]').style.display = 'none';
+        statusIn('[data-rn-zero]', 'partial', 'Fakta: nol tidak memiliki angka Romawi', ROMAN_ZERO_FACT);
+        setSticky('0 — tidak ada angka Romawi untuk nol', 'Nol tidak memiliki angka Romawi.');
+        return;
+      }
+      if (n < 0) {
+        display.textContent = '—';
+        breakdownBox.innerHTML = '';
+        msgEl.textContent = 'Angka Romawi tidak mengenal negatif — sistem ini hanya menulis bilangan 1 ke atas.';
+        setSticky('Negatif tidak memiliki angka Romawi', '');
+        return;
+      }
+      if (n > max) {
+        display.textContent = '—';
+        breakdownBox.innerHTML = '';
+        msgEl.textContent = vinculum
+          ? 'Di atas 3.999.999 di luar jangkauan mode ekstensi vinculum tool ini (kebijakan tool, dinyatakan).'
+          : `${n.toLocaleString('id-ID')} melewati 3999 — di atas itu tidak ada bentuk standar dengan tujuh huruf polos. Aktifkan mode vinculum (ekstensi berlabel, bukan standar) untuk hingga 3.999.999.`;
+        setSticky('Di luar rentang mode aktif', '');
+        return;
+      }
+      let letters: { ch: string; group: number }[] = [];
+      let groups: RomanGroup[] = [];
+      let plainText = '';
+      if (vinculum) {
+        const v = toRomanVinculum(n)!;
+        groups = [...v.high.map((g) => ({ ...g, value: g.value * 1000 })), ...v.low];
+        let gi = 0;
+        for (const g of v.high) { for (const ch of g.symbol) letters.push({ ch: ch + OVERLINE, group: gi }); gi++; }
+        for (const g of v.low) { for (const ch of g.symbol) letters.push({ ch, group: gi }); gi++; }
+        plainText = v.text;
+        const highStr = v.high.map((g) => g.symbol).join('');
+        const lowStr = v.low.map((g) => g.symbol).join('');
+        alt.textContent = `Notasi kurung (dapat diketik): ${highStr ? `(${highStr})` : ''}${lowStr} · huruf ber-overline memakai U+0305 sesudah huruf.`;
+      } else {
+        const r = toRoman(n)!;
+        groups = r.groups;
+        let gi = 0;
+        for (const g of r.groups) { for (const ch of g.symbol) letters.push({ ch, group: gi }); gi++; }
+        plainText = r.roman;
+      }
+      display.innerHTML = '';
+      letters.forEach((l, i) => {
+        const span = document.createElement('span');
+        span.className = 'rn-letter';
+        span.dataset.group = String(l.group);
+        span.style.animationDelay = `${i * 45}ms`;
+        span.textContent = l.ch;
+        display.appendChild(span);
+      });
+      breakdown(breakdownBox, groups, (idx) => {
+        display.querySelectorAll('.rn-letter').forEach((el) => {
+          el.classList.toggle('is-lit', idx !== null && Number((el as HTMLElement).dataset.group) === idx);
+        });
+      });
+      setSticky(`${n.toLocaleString('id-ID')} = ${plainText}`, plainText);
+    }
+
+    // --- Arah 2: Romawi → angka
+    function renderToNumber(fromPadKey?: HTMLButtonElement) {
+      const input = $<HTMLInputElement>('[data-rn-text]');
+      const valueBox = $('[data-rn-value]');
+      const suggestBtn = $<HTMLButtonElement>('[data-rn-suggest]');
+      const breakdownBox = $('[data-rn-breakdown2]');
+      const msgEl = $('[data-rn-msg="toNumber"]');
+      msgEl.textContent = '';
+      suggestBtn.hidden = true;
+      breakdownBox.innerHTML = '';
+      $('[data-rn-breakdown2-wrap]').style.display = '';
+      const raw = input.value;
+      if (raw.trim() === '') {
+        valueBox.textContent = '—';
+        hideStatus('[data-rn-status-wrap]');
+        setSticky('Bangun angka Romawi dari papan huruf atau ketik langsung', '');
+        return;
+      }
+      const p = vinculum ? parseRomanVinculum(raw) : parseRoman(raw);
+      if (p.ok) {
+        hideStatus('[data-rn-status-wrap]');
+        valueBox.textContent = `= ${p.value.toLocaleString('id-ID')}`;
+        if (vinculum) {
+          const canon = toRomanVinculum(p.value);
+          if (canon) breakdown(breakdownBox, [...canon.high.map((g) => ({ ...g, value: g.value * 1000 })), ...canon.low], () => {});
+        } else {
+          const canon = toRoman(p.value);
+          if (canon) breakdown(breakdownBox, canon.groups, () => {});
+        }
+        setSticky(`${raw.trim().toUpperCase()} = ${p.value.toLocaleString('id-ID')}`, String(p.value));
+        return;
+      }
+      // Ditolak — beralasan.
+      valueBox.textContent = 'ditolak';
+      $('[data-rn-breakdown2-wrap]').style.display = 'none';
+      let reason = p.message;
+      if (!vinculum && (raw.includes('(') || raw.includes(OVERLINE))) {
+        reason += ' Notasi kurung/overline adalah wilayah mode vinculum — aktifkan saklar ekstensi di atas.';
+      }
+      statusIn('[data-rn-status-wrap]', 'error', 'Ditolak — ini alasannya', reason);
+      if (p.suggestion) {
+        suggestBtn.hidden = false;
+        suggestBtn.textContent = `Pakai bentuk baku: ${p.suggestion}`;
+        suggestBtn.onclick = () => { input.value = p.suggestion!; renderToNumber(); };
+      }
+      setSticky(`Ditolak: ${p.message}`, '');
+      if (fromPadKey) {
+        fromPadKey.classList.remove('rn-deny');
+        void fromPadKey.offsetWidth;
+        fromPadKey.classList.add('rn-deny');
+      }
+    }
+
+    // Papan huruf: ketuk yang melanggar → denyut merah + penjelasan, huruf TIDAK ditambahkan.
+    $$('[data-rn-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = $<HTMLInputElement>('[data-rn-text]');
+        const letter = btn.dataset.rnKey!;
+        const candidate = input.value + letter;
+        const p = vinculum ? parseRomanVinculum(candidate) : parseRoman(candidate);
+        if (p.ok) {
+          input.value = candidate;
+          renderToNumber();
+        } else {
+          // Tampilkan alasan kandidat penuh tanpa mengubah input.
+          const saved = input.value;
+          input.value = candidate;
+          renderToNumber(btn);
+          input.value = saved;
+          const valueBox = $('[data-rn-value]');
+          valueBox.textContent = `= ${(() => { const cur = vinculum ? parseRomanVinculum(saved) : parseRoman(saved); return cur.ok ? cur.value.toLocaleString('id-ID') : '—'; })()} (huruf ${letter} ditolak)`;
+        }
+      });
+    });
+    $('[data-rn-back]').addEventListener('click', () => {
+      const input = $<HTMLInputElement>('[data-rn-text]');
+      input.value = [...input.value].slice(0, -1).join('');
+      renderToNumber();
+    });
+    $('[data-rn-clear]').addEventListener('click', () => {
+      $<HTMLInputElement>('[data-rn-text]').value = '';
+      renderToNumber();
+    });
+    $<HTMLInputElement>('[data-rn-text]').addEventListener('input', () => renderToNumber());
+    $<HTMLInputElement>('[data-rn-num]').addEventListener('input', renderToRoman);
+
+    root.addEventListener('chip-select', (ev) => {
+      const detail = (ev as CustomEvent).detail as { value: string };
+      if (dir !== 'toRoman') return;
+      $<HTMLInputElement>('[data-rn-num]').value = detail.value;
+      renderToRoman();
+    });
+
+    // Saklar arah
+    $$('[data-rn-dir] .ts-seg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        dir = b.dataset.dir as 'toRoman' | 'toNumber';
+        $$('[data-rn-dir] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        $('[data-rn-panel="toRoman"]').hidden = dir !== 'toRoman';
+        $('[data-rn-panel="toNumber"]').hidden = dir !== 'toNumber';
+        if (dir === 'toRoman') renderToRoman(); else renderToNumber();
+      });
+    });
+
+    // Saklar vinculum — terpisah & berlabel ekstensi
+    const vincBtn = $<HTMLButtonElement>('[data-rn-vinculum]');
+    vincBtn.addEventListener('click', () => {
+      vinculum = !vinculum;
+      vincBtn.setAttribute('aria-pressed', String(vinculum));
+      $('[data-rn-vinculum-state]').textContent = vinculum ? 'AKTIF (ekstensi)' : 'mati';
+      $('[data-rn-max]').textContent = vinculum ? '3.999.999' : '3999';
+      if (dir === 'toRoman') renderToRoman(); else renderToNumber();
+    });
+
+    $('[data-rn-copy]').addEventListener('click', async (ev) => {
+      if (!copyText) return;
+      const btn = ev.currentTarget as HTMLButtonElement;
+      try { await navigator.clipboard.writeText(copyText); btn.textContent = 'Tersalin ✓'; }
+      catch { btn.textContent = 'Gagal menyalin'; }
+      window.setTimeout(() => { btn.textContent = 'Salin hasil'; }, 1600);
+    });
+
+    renderToRoman();
+  }
+
+  initRoman();
+  document.addEventListener('astro:page-load', initRoman);
+</script>

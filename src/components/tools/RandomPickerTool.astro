@@ -1,0 +1,541 @@
+---
+// #134 Random Number, Dice, Coin & Weighted Wheel Picker (MAT-6,
+// konsep §2 #134). Empat mode, satu kontrak keadilan yang dapat
+// diaudit: SEMUA hasil berasal dari crypto.getRandomValues +
+// rejection sampling di math-pipeline/random.ts — Math.random tidak
+// ada di rantai hasil maupun presentasi. Roda & dadu RNG-FIRST:
+// pemenang/wajah DIPILIH dulu oleh RNG, animasi hanya berhenti pada
+// hasil itu (Jebakan 18); melewati animasi tidak mengubah hasil.
+// Statistik koin dilabeli hitungan observasi — bukan bukti keadilan.
+// Batas vs #70 dinyatakan di catatan bawah: tool ini untuk permainan,
+// undian, dan keputusan — bukan generator rahasia/password.
+const diceTypes = [4, 6, 8, 10, 12, 20, 100];
+---
+
+<div data-file-tool="random-picker">
+  <div class="ts-seg" role="group" aria-label="Mode acak" data-rp-modes>
+    <button type="button" class="ts-seg-btn" data-mode="numbers" aria-pressed="true">Angka</button>
+    <button type="button" class="ts-seg-btn" data-mode="dice" aria-pressed="false">Dadu</button>
+    <button type="button" class="ts-seg-btn" data-mode="coin" aria-pressed="false">Koin</button>
+    <button type="button" class="ts-seg-btn" data-mode="wheel" aria-pressed="false">Roda Berbobot</button>
+  </div>
+
+  <!-- Mode Angka -->
+  <section class="rp-card" data-rp-panel="numbers" aria-label="Generator angka acak">
+    <div class="rp-fields">
+      <label class="rp-field">Minimum (inklusif)
+        <input class="rp-input" type="number" data-rp-min value="1" />
+      </label>
+      <label class="rp-field">Maksimum (inklusif)
+        <input class="rp-input" type="number" data-rp-max value="100" />
+      </label>
+      <label class="rp-field">Jumlah angka
+        <input class="rp-input" type="number" data-rp-count value="6" min="1" max="100" />
+      </label>
+    </div>
+    <p class="rp-hint">Rentang dinyatakan <strong>inklusif</strong>: minimum dan maksimum sama-sama bisa keluar.</p>
+    <div class="rp-toggles">
+      <button type="button" class="rp-toggle" data-rp-unique aria-pressed="false">Unik (tanpa pengulangan)</button>
+      <button type="button" class="rp-toggle" data-rp-sort aria-pressed="false">Urutkan hasil</button>
+    </div>
+    <button type="button" class="rp-primary" data-rp-generate>🎲 Hasilkan Angka</button>
+    <div class="rp-tiles" data-rp-tiles aria-live="polite"></div>
+    <p class="pc-msg" data-rp-msg="numbers" aria-live="polite"></p>
+    <button type="button" class="pc-btn" data-rp-copy hidden>Salin hasil</button>
+  </section>
+
+  <!-- Mode Dadu -->
+  <section class="rp-card" data-rp-panel="dice" aria-label="Lempar dadu" hidden>
+    <p class="net-ipfield-label">Jenis dadu</p>
+    <div class="rp-chips" role="group" aria-label="Jenis dadu">
+      {diceTypes.map((d) => (
+        <button type="button" class="rp-chip" data-rp-die={d} aria-pressed={d === 6 ? 'true' : 'false'}>d{d}</button>
+      ))}
+    </div>
+    <div class="rp-stepper-row">
+      <span class="net-ipfield-label" id="rp-dice-count-label">Jumlah dadu</span>
+      <div class="rp-stepper" role="group" aria-labelledby="rp-dice-count-label">
+        <button type="button" data-rp-dice-minus aria-label="Kurangi jumlah dadu">−</button>
+        <span data-rp-dice-count aria-live="polite">2</span>
+        <button type="button" data-rp-dice-plus aria-label="Tambah jumlah dadu">+</button>
+      </div>
+    </div>
+    <button type="button" class="rp-primary" data-rp-roll>Lempar Dadu</button>
+    <div class="rp-dice-stage" data-rp-dice-stage aria-live="polite"></div>
+    <p class="rp-readout" data-rp-dice-readout aria-live="polite">Pilih jenis & jumlah dadu, lalu lempar.</p>
+    <p class="pc-msg" data-rp-msg="dice" aria-live="polite"></p>
+  </section>
+
+  <!-- Mode Koin -->
+  <section class="rp-card" data-rp-panel="coin" aria-label="Lempar koin" hidden>
+    <div class="rp-stepper-row">
+      <span class="net-ipfield-label" id="rp-coin-count-label">Lemparan per putaran</span>
+      <div class="rp-stepper" role="group" aria-labelledby="rp-coin-count-label">
+        <button type="button" data-rp-coin-minus aria-label="Kurangi lemparan">−</button>
+        <span data-rp-coin-count aria-live="polite">1</span>
+        <button type="button" data-rp-coin-plus aria-label="Tambah lemparan">+</button>
+      </div>
+    </div>
+    <button type="button" class="rp-primary" data-rp-flip>Lempar Koin</button>
+    <div class="rp-coin-stage">
+      <div class="rp-coin" data-rp-coin aria-live="polite">KEPALA</div>
+      <div class="rp-coin-shadow" aria-hidden="true"></div>
+    </div>
+    <p class="rp-readout" data-rp-coin-readout aria-live="polite">Belum ada lemparan sesi ini.</p>
+    <div class="rp-tally" data-rp-tally>
+      <div class="rp-tally-box"><span class="rp-tally-num" data-rp-heads>0</span><span>Kepala · <span data-rp-heads-pct>—</span></span></div>
+      <div class="rp-tally-box"><span class="rp-tally-num" data-rp-tails>0</span><span>Ekor · <span data-rp-tails-pct>—</span></span></div>
+    </div>
+    <p class="rp-hint">Hitungan di atas adalah <strong>frekuensi observasi sesi ini</strong> — catatan hasil yang sudah terjadi, bukan bukti keadilan dan bukan prediksi lemparan berikutnya. Setiap lemparan tetap 50/50 dari generator.</p>
+    <button type="button" class="pc-btn" data-rp-coin-reset>Atur ulang hitungan</button>
+  </section>
+
+  <!-- Mode Roda -->
+  <section class="rp-card" data-rp-panel="wheel" aria-label="Roda berbobot" hidden>
+    <div class="rp-wheel-stage">
+      <div class="rp-pointer" aria-hidden="true">▼</div>
+      <div class="rp-wheel-rotor" data-rp-rotor>
+        <svg class="rp-wheel" data-rp-wheel viewBox="0 0 300 300" role="img" aria-label="Roda pilihan berbobot"></svg>
+      </div>
+    </div>
+    <button type="button" class="rp-primary" data-rp-spin>Putar Roda</button>
+    <p class="rp-readout" data-rp-wheel-readout aria-live="polite">Pemenang dipilih undian berbobot <strong>sebelum</strong> roda bergerak — animasi hanya berhenti pada hasil itu. Ketuk roda saat berputar untuk melewati animasi; hasilnya tidak berubah.</p>
+    <div class="rp-toggles">
+      <button type="button" class="rp-toggle" data-rp-elim aria-pressed="false">Eliminasi pemenang</button>
+      <button type="button" class="rp-toggle" data-rp-vibrate aria-pressed="false">Getar saat hasil</button>
+    </div>
+    <button type="button" class="pc-btn" data-rp-eliminate hidden>Hapus pemenang dari roda</button>
+    <p class="net-ipfield-label">Pilihan & bobotnya — persen peluang hidup, periksa sebelum memutar</p>
+    <div class="rp-entries" data-rp-entries></div>
+    <button type="button" class="pc-btn" data-rp-add>+ Tambah pilihan</button>
+    <p class="pc-msg" data-rp-msg="wheel" aria-live="polite"></p>
+  </section>
+
+  <div class="rp-history-wrap">
+    <p class="net-ipfield-label">Riwayat sesi</p>
+    <div class="rp-history" data-rp-history><span class="rp-hint">Belum ada hasil sesi ini.</span></div>
+  </div>
+
+  <p class="gg-note">Keadilan yang dapat diaudit: semua hasil di halaman ini digambar dari
+    <strong>WebCrypto (CSPRNG)</strong> lewat <code>crypto.getRandomValues</code> dengan
+    <strong>rejection sampling</strong> — nilai di zona sisa pembagian ditolak dan diambil ulang,
+    jadi tidak ada bias modulo. Hasil masa lalu tidak memengaruhi hasil berikutnya.
+    Untuk kata sandi dan rahasia, gunakan <a href="/tools/password-generator/">Password Generator (#70)</a> —
+    tool ini untuk permainan, undian, dan keputusan sehari-hari, bukan generator rahasia.</p>
+</div>
+
+<script>
+  import {
+    randomInts, rollDie, flipCoin, weightedIndex, weightShares,
+  } from '../../lib/math-pipeline/index.ts';
+
+  interface Entry { name: string; weight: number }
+
+  function initRandomPicker() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="random-picker"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+    const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fmtPct = (x: number) => x.toLocaleString('id-ID', { maximumFractionDigits: 2 }) + '%';
+    const vibrateOn = () => $<HTMLButtonElement>('[data-rp-vibrate]').getAttribute('aria-pressed') === 'true';
+    const buzz = () => { if (vibrateOn() && 'vibrate' in navigator) navigator.vibrate(30); };
+
+    // --- Riwayat sesi (memori saja — tidak disimpan)
+    const historyBox = $('[data-rp-history]');
+    let historyCount = 0;
+    function pushHistory(text: string) {
+      if (historyCount === 0) historyBox.innerHTML = '';
+      historyCount++;
+      const chip = document.createElement('span');
+      chip.className = 'rp-history-chip';
+      chip.textContent = text;
+      historyBox.prepend(chip);
+      while (historyBox.children.length > 24) historyBox.lastElementChild?.remove();
+    }
+
+    // --- Saklar mode
+    let mode = 'numbers';
+    $$('[data-rp-modes] .ts-seg-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        mode = b.dataset.mode!;
+        $$('[data-rp-modes] .ts-seg-btn').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        $$('[data-rp-panel]').forEach((p) => { (p as HTMLElement).hidden = p.dataset.rpPanel !== mode; });
+      });
+    });
+    const bindToggle = (sel: string) => {
+      const btn = $<HTMLButtonElement>(sel);
+      btn.addEventListener('click', () => btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true')));
+      return () => btn.getAttribute('aria-pressed') === 'true';
+    };
+
+    // ================= Mode Angka =================
+    const isUnique = bindToggle('[data-rp-unique]');
+    const isSorted = bindToggle('[data-rp-sort]');
+    let lastNumbers: number[] = [];
+    $('[data-rp-generate]').addEventListener('click', () => {
+      const msg = $('[data-rp-msg="numbers"]');
+      msg.textContent = '';
+      const min = Number($<HTMLInputElement>('[data-rp-min]').value);
+      const max = Number($<HTMLInputElement>('[data-rp-max]').value);
+      const count = Number($<HTMLInputElement>('[data-rp-count]').value);
+      const tiles = $('[data-rp-tiles]');
+      try {
+        if (!Number.isInteger(min) || !Number.isInteger(max) || !Number.isInteger(count)) {
+          throw new Error('Minimum, maksimum, dan jumlah harus bilangan bulat.');
+        }
+        if (count < 1 || count > 100) throw new Error('Jumlah angka 1..100 (kebijakan tool).');
+        lastNumbers = randomInts({ min, max, count, unique: isUnique(), sorted: isSorted() });
+      } catch (e) {
+        msg.textContent = (e as Error).message;
+        tiles.innerHTML = '';
+        $<HTMLButtonElement>('[data-rp-copy]').hidden = true;
+        return;
+      }
+      tiles.innerHTML = '';
+      lastNumbers.forEach((v, i) => {
+        const tile = document.createElement('span');
+        tile.className = 'rp-tile';
+        tile.style.animationDelay = `${Math.min(i * 45, 600)}ms`;
+        tile.textContent = v.toLocaleString('id-ID');
+        tiles.appendChild(tile);
+      });
+      $<HTMLButtonElement>('[data-rp-copy]').hidden = false;
+      pushHistory(`Angka: ${lastNumbers.join(', ')}`);
+      buzz();
+    });
+    $('[data-rp-copy]').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      try { await navigator.clipboard.writeText(lastNumbers.join(', ')); btn.textContent = 'Tersalin ✓'; }
+      catch { btn.textContent = 'Gagal menyalin'; }
+      window.setTimeout(() => { btn.textContent = 'Salin hasil'; }, 1600);
+    });
+
+    // ================= Mode Dadu =================
+    let dieSides = 6;
+    let diceCount = 2;
+    $$('[data-rp-die]').forEach((b) => b.addEventListener('click', () => {
+      dieSides = Number(b.dataset.rpDie);
+      $$('[data-rp-die]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    const diceCountEl = $('[data-rp-dice-count]');
+    $('[data-rp-dice-minus]').addEventListener('click', () => { diceCount = Math.max(1, diceCount - 1); diceCountEl.textContent = String(diceCount); });
+    $('[data-rp-dice-plus]').addEventListener('click', () => { diceCount = Math.min(10, diceCount + 1); diceCountEl.textContent = String(diceCount); });
+
+    const PIPS: Record<number, number[]> = {
+      1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8],
+    };
+    function dieFace(value: number, sides: number): HTMLElement {
+      const die = document.createElement('div');
+      die.className = 'rp-die';
+      if (sides === 6 && PIPS[value]) {
+        const grid = document.createElement('div');
+        grid.className = 'rp-pips';
+        for (let i = 0; i < 9; i++) {
+          const cell = document.createElement('span');
+          if (PIPS[value].includes(i)) cell.className = 'rp-pip';
+          grid.appendChild(cell);
+        }
+        die.appendChild(grid);
+      } else {
+        const num = document.createElement('span');
+        num.className = 'rp-die-num';
+        num.textContent = String(value);
+        die.appendChild(num);
+        const tag = document.createElement('span');
+        tag.className = 'rp-die-tag';
+        tag.textContent = `d${sides}`;
+        die.appendChild(tag);
+      }
+      return die;
+    }
+
+    let tumbling = false;
+    $('[data-rp-roll]').addEventListener('click', () => {
+      if (tumbling) return;
+      // RNG FIRST: seluruh wajah diputuskan sebelum animasi dimulai.
+      const faces = Array.from({ length: diceCount }, () => rollDie(dieSides));
+      const total = faces.reduce((a, b) => a + b, 0);
+      const stage = $('[data-rp-dice-stage]');
+      const readout = $('[data-rp-dice-readout]');
+      const settle = () => {
+        tumbling = false;
+        stage.innerHTML = '';
+        faces.forEach((f) => stage.appendChild(dieFace(f, dieSides)));
+        readout.textContent = faces.length > 1
+          ? `Hasil: ${faces.join(' + ')} = ${total}`
+          : `Hasil: ${faces[0]}`;
+        pushHistory(`Dadu ${faces.length}×d${dieSides}: ${faces.join(', ')}${faces.length > 1 ? ` (total ${total})` : ''}`);
+        buzz();
+      };
+      if (reduced()) { settle(); return; }
+      tumbling = true;
+      stage.innerHTML = '';
+      const ghosts = faces.map(() => {
+        const g = dieFace(1, dieSides);
+        g.classList.add('is-tumbling');
+        stage.appendChild(g);
+        return g;
+      });
+      readout.textContent = 'Berguling…';
+      let tick = 0;
+      const iv = window.setInterval(() => {
+        tick++;
+        ghosts.forEach((g, gi) => {
+          const shown = ((tick + gi * 3) % dieSides) + 1;
+          const fresh = dieFace(shown, dieSides);
+          fresh.classList.add('is-tumbling');
+          g.replaceWith(fresh);
+          ghosts[gi] = fresh;
+        });
+        if (tick >= 10) { window.clearInterval(iv); settle(); }
+      }, 70);
+    });
+
+    // ================= Mode Koin =================
+    let coinCount = 1;
+    let heads = 0;
+    let tails = 0;
+    const coinCountEl = $('[data-rp-coin-count]');
+    $('[data-rp-coin-minus]').addEventListener('click', () => { coinCount = Math.max(1, coinCount - 1); coinCountEl.textContent = String(coinCount); });
+    $('[data-rp-coin-plus]').addEventListener('click', () => { coinCount = Math.min(50, coinCount + 1); coinCountEl.textContent = String(coinCount); });
+    function renderTally(lastText: string) {
+      $('[data-rp-heads]').textContent = String(heads);
+      $('[data-rp-tails]').textContent = String(tails);
+      const total = heads + tails;
+      $('[data-rp-heads-pct]').textContent = total ? fmtPct((heads / total) * 100) : '—';
+      $('[data-rp-tails-pct]').textContent = total ? fmtPct((tails / total) * 100) : '—';
+      $('[data-rp-coin-readout]').textContent = lastText;
+    }
+    let flipping = false;
+    $('[data-rp-flip]').addEventListener('click', () => {
+      if (flipping) return;
+      // RNG FIRST: semua lemparan diputuskan sebelum animasi.
+      const results = Array.from({ length: coinCount }, () => flipCoin());
+      results.forEach((h) => { if (h) heads++; else tails++; });
+      const lastHeads = results[results.length - 1];
+      const coin = $('[data-rp-coin]');
+      const label = lastHeads ? 'KEPALA' : 'EKOR';
+      const done = () => {
+        flipping = false;
+        coin.textContent = label;
+        coin.classList.toggle('is-tails', !lastHeads);
+        const hCount = results.filter(Boolean).length;
+        renderTally(coinCount === 1
+          ? `Lemparan terakhir: ${lastHeads ? 'Kepala' : 'Ekor'}.`
+          : `${coinCount} lemparan: ${hCount} Kepala, ${coinCount - hCount} Ekor. Lemparan terakhir: ${lastHeads ? 'Kepala' : 'Ekor'}.`);
+        pushHistory(`Koin ×${coinCount}: ${hCount} Kepala, ${coinCount - hCount} Ekor`);
+        buzz();
+      };
+      if (reduced()) { done(); return; }
+      flipping = true;
+      const turns = 1800 + (lastHeads ? 0 : 180);
+      const anim = coin.animate(
+        [{ transform: 'rotateY(0deg) translateY(0)' }, { transform: `rotateY(${turns}deg) translateY(-16px)`, offset: 0.5 }, { transform: `rotateY(${turns}deg) translateY(0)` }],
+        { duration: 900, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'forwards' },
+      );
+      anim.onfinish = () => { coin.style.transform = `rotateY(${turns % 360}deg)`; done(); };
+    });
+    $('[data-rp-coin-reset]').addEventListener('click', () => {
+      heads = 0; tails = 0;
+      renderTally('Hitungan diatur ulang — belum ada lemparan sesi ini.');
+    });
+
+    // ================= Mode Roda =================
+    const PALETTE = ['#f0abfc', '#818cf8', '#38bdf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#f472b6'];
+    let entries: Entry[] = [
+      { name: 'Pilihan A', weight: 1 },
+      { name: 'Pilihan B', weight: 1 },
+      { name: 'Pilihan C', weight: 2 },
+      { name: 'Pilihan D', weight: 1 },
+    ];
+    let rotation = 0;
+    let spinning = false;
+    let spinAnim: Animation | null = null;
+    let lastWinner = -1;
+    const isElim = bindToggle('[data-rp-elim]');
+    bindToggle('[data-rp-vibrate]');
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const pt = (cx: number, cy: number, r: number, deg: number) => {
+      const rad = (deg * Math.PI) / 180;
+      return [cx + r * Math.sin(rad), cy - r * Math.cos(rad)] as const;
+    };
+
+    function segAngles(): { start: number; end: number }[] {
+      const total = entries.reduce((a, e) => a + e.weight, 0);
+      let acc = 0;
+      return entries.map((e) => {
+        const start = total > 0 ? (acc / total) * 360 : 0;
+        acc += e.weight;
+        const end = total > 0 ? (acc / total) * 360 : 0;
+        return { start, end };
+      });
+    }
+
+    function renderWheel() {
+      drawWheelSvg();
+      renderEntries();
+    }
+
+    function drawWheelSvg() {
+      const svg = $<SVGSVGElement>('[data-rp-wheel]');
+      svg.innerHTML = '';
+      const angles = segAngles();
+      angles.forEach((seg, i) => {
+        if (seg.end - seg.start <= 0) return;
+        const [x1, y1] = pt(150, 150, 148, seg.start);
+        const [x2, y2] = pt(150, 150, 148, seg.end);
+        const large = seg.end - seg.start > 180 ? 1 : 0;
+        const path = document.createElementNS(SVGNS, 'path');
+        path.setAttribute('d', entries.length === 1 || seg.end - seg.start >= 359.999
+          ? 'M150,2 a148,148 0 1,1 -0.01,0 Z'
+          : `M150,150 L${x1.toFixed(2)},${y1.toFixed(2)} A148,148 0 ${large} 1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`);
+        path.setAttribute('fill', PALETTE[i % PALETTE.length]);
+        path.setAttribute('stroke', 'rgba(0,0,0,0.25)');
+        if (i === lastWinner) path.classList.add('rp-seg-win');
+        svg.appendChild(path);
+        const mid = (seg.start + seg.end) / 2;
+        const [tx, ty] = pt(150, 150, 96, mid);
+        const text = document.createElementNS(SVGNS, 'text');
+        text.setAttribute('x', tx.toFixed(1));
+        text.setAttribute('y', ty.toFixed(1));
+        text.setAttribute('transform', `rotate(${mid.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})`);
+        text.setAttribute('class', 'rp-wheel-label');
+        text.textContent = entries[i].name.length > 14 ? entries[i].name.slice(0, 13) + '…' : entries[i].name;
+        svg.appendChild(text);
+      });
+      const hub = document.createElementNS(SVGNS, 'circle');
+      hub.setAttribute('cx', '150'); hub.setAttribute('cy', '150'); hub.setAttribute('r', '20');
+      hub.setAttribute('class', 'rp-hub');
+      svg.appendChild(hub);
+    }
+
+    function renderEntries() {
+      const box = $('[data-rp-entries]');
+      box.innerHTML = '';
+      let shares: ReturnType<typeof weightShares> | null = null;
+      try { shares = weightShares(entries.map((e) => e.weight)); } catch { shares = null; }
+      entries.forEach((entry, i) => {
+        const row = document.createElement('div');
+        row.className = 'rp-entry';
+        const color = document.createElement('span');
+        color.className = 'rp-entry-color';
+        color.style.background = PALETTE[i % PALETTE.length];
+        const name = document.createElement('input');
+        name.className = 'rp-entry-name';
+        name.value = entry.name;
+        name.maxLength = 40;
+        name.setAttribute('aria-label', `Nama pilihan ${i + 1}`);
+        name.addEventListener('input', () => { entry.name = name.value; drawWheelSvg(); });
+        const minus = document.createElement('button');
+        minus.type = 'button'; minus.className = 'rp-step-btn'; minus.textContent = '−';
+        minus.setAttribute('aria-label', `Kurangi bobot ${entry.name || 'pilihan'}`);
+        minus.addEventListener('click', () => { entry.weight = Math.max(0, entry.weight - 1); renderWheel(); });
+        const wval = document.createElement('span');
+        wval.className = 'rp-entry-weight';
+        wval.textContent = String(entry.weight);
+        const plus = document.createElement('button');
+        plus.type = 'button'; plus.className = 'rp-step-btn'; plus.textContent = '+';
+        plus.setAttribute('aria-label', `Tambah bobot ${entry.name || 'pilihan'}`);
+        plus.addEventListener('click', () => { entry.weight = Math.min(999, entry.weight + 1); renderWheel(); });
+        const pct = document.createElement('span');
+        pct.className = 'rp-entry-pct';
+        if (shares) {
+          const s = shares[i];
+          pct.textContent = `${fmtPct(s.percent)} · ${s.fraction[0]}/${s.fraction[1]}`;
+        } else pct.textContent = '—';
+        const up = document.createElement('button');
+        up.type = 'button'; up.className = 'rp-step-btn'; up.textContent = '↑';
+        up.setAttribute('aria-label', 'Naikkan pilihan');
+        up.addEventListener('click', () => { if (i > 0) { [entries[i - 1], entries[i]] = [entries[i], entries[i - 1]]; renderWheel(); } });
+        const down = document.createElement('button');
+        down.type = 'button'; down.className = 'rp-step-btn'; down.textContent = '↓';
+        down.setAttribute('aria-label', 'Turunkan pilihan');
+        down.addEventListener('click', () => { if (i < entries.length - 1) { [entries[i + 1], entries[i]] = [entries[i], entries[i + 1]]; renderWheel(); } });
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'rp-step-btn rp-del'; del.textContent = '✕';
+        del.setAttribute('aria-label', `Hapus ${entry.name || 'pilihan'}`);
+        del.addEventListener('click', () => { if (entries.length > 2) { entries.splice(i, 1); lastWinner = -1; renderWheel(); } });
+        row.append(color, name, minus, wval, plus, pct, up, down, del);
+        box.appendChild(row);
+      });
+    }
+    $('[data-rp-add]').addEventListener('click', () => {
+      if (entries.length >= 12) { $('[data-rp-msg="wheel"]').textContent = 'Maksimum 12 pilihan (kebijakan tool).'; return; }
+      entries.push({ name: `Pilihan ${entries.length + 1}`, weight: 1 });
+      renderWheel();
+    });
+
+    const eliminateBtn = $<HTMLButtonElement>('[data-rp-eliminate]');
+    eliminateBtn.addEventListener('click', () => {
+      if (lastWinner < 0) return;
+      const removed = entries[lastWinner];
+      entries.splice(lastWinner, 1);
+      lastWinner = -1;
+      eliminateBtn.hidden = true;
+      $('[data-rp-wheel-readout]').textContent = `“${removed.name}” dieliminasi. ${entries.length} pilihan tersisa.`;
+      renderWheel();
+    });
+
+    $('[data-rp-rotor]').addEventListener('click', () => {
+      if (spinning && spinAnim) spinAnim.finish();
+    });
+
+    $('[data-rp-spin]').addEventListener('click', () => {
+      if (spinning) { spinAnim?.finish(); return; }
+      const msg = $('[data-rp-msg="wheel"]');
+      msg.textContent = '';
+      eliminateBtn.hidden = true;
+      if (entries.length < 2) { msg.textContent = 'Roda butuh minimal 2 pilihan.'; return; }
+      let winner: number;
+      let shares: ReturnType<typeof weightShares>;
+      try {
+        shares = weightShares(entries.map((e) => e.weight));
+        // RNG FIRST: pemenang diputuskan di sini, sebelum animasi apa pun.
+        winner = weightedIndex(entries.map((e) => e.weight));
+      } catch (e) {
+        msg.textContent = (e as Error).message + ' Beri bobot ≥ 1 pada minimal satu pilihan.';
+        return;
+      }
+      lastWinner = winner;
+      const angles = segAngles();
+      const center = (angles[winner].start + angles[winner].end) / 2;
+      const delta = ((-center - rotation) % 360 + 360) % 360;
+      const target = rotation + 5 * 360 + (delta < 30 ? delta + 360 : delta);
+      const rotor = $('[data-rp-rotor]');
+      const readout = $('[data-rp-wheel-readout]');
+      readout.textContent = 'Berputar… (ketuk roda untuk melewati animasi — hasil tidak berubah)';
+      const finish = () => {
+        spinning = false;
+        spinAnim = null;
+        rotation = target;
+        rotor.style.transform = `rotate(${target}deg)`;
+        renderWheel();
+        const s = shares[winner];
+        readout.textContent = `Terpilih: ${entries[winner].name} — peluangnya memang ${fmtPct(s.percent)} (${s.fraction[0]}/${s.fraction[1]}).`;
+        pushHistory(`Roda: ${entries[winner].name} (${fmtPct(s.percent)})`);
+        if (isElim() && entries.length > 2) eliminateBtn.hidden = false;
+        buzz();
+      };
+      if (reduced()) {
+        rotation = target;
+        rotor.style.transform = `rotate(${target}deg)`;
+        finish();
+        return;
+      }
+      spinning = true;
+      spinAnim = rotor.animate(
+        [{ transform: `rotate(${rotation}deg)` }, { transform: `rotate(${target}deg)` }],
+        { duration: 4800, easing: 'cubic-bezier(0.12, 0.8, 0.08, 1)', fill: 'forwards' },
+      );
+      spinAnim.onfinish = finish;
+    });
+
+    renderWheel();
+    renderTally('Belum ada lemparan sesi ini.');
+  }
+
+  initRandomPicker();
+  document.addEventListener('astro:page-load', initRandomPicker);
+</script>
