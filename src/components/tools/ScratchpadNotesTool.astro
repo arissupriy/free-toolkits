@@ -1,0 +1,363 @@
+---
+// #142 Scratchpad / Catatan Markdown Lokal (FIN-7, delta 10-14).
+// Tangkap-cepat, BUKAN editor dokumen: halaman termuat → kursor sudah
+// di area tulis (0 klik ke mengetik), banyak catatan dengan judul
+// turunan baris pertama, autosave ±300ms ke free.scratchpad.v1 dengan
+// indikator yang hanya berubah setelah tulis berhasil. TIDAK ada
+// tombol simpan, toolbar format, atau ekspor berkas dokumen — itu
+// milik markdown-editor (tautan silang di kartu kontrak di bawah).
+// Pratinjau adalah toggle sekunder (tersembunyi default) dan selalu
+// dirender lewat renderMarkdown (marked + DOMPurify) dari
+// dev-pipeline/markdown-client.ts — jalur lazy Kategori 3 yang sama,
+// bukan salinan renderer kedua.
+---
+<div data-file-tool="scratchpad-notes">
+  <section class="fin-card" aria-label="Scratchpad catatan cepat">
+    <div class="sp-layout">
+      <aside class="sp-rail" data-sp-rail aria-label="Daftar catatan">
+        <button type="button" class="sp-new" data-sp-new>+ Catatan baru</button>
+        <input class="sp-search" data-sp-search type="search" placeholder="Cari judul atau isi catatan…" aria-label="Cari catatan" autocomplete="off" />
+        <ul class="sp-list" data-sp-list></ul>
+        <p class="fin-note" data-sp-empty hidden>Belum ada catatan yang cocok. Ketuk “+ Catatan baru” — tanpa dialog nama, judul mengikuti baris pertama isi.</p>
+        <button type="button" class="sp-rail-toggle" data-sp-archives-toggle aria-expanded="false">Arsip (0)</button>
+        <ul class="sp-list" data-sp-archive-list hidden></ul>
+        <p class="sp-usage" data-sp-usage></p>
+        <button type="button" class="fin-del" data-sp-clear-all>Hapus semua catatan</button>
+      </aside>
+
+      <div class="sp-main">
+        <div class="sp-head">
+          <button type="button" class="sp-list-btn" data-sp-list-toggle aria-expanded="false">Daftar catatan</button>
+          <div class="ts-seg ts-seg-2 sp-view" role="group" aria-label="Mode tampilan editor">
+            <button type="button" class="ts-seg-btn" data-sp-view="tulis" aria-pressed="true">Tulis</button>
+            <button type="button" class="ts-seg-btn" data-sp-view="pratinjau" aria-pressed="false">Pratinjau</button>
+          </div>
+        </div>
+        <textarea class="sp-editor" data-sp-editor placeholder="Mulai mengetik… baris pertama menjadi judul catatan ini." aria-label="Area tulis catatan"></textarea>
+        <div class="sp-preview" data-sp-preview hidden></div>
+        <div class="sp-foot">
+          <span class="sp-status" data-sp-status role="status">Memuat catatan…</span>
+          <span class="sp-count" data-sp-count></span>
+        </div>
+        <p class="fin-msg" data-sp-error role="alert"></p>
+        <div class="sp-actions">
+          <button type="button" class="fin-btn" data-sp-export>Unduh catatan ini (.md)</button>
+          <button type="button" class="fin-btn" data-sp-import-btn>Impor berkas .md</button>
+          <input type="file" data-sp-import accept=".md,.markdown,.txt" hidden />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Kontrak scratchpad">
+    <h3 class="fin-h">Catatan cepat lokal — bukan editor dokumen</h3>
+    <p class="fin-note">Tool ini adalah <strong>scratchpad tangkap-cepat</strong>: membuka halaman berarti langsung mengetik, catatan tersimpan otomatis di perangkat ini setiap ±300ms sesudah ketukan terakhir, dan judul catatan mengikuti baris pertamanya — tidak ada berkas yang harus dibuka atau disimpan secara manual. Untuk penyuntingan dokumen Markdown lengkap dengan toolbar format dan ekspor berkas dokumen, gunakan <a href="/tools/markdown-editor/">Editor Markdown</a>; untuk menjadikan Markdown sebagai PDF gunakan <a href="/tools/markdown-to-pdf/">Markdown ke PDF</a>.</p>
+    <p class="fin-note"><strong>Privasi:</strong> catatan disimpan hanya di <code>localStorage</code> peramban ini (kunci <code>free.scratchpad.v1</code>) dan <strong>tidak pernah meninggalkan perangkat</strong> — tidak ada akun, tidak ada sinkronisasi, tidak ada telemetri isi. Menghapus catatan berarti menghapusnya dari penyimpanan saat itu juga. Kuota penyimpanan peramban diperlakukan sebagai asumsi konservatif ±5 MB; indikator pemakaian tampil di daftar catatan, dan unduhan .md adalah jalan keluar bila penyimpanan penuh. Satu-satunya cara memindahkan catatan adalah berkas .md yang kamu unduh/impor sendiri.</p>
+  </section>
+</div>
+
+<script>
+  import {
+    createNote, loadNotes, saveNotes, clearNotes,
+    deriveTitle, sortNotes, searchNotes, countWords,
+    storageUsageBytes, exportFilename, formatSavedTime,
+    type ScratchpadNote,
+  } from '../../lib/finance-pipeline/index.ts';
+
+  const root = document.querySelector('[data-file-tool="scratchpad-notes"]') as HTMLElement;
+  const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  const editor = $('[data-sp-editor]') as HTMLTextAreaElement;
+  const previewEl = $('[data-sp-preview]');
+  const statusEl = $('[data-sp-status]');
+  const countEl = $('[data-sp-count]');
+  const errorEl = $('[data-sp-error]');
+  const listEl = $('[data-sp-list]');
+  const archiveListEl = $('[data-sp-archive-list]');
+  const emptyEl = $('[data-sp-empty]');
+  const searchEl = $('[data-sp-search]') as HTMLInputElement;
+  const usageEl = $('[data-sp-usage]');
+  const railEl = $('[data-sp-rail]');
+  const archivesToggle = $('[data-sp-archives-toggle]') as HTMLButtonElement;
+  const listToggle = $('[data-sp-list-toggle]') as HTMLButtonElement;
+  const importInput = $('[data-sp-import]') as HTMLInputElement;
+
+  let notes: ScratchpadNote[] = loadNotes(localStorage);
+  let activeId: string | null = null;
+  let archivesOpen = false;
+  let viewMode: 'tulis' | 'pratinjau' = 'tulis';
+  let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let markdownClient: typeof import('../../lib/dev-pipeline/markdown-client.ts') | null = null;
+
+  const active = (): ScratchpadNote | undefined => notes.find((n) => n.id === activeId);
+
+  function fmtMeta(n: ScratchpadNote): string {
+    const d = new Date(n.diubah);
+    const tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    const jam = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    return `${n.pin ? 'Pin · ' : ''}${tgl} ${jam} · ${countWords(n.isi).kata} kata`;
+  }
+
+  function paintUsage(): void {
+    const bytes = storageUsageBytes(localStorage);
+    const kb = bytes >= 1024 ? `${(bytes / 1024).toFixed(1).replace('.', ',')} KB` : `${bytes} B`;
+    usageEl.textContent = `Pemakaian penyimpanan: ${kb} dari ±5 MB (asumsi kuota peramban).`;
+  }
+
+  function setStatusSaved(savedAt: number): void {
+    statusEl.textContent = `Tersimpan ${formatSavedTime(savedAt)}`;
+    statusEl.classList.remove('is-error');
+  }
+
+  // Tulis sekarang; indikator "Tersimpan" HANYA berubah pada sukses.
+  function persist(now = Date.now()): boolean {
+    const res = saveNotes(localStorage, notes, now);
+    if (res.ok) {
+      setStatusSaved(res.savedAt);
+      errorEl.textContent = '';
+    } else {
+      statusEl.textContent = 'Belum tersimpan';
+      statusEl.classList.add('is-error');
+      errorEl.textContent = res.message;
+    }
+    paintUsage();
+    return res.ok;
+  }
+
+  function scheduleSave(): void {
+    statusEl.textContent = 'Belum tersimpan…';
+    statusEl.classList.remove('is-error');
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { saveTimer = null; persist(); }, 300);
+  }
+
+  function buildItem(n: ScratchpadNote): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'sp-item' + (n.id === activeId ? ' is-active' : '');
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'sp-item-main';
+    main.dataset.spOpen = n.id;
+    const title = document.createElement('span');
+    title.className = 'sp-item-title';
+    title.textContent = deriveTitle(n.isi);
+    const meta = document.createElement('span');
+    meta.className = 'sp-item-meta';
+    meta.textContent = fmtMeta(n);
+    main.append(title, meta);
+    main.addEventListener('click', () => switchTo(n.id, true));
+
+    const actions = document.createElement('div');
+    actions.className = 'sp-item-actions';
+
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'sp-mini';
+    pin.textContent = n.pin ? 'Lepas pin' : 'Pin';
+    pin.setAttribute('aria-pressed', String(n.pin));
+    pin.addEventListener('click', () => {
+      n.pin = !n.pin;
+      persist();
+      paintList();
+    });
+
+    const arch = document.createElement('button');
+    arch.type = 'button';
+    arch.className = 'sp-mini';
+    arch.textContent = n.arsip ? 'Keluarkan dari arsip' : 'Arsip';
+    arch.addEventListener('click', () => {
+      const wasActive = n.id === activeId;
+      n.arsip = !n.arsip;
+      persist();
+      if (wasActive && n.arsip) {
+        const next = sortNotes(notes.filter((x) => !x.arsip))[0];
+        if (next) switchTo(next.id, false);
+        else newNote(false);
+      }
+      paintList();
+    });
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'sp-mini sp-mini-del';
+    del.textContent = 'Hapus';
+    let confirmUntil = 0;
+    del.addEventListener('click', () => {
+      const now = Date.now();
+      if (now > confirmUntil) {
+        confirmUntil = now + 3000;
+        del.textContent = 'Yakin hapus?';
+        del.classList.add('is-confirm');
+        setTimeout(() => { del.textContent = 'Hapus'; del.classList.remove('is-confirm'); }, 3100);
+        return;
+      }
+      const wasActive = n.id === activeId;
+      notes = notes.filter((x) => x.id !== n.id);
+      persist();
+      if (wasActive) {
+        const next = sortNotes(notes.filter((x) => !x.arsip))[0] ?? notes[0];
+        if (next) switchTo(next.id, false);
+        else newNote(false);
+      }
+      paintList();
+    });
+
+    actions.append(pin, arch, del);
+    li.append(main, actions);
+    return li;
+  }
+
+  function paintList(): void {
+    const q = searchEl.value;
+    const visible = searchNotes(sortNotes(notes.filter((n) => !n.arsip)), q);
+    const archived = searchNotes(sortNotes(notes.filter((n) => n.arsip)), q);
+    listEl.replaceChildren(...visible.map(buildItem));
+    archiveListEl.replaceChildren(...archived.map(buildItem));
+    emptyEl.hidden = visible.length > 0;
+    archivesToggle.textContent = `Arsip (${notes.filter((n) => n.arsip).length})`;
+    archiveListEl.hidden = !archivesOpen;
+  }
+
+  function paintCount(): void {
+    const n = active();
+    if (!n) { countEl.textContent = ''; return; }
+    const { kata, karakter } = countWords(n.isi);
+    countEl.textContent = `${kata} kata · ${karakter} karakter`;
+  }
+
+  async function paintPreview(): Promise<void> {
+    if (viewMode !== 'pratinjau') return;
+    if (!markdownClient) {
+      markdownClient = await import('../../lib/dev-pipeline/markdown-client.ts');
+    }
+    const n = active();
+    previewEl.innerHTML = n && n.isi.trim()
+      ? markdownClient.renderMarkdown(n.isi)
+      : '<p><em>Catatan kosong — belum ada yang bisa dipratinjau.</em></p>';
+  }
+
+  function switchTo(id: string, focusEditor: boolean): void {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; persist(); }
+    activeId = id;
+    const n = active();
+    editor.value = n ? n.isi : '';
+    paintList();
+    paintCount();
+    void paintPreview();
+    if (focusEditor) {
+      editor.focus();
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+      railEl.classList.remove('is-open');
+      listToggle.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function newNote(focusEditor = true): void {
+    const n = createNote(Date.now());
+    notes = [n, ...notes];
+    persist();
+    switchTo(n.id, focusEditor);
+  }
+
+  editor.addEventListener('input', () => {
+    const n = active();
+    if (!n) return;
+    n.isi = editor.value;
+    n.diubah = Date.now();
+    paintCount();
+    paintList();
+    scheduleSave();
+    if (viewMode === 'pratinjau') void paintPreview();
+  });
+
+  searchEl.addEventListener('input', paintList);
+
+  $('[data-sp-new]').addEventListener('click', () => newNote(true));
+
+  archivesToggle.addEventListener('click', () => {
+    archivesOpen = !archivesOpen;
+    archivesToggle.setAttribute('aria-expanded', String(archivesOpen));
+    paintList();
+  });
+
+  listToggle.addEventListener('click', () => {
+    const open = railEl.classList.toggle('is-open');
+    listToggle.setAttribute('aria-expanded', String(open));
+  });
+
+  root.querySelectorAll('[data-sp-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      viewMode = (btn as HTMLElement).dataset.spView as 'tulis' | 'pratinjau';
+      root.querySelectorAll('[data-sp-view]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      const showPreview = viewMode === 'pratinjau';
+      previewEl.hidden = !showPreview;
+      editor.hidden = showPreview;
+      if (showPreview) void paintPreview();
+      else editor.focus();
+    });
+  });
+
+  $('[data-sp-export]').addEventListener('click', () => {
+    const n = active();
+    if (!n) return;
+    const blob = new Blob([n.isi], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportFilename(n);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+
+  $('[data-sp-import-btn]').addEventListener('click', () => importInput.click());
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files?.[0];
+    importInput.value = '';
+    if (!file) return;
+    const text = await file.text();
+    const n = createNote(Date.now());
+    n.isi = text;
+    notes = [n, ...notes];
+    persist();
+    switchTo(n.id, true);
+  });
+
+  const clearAllBtn = $('[data-sp-clear-all]') as HTMLButtonElement;
+  let clearConfirmUntil = 0;
+  clearAllBtn.addEventListener('click', () => {
+    const now = Date.now();
+    if (now > clearConfirmUntil) {
+      clearConfirmUntil = now + 3000;
+      clearAllBtn.textContent = 'Yakin hapus semua catatan?';
+      setTimeout(() => { clearAllBtn.textContent = 'Hapus semua catatan'; }, 3100);
+      return;
+    }
+    clearAllBtn.textContent = 'Hapus semua catatan';
+    clearNotes(localStorage);
+    notes = [];
+    newNote(false);
+    editor.focus();
+  });
+
+  // ---- Init: instant-open — catatan terakhir aktif, kursor di editor ----
+  if (notes.length === 0) {
+    const n = createNote(Date.now());
+    notes = [n];
+    activeId = n.id;
+    persist();
+    statusEl.textContent = 'Siap — ketik saja, semua tersimpan otomatis di perangkat ini';
+    statusEl.classList.remove('is-error');
+  } else {
+    const first = sortNotes(notes.filter((n) => !n.arsip))[0] ?? sortNotes(notes)[0];
+    activeId = first.id;
+    setStatusSaved(first.diubah);
+  }
+  editor.value = active()?.isi ?? '';
+  paintList();
+  paintCount();
+  paintUsage();
+  requestAnimationFrame(() => {
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  });
+</script>

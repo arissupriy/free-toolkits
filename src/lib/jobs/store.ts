@@ -10,6 +10,8 @@
 // Hasil tidak pernah meninggalkan memori halaman: tanpa upload, tanpa
 // persistensi disk. Full reload = registry hilang.
 
+import { notifyCompletion } from '../notify.ts';
+
 export interface RawOutput {
   filename: string;
   mimeType: string;
@@ -161,21 +163,22 @@ export function markSeen(id: string): void {
 }
 
 // ---------- Notifikasi selesai (modul notif, spec/SPEC-notif.md) ----------
-// Dipanggil dari completeJob. Syarat: izin granted + preferensi pengguna 'on'
-// + pengguna tidak sedang melihat tool ybs di tab aktif.
+// Dipanggil dari completeJob. Adaptor tipis di atas notifyCompletion
+// (src/lib/notify.ts, delta 10-13): gerbang opt-in + granted + SW ready
+// dan pengiriman hidup di sana; yang tinggal di sini hanyalah bagian
+// khas job — supresi saat pengguna sedang melihat tool ybs di tab
+// aktif, body dari jumlah output, dan tag = job.id. Perilaku tidak
+// berubah dari implementasi asal.
 function maybeNotifyDone(job: Job): void {
   try {
-    if (localStorage.getItem('free.notif') !== 'on') return;
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    if (!('serviceWorker' in navigator)) return;
     const url = `/tools/${job.toolSlug}/`;
     if (!document.hidden && location.pathname === url) return;
     const n = job.outputs.length;
-    void navigator.serviceWorker.ready.then((reg) => reg.showNotification(job.toolTitle, {
+    notifyCompletion({
+      title: job.toolTitle,
       body: `${n} file selesai diproses — ketuk untuk melihat hasil.`,
-      icon: '/icons/icon-192.png',
       tag: job.id,
-      data: { url },
-    })).catch(() => { /* notifikasi gagal tidak boleh mengganggu job */ });
+      path: url,
+    });
   } catch { /* abaikan */ }
 }

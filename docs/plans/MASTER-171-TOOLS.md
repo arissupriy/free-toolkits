@@ -1,7 +1,7 @@
 # Rencana Induk: 171 Tools 100% Client-Side — free-toolkits
 
 Status: PLAN (disetujui Aris, 2026-12-05). Konsep production-grade per kategori dikirim Aris bertahap.
-Konsep yang sudah diterima: Kategori 1, 2, 3, dan 12 — semuanya sudah dibangun dan live (Kategori 1: docs/plans/01-image-and-graphics.md; Kategori 2: docs/plans/02-documents-and-pdf.md; Kategori 3: docs/plans/03-developer-code-data.md; Kategori 12: docs/plans/12-defensive-security-audit.md; plus tool #171 Pemeriksa Keterjangkauan Situs, follow-up riset probing tanpa header). Kategori 4–11: menunggu konsep dari Aris.
+Konsep yang sudah diterima: Kategori 1, 2, 3, dan 12 — semuanya sudah dibangun dan live (Kategori 1: docs/plans/01-image-and-graphics.md; Kategori 2: docs/plans/02-documents-and-pdf.md; Kategori 3: docs/plans/03-developer-code-data.md; Kategori 12: docs/plans/12-defensive-security-audit.md; plus tool #171 Pemeriksa Keterjangkauan Situs, follow-up riset probing tanpa header). Kategori 4–11: konsepnya ditulis Muse atas perintah Aris (riset tanpa asumsi, diverifikasi penulis spec) dan semuanya sudah dibangun — **per 2026-12-10 seluruh roadmap 171 tool / 12 kategori TUNTAS** (Kategori 10 selesai terakhir, sprint FIN-1..FIN-8).
 
 **Perluasan roadmap (2026-12-06): Kategori 12 "Audit Keamanan Defensif & AppSec" (#151–170) diterima dari Aris — roadmap menjadi 170 tools / 12 kategori. File ini diganti nama dari `MASTER-150-TOOLS.md` menjadi `MASTER-171-TOOLS.md` pada 2026-12-06 atas perintah Aris ("perbaiki").**
 
@@ -277,18 +277,24 @@ Seluruh 10 tool selesai dibangun & terverifikasi (sprint MAT-1..MAT-7, 2026-12-0
 | 133 | Roman Numeral Converter | JS | selesai |
 | 134 | Random Number, Dice, Coin & Weighted Wheel Picker | JS | selesai |
 
-## 10. Keuangan, Bisnis & Produktivitas (135-142)
+## 10. Keuangan, Bisnis & Produktivitas (135-142) — SELESAI
+
+Seluruh 8 tool selesai dibangun & terverifikasi (sprint FIN-1..FIN-8, 2026-12-09/10): registry 171 tool, sitemap 184 loc, build 185 halaman. **Dengan kategori ini roadmap 171 tool / 12 kategori TUNTAS.**
+
+> Konsep production-grade: `docs/concepts/kategori-10/spec.md` (riset 9 Des 2026, tanpa asumsi). Keputusan engine: **8/8 JS, tanpa modul Wasm baru** — tebakan TinyGo #140 gugur oleh probe (boombuler 176.851 B/59.296 B Brotli vs JsBarcode, pola modul byte-identik) dan pdf-lib ditolak untuk #135 (jalur cetak HTML→print-iframe yang dipakai). Mesin bersama: `finance-pipeline` (money.ts formatter Intl IDR satu-satunya jalur rupiah; compound; margin; amortization; freelance; terbilang tulisan tangan + invoice; barcode helper check digit; pomodoro; scratchpad) + chunk bersama 12.533 B/4.439 B Brotli, chunk tool 5.455–10.414 B mentah; satu-satunya muatan pihak ketiga: **JsBarcode 3.12.3 PIN EKSAK** lazy hanya di #140 (64.110 B/9.795 B Brotli; subsetting per simbologi yang diukur tahap riset tidak dipakai — chunk all-format lazy sudah cukup kecil).
+> Delta adaptasi: `docs/plans/10-finance-business-productivity.md` · Rencana: `tasks/plan-fin.md` + `tasks/todo-fin.md` (8 sprint FIN-1..8, 41 item). Substansi Indonesia terverifikasi: **PPN #135 = input pengguna + preset berlabel sumber** (efektif 11% DPP nilai lain **PMK 131/2024** non-mewah / 12% mewah / 0% non-PKP) + pernyataan "invoice komersial ≠ faktur pajak" di halaman dan dokumen; **PP 20/2026 terverifikasi penulis spec → F18**, dan #139 menanam **nol tarif pajak** (cadangan = input % pengguna + penafian bukan nasihat pajak; tabel NPPN tidak ditanam, U3). #137: jadwal **integer rupiah** menutup persis ke 0 + perbandingan flat↔anuitas dengan ekuivalen efektif sebagai fitur wajib (flat 8% pada fixture acuan = EAR ±12,40%). Ekstraksi `src/lib/notify.ts` (FIN-6, delta 10-13): `maybeNotifyDone` menjadi adaptor tipis — perilaku bg-jobs dibuktikan identik lewat regresi + smoke bg-jobs di FIN-6 dan diulang pada dist final di FIN-8. **Gerbang quick-capture #142 (delta 10-14) LULUS 5/5** dengan bukti terukur: 0 klik ke mengetik (fokus TEXTAREA saat termuat), multi-note nyata tanpa dialog, autosave tertulis dalam 185 ms dan reload penuh mengembalikan isi persis byte-per-byte, audit DOM tanpa tombol Simpan/toolbar format/ekspor HTML. Status akhir register UNVERIFIED: adendum FIN-8 di plan 10 (U2 tertutup F18 di tahap spec; U1/U3/U4/U6/U7 terjawab keputusan tercatat/ketiadaan yang dinyatakan; U5/U8 terbawa sebagai label jujur).
+> Penundaan kategori ini: timer #141 berlingkup halaman-terbuka di v1 (dinyatakan di UI — tanpa akun/sinkronisasi/persistensi lintas halaman); tabel NPPN tidak ditanam (U3); quiet zone #140 adalah kebijakan tool berlabel, bukan klaim angka standar (U4).
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 135 | Invoice & Receipt PDF Generator | JS | plan |
-| 136 | Compound Interest & Investment Calculator | JS | plan |
-| 137 | Loan / KPR / Cicilan Amortization Calculator | JS | plan |
-| 138 | Margin, Markup, Discount & Break-Even Calculator | JS | plan |
-| 139 | Freelance Hourly Rate & Project Pricing Calculator | JS | plan |
-| 140 | Barcode Generator (EAN-13, Code128, UPC, ITF) | TinyGo | plan |
-| 141 | Pomodoro Timer & Local Session Log | JS | plan |
-| 142 | Local Scratchpad / Markdown Notes | JS | plan |
+| 135 | Invoice & Receipt PDF Generator | JS | selesai |
+| 136 | Compound Interest & Investment Calculator | JS | selesai |
+| 137 | Loan / KPR / Cicilan Amortization Calculator | JS | selesai |
+| 138 | Margin, Markup, Discount & Break-Even Calculator | JS | selesai |
+| 139 | Freelance Hourly Rate & Project Pricing Calculator | JS | selesai |
+| 140 | Barcode Generator (EAN-13, Code128, UPC, ITF) | JS | selesai |
+| 141 | Pomodoro Timer & Local Session Log | JS | selesai |
+| 142 | Local Scratchpad / Markdown Notes | JS | selesai |
 
 ## 11. Audio, Video & Media Lokal (143-150)
 

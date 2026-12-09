@@ -1,0 +1,671 @@
+---
+// #135 Generator Invoice & Kwitansi PDF (FIN-4). Inti:
+// finance-pipeline/invoice.ts — computeInvoiceTotals adalah SUMBER
+// KEBENARAN TUNGGAL: kanvas hidup dan dokumen cetak memakai fungsi
+// yang sama. Jalur cetak = pola MarkdownPdfTool (blob URL + iframe
+// 1px + print sesudah stylesheet) — BUKAN pdf-lib (delta 10-08).
+// PPN = input pengguna + preset berlabel sumber PMK 131/2024
+// (delta 10-09); pernyataan bukan-faktur-pajak tampil di halaman
+// DAN dokumen. Terbilang tulisan tangan (terbilang.ts).
+// Privasi: TANPA penyimpanan default — template opt-in hanya
+// identitas penjual + tarif/label + pola nomor ke
+// free.invoice-template.v1 (delta 10-08/10-20).
+import { NOT_TAX_INVOICE_STATEMENT, TAX_PRESETS } from '../../lib/finance-pipeline/index.ts';
+---
+<div data-file-tool="invoice-receipt-generator">
+  <div class="inv-layout">
+    <div class="inv-editor" data-inv-editor>
+      <div class="inv-sheet-head">
+        <strong>Edit dokumen</strong>
+        <button type="button" class="fin-btn" data-inv-sheet-close>Tutup</button>
+      </div>
+
+      <section class="fin-card" aria-label="Jenis dan status dokumen">
+        <h3 class="fin-h">Dokumen</h3>
+        <div class="ts-seg ts-seg-2" role="group" aria-label="Jenis dokumen" data-inv-modes>
+          <button type="button" class="ts-seg-btn" data-inv-mode="invoice" aria-pressed="true">Invoice</button>
+          <button type="button" class="ts-seg-btn" data-inv-mode="receipt" aria-pressed="false">Kwitansi</button>
+        </div>
+        <div class="ts-seg ts-seg-2" role="group" aria-label="Status pembayaran" data-inv-statuses>
+          <button type="button" class="ts-seg-btn" data-inv-status="unpaid" aria-pressed="true">Belum Lunas</button>
+          <button type="button" class="ts-seg-btn" data-inv-status="paid" aria-pressed="false">LUNAS</button>
+        </div>
+        <p class="fin-note">Status tercetak sebagai stempel pada dokumen. Mode kwitansi memakai model yang sama — stempel, tanggal &amp; metode pembayaran, dan frasa “Diterima dari / Untuk pembayaran”.</p>
+      </section>
+
+      <section class="fin-card" aria-label="Penjual">
+        <h3 class="fin-h">Penjual (kamu)</h3>
+        <label class="fin-field"><span class="fin-field-label">Nama usaha / penjual</span><span class="fin-field-box"><input class="fin-field-input" data-inv="sellerName" type="text" value="CV Berkah Digital" /></span></label>
+        <label class="fin-field"><span class="fin-field-label">Alamat penjual</span><span class="fin-field-box"><input class="fin-field-input" data-inv="sellerAddress" type="text" value="Jl. Merdeka No. 10, Bandung" /></span></label>
+        <div class="fin-grid-2">
+          <label class="fin-field"><span class="fin-field-label">NPWP (opsional)</span><span class="fin-field-box"><input class="fin-field-input" data-inv="sellerNpwp" type="text" value="" placeholder="—" /></span></label>
+          <label class="fin-field"><span class="fin-field-label">Kontak (email / telepon)</span><span class="fin-field-box"><input class="fin-field-input" data-inv="sellerContact" type="text" value="halo@berkahdigital.id" /></span></label>
+        </div>
+        <label class="fin-field"><span class="fin-field-label">Logo (opsional, file lokal — tidak diunggah)</span><span class="fin-field-box"><input class="fin-field-input" data-inv-logo type="file" accept="image/*" aria-label="Pilih logo" /></span></label>
+      </section>
+
+      <section class="fin-card" aria-label="Pembeli">
+        <h3 class="fin-h">Pembeli</h3>
+        <label class="fin-field"><span class="fin-field-label">Nama pembeli / perusahaan</span><span class="fin-field-box"><input class="fin-field-input" data-inv="buyerName" type="text" value="PT Pelanggan Sejahtera" /></span></label>
+        <label class="fin-field"><span class="fin-field-label">Alamat pembeli</span><span class="fin-field-box"><input class="fin-field-input" data-inv="buyerAddress" type="text" value="Jl. Sudirman Kav. 21, Jakarta" /></span></label>
+      </section>
+
+      <section class="fin-card" aria-label="Nomor dan tanggal">
+        <h3 class="fin-h">Nomor &amp; tanggal</h3>
+        <label class="fin-field"><span class="fin-field-label">Nomor dokumen</span><span class="fin-field-box"><input class="fin-field-input" data-inv="number" type="text" value="" /></span></label>
+        <div class="fin-grid-2">
+          <label class="fin-field"><span class="fin-field-label">Pola nomor (bebas — bukan standar resmi)</span><span class="fin-field-box"><input class="fin-field-input" data-inv="pattern" type="text" value="INV/{YYYY}/{MM}/{NO}" /></span></label>
+          <label class="fin-field"><span class="fin-field-label">Nomor urut {'{NO}'}</span><span class="fin-field-box"><input class="fin-field-input" data-inv="seq" type="text" value="001" /></span></label>
+        </div>
+        <p class="fin-note">Token pola: {'{YYYY}'} tahun, {'{MM}'} bulan, {'{DD}'} tanggal, {'{NO}'} nomor urut. Mengubah pola/urut/tanggal memperbarui nomor — kecuali nomor sudah kamu ketik manual. <button type="button" class="inv-linkbtn" data-inv-apply-pattern>Terapkan pola ke nomor</button></p>
+        <div class="fin-grid-2">
+          <label class="fin-field"><span class="fin-field-label">Tanggal terbit</span><span class="fin-field-box"><input class="fin-field-input" data-inv="issueDate" type="date" value="" /></span></label>
+          <label class="fin-field" data-inv-due-wrap><span class="fin-field-label">Jatuh tempo</span><span class="fin-field-box"><input class="fin-field-input" data-inv="dueDate" type="date" value="" /></span></label>
+        </div>
+        <div class="fin-grid-2" data-inv-receipt-fields hidden>
+          <label class="fin-field"><span class="fin-field-label">Tanggal pembayaran</span><span class="fin-field-box"><input class="fin-field-input" data-inv="paymentDate" type="date" value="" /></span></label>
+          <label class="fin-field"><span class="fin-field-label">Metode pembayaran</span><span class="fin-field-box"><input class="fin-field-input" data-inv="paymentMethod" type="text" value="Transfer bank" /></span></label>
+        </div>
+      </section>
+
+      <section class="fin-card" aria-label="Baris item">
+        <h3 class="fin-h">Item</h3>
+        <div class="inv-items" data-inv-items></div>
+        <button type="button" class="fin-btn" data-inv-item-add>+ Tambah item</button>
+        <p class="fin-note">Urutkan item dengan pegangan seret (⠿) atau tombol ↑/↓ pada setiap kartu — keduanya mengubah urutan dokumen.</p>
+      </section>
+
+      <section class="fin-card" aria-label="Diskon dan pajak">
+        <h3 class="fin-h">Diskon global &amp; PPN</h3>
+        <div class="fin-grid-2">
+          <label class="fin-field"><span class="fin-field-label">Diskon global (%)</span><span class="fin-field-box"><input class="fin-field-input" data-inv="globalDiscountPct" type="text" inputmode="decimal" value="0" /></span></label>
+          <label class="fin-field"><span class="fin-field-label">Diskon global (Rp — mengalahkan % bila diisi)</span><span class="fin-field-box"><span class="fin-field-affix" aria-hidden="true">Rp</span><input class="fin-field-input" data-inv="globalDiscountAmount" type="text" inputmode="decimal" value="" placeholder="0" /></span></label>
+        </div>
+        <div>
+          <span class="fin-field-label">Preset PPN berlabel sumber (PMK 131/2024)</span>
+          <div class="inv-presets" data-inv-presets>
+            {TAX_PRESETS.map((p, i) => (
+              <button type="button" class="inv-preset" data-inv-preset={i} aria-pressed={i === 0 ? 'true' : 'false'}>{p.label}</button>
+            ))}
+          </div>
+        </div>
+        <div class="fin-grid-2">
+          <label class="fin-field"><span class="fin-field-label">Tarif PPN (%) — bebas diketik</span><span class="fin-field-box"><input class="fin-field-input" data-inv="taxRate" type="text" inputmode="decimal" value="11" /></span></label>
+          <label class="fin-field"><span class="fin-field-label">Label tarif (ikut tercetak)</span><span class="fin-field-box"><input class="fin-field-input" data-inv="taxLabel" type="text" value={TAX_PRESETS[0].label} /></span></label>
+        </div>
+        <p class="fin-note">Mekanisme dua lapisnya: tarif resmi 12% × DPP <em>nilai lain</em> sebesar 11/12 × harga jual menghasilkan PPN efektif 11% untuk barang/jasa selain barang mewah; barang mewah memakai DPP penuh sehingga 12%. Tarif di tool ini selalu isianmu — preset hanya jalan pintas berlabel sumber.</p>
+        <p class="inv-statement">{NOT_TAX_INVOICE_STATEMENT}</p>
+      </section>
+
+      <section class="fin-card" aria-label="Catatan dan pembayaran">
+        <h3 class="fin-h">Catatan &amp; info pembayaran</h3>
+        <label class="fin-field"><span class="fin-field-label">Catatan</span><span class="fin-field-box"><input class="fin-field-input" data-inv="notes" type="text" value="Terima kasih atas kepercayaan Anda." /></span></label>
+        <label class="fin-field"><span class="fin-field-label">Info pembayaran</span><span class="fin-field-box"><input class="fin-field-input" data-inv="paymentInfo" type="text" value="Transfer BCA 1234567890 a.n. CV Berkah Digital" /></span></label>
+      </section>
+
+      <section class="fin-card" aria-label="Template dan privasi">
+        <h3 class="fin-h">Privasi &amp; template</h3>
+        <p class="fin-note"><strong>Secara default tool ini tidak menyimpan apa pun</strong> — semua isi invoice hidup di memori halaman dan hilang saat tab ditutup; tidak ada yang diunggah ke server mana pun.</p>
+        <label class="inv-toggle">
+          <input type="checkbox" data-inv-template-toggle />
+          <span>Simpan template di perangkat ini — hanya identitas penjual, tarif/label PPN, dan pola nomor (ke <code>free.invoice-template.v1</code>). Isi item &amp; data pembeli TIDAK ikut disimpan.</span>
+        </label>
+        <p class="fin-note" data-inv-template-status>Template tidak aktif — tidak ada penulisan penyimpanan.</p>
+      </section>
+    </div>
+
+    <div class="inv-side">
+      <section class="fin-card inv-canvas-card" aria-label="Kanvas invoice hidup">
+        <h3 class="fin-h">Kanvas dokumen — hidup, sama dengan yang tercetak</h3>
+        <div class="inv-canvas-wrap" data-inv-canvas-wrap>
+          <div class="inv-doc invdoc" data-inv-canvas></div>
+        </div>
+        <p class="fin-note" data-inv-terbilang-line aria-live="polite">Terbilang: —</p>
+        <button type="button" class="inv-print" data-inv-print>Cetak / Simpan PDF</button>
+        <p class="fin-note" data-inv-print-status role="status"></p>
+        <p class="fin-note">Hasil PDF dibuat lewat dialog cetak browser: pilih tujuan <strong>“Save as PDF”</strong>, matikan header/footer browser, dan gunakan margin default agar dokumen bersih. Instruksi ini generik — perilaku persis dialog berbeda antar browser.</p>
+        <p class="inv-statement">{NOT_TAX_INVOICE_STATEMENT}</p>
+      </section>
+    </div>
+  </div>
+
+  <div class="fin-sticky" data-inv-sticky>
+    <span class="fin-sticky-text" data-inv-sticky-text>Total: —</span>
+    <button type="button" class="fin-copy inv-edit-btn" data-inv-sheet-open>Edit</button>
+    <button type="button" class="inv-print-sm" data-inv-print>Cetak / PDF</button>
+  </div>
+</div>
+
+<style>
+  .inv-layout { display: grid; gap: 1rem; }
+  .inv-layout > * { min-width: 0; }
+  @media (min-width: 960px) {
+    .inv-layout { grid-template-columns: minmax(0, 430px) minmax(0, 1fr); align-items: start; }
+    .inv-side { position: sticky; top: 1rem; }
+  }
+  .inv-sheet-head { display: none; }
+  .inv-edit-btn { display: none; }
+
+  /* Editor sebagai bottom-sheet di mobile (delta: editor bidang bottom-sheet). */
+  @media (max-width: 959px) {
+    .inv-editor {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+      max-height: 84dvh; overflow-y: auto; overscroll-behavior: contain;
+      background: var(--bg); border-top: 1px solid var(--line);
+      border-radius: 18px 18px 0 0; padding: 0.8rem 0.9rem calc(0.9rem + env(safe-area-inset-bottom));
+      box-shadow: 0 -12px 40px rgb(0 0 0 / 0.3);
+      transform: translateY(103%); transition: transform .28s ease;
+    }
+    .inv-editor.open { transform: translateY(0); }
+    .inv-sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.7rem; font-size: 16px; }
+    .inv-edit-btn { display: inline-flex; align-items: center; }
+    @media (prefers-reduced-motion: reduce) { .inv-editor { transition: none; } }
+  }
+
+  /* Baris item dibuat RUNTIME via createElement — gaya Astro scoped
+     tidak menempel pada elemen runtime, jadi aturan .inv-item* wajib
+     :global (konvensi yang sama dengan .invdoc di bawah). */
+  :global(.inv-items) { display: flex; flex-direction: column; gap: 0.7rem; }
+  :global(.inv-item) { border: 1px solid var(--line); border-radius: 14px; padding: 0.7rem; display: flex; flex-direction: column; gap: 0.55rem; background: var(--bg-elevated); min-width: 0; }
+  :global(.inv-item.dragging) { opacity: 0.75; outline: 2px dashed #059669; }
+  :global(.inv-item-top) { display: flex; gap: 0.5rem; align-items: stretch; }
+  :global(.inv-handle) { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); color: var(--text-muted); font-size: 18px; cursor: grab; touch-action: none; flex-shrink: 0; }
+  :global(.inv-handle:active) { cursor: grabbing; }
+  :global(.inv-item-desc) { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); color: var(--ink); font-size: 15px; padding: 0.5rem 0.7rem; min-height: 44px; }
+  :global(.inv-item-ops) { display: flex; gap: 0.35rem; flex-shrink: 0; }
+  :global(.inv-op) { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; padding: 0 0.5rem; }
+  :global(.inv-op.del) { color: #dc2626; font-size: 13px; }
+  :global(.inv-item-grid) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  @media (min-width: 560px) { :global(.inv-item-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  :global(.inv-mini) { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+  :global(.inv-mini > span) { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  :global(.inv-mini input) { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); color: var(--ink); font-size: 14.5px; padding: 0.45rem 0.55rem; min-height: 44px; width: 100%; box-sizing: border-box; font-family: var(--font-mono); }
+  :global(.inv-item-total) { font-family: var(--font-mono); font-weight: 700; font-size: 14.5px; align-self: center; overflow-wrap: anywhere; }
+
+  .inv-presets { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.4rem; }
+  .inv-preset { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-elevated); color: var(--ink); padding: 0.5rem 0.8rem; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+  .inv-preset[aria-pressed="true"] { background: #059669; border-color: #059669; color: #fff; }
+  .inv-statement { margin: 0; border: 1px solid #b45309; background: color-mix(in srgb, #f59e0b 12%, var(--bg-surface)); color: var(--ink); border-radius: 12px; padding: 0.65rem 0.8rem; font-size: 13.5px; font-weight: 600; line-height: 1.5; }
+  .inv-linkbtn { border: none; background: none; color: #059669; font-weight: 700; cursor: pointer; padding: 0.4rem 0.2rem; min-height: 44px; font-size: 13.5px; text-decoration: underline; }
+  .inv-toggle { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 13.5px; line-height: 1.55; color: var(--text-ink-2); cursor: pointer; }
+  .inv-toggle input { width: 26px; height: 26px; flex-shrink: 0; margin-top: 0.1rem; accent-color: #059669; }
+
+  .inv-canvas-card { gap: 0.8rem; }
+  .inv-canvas-wrap { position: relative; overflow: hidden; border-radius: 10px; background: #d7dde3; }
+  .inv-doc { width: 760px; transform-origin: top left; background: #fff; color: #14201a; padding: 34px 38px; box-sizing: border-box; font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 14px; line-height: 1.5; }
+  .inv-print { min-height: 52px; width: 100%; border: none; border-radius: 14px; background: #059669; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; padding: 0.6rem 1rem; }
+  .inv-print-sm { min-height: 52px; border: none; border-radius: 12px; background: #059669; color: #fff; font-size: 14.5px; font-weight: 800; cursor: pointer; padding: 0.5rem 1rem; flex-shrink: 0; }
+
+  /* Tipografi dokumen pada kanvas layar — kelas yang sama dengan
+     INVOICE_PRINT_CSS, diskalakan ke px. Konten disuntik runtime dari
+     buildInvoiceBodyHtml (semua string pengguna sudah di-escape di
+     finance-pipeline), jadi :global wajib. */
+  .invdoc :global(.inv-head) { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; border-bottom: 3px solid #059669; padding-bottom: 12px; }
+  .invdoc :global(.inv-seller) { font-size: 19px; font-weight: 700; margin: 0; }
+  .invdoc :global(.inv-meta) { color: #475569; font-size: 12.5px; white-space: pre-line; margin: 2px 0 0; }
+  .invdoc :global(.inv-logo) { max-height: 68px; max-width: 190px; }
+  .invdoc :global(.inv-title) { font-size: 26px; font-weight: 800; letter-spacing: .04em; margin: 16px 0 2px; color: #065f46; }
+  .invdoc :global(.inv-number) { font-size: 14px; color: #334155; margin: 0 0 10px; }
+  .invdoc :global(.inv-cols) { display: flex; justify-content: space-between; gap: 22px; margin: 10px 0 12px; }
+  .invdoc :global(.inv-cols h3) { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #64748b; margin: 0 0 4px; }
+  .invdoc :global(.inv-cols p) { margin: 0; white-space: pre-line; }
+  .invdoc :global(table.inv-items) { width: 100%; border-collapse: collapse; margin: 8px 0 14px; }
+  .invdoc :global(table.inv-items th) { background: #ecfdf5; border-bottom: 2px solid #059669; text-align: left; padding: 7px 8px; font-size: 12.5px; }
+  .invdoc :global(table.inv-items td) { border-bottom: 1px solid #cbd5e1; padding: 7px 8px; vertical-align: top; }
+  .invdoc :global(table.inv-items .num) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .invdoc :global(.inv-totals) { margin-left: auto; width: 48%; border-collapse: collapse; }
+  .invdoc :global(.inv-totals td) { padding: 5px 8px; border-bottom: 1px solid #e2e8f0; }
+  .invdoc :global(.inv-totals .num) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .invdoc :global(.inv-totals .grand td) { border-top: 2px solid #059669; border-bottom: none; font-weight: 800; font-size: 16px; }
+  .invdoc :global(.inv-terbilang) { background: #f0fdf4; border: 1px solid #a7f3d0; border-radius: 6px; padding: 9px 11px; margin: 14px 0; font-style: italic; }
+  .invdoc :global(.inv-stamp) { display: inline-block; border: 3px solid #059669; color: #059669; font-weight: 800; font-size: 19px; letter-spacing: .12em; padding: 4px 14px; border-radius: 6px; transform: rotate(-6deg); margin: 12px 0; }
+  .invdoc :global(.inv-stamp.unpaid) { border-color: #b45309; color: #b45309; }
+  .invdoc :global(.inv-block) { margin: 12px 0; }
+  .invdoc :global(.inv-block h3) { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #64748b; margin: 0 0 4px; }
+  .invdoc :global(.inv-block p) { margin: 0; white-space: pre-line; }
+  .invdoc :global(.inv-foot) { margin-top: 20px; border-top: 1px solid #cbd5e1; padding-top: 8px; font-size: 11px; color: #64748b; }
+</style>
+
+<script>
+  import {
+    TAX_PRESETS, applyNumberPattern, buildInvoiceBodyHtml, buildInvoiceDocument,
+    computeInvoiceTotals, formatIDR, kapitalAwal, parseMoneyInput,
+    loadInvoiceTemplate, saveInvoiceTemplate, clearInvoiceTemplate,
+  } from '../../lib/finance-pipeline/index.ts';
+  import type { InvoiceItem, InvoiceModel, InvoiceStatus } from '../../lib/finance-pipeline/index.ts';
+
+  interface InvState {
+    mode: 'invoice' | 'receipt';
+    status: InvoiceStatus;
+    items: InvoiceItem[];
+    logoUrl: string | null;
+    numberManual: boolean;
+    templateOn: boolean;
+  }
+
+  const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  function initInvoice(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const field = (name: string) => root.querySelector<HTMLInputElement>(`[data-inv="${name}"]`);
+    const val = (name: string) => field(name)?.value ?? '';
+    const num = (name: string) => {
+      const v = parseMoneyInput(val(name));
+      return v === null ? 0 : v;
+    };
+
+    const S: InvState = {
+      mode: 'invoice',
+      status: 'unpaid',
+      logoUrl: null,
+      numberManual: false,
+      templateOn: false,
+      items: [
+        { description: 'Jasa desain logo & identitas visual', qty: 1, unit: 'paket', unitPrice: 2500000, discountPct: 0 },
+        { description: 'Pembuatan landing page', qty: 2, unit: 'halaman', unitPrice: 750000, discountPct: 10 },
+      ],
+    };
+
+    // Tanggal awal: hari ini + jatuh tempo 14 hari.
+    const today = new Date();
+    const due = new Date(today.getTime() + 14 * 86400000);
+    if (field('issueDate') && !val('issueDate')) field('issueDate')!.value = isoOf(today);
+    if (field('dueDate') && !val('dueDate')) field('dueDate')!.value = isoOf(due);
+    if (field('paymentDate') && !val('paymentDate')) field('paymentDate')!.value = isoOf(today);
+
+    const itemsHost = $('[data-inv-items]')!;
+    const canvasWrap = $('[data-inv-canvas-wrap]')!;
+    const canvas = $('[data-inv-canvas]')!;
+
+    function buildModel(): InvoiceModel {
+      readItemsFromDom();
+      return {
+        mode: S.mode,
+        status: S.status,
+        seller: {
+          name: val('sellerName').trim(),
+          address: val('sellerAddress').trim() || undefined,
+          npwp: val('sellerNpwp').trim() || undefined,
+          contact: val('sellerContact').trim() || undefined,
+        },
+        buyer: {
+          name: val('buyerName').trim(),
+          address: val('buyerAddress').trim() || undefined,
+        },
+        number: val('number').trim(),
+        issueDate: val('issueDate'),
+        dueDate: val('dueDate') || undefined,
+        items: S.items,
+        globalDiscountPct: num('globalDiscountPct'),
+        globalDiscountAmount: num('globalDiscountAmount'),
+        taxRatePct: num('taxRate'),
+        taxLabel: val('taxLabel').trim(),
+        notes: val('notes').trim() || undefined,
+        paymentInfo: val('paymentInfo').trim() || undefined,
+        paymentDate: val('paymentDate') || undefined,
+        paymentMethod: val('paymentMethod').trim() || undefined,
+        logoUrl: S.logoUrl ?? undefined,
+      };
+    }
+
+    function readItemsFromDom() {
+      const rows = [...itemsHost.querySelectorAll<HTMLElement>('[data-inv-item]')];
+      if (rows.length === 0) return;
+      S.items = rows.map((row) => {
+        const get = (f: string) => row.querySelector<HTMLInputElement>(`[data-item-field="${f}"]`)?.value ?? '';
+        const n = (f: string) => {
+          const v = parseMoneyInput(get(f));
+          return v === null ? 0 : v;
+        };
+        return {
+          description: get('description'),
+          qty: n('qty'),
+          unit: get('unit'),
+          unitPrice: n('unitPrice'),
+          discountPct: n('discountPct'),
+        };
+      });
+    }
+
+    function buildItemRow(item: InvoiceItem): HTMLElement {
+      const row = document.createElement('div');
+      row.className = 'inv-item';
+      row.setAttribute('data-inv-item', '');
+
+      const top = document.createElement('div');
+      top.className = 'inv-item-top';
+      const handle = document.createElement('button');
+      handle.type = 'button';
+      handle.className = 'inv-handle';
+      handle.setAttribute('data-item-drag', '');
+      handle.setAttribute('aria-label', 'Seret untuk mengurutkan item');
+      handle.textContent = '⠿';
+      const desc = document.createElement('input');
+      desc.className = 'inv-item-desc';
+      desc.setAttribute('data-item-field', 'description');
+      desc.type = 'text';
+      desc.value = item.description;
+      desc.placeholder = 'Deskripsi item';
+      desc.setAttribute('aria-label', 'Deskripsi item');
+      const ops = document.createElement('div');
+      ops.className = 'inv-item-ops';
+      const up = document.createElement('button');
+      up.type = 'button'; up.className = 'inv-op'; up.setAttribute('data-item-up', '');
+      up.setAttribute('aria-label', 'Pindah ke atas'); up.textContent = '↑';
+      const down = document.createElement('button');
+      down.type = 'button'; down.className = 'inv-op'; down.setAttribute('data-item-down', '');
+      down.setAttribute('aria-label', 'Pindah ke bawah'); down.textContent = '↓';
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'inv-op del'; del.setAttribute('data-item-del', '');
+      del.setAttribute('aria-label', 'Hapus item'); del.textContent = 'Hapus';
+      ops.append(up, down, del);
+      top.append(handle, desc, ops);
+
+      const grid = document.createElement('div');
+      grid.className = 'inv-item-grid';
+      const mini = (label: string, f: string, value: string) => {
+        const wrap = document.createElement('label');
+        wrap.className = 'inv-mini';
+        const span = document.createElement('span');
+        span.textContent = label;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'decimal';
+        input.setAttribute('data-item-field', f);
+        input.value = value;
+        input.setAttribute('aria-label', label);
+        wrap.append(span, input);
+        return wrap;
+      };
+      const totalWrap = document.createElement('div');
+      totalWrap.className = 'inv-mini';
+      const tSpan = document.createElement('span');
+      tSpan.textContent = 'Jumlah baris';
+      const tVal = document.createElement('span');
+      tVal.className = 'inv-item-total';
+      tVal.setAttribute('data-item-total', '');
+      tVal.textContent = '—';
+      totalWrap.append(tSpan, tVal);
+      grid.append(
+        mini('Qty', 'qty', String(item.qty)),
+        mini('Satuan', 'unit', item.unit),
+        mini('Harga satuan (Rp)', 'unitPrice', String(item.unitPrice)),
+        mini('Diskon baris (%)', 'discountPct', String(item.discountPct ?? 0)),
+        totalWrap,
+      );
+      row.append(top, grid);
+      return row;
+    }
+
+    function rebuildRows() {
+      itemsHost.replaceChildren(...S.items.map(buildItemRow));
+    }
+
+    function scaleCanvas() {
+      const w = canvasWrap.clientWidth;
+      if (!w) return;
+      const scale = w / 760;
+      canvas.style.transform = `scale(${scale})`;
+      canvasWrap.style.height = `${canvas.offsetHeight * scale}px`;
+    }
+
+    function render() {
+      const model = buildModel();
+      const t = computeInvoiceTotals(model);
+      canvas.innerHTML = buildInvoiceBodyHtml(model);
+      // Jumlah per baris pada kartu editor (urutan DOM = urutan model).
+      itemsHost.querySelectorAll<HTMLElement>('[data-inv-item]').forEach((row, i) => {
+        const el = row.querySelector('[data-item-total]');
+        if (el && t.lines[i]) el.textContent = formatIDR(t.lines[i].lineTotal);
+      });
+      const terb = $('[data-inv-terbilang-line]');
+      if (terb) {
+        terb.textContent = t.terbilangTotal !== null
+          ? `Terbilang: ${kapitalAwal(t.terbilangTotal)} rupiah`
+          : 'Terbilang: total di luar rentang ejaan terbilang (< 10^15).';
+      }
+      const sticky = $('[data-inv-sticky-text]');
+      if (sticky) {
+        sticky.textContent = `Total: ${formatIDR(t.total)} · ${S.status === 'paid' ? 'LUNAS' : 'Belum Lunas'}`;
+      }
+      // Status chip preset: aktif bila tarif + label cocok dengan preset.
+      root.querySelectorAll<HTMLElement>('[data-inv-preset]').forEach((btn, i) => {
+        const p = TAX_PRESETS[i];
+        btn.setAttribute('aria-pressed', String(p.ratePct === model.taxRatePct && p.label === model.taxLabel));
+      });
+      scaleCanvas();
+      maybeSaveTemplate();
+    }
+
+    // ---- Pola nomor ----
+    function applyPattern() {
+      if (S.numberManual) return;
+      const n = field('number');
+      if (n) n.value = applyNumberPattern(val('pattern'), val('issueDate'), val('seq'));
+    }
+
+    // ---- Template opt-in ----
+    const tplStatus = $('[data-inv-template-status]');
+    const tplToggle = root.querySelector<HTMLInputElement>('[data-inv-template-toggle]');
+    function setTplStatus(msg: string) { if (tplStatus) tplStatus.textContent = msg; }
+    function maybeSaveTemplate() {
+      if (!S.templateOn) return;
+      const ok = saveInvoiceTemplate(window.localStorage, {
+        sellerName: val('sellerName'), sellerAddress: val('sellerAddress'),
+        sellerNpwp: val('sellerNpwp'), sellerContact: val('sellerContact'),
+        taxRatePct: num('taxRate'), taxLabel: val('taxLabel'), numberPattern: val('pattern'),
+      });
+      setTplStatus(ok
+        ? 'Template aktif — identitas penjual, tarif/label PPN, dan pola nomor tersimpan di perangkat ini.'
+        : 'Template aktif, tetapi penulisan penyimpanan gagal (kuota/privasi browser).');
+    }
+    if (tplToggle) {
+      tplToggle.addEventListener('change', () => {
+        S.templateOn = tplToggle.checked;
+        if (S.templateOn) {
+          maybeSaveTemplate();
+        } else {
+          clearInvoiceTemplate(window.localStorage);
+          setTplStatus('Template dimatikan dan dihapus dari perangkat ini.');
+        }
+      });
+      // Muat template yang sudah ada (opt-in yang pernah dinyalakan).
+      const saved = loadInvoiceTemplate(window.localStorage);
+      if (saved) {
+        S.templateOn = true;
+        tplToggle.checked = true;
+        const setV = (name: string, v: string) => { const f = field(name); if (f) f.value = v; };
+        setV('sellerName', saved.sellerName);
+        setV('sellerAddress', saved.sellerAddress);
+        setV('sellerNpwp', saved.sellerNpwp);
+        setV('sellerContact', saved.sellerContact);
+        setV('taxRate', String(saved.taxRatePct));
+        setV('taxLabel', saved.taxLabel);
+        if (saved.numberPattern) setV('pattern', saved.numberPattern);
+        setTplStatus('Template dimuat dari perangkat ini (opt-in aktif).');
+      }
+    }
+
+    // ---- Input generik ----
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      const name = t.dataset?.inv;
+      if (name === 'number') S.numberManual = true;
+      if (name === 'pattern' || name === 'seq' || name === 'issueDate') applyPattern();
+      render();
+    });
+    root.addEventListener('change', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.inv === 'issueDate' || t.dataset?.inv === 'dueDate' || t.dataset?.inv === 'paymentDate') {
+        if (t.dataset?.inv === 'issueDate') applyPattern();
+        render();
+      }
+    });
+
+    // Logo lokal (object URL — tidak diunggah).
+    const logoInput = root.querySelector<HTMLInputElement>('[data-inv-logo]');
+    logoInput?.addEventListener('change', () => {
+      const file = logoInput.files?.[0];
+      if (S.logoUrl) URL.revokeObjectURL(S.logoUrl);
+      S.logoUrl = file ? URL.createObjectURL(file) : null;
+      render();
+    });
+
+    // ---- Mode & status ----
+    root.querySelectorAll('[data-inv-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.mode = ((btn as HTMLElement).dataset.invMode as InvState['mode']) || 'invoice';
+        root.querySelectorAll('[data-inv-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        const rf = $('[data-inv-receipt-fields]');
+        if (rf) rf.hidden = S.mode !== 'receipt';
+        const dw = $('[data-inv-due-wrap]');
+        if (dw) (dw as HTMLElement).hidden = S.mode === 'receipt';
+        render();
+      });
+    });
+    root.querySelectorAll('[data-inv-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.status = ((btn as HTMLElement).dataset.invStatus as InvoiceStatus) || 'unpaid';
+        root.querySelectorAll('[data-inv-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        render();
+      });
+    });
+
+    // ---- Preset PPN ----
+    root.querySelectorAll('[data-inv-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = TAX_PRESETS[Number((btn as HTMLElement).dataset.invPreset)];
+        if (!p) return;
+        const rate = field('taxRate');
+        const label = field('taxLabel');
+        if (rate) rate.value = String(p.ratePct);
+        if (label) label.value = p.label;
+        render();
+      });
+    });
+
+    // ---- Item: tambah / hapus / naik / turun (delegasi) ----
+    itemsHost.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement;
+      const row = target.closest<HTMLElement>('[data-inv-item]');
+      const rows = [...itemsHost.querySelectorAll<HTMLElement>('[data-inv-item]')];
+      if (target.closest('[data-item-add]')) return;
+      if (!row) return;
+      const idx = rows.indexOf(row);
+      readItemsFromDom();
+      if (target.closest('[data-item-del]')) {
+        S.items.splice(idx, 1);
+        if (S.items.length === 0) S.items.push({ description: '', qty: 1, unit: '', unitPrice: 0, discountPct: 0 });
+        rebuildRows();
+      } else if (target.closest('[data-item-up]') && idx > 0) {
+        [S.items[idx - 1], S.items[idx]] = [S.items[idx], S.items[idx - 1]];
+        rebuildRows();
+      } else if (target.closest('[data-item-down]') && idx < S.items.length - 1) {
+        [S.items[idx + 1], S.items[idx]] = [S.items[idx], S.items[idx + 1]];
+        rebuildRows();
+      } else {
+        return;
+      }
+      render();
+    });
+    $('[data-inv-item-add]')?.addEventListener('click', () => {
+      readItemsFromDom();
+      S.items.push({ description: '', qty: 1, unit: '', unitPrice: 0, discountPct: 0 });
+      rebuildRows();
+      render();
+      const rows = itemsHost.querySelectorAll<HTMLElement>('[data-inv-item]');
+      rows[rows.length - 1]?.querySelector<HTMLInputElement>('[data-item-field="description"]')?.focus();
+    });
+
+    // ---- Item: urut ulang seret (Pointer Events, swap-on-cross) ----
+    itemsHost.addEventListener('pointerdown', (ev) => {
+      const handle = (ev.target as HTMLElement).closest<HTMLElement>('[data-item-drag]');
+      if (!handle) return;
+      const row = handle.closest<HTMLElement>('[data-inv-item]');
+      if (!row) return;
+      ev.preventDefault();
+      handle.setPointerCapture(ev.pointerId);
+      row.classList.add('dragging');
+      const onMove = (mv: PointerEvent) => {
+        const rows = [...itemsHost.querySelectorAll<HTMLElement>('[data-inv-item]')];
+        const cur = rows.indexOf(row);
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i] === row) continue;
+          const r = rows[i].getBoundingClientRect();
+          if (mv.clientY >= r.top && mv.clientY <= r.bottom) {
+            readItemsFromDom();
+            const [moved] = S.items.splice(cur, 1);
+            S.items.splice(i, 0, moved);
+            if (i < cur) itemsHost.insertBefore(row, rows[i]);
+            else itemsHost.insertBefore(row, rows[i].nextSibling);
+            render();
+            break;
+          }
+        }
+      };
+      const onUp = () => {
+        row.classList.remove('dragging');
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onUp);
+        render();
+      };
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onUp);
+    });
+
+    // ---- Bottom-sheet mobile ----
+    const editor = $('[data-inv-editor]');
+    $('[data-inv-sheet-open]')?.addEventListener('click', () => editor?.classList.add('open'));
+    $('[data-inv-sheet-close]')?.addEventListener('click', () => editor?.classList.remove('open'));
+
+    // ---- Cetak: pola MarkdownPdfTool (blob + iframe 1px + print) ----
+    const printStatus = $('[data-inv-print-status]');
+    root.querySelectorAll('[data-inv-print]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const model = buildModel();
+        const docHtml = buildInvoiceDocument(model);
+        const blob = new Blob([docHtml], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.setAttribute('data-inv-print-frame', '');
+        iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;visibility:hidden;';
+        iframe.src = url;
+        iframe.addEventListener('load', () => {
+          // Beri satu frame agar stylesheet cetak diterapkan sebelum print().
+          setTimeout(() => {
+            try {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+              if (printStatus) printStatus.textContent = 'Dialog cetak dibuka — pilih "Save as PDF" sebagai tujuan.';
+            } catch (e) {
+              if (printStatus) printStatus.textContent = 'Gagal membuka dialog cetak: ' + (e as Error).message;
+            }
+            setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
+          }, 60);
+        });
+        document.body.append(iframe);
+      });
+    });
+
+    // Skala kanvas mengikuti lebar kontainer.
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => scaleCanvas()).observe(canvasWrap);
+    }
+    window.addEventListener('resize', scaleCanvas);
+
+    applyPattern();
+    rebuildRows();
+    render();
+  }
+
+  function bootInvoice() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="invoice-receipt-generator"]').forEach(initInvoice);
+  }
+  bootInvoice();
+  document.addEventListener('astro:page-load', bootInvoice);
+</script>

@@ -22,6 +22,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Desain, CSS, Warna & SVG': ['#c026d3', '#7c3aed'], // fuchsia-600 -> violet-600 (delta 07-03; BUKAN kunci lama 'Desain & CSS')
   'Jaringan, Sistem & DevOps': ['#06b6d4', '#1d4ed8'], // cyan-500 -> blue-700 (delta 08-03; BUKAN kunci konsep lama 'Jaringan & DevOps')
   'Matematika, Statistik & Konversi': ['#4f46e5', '#d946ef'], // indigo-600 -> fuchsia-500 (delta 09-03; BUKAN kunci konsep lama 'Matematika' yang berduplikat dengan exif-viewer)
+  'Keuangan, Bisnis & Produktivitas': ['#059669', '#0f766e'], // emerald-600 -> teal-700 (delta 10-03; BUKAN pasangan kunci konsep lama 'Keuangan' #14b8a6 -> #059669)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -204,6 +205,14 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'unit-converter': ['#6366f1', '#db2777'], // indigo-500 -> pink-600 (delta 09-22)
   'date-difference-calculator': ['#93c5fd', '#4f46e5'], // blue-300 -> indigo-600 (delta 09-22)
   'random-picker': ['#f0abfc', '#a21caf'], // fuchsia-300 -> fuchsia-700 (delta 09-22)
+  'margin-markup-calculator': ['#a3e635', '#65a30d'], // lime-400 -> lime-600 (delta 10-22)
+  'compound-interest-calculator': ['#34d399', '#047857'], // emerald-400 -> emerald-700 (delta 10-22)
+  'loan-amortization-calculator': ['#2dd4bf', '#0d9488'], // teal-400 -> teal-600 (delta 10-22)
+  'freelance-rate-calculator': ['#4ade80', '#15803d'], // green-400 -> green-700 (delta 10-22)
+  'invoice-receipt-generator': ['#34d399', '#059669'], // emerald-400 -> emerald-600 (delta 10-22)
+  'barcode-generator': ['#5eead4', '#0f766e'], // teal-300 -> teal-700 (delta 10-22)
+  'pomodoro-timer': ['#ef4444', '#dc2626'], // red-500 -> red-600 (delta 10-22)
+  'scratchpad-notes': ['#84cc16', '#4d7c0f'], // lime-500 -> lime-700 (delta 10-22)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -274,6 +283,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Matematika, Statistik & Konversi': [
     'Sepuluh tool gratis untuk matematika, statistik, dan konversi yang berjalan langsung di browser: kalkulator ekspresi ilmiah dengan parser tulisan tangan yang aman — tanpa eval; konverter basis bilangan 2–36 yang eksak dengan BigInt sampai ratusan digit; visualizer floating-point IEEE 754 yang membiarkanmu menyentuh bit sign, exponent, dan fraction; kalkulator matriks dengan mode pecahan eksak; statistik deskriptif dengan metode kuartil yang selalu dilabeli; kalkulator persen, perubahan, dan rasio yang membedakan poin persentase dari persen; konverter satuan bersumber NIST SP 811; kalkulator selisih tanggal, hari kerja, dan usia dengan dataset libur berprovenance; konverter angka Romawi dengan validasi beralasan; serta generator angka acak, dadu, koin, dan roda berbobot yang keadilannya dapat diaudit.',
     'Semua tool di kategori ini dihitung sepenuhnya lokal di perangkatmu dengan JavaScript — tanpa modul WebAssembly baru, tanpa unggahan, dan tanpa akun: ekspresi, dataset angka, dan daftar tanggalmu tidak pernah meninggalkan browser.',
+  ],
+  'Keuangan, Bisnis & Produktivitas': [
+    'Delapan tool gratis untuk keuangan, bisnis, dan produktivitas yang berjalan langsung di browser: buat invoice dan kwitansi siap cetak ke PDF dengan preset PPN berlabel sumber (PMK 131/2024) dan terbilang otomatis; proyeksikan bunga majemuk dan iuran berkala dengan nominal vs efektif selalu berdampingan; hitung cicilan KPR/pinjaman dengan perbandingan bunga flat vs anuitas dan jadwal amortisasi integer rupiah yang menutup persis; pisahkan margin dari markup, tumpuk diskon dengan benar, dan temukan titik impas; turunkan tarif freelance dari target pendapatanmu sendiri — tanpa tarif pajak yang ditanam; hasilkan barcode EAN-13, UPC, Code 128, dan ITF dengan check digit GS1 yang benar; jalankan timer Pomodoro yang tetap akurat di tab latar dengan log sesi lokal; dan tangkap catatan Markdown secepat membuka halamannya.',
+    'Semua tool di kategori ini dihitung sepenuhnya lokal di perangkatmu dengan JavaScript — tanpa modul WebAssembly baru dan tanpa akun: isi invoice, angka pinjaman, tarif, dan catatanmu tidak pernah diunggah ke server mana pun. Tool yang menyimpan di perangkat (log Pomodoro dan scratchpad) menyatakannya terang-terangan, menyediakan ekspor, dan dapat dihapus satu klik; sisanya tidak menyimpan apa pun secara default.',
   ],
 };
 

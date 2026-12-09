@@ -1,0 +1,451 @@
+---
+// #141 Timer Pomodoro & Log Sesi Lokal (FIN-6, delta 10-13).
+// Timer BERBASIS TIMESTAMP (Jebakan 6 konsep): sesi hanya menyimpan
+// endsAt; sisa = endsAt − Date.now() per tick — tick/rAF hanya
+// menggambar, tidak pernah menghitung, jadi timer tetap benar di
+// tab latar. Selesai di tab latar terdeteksi lewat perbandingan
+// timestamp pada tick/visibilitychange. Notifikasi selesai memakai
+// notifyCompletion (src/lib/notify.ts) — gerbang yang IDENTIK dengan
+// bg-jobs (opt-in free.notif + granted + SW ready); izin hanya
+// diminta dari klik eksplisit tombol notifikasi di halaman ini.
+// Cakupan dinyatakan: timer hidup selama halaman ini terbuka (tab
+// boleh di latar) — tidak ada persistensi timer lintas halaman,
+// tidak ada akun/sinkronisasi. Log sesi adalah fungsi inti lokal
+// (free.pomodoro-log.v1) dan tidak pernah meninggalkan perangkat.
+const modes = [
+  { id: 'fokus', label: 'Fokus' },
+  { id: 'istirahat-pendek', label: 'Istirahat pendek' },
+  { id: 'istirahat-panjang', label: 'Istirahat panjang' },
+];
+---
+<div data-file-tool="pomodoro-timer">
+  <section class="fin-card" aria-label="Timer Pomodoro">
+    <div class="ts-seg ts-seg-3" role="group" aria-label="Mode sesi" data-pom-modes>
+      {modes.map((m, i) => (
+        <button type="button" class="ts-seg-btn" data-pom-mode={m.id} aria-pressed={i === 0 ? 'true' : 'false'}>{m.label}</button>
+      ))}
+    </div>
+
+    <div class="pom-ring-wrap">
+      <div class="pom-ring" data-pom-ring role="button" tabindex="0" aria-label="Cincin timer — ketuk untuk mulai atau jeda">
+        <svg viewBox="0 0 260 260" aria-hidden="true">
+          <circle class="pom-ring-bg" cx="130" cy="130" r="112" />
+          <circle class="pom-ring-fg" data-pom-ring-fg cx="130" cy="130" r="112" />
+        </svg>
+        <div class="pom-center">
+          <strong class="pom-clock" data-pom-clock>25:00</strong>
+          <span class="pom-state" data-pom-state>Siap — ketuk cincin atau tombol Mulai</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="pom-dots" data-pom-dots aria-label="Kemajuan siklus menuju istirahat panjang"></div>
+    <p class="fin-note" data-pom-cycle-note>Siklus: istirahat panjang sesudah 4 sesi fokus (konvensi — semua angka dapat diubah di Pengaturan).</p>
+
+    <label class="fin-field">
+      <span class="fin-field-label">Label tugas (opsional — ikut tercatat di log)</span>
+      <span class="fin-field-box">
+        <input class="fin-field-input" data-pom-label type="text" placeholder="mis. menulis laporan bab 2" autocomplete="off" maxlength="80" />
+      </span>
+    </label>
+
+    <div class="pom-actions">
+      <button type="button" class="pom-primary" data-pom-toggle>Mulai</button>
+      <button type="button" class="fin-btn" data-pom-reset>Atur ulang</button>
+      <button type="button" class="fin-btn" data-pom-interrupt hidden>Hentikan &amp; catat terinterupsi</button>
+    </div>
+    <p class="pom-done" data-pom-done role="status" hidden></p>
+    <p class="fin-msg" data-pom-error role="alert"></p>
+
+    <div class="pom-toggles">
+      <button type="button" class="fin-btn" data-pom-notif aria-pressed="false">Notifikasi selesai: periksa…</button>
+      <button type="button" class="fin-btn" data-pom-sound aria-pressed="true">Bunyi penanda: nyala</button>
+      <button type="button" class="fin-btn" data-pom-vibrate aria-pressed="false">Getar saat selesai: mati</button>
+    </div>
+    <p class="fin-note">Notifikasi memakai sistem opt-in situs yang sama dengan notifikasi selesai proses (JobDock): izin hanya diminta saat kamu mengetuk tombol di atas — tidak pernah otomatis. Bunyi adalah oscillator WebAudio singkat tanpa aset audio; getar memakai <code>navigator.vibrate</code> dan hanya bekerja bila perangkat &amp; browser mengizinkannya.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Pengaturan durasi">
+    <h3 class="fin-h">Pengaturan — semua angka dapat diubah</h3>
+    <div class="fin-grid-2">
+      <label class="fin-field"><span class="fin-field-label">Fokus (menit)</span><span class="fin-field-box"><input class="fin-field-input" data-pom-set="fokusMenit" type="number" min="1" max="240" step="1" value="25" inputmode="numeric" /></span></label>
+      <label class="fin-field"><span class="fin-field-label">Istirahat pendek (menit)</span><span class="fin-field-box"><input class="fin-field-input" data-pom-set="pendekMenit" type="number" min="1" max="120" step="1" value="5" inputmode="numeric" /></span></label>
+      <label class="fin-field"><span class="fin-field-label">Istirahat panjang (menit)</span><span class="fin-field-box"><input class="fin-field-input" data-pom-set="panjangMenit" type="number" min="1" max="120" step="1" value="15" inputmode="numeric" /></span></label>
+      <label class="fin-field"><span class="fin-field-label">Sesi fokus sebelum istirahat panjang</span><span class="fin-field-box"><input class="fin-field-input" data-pom-set="siklus" type="number" min="1" max="12" step="1" value="4" inputmode="numeric" /></span></label>
+    </div>
+    <p class="fin-note">Preset awal 25/5 dengan istirahat panjang 15 sesudah 4 fokus adalah <strong>konvensi</strong> teknik Pomodoro® dari Francesco Cirillo — bukan standar resmi dan bukan satu-satunya cara yang benar. Mengubah angka saat timer berjalan tidak mengubah sesi yang sedang berjalan; angka baru berlaku untuk sesi berikutnya.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Log sesi lokal">
+    <h3 class="fin-h">Log sesi — tersimpan hanya di perangkat ini</h3>
+    <dl class="fin-rows">
+      <div class="fin-row"><dt>Fokus hari ini</dt><dd data-pom-sum="today">—</dd></div>
+      <div class="fin-row"><dt>Sesi fokus selesai hari ini</dt><dd data-pom-sum="sessions">—</dd></div>
+      <div class="fin-row"><dt>Fokus 7 hari terakhir</dt><dd data-pom-sum="week">—</dd></div>
+      <div class="fin-row"><dt>Streak hari fokus</dt><dd data-pom-sum="streak">—</dd></div>
+      <div class="fin-row"><dt>Pemakaian penyimpanan log</dt><dd data-pom-sum="usage">—</dd></div>
+    </dl>
+    <h4 class="pom-sub">Garis waktu hari ini</h4>
+    <ul class="pom-timeline" data-pom-timeline></ul>
+    <p class="fin-note" data-pom-log-empty>Belum ada sesi tercatat hari ini. Sesi fokus yang selesai (atau kamu hentikan &amp; catat) akan muncul di sini.</p>
+    <details class="fin-details">
+      <summary class="fin-summary">Semua entri log</summary>
+      <ul class="pom-timeline" data-pom-history></ul>
+    </details>
+    <div class="pom-toggles">
+      <button type="button" class="fin-btn" data-pom-export-json>Ekspor .json</button>
+      <button type="button" class="fin-btn" data-pom-export-md>Ekspor .md</button>
+      <button type="button" class="fin-del" data-pom-clear>Hapus log</button>
+    </div>
+    <p class="fin-note">Log disimpan di <code>localStorage</code> peramban ini (kunci <code>free.pomodoro-log.v1</code>) dan <strong>tidak pernah meninggalkan perangkat</strong> — tidak ada akun, tidak ada sinkronisasi; ganti perangkat atau hapus data situs berarti log tidak ikut. Ekspor adalah satu-satunya jalan memindahkannya, dan itu pun file yang kamu unduh sendiri.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Cakupan timer">
+    <h3 class="fin-h">Yang perlu kamu tahu</h3>
+    <p class="fin-note"><strong>Cakupan timer:</strong> timer hidup selama halaman ini terbuka — tab boleh berada di latar dan sisa waktu tetap benar karena dihitung dari cap waktu, bukan dari hitungan tick. Menutup atau meninggalkan halaman ini <strong>mengakhiri timer</strong> (sesi fokus yang sedang berjalan tidak tercatat); log yang sudah tercatat tetap tersimpan. Tidak ada persistensi timer lintas halaman di versi ini.</p>
+    <p class="fin-note">Timer ini menghitung waktu sesi; untuk mengonversi cap waktu/epoch gunakan <a href="/tools/unix-timestamp-converter/">Konverter Timestamp Unix</a> dan untuk memetakan jam antar zona gunakan <a href="/tools/timezone-converter/">Konverter Zona Waktu</a> — tool ini tidak melakukan konversi waktu apa pun.</p>
+  </section>
+</div>
+
+<script>
+  import {
+    POMODORO_PRESET, POMODORO_LOG_KEY,
+    durationMs, startSession, remainingMs, isFinished, pauseSession, resumeSession, elapsedMs, nextMode,
+    loadPomodoroLog, appendPomodoroLog, clearPomodoroLog, summarizePomodoroLog, formatClock,
+    type PomodoroMode, type PomodoroSettings, type TimerSession, type PomodoroLogEntry,
+  } from '../../lib/finance-pipeline/index.ts';
+  import { notifyCompletion } from '../../lib/notify.ts';
+
+  const root = document.querySelector('[data-file-tool="pomodoro-timer"]') as HTMLElement;
+  const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  const clockEl = $('[data-pom-clock]');
+  const stateEl = $('[data-pom-state]');
+  const ringFg = $('[data-pom-ring-fg]') as unknown as SVGCircleElement;
+  const ringEl = $('[data-pom-ring]');
+  const toggleBtn = $('[data-pom-toggle]') as HTMLButtonElement;
+  const resetBtn = $('[data-pom-reset]') as HTMLButtonElement;
+  const interruptBtn = $('[data-pom-interrupt]') as HTMLButtonElement;
+  const doneEl = $('[data-pom-done]');
+  const errorEl = $('[data-pom-error]');
+  const labelInput = $('[data-pom-label]') as HTMLInputElement;
+  const dotsEl = $('[data-pom-dots]');
+  const cycleNote = $('[data-pom-cycle-note]');
+  const CIRC = 2 * Math.PI * 112;
+
+  let settings: PomodoroSettings = { ...POMODORO_PRESET };
+  let mode: PomodoroMode = 'fokus';
+  let session: TimerSession | null = null;
+  let completedNaturally = false;
+  let soundOn = true;
+  let vibrateOn = false;
+
+  const MODE_LABEL: Record<PomodoroMode, string> = {
+    'fokus': 'Fokus',
+    'istirahat-pendek': 'Istirahat pendek',
+    'istirahat-panjang': 'Istirahat panjang',
+  };
+
+  function fokusSelesaiHariIni(): number {
+    const now = new Date();
+    return loadPomodoroLog(localStorage).filter((e) => {
+      const t = new Date(e.tanggal);
+      return e.status === 'selesai'
+        && t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth() && t.getDate() === now.getDate();
+    }).length;
+  }
+
+  function paintDots(): void {
+    const total = settings.siklus;
+    const doneInCycle = fokusSelesaiHariIni() % total;
+    dotsEl.replaceChildren();
+    for (let i = 0; i < total; i++) {
+      const d = document.createElement('span');
+      d.className = 'pom-dot' + (i < doneInCycle ? ' is-done' : '');
+      dotsEl.appendChild(d);
+    }
+    cycleNote.textContent = `Siklus: istirahat panjang sesudah ${total} sesi fokus (konvensi — semua angka dapat diubah di Pengaturan). ${doneInCycle} dari ${total} sesi fokus pada siklus ini sudah selesai.`;
+  }
+
+  function plannedFor(m: PomodoroMode): number { return durationMs(m, settings); }
+
+  function draw(): void {
+    const now = Date.now();
+    const planned = session ? session.plannedMs : plannedFor(mode);
+    const sisa = session ? remainingMs(session, now) : planned;
+    clockEl.textContent = formatClock(sisa);
+    const frac = planned > 0 ? sisa / planned : 0;
+    ringFg.style.strokeDashoffset = String(CIRC * (1 - frac));
+    ringEl.dataset.mode = mode;
+    if (!session) {
+      stateEl.textContent = `Siap — ${MODE_LABEL[mode]} ${formatClock(planned)}`;
+      toggleBtn.textContent = 'Mulai';
+    } else if (session.endsAt === null) {
+      stateEl.textContent = `Jeda — ${MODE_LABEL[mode]} tersisa ${formatClock(sisa)}`;
+      toggleBtn.textContent = 'Lanjut';
+    } else {
+      stateEl.textContent = `${MODE_LABEL[mode]} berjalan — selesai ${new Date(session.endsAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`;
+      toggleBtn.textContent = 'Jeda';
+    }
+    interruptBtn.hidden = !(session && mode === 'fokus');
+  }
+
+  function beep(): void {
+    if (!soundOn) return;
+    try {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      [0, 0.22].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + offset + 0.18);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.2);
+      });
+      window.setTimeout(() => { void ctx.close().catch(() => {}); }, 800);
+    } catch { /* bunyi gagal tidak boleh mengganggu timer */ }
+  }
+
+  function writeLog(entry: PomodoroLogEntry): void {
+    try {
+      appendPomodoroLog(localStorage, entry);
+      errorEl.textContent = '';
+    } catch {
+      errorEl.textContent = 'Log tidak dapat ditulis — penyimpanan peramban penuh atau tidak tersedia. Sesi tetap selesai; ekspor/hapus log lama lalu coba lagi.';
+    }
+    renderLog();
+  }
+
+  function completeSession(): void {
+    if (!session || completedNaturally) return;
+    completedNaturally = true;
+    const finishedMode = session.mode;
+    const plannedDetik = Math.round(session.plannedMs / 1000);
+    if (finishedMode === 'fokus') {
+      writeLog({
+        tanggal: new Date(session.startedAt).toISOString(),
+        terencanaDetik: plannedDetik,
+        aktualDetik: plannedDetik,
+        label: labelInput.value.trim(),
+        status: 'selesai',
+      });
+    }
+    const total = fokusSelesaiHariIni();
+    const next = nextMode(finishedMode, total, settings);
+    notifyCompletion({
+      title: finishedMode === 'fokus' ? 'Sesi fokus selesai' : 'Istirahat selesai',
+      body: finishedMode === 'fokus'
+        ? `Fokus ${Math.round(plannedDetik / 60)} menit selesai — waktunya ${MODE_LABEL[next].toLowerCase()}.`
+        : 'Istirahat selesai — kembali fokus bila siap.',
+      tag: 'pomodoro-timer',
+      path: '/tools/pomodoro-timer/',
+    });
+    beep();
+    if (vibrateOn) { try { navigator.vibrate?.(200); } catch { /* abaikan */ } }
+    doneEl.hidden = false;
+    doneEl.textContent = finishedMode === 'fokus'
+      ? `Sesi fokus selesai dan tercatat di log. Mode berikutnya: ${MODE_LABEL[next]} — ketuk Mulai bila siap.`
+      : `Istirahat selesai. Mode berikutnya: Fokus — ketuk Mulai bila siap.`;
+    session = null;
+    mode = next;
+    paintModeButtons();
+    paintDots();
+    draw();
+  }
+
+  function tick(): void {
+    if (session && isFinished(session, Date.now())) { completeSession(); return; }
+    draw();
+  }
+
+  function toggle(): void {
+    const now = Date.now();
+    if (!session) {
+      completedNaturally = false;
+      doneEl.hidden = true;
+      session = startSession(mode, plannedFor(mode), now);
+    } else if (session.endsAt === null) {
+      session = resumeSession(session, now);
+    } else {
+      session = pauseSession(session, now);
+    }
+    draw();
+  }
+
+  toggleBtn.addEventListener('click', toggle);
+  ringEl.addEventListener('click', toggle);
+  ringEl.addEventListener('keydown', (ev: KeyboardEvent) => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); }
+  });
+  resetBtn.addEventListener('click', () => {
+    session = null;
+    doneEl.hidden = true;
+    draw();
+  });
+  interruptBtn.addEventListener('click', () => {
+    if (!session || mode !== 'fokus') return;
+    const aktual = Math.round(elapsedMs(session, Date.now()) / 1000);
+    if (aktual >= 1) {
+      writeLog({
+        tanggal: new Date(session.startedAt).toISOString(),
+        terencanaDetik: Math.round(session.plannedMs / 1000),
+        aktualDetik: aktual,
+        label: labelInput.value.trim(),
+        status: 'terinterupsi',
+      });
+    }
+    session = null;
+    doneEl.hidden = false;
+    doneEl.textContent = 'Sesi dihentikan dan tercatat sebagai terinterupsi di log.';
+    paintDots();
+    draw();
+  });
+
+  function paintModeButtons(): void {
+    root.querySelectorAll('[data-pom-mode]').forEach((b) => {
+      (b as HTMLElement).setAttribute('aria-pressed', String((b as HTMLElement).dataset.pomMode === mode));
+    });
+  }
+  root.querySelectorAll('[data-pom-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      mode = (b as HTMLElement).dataset.pomMode as PomodoroMode;
+      session = null;
+      doneEl.hidden = true;
+      paintModeButtons();
+      draw();
+    });
+  });
+
+  root.querySelectorAll('[data-pom-set]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const el = input as HTMLInputElement;
+      const key = el.dataset.pomSet as keyof PomodoroSettings;
+      const v = Number(el.value);
+      if (Number.isFinite(v)) {
+        const clamped = key === 'siklus'
+          ? Math.min(12, Math.max(1, Math.round(v)))
+          : Math.min(240, Math.max(1, Math.round(v)));
+        settings = { ...settings, [key]: clamped };
+        el.value = String(clamped);
+      }
+      paintDots();
+      if (!session) draw();
+    });
+  });
+
+  // --- Kontrol notifikasi: pola opt-in situs (bell nav) persis. Izin
+  // HANYA diminta di dalam handler klik ini. ---
+  const notifBtn = $('[data-pom-notif]') as HTMLButtonElement;
+  function paintNotif(): void {
+    if (!('Notification' in window)) {
+      notifBtn.textContent = 'Notifikasi selesai: tidak didukung peramban ini';
+      notifBtn.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    const on = Notification.permission === 'granted' && localStorage.getItem('free.notif') === 'on';
+    notifBtn.setAttribute('aria-pressed', String(on));
+    notifBtn.textContent = Notification.permission === 'denied'
+      ? 'Notifikasi selesai: diblokir peramban — ubah lewat pengaturan situs'
+      : on ? 'Notifikasi selesai: aktif' : 'Notifikasi selesai: aktifkan';
+  }
+  notifBtn.addEventListener('click', async () => {
+    if (!('Notification' in window) || Notification.permission === 'denied') { paintNotif(); return; }
+    if (Notification.permission === 'default') {
+      const p = await Notification.requestPermission();
+      if (p === 'granted') localStorage.setItem('free.notif', 'on');
+    } else {
+      localStorage.setItem('free.notif', localStorage.getItem('free.notif') === 'on' ? 'off' : 'on');
+    }
+    paintNotif();
+  });
+
+  const soundBtn = $('[data-pom-sound]') as HTMLButtonElement;
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.setAttribute('aria-pressed', String(soundOn));
+    soundBtn.textContent = `Bunyi penanda: ${soundOn ? 'nyala' : 'mati'}`;
+  });
+  const vibBtn = $('[data-pom-vibrate]') as HTMLButtonElement;
+  vibBtn.addEventListener('click', () => {
+    vibrateOn = !vibrateOn;
+    vibBtn.setAttribute('aria-pressed', String(vibrateOn));
+    vibBtn.textContent = `Getar saat selesai: ${vibrateOn ? 'nyala' : 'mati'}`;
+  });
+
+  // --- Log ---
+  function fmtMenit(detik: number): string {
+    const m = Math.round(detik / 60 * 10) / 10;
+    return `${String(m).replace('.', ',')} mnt`;
+  }
+  function entryLi(e: PomodoroLogEntry): HTMLLIElement {
+    const li = document.createElement('li');
+    li.className = 'pom-entry';
+    const time = new Date(e.tanggal).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const main = document.createElement('span');
+    main.textContent = `${time} — ${e.label ? `${e.label} · ` : ''}${fmtMenit(e.aktualDetik)} dari ${fmtMenit(e.terencanaDetik)} terencana`;
+    const badge = document.createElement('span');
+    badge.className = 'pom-badge' + (e.status === 'selesai' ? ' is-done' : '');
+    badge.textContent = e.status;
+    li.append(main, badge);
+    return li;
+  }
+  function renderLog(): void {
+    const log = loadPomodoroLog(localStorage);
+    const sum = summarizePomodoroLog(log, new Date());
+    ($('[data-pom-sum="today"]') as HTMLElement).textContent = `${String(sum.menitHariIni).replace('.', ',')} menit`;
+    ($('[data-pom-sum="sessions"]') as HTMLElement).textContent = String(sum.sesiHariIni);
+    ($('[data-pom-sum="week"]') as HTMLElement).textContent = `${String(sum.menitMingguIni).replace('.', ',')} menit`;
+    ($('[data-pom-sum="streak"]') as HTMLElement).textContent = `${sum.streakHari} hari`;
+    let usage = 0;
+    try { usage = (localStorage.getItem(POMODORO_LOG_KEY) ?? '').length; } catch { /* abaikan */ }
+    ($('[data-pom-sum="usage"]') as HTMLElement).textContent = `${usage.toLocaleString('id-ID')} karakter JSON · ${log.length} entri`;
+    const now = new Date();
+    const today = log.filter((e) => {
+      const t = new Date(e.tanggal);
+      return t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth() && t.getDate() === now.getDate();
+    });
+    const tl = $('[data-pom-timeline]');
+    tl.replaceChildren(...today.map(entryLi));
+    ($('[data-pom-log-empty]') as HTMLElement).hidden = today.length > 0;
+    const hist = $('[data-pom-history]');
+    hist.replaceChildren(...[...log].reverse().map(entryLi));
+  }
+
+  function download(name: string, text: string, type: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  ($('[data-pom-export-json]') as HTMLButtonElement).addEventListener('click', () => {
+    download('log-pomodoro.json', JSON.stringify(loadPomodoroLog(localStorage), null, 2), 'application/json');
+  });
+  ($('[data-pom-export-md]') as HTMLButtonElement).addEventListener('click', () => {
+    const log = loadPomodoroLog(localStorage);
+    const lines = ['# Log Sesi Pomodoro', '', '| Tanggal | Terencana | Aktual | Label | Status |', '|---|---|---|---|---|'];
+    for (const e of log) {
+      lines.push(`| ${new Date(e.tanggal).toLocaleString('id-ID')} | ${fmtMenit(e.terencanaDetik)} | ${fmtMenit(e.aktualDetik)} | ${e.label.replace(/\|/g, '\\|')} | ${e.status} |`);
+    }
+    download('log-pomodoro.md', lines.join('\n'), 'text/markdown');
+  });
+  ($('[data-pom-clear]') as HTMLButtonElement).addEventListener('click', () => {
+    if (!window.confirm('Hapus seluruh log sesi Pomodoro di perangkat ini? Tindakan ini tidak dapat dibatalkan.')) return;
+    clearPomodoroLog(localStorage);
+    renderLog();
+    paintDots();
+  });
+
+  window.setInterval(tick, 250);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+  paintModeButtons();
+  paintDots();
+  paintNotif();
+  renderLog();
+  draw();
+</script>

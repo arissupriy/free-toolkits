@@ -1,0 +1,302 @@
+---
+// #136 Kalkulator Bunga Majemuk & Investasi (FIN-1). Inti:
+// finance-pipeline/compound.ts. Kontrak kejujuran konsep §2 #136:
+// headline selalu "Proyeksi pada asumsi X% per tahun"; nominal selalu
+// berdampingan dengan EAR; pokok vs bunga selalu terpisah; timing iuran
+// (due vs ordinary) dibedakan dan dilabeli; skenario A/B (delta 10-15)
+// pada satu grafik; inflasi adalah INPUT asumsi berlabel, bukan data.
+import FinField from '../finance/FinField.astro';
+import FinResult from '../finance/FinResult.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+
+const freqChips = [
+  { label: 'Tahunan (×1)', value: '1' },
+  { label: 'Bulanan (×12)', value: '12' },
+  { label: 'Harian (×365)', value: '365' },
+];
+---
+<div data-file-tool="compound-interest-calculator">
+  <section class="fin-card" aria-label="Parameter skenario A">
+    <h3 class="fin-h" data-ci-headline>Proyeksi pada asumsi 8% per tahun</h3>
+    <div class="fin-grid-2">
+      <div class="fin-stack">
+        <ThumbSlider label="Pokok awal" min={0} max={500000000} step={500000} value={10000000} unit="Rp" format="a-principal" />
+        <ThumbSlider label="Return per tahun (asumsi)" min={0} max={30} step={0.25} value={8} unit="%" format="a-rate" />
+        <ThumbSlider label="Jangka waktu" min={1} max={40} step={1} value={20} unit="tahun" format="a-years" />
+        <ThumbSlider label="Iuran per bulan" min={0} max={5000000} step={25000} value={1000000} unit="Rp" format="a-contrib" />
+      </div>
+      <div class="fin-stack">
+        <div>
+          <span class="fin-field-label">Frekuensi majemuk</span>
+          <PresetChips label="Frekuensi majemuk" items={freqChips} />
+        </div>
+        <div>
+          <span class="fin-field-label">Timing iuran bulanan</span>
+          <div class="ts-seg ts-seg-2" role="group" aria-label="Timing iuran" data-ci-timing>
+            <button type="button" class="ts-seg-btn" data-timing="due" aria-pressed="true">Awal periode (annuity-due)</button>
+            <button type="button" class="ts-seg-btn" data-timing="ordinary" aria-pressed="false">Akhir periode (ordinary)</button>
+          </div>
+          <p class="fin-note">Iuran di awal periode ikut berbunga satu bulan lebih lama — hasilnya selalu sedikit lebih besar, dan keduanya ditampilkan apa adanya.</p>
+        </div>
+        <div class="fin-grid-2">
+          <FinResult label="Nilai akhir proyeksi" name="fv" />
+          <FinResult label="Total bunga dari asumsi return" name="interest" />
+          <FinResult label="Total setoranmu (pokok + semua iuran)" name="contributed" />
+          <FinResult label="EAR — bunga efektif tahunan dari nominal di atas" name="ear" note="Nominal dan efektif selalu berdampingan: 12% nominal bulanan = EAR 12,68%." />
+        </div>
+      </div>
+    </div>
+    <div class="fin-chart" data-ci-chart role="img" aria-label="Grafik pertumbuhan: total setoran vs nilai proyeksi per tahun"></div>
+    <div class="fin-legend" data-ci-legend></div>
+  </section>
+
+  <section class="fin-card" aria-label="Penyesuaian inflasi (asumsi pengguna)">
+    <h3 class="fin-h">Daya beli riil — inflasi adalah asumsimu, bukan data</h3>
+    <div class="fin-grid-2">
+      <div class="fin-stack">
+        <FinField label="Asumsi inflasi per tahun" name="inflation" value="3" suffix="%" />
+        <p class="fin-note">Tool ini tidak membawa dataset inflasi atau pasar apa pun. Angka yang kamu isi di sini adalah asumsi skenariomu sendiri.</p>
+      </div>
+      <div class="fin-grid-2">
+        <FinResult label="Return riil (Fisher): (1+nominal) ÷ (1+inflasi) − 1" name="real-rate" />
+        <FinResult label="Nilai akhir dalam daya beli hari ini" name="real-fv" note="Nilai akhir nominal didiskon balik dengan inflasi asumsimu selama jangka waktu penuh." />
+      </div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Perbandingan skenario A dan B">
+    <button type="button" class="fin-btn fin-btn-wide" data-ci-b-toggle aria-pressed="false">Bandingkan dengan skenario B</button>
+    <div data-ci-b-panel hidden>
+      <p class="fin-note">Skenario B memakai frekuensi majemuk dan timing iuran yang sama dengan A — yang dibandingkan adalah pokok, return, jangka waktu, dan iuran. Garis B tampil putus-putus pada grafik di atas dengan label asumsinya.</p>
+      <div class="fin-grid-2">
+        <div class="fin-stack">
+          <ThumbSlider label="Pokok awal B" min={0} max={500000000} step={500000} value={10000000} unit="Rp" format="b-principal" />
+          <ThumbSlider label="Return per tahun B (asumsi)" min={0} max={30} step={0.25} value={5} unit="%" format="b-rate" />
+        </div>
+        <div class="fin-stack">
+          <ThumbSlider label="Jangka waktu B" min={1} max={40} step={1} value={20} unit="tahun" format="b-years" />
+          <ThumbSlider label="Iuran per bulan B" min={0} max={5000000} step={25000} value={500000} unit="Rp" format="b-contrib" />
+        </div>
+      </div>
+      <div class="fin-grid-2">
+        <FinResult label="Nilai akhir skenario B" name="fv-b" />
+        <FinResult label="Selisih nilai akhir (A − B)" name="fv-diff" />
+      </div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Tabel per tahun">
+    <details class="fin-details">
+      <summary class="fin-summary">Tabel per tahun — setoran, bunga, dan total terpisah</summary>
+      <div class="fin-table-wrap">
+        <table class="fin-table">
+          <thead><tr><th>Tahun</th><th>Total setoran</th><th>Bunga kumulatif</th><th>Total A</th><th data-ci-th-b hidden>Total B</th></tr></thead>
+          <tbody data-ci-tbody></tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <div class="fin-sticky" data-ci-sticky>
+    <span class="fin-sticky-text" data-ci-sticky-text>—</span>
+    <button type="button" class="fin-copy" data-ci-copy>Salin</button>
+  </div>
+
+  <p class="gg-note">
+    Kejujuran angka: proyeksi ini adalah aritmetika dari asumsi return yang kamu isi — bukan janji hasil investasi,
+    bukan data pasar, dan bukan saran keuangan. Return investasi nyata berfluktuasi, bisa negatif, dan dipengaruhi biaya
+    serta pajak investasi yang berada di luar cakupan tool ini (dinyatakan terang-terangan, bukan disembunyikan).
+    Bunga efektif tahunan (EAR) menunjukkan apa arti nominal pada frekuensi majemuk pilihanmu: semakin sering dimajemukkan,
+    semakin besar EAR di atas nominalnya. Timing iuran membedakan annuity-due (awal periode) dari ordinary annuity
+    (akhir periode) karena keduanya memang menghasilkan angka berbeda. Semua perhitungan berjalan lokal di browser.
+  </p>
+</div>
+
+<script>
+  import {
+    formatIDR, formatIDRPlain, formatIDRCompact, parseMoneyInput,
+    effectiveAnnualRate, realRateFisher, projectGrowth,
+  } from '../../lib/finance-pipeline/index.ts';
+  import { formatFloat } from '../../lib/math-pipeline/index.ts';
+  import type { ContributionTiming, Projection } from '../../lib/finance-pipeline/index.ts';
+
+  interface ScenarioState {
+    principal: number; rate: number; years: number; contrib: number;
+  }
+
+  function initCompound(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const result = (name: string) => root.querySelector(`[data-fin-result="${name}"]`);
+
+    const A: ScenarioState = { principal: 10000000, rate: 8, years: 20, contrib: 1000000 };
+    const B: ScenarioState = { principal: 10000000, rate: 5, years: 20, contrib: 500000 };
+    let freq = 12;
+    let timing: ContributionTiming = 'due';
+    let bOn = false;
+    let stickyText = '';
+
+    // Chip frekuensi awal: Bulanan (12) terpilih.
+    const chip12 = root.querySelector('[data-chip][value="12"]');
+    if (chip12) chip12.setAttribute('aria-pressed', 'true');
+
+    function project(s: ScenarioState): Projection {
+      return projectGrowth({
+        principal: s.principal, annualRatePct: s.rate, compoundsPerYear: freq,
+        years: s.years, monthlyContribution: s.contrib, timing,
+      });
+    }
+
+    function render() {
+      const pA = project(A);
+      const pB = bOn ? project(B) : null;
+      const headline = $('[data-ci-headline]');
+      if (headline) headline.textContent = `Proyeksi pada asumsi ${formatFloat(A.rate)}% per tahun`;
+      const set = (name: string, text: string) => { const el = result(name); if (el) el.textContent = text; };
+      set('fv', formatIDR(pA.futureValue));
+      set('interest', formatIDR(pA.totalInterest));
+      set('contributed', formatIDR(pA.totalContributed));
+      set('ear', `${formatFloat(effectiveAnnualRate(A.rate, freq))}% per tahun efektif`);
+      // Inflasi (asumsi pengguna berlabel).
+      const inflEl = root.querySelector<HTMLInputElement>('[data-fin-input="inflation"]');
+      const infl = inflEl ? parseMoneyInput(inflEl.value) : null;
+      if (infl !== null && infl > -100) {
+        set('real-rate', `${formatFloat(realRateFisher(A.rate, infl))}% per tahun`);
+        set('real-fv', formatIDR(pA.futureValue / Math.pow(1 + infl / 100, A.years)));
+      } else {
+        set('real-rate', '—');
+        set('real-fv', '—');
+      }
+      if (pB) {
+        set('fv-b', formatIDR(pB.futureValue));
+        set('fv-diff', formatIDR(pA.futureValue - pB.futureValue));
+      }
+      // Grafik: setoran A (area bawah) + total A + total B (putus-putus).
+      const chart = $('[data-ci-chart]');
+      if (chart) {
+        const W = 640, H = 300, PL = 10, PR = 10, PT = 16, PB = 28;
+        const iw = W - PL - PR, ih = H - PT - PB;
+        const xMax = Math.max(A.years, pB ? B.years : 0, 1);
+        const yMax = Math.max(pA.futureValue, pB ? pB.futureValue : 0, 1);
+        const X = (x: number) => PL + (x / xMax) * iw;
+        const Y = (y: number) => PT + ih - (y / yMax) * ih;
+        const f2 = (n: number) => Math.round(n * 100) / 100;
+        const line = (rows: { year: number; total: number }[]) =>
+          rows.map((r) => `${f2(X(r.year))},${f2(Y(r.total))}`).join(' ');
+        const contribLine = pA.rows.map((r) => `${f2(X(r.year))},${f2(Y(r.contributed))}`).join(' ');
+        let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="presentation" aria-hidden="true">`;
+        svg += `<line x1="${PL}" y1="${f2(Y(0))}" x2="${W - PR}" y2="${f2(Y(0))}" stroke="var(--line)" stroke-width="1.5"/>`;
+        svg += `<text x="${PL + 2}" y="${PT - 4}" font-size="11.5" fill="var(--text-muted)">${formatIDRCompact(yMax)}</text>`;
+        svg += `<text x="${W - PR}" y="${H - 8}" font-size="11.5" fill="var(--text-muted)" text-anchor="end">tahun ke-${xMax}</text>`;
+        svg += `<polygon points="${f2(X(0))},${f2(Y(0))} ${contribLine} ${f2(X(A.years))},${f2(Y(0))}" fill="#059669" opacity="0.14"/>`;
+        svg += `<polyline points="${contribLine}" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="2 4"/>`;
+        svg += `<polyline points="${line(pA.rows)}" fill="none" stroke="#059669" stroke-width="3"/>`;
+        if (pB) svg += `<polyline points="${line(pB.rows)}" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="7 5"/>`;
+        svg += '</svg>';
+        chart.innerHTML = svg;
+      }
+      const legend = $('[data-ci-legend]');
+      if (legend) {
+        legend.replaceChildren();
+        const items: [string, string][] = [
+          ['#059669', `Total A — asumsi ${formatFloat(A.rate)}%/th, iuran ${formatIDR(A.contrib)}/bln`],
+          ['#059669', 'Total setoranmu (pokok + iuran)'],
+        ];
+        if (pB) items.push(['#2563eb', `Total B — asumsi ${formatFloat(B.rate)}%/th, iuran ${formatIDR(B.contrib)}/bln`]);
+        for (const [color, text] of items) {
+          const span = document.createElement('span');
+          span.className = 'fin-legend-item';
+          const sw = document.createElement('span');
+          sw.className = 'fin-legend-sw';
+          sw.style.background = color;
+          span.append(sw, document.createTextNode(text));
+          legend.appendChild(span);
+        }
+      }
+      // Tabel per tahun.
+      const tbody = $('[data-ci-tbody]');
+      const thB = $('[data-ci-th-b]');
+      if (thB) thB.hidden = !pB;
+      if (tbody) {
+        tbody.replaceChildren();
+        pA.rows.forEach((row, i) => {
+          const tr = document.createElement('tr');
+          const cells = [String(row.year), formatIDRPlain(row.contributed), formatIDRPlain(row.interest), formatIDRPlain(row.total)];
+          if (pB) cells.push(pB.rows[i] ? formatIDRPlain(pB.rows[i].total) : '—');
+          for (const c of cells) {
+            const td = document.createElement('td');
+            td.textContent = c;
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        });
+      }
+      stickyText = `Proyeksi pada asumsi ${formatFloat(A.rate)}%/th: nilai akhir ${formatIDR(pA.futureValue)} (setoran ${formatIDR(pA.totalContributed)}, bunga ${formatIDR(pA.totalInterest)}, EAR ${formatFloat(effectiveAnnualRate(A.rate, freq))}%)`;
+      const st = $('[data-ci-sticky-text]');
+      if (st) st.textContent = stickyText;
+    }
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      const key = (t as HTMLInputElement).dataset?.format;
+      if (key) {
+        const v = Number((t as HTMLInputElement).value);
+        if (!Number.isFinite(v)) return;
+        const target = key.startsWith('b-') ? B : A;
+        if (key.endsWith('principal')) target.principal = v;
+        else if (key.endsWith('rate')) target.rate = v;
+        else if (key.endsWith('years')) target.years = Math.max(1, Math.round(v));
+        else if (key.endsWith('contrib')) target.contrib = v;
+        render();
+        return;
+      }
+      if ((t as HTMLInputElement).dataset?.finInput === 'inflation') render();
+    });
+    root.addEventListener('chip-select', (ev) => {
+      const v = Number((ev as CustomEvent).detail?.value);
+      if (v === 1 || v === 12 || v === 365) { freq = v; render(); }
+    });
+    root.querySelectorAll('[data-timing]').forEach((b) => {
+      b.addEventListener('click', () => {
+        timing = ((b as HTMLElement).dataset.timing as ContributionTiming) || 'due';
+        root.querySelectorAll('[data-timing]').forEach((x) => {
+          x.setAttribute('aria-pressed', String(x === b));
+        });
+        render();
+      });
+    });
+    const bToggle = $('[data-ci-b-toggle]');
+    const bPanel = $('[data-ci-b-panel]');
+    if (bToggle && bPanel) {
+      bToggle.addEventListener('click', () => {
+        bOn = !bOn;
+        bToggle.setAttribute('aria-pressed', String(bOn));
+        bToggle.textContent = bOn ? 'Sembunyikan skenario B' : 'Bandingkan dengan skenario B';
+        bPanel.hidden = !bOn;
+        render();
+      });
+    }
+    const copyBtn = $('[data-ci-copy]');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        if (!stickyText) return;
+        try {
+          await navigator.clipboard.writeText(stickyText);
+          copyBtn.textContent = 'Tersalin ✓';
+        } catch {
+          copyBtn.textContent = 'Gagal menyalin';
+        }
+        setTimeout(() => { copyBtn.textContent = 'Salin'; }, 1600);
+      });
+    }
+    render();
+  }
+
+  function bootCompound() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="compound-interest-calculator"]').forEach(initCompound);
+  }
+  bootCompound();
+  document.addEventListener('astro:page-load', bootCompound);
+</script>

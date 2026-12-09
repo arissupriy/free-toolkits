@@ -1,0 +1,446 @@
+---
+// #138 Kalkulator Margin, Markup, Diskon & Titik Impas (FIN-1).
+// Inti: finance-pipeline/margin.ts (margin.ts membungkus compoundPercents
+// #130 tanpa merefaktor percent.ts). Perangkap konsep (Jebakan 9): margin
+// dan markup SELALU berdampingan dengan penyebutnya bernama — biaya
+// Rp80 rb / harga Rp100 rb = margin 20% ≠ markup 25%.
+import FinField from '../finance/FinField.astro';
+import FinResult from '../finance/FinResult.astro';
+import ResultStatus from '../network/ResultStatus.astro';
+---
+<div data-file-tool="margin-markup-calculator">
+  <section class="fin-card" aria-label="Kartu harga: margin dan markup berdampingan">
+    <div class="fin-grid-2">
+      <div class="fin-stack">
+        <FinField label="Biaya per unit (modal)" name="cost" value="80000" prefix="Rp" />
+        <FinField label="Harga jual per unit" name="price" value="100000" prefix="Rp" />
+        <FinResult label="Laba per unit (harga − biaya)" name="profit" />
+        <p class="fin-note">Ubah salah satu angka — kedua meter di kanan bergerak dari pasangan biaya/harga yang sama.</p>
+      </div>
+      <div class="fin-stack">
+        <div class="mm-split" aria-hidden="true">
+          <div class="mm-split-row">
+            <span class="mm-split-label">Harga</span>
+            <div class="mm-track"><div class="mm-seg mm-seg-cost" data-mm-seg="price-cost"></div><div class="mm-seg mm-seg-profit" data-mm-seg="price-profit"></div></div>
+          </div>
+          <div class="mm-split-row">
+            <span class="mm-split-label">Biaya</span>
+            <div class="mm-track"><div class="mm-seg mm-seg-cost" data-mm-seg="cost-bar"></div></div>
+          </div>
+          <p class="mm-split-cap">Dua batang pada skala rupiah yang sama: batang harga terbelah menjadi biaya + laba; batang biaya menunjukkan basis markup.</p>
+        </div>
+        <div class="mm-meter">
+          <div class="mm-meter-head"><span class="mm-meter-name">Margin — laba ÷ <strong>harga jual</strong></span><strong class="mm-meter-val" data-mm-out="margin">—</strong></div>
+          <div class="mm-meter-track"><div class="mm-meter-fill mm-fill-margin" data-mm-meter="margin"></div></div>
+        </div>
+        <div class="mm-meter">
+          <div class="mm-meter-head"><span class="mm-meter-name">Markup — laba ÷ <strong>biaya</strong></span><strong class="mm-meter-val" data-mm-out="markup">—</strong></div>
+          <div class="mm-meter-track"><div class="mm-meter-fill mm-fill-markup" data-mm-meter="markup"></div></div>
+        </div>
+        <p class="mm-loss" data-mm-loss hidden>ZONA RUGI — harga jual di bawah biaya: margin dan markup negatif, dan tidak ada margin yang bisa "diperbaiki" tanpa menaikkan harga atau menekan biaya.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Mode balik: dari target ke harga">
+    <h3 class="fin-h">Mode balik — dari target ke harga</h3>
+    <div class="ts-seg ts-seg-3" role="group" aria-label="Pilih mode balik" data-mm-revmodes>
+      <button type="button" class="ts-seg-btn" data-revmode="margin" aria-pressed="true">Target margin → harga</button>
+      <button type="button" class="ts-seg-btn" data-revmode="markup" aria-pressed="false">Target markup → harga</button>
+      <button type="button" class="ts-seg-btn" data-revmode="cost" aria-pressed="false">Harga + margin → biaya maks</button>
+    </div>
+
+    <div data-revpanel="margin">
+      <div class="fin-grid-2">
+        <div class="fin-stack">
+          <FinField label="Biaya per unit" name="rev-cost" value="80000" prefix="Rp" />
+          <FinField label="Target margin" name="rev-margin" value="25" suffix="%" />
+        </div>
+        <div class="fin-stack">
+          <FinResult label="Harga jual yang dibutuhkan (biaya ÷ (1 − margin))" name="rev-margin-price" />
+          <p class="fin-note" data-mm-out="rev-margin-check"></p>
+          <p class="fin-msg" data-mm-msg="rev-margin"></p>
+        </div>
+      </div>
+    </div>
+
+    <div data-revpanel="markup" hidden>
+      <div class="fin-grid-2">
+        <div class="fin-stack">
+          <FinField label="Biaya per unit" name="rev-cost2" value="80000" prefix="Rp" />
+          <FinField label="Target markup" name="rev-markup" value="25" suffix="%" />
+        </div>
+        <div class="fin-stack">
+          <FinResult label="Harga jual yang dibutuhkan (biaya × (1 + markup))" name="rev-markup-price" />
+          <p class="fin-note" data-mm-out="rev-markup-check"></p>
+        </div>
+      </div>
+    </div>
+
+    <div data-revpanel="cost" hidden>
+      <div class="fin-grid-2">
+        <div class="fin-stack">
+          <FinField label="Harga jual per unit" name="rev-price" value="100000" prefix="Rp" />
+          <FinField label="Target margin" name="rev-margin2" value="20" suffix="%" />
+        </div>
+        <div class="fin-stack">
+          <FinResult label="Biaya maksimum yang diizinkan (harga × (1 − margin))" name="rev-cost-max" />
+          <p class="fin-note" data-mm-out="rev-cost-check"></p>
+          <p class="fin-msg" data-mm-msg="rev-cost"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Diskon bertumpuk">
+    <h3 class="fin-h">Diskon bertumpuk — multiplikatif, bukan dijumlahkan</h3>
+    <div class="fin-grid-2">
+      <div class="fin-stack">
+        <FinField label="Harga awal" name="disc-price" value="100000" prefix="Rp" />
+        <div class="fin-stack" data-mm-disc-steps></div>
+        <button type="button" class="fin-btn" data-mm-disc-add>+ Tambah langkah diskon</button>
+        <p class="fin-msg" data-mm-msg="disc"></p>
+      </div>
+      <div class="fin-stack">
+        <FinResult label="Harga akhir setelah semua langkah" name="disc-final" />
+        <FinResult label="Diskon efektif total" name="disc-effective" note="Dihitung dari harga awal vs akhir — selalu lebih kecil daripada menjumlahkan persennya langsung." />
+        <dl class="fin-rows" data-mm-disc-rows></dl>
+      </div>
+    </div>
+    <p class="fin-note">Butuh operasi persen umum (persen dari, perubahan persen, rasio)? Lanjut ke <a href="/tools/percentage-calculator/">Kalkulator Persen, Perubahan &amp; Rasio</a> — diskon di sini memakai mesin kompon yang sama.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Titik impas (break-even point)">
+    <h3 class="fin-h">Titik impas (break-even) — kapan usaha balik modal berjalan</h3>
+    <div class="fin-grid-3">
+      <FinField label="Biaya tetap per periode" name="bep-fixed" value="10000000" prefix="Rp" />
+      <FinField label="Harga jual per unit" name="bep-price" value="50000" prefix="Rp" />
+      <FinField label="Biaya variabel per unit" name="bep-var" value="30000" prefix="Rp" />
+    </div>
+    <div class="fin-chart" data-mm-bep-chart role="img" aria-label="Grafik pendapatan vs total biaya; kedua garis berpotongan di titik impas"></div>
+    <div data-mm-bep-ok>
+      <div class="fin-grid-3">
+        <FinResult label="BEP dalam unit (biaya tetap ÷ contribution margin)" name="bep-units" />
+        <FinResult label="BEP dalam rupiah (unit × harga)" name="bep-revenue" />
+        <FinResult label="Contribution margin per unit (harga − biaya variabel)" name="bep-cm" />
+      </div>
+    </div>
+    <div data-mm-bep-none hidden>
+      <ResultStatus />
+    </div>
+    <p class="fin-note">Di atas titik impas, setiap unit tambahan menyumbang contribution margin sebagai laba. Di bawahnya, usaha masih menutup biaya tetap.</p>
+  </section>
+
+  <div class="fin-sticky" data-mm-sticky>
+    <span class="fin-sticky-text" data-mm-sticky-text>—</span>
+    <button type="button" class="fin-copy" data-mm-copy>Salin</button>
+  </div>
+
+  <p class="gg-note">
+    Mengapa margin dan markup tidak pernah sama? Keduanya memakai laba yang sama tetapi penyebut berbeda:
+    margin = laba ÷ harga jual, markup = laba ÷ biaya. Pada biaya Rp80.000 dan harga Rp100.000, laba Rp20.000 adalah
+    20% dari harga (margin) tetapi 25% dari biaya (markup). Menukar keduanya — misalnya menargetkan "margin 25%" dengan
+    menaikkan biaya 25% — menghasilkan harga Rp100.000 yang marginnya hanya 20%: mode balik di atas menghitungnya dengan benar.
+    Diskon bertumpuk juga multiplikatif: 20% lalu 10% berarti ×0,8 lalu ×0,9 = potongan efektif 28%, bukan 30%.
+    Semua angka dihitung lokal di browser dari inputmu; tidak ada data harga atau biaya yang dikirim ke server.
+  </p>
+</div>
+
+<script>
+  import {
+    formatIDR, formatIDRPlain, formatIDRCompact, roundIDR, parseMoneyInput,
+    marginMarkup, priceForMargin, priceForMarkup, maxCostForMargin,
+    stackedDiscounts, breakEven,
+  } from '../../lib/finance-pipeline/index.ts';
+  import { formatFloat, parsePlainNumber } from '../../lib/math-pipeline/index.ts';
+
+  const pct = (v: number | null): string => (v === null ? '—' : `${formatFloat(v)}%`);
+
+  function initMarginMarkup(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const input = (name: string) => root.querySelector<HTMLInputElement>(`[data-fin-input="${name}"]`);
+    const money = (name: string): number | null => {
+      const el = input(name);
+      return el ? parseMoneyInput(el.value) : null;
+    };
+    const num = (name: string): number | null => {
+      const el = input(name);
+      if (!el) return null;
+      const p = parsePlainNumber(el.value);
+      return p.ok ? p.value : null;
+    };
+    const out = (name: string) => root.querySelector(`[data-mm-out="${name}"]`);
+    const result = (name: string) => root.querySelector(`[data-fin-result="${name}"]`);
+    const msg = (name: string, text: string) => {
+      const el = root.querySelector(`[data-mm-msg="${name}"]`);
+      if (el) el.textContent = text;
+    };
+
+    // ---------- Kartu harga hidup ----------
+    let stickyText = '';
+    function renderPrice() {
+      const cost = money('cost');
+      const price = money('price');
+      const profitEl = result('profit');
+      if (cost === null || price === null || cost < 0 || price < 0) {
+        if (profitEl) profitEl.textContent = '—';
+        const m1 = out('margin'); if (m1) m1.textContent = '—';
+        const m2 = out('markup'); if (m2) m2.textContent = '—';
+        stickyText = '';
+        return;
+      }
+      const r = marginMarkup(cost, price);
+      if (profitEl) profitEl.textContent = formatIDR(r.profit);
+      const mOut = out('margin'); if (mOut) mOut.textContent = pct(r.marginPct);
+      const kOut = out('markup'); if (kOut) kOut.textContent = pct(r.markupPct);
+      const scale = Math.max(price, cost, 1);
+      const segPC = $('[data-mm-seg="price-cost"]');
+      const segPP = $('[data-mm-seg="price-profit"]');
+      const segCB = $('[data-mm-seg="cost-bar"]');
+      if (segPC) segPC.style.width = `${(Math.min(cost, price) / scale) * 100}%`;
+      if (segPP) segPP.style.width = `${(Math.max(0, r.profit) / scale) * 100}%`;
+      if (segCB) segCB.style.width = `${(cost / scale) * 100}%`;
+      const meterM = $('[data-mm-meter="margin"]');
+      const meterK = $('[data-mm-meter="markup"]');
+      if (meterM) meterM.style.width = `${r.marginPct === null ? 0 : Math.min(100, Math.max(0, r.marginPct))}%`;
+      if (meterK) meterK.style.width = `${r.markupPct === null ? 0 : Math.min(100, Math.max(0, r.markupPct))}%`;
+      const loss = $('[data-mm-loss]');
+      if (loss) loss.hidden = !(r.profit < 0);
+      stickyText = `Biaya ${formatIDR(cost)} · Harga ${formatIDR(price)} · Laba ${formatIDR(r.profit)} · Margin ${pct(r.marginPct)} · Markup ${pct(r.markupPct)}`;
+      const st = $('[data-mm-sticky-text]');
+      if (st) st.textContent = stickyText;
+    }
+
+    // ---------- Mode balik ----------
+    let revMode = 'margin';
+    function renderReverse() {
+      root.querySelectorAll('[data-revpanel]').forEach((p) => {
+        (p as HTMLElement).hidden = (p as HTMLElement).dataset.revpanel !== revMode;
+      });
+      root.querySelectorAll('[data-revmode]').forEach((b) => {
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.revmode === revMode));
+      });
+      if (revMode === 'margin') {
+        const cost = money('rev-cost');
+        const target = num('rev-margin');
+        const el = result('rev-margin-price');
+        const check = out('rev-margin-check');
+        msg('rev-margin', '');
+        if (cost === null || target === null || !el) return;
+        const price = priceForMargin(cost, target);
+        if (price === null) {
+          el.textContent = '—';
+          msg('rev-margin', 'Target margin 100% atau lebih tidak punya harga berhingga — margin adalah bagian dari harga itu sendiri, jadi selalu di bawah 100%.');
+          if (check) check.textContent = '';
+          return;
+        }
+        el.textContent = formatIDR(roundIDR(price));
+        const back = marginMarkup(cost, price);
+        if (check) check.textContent = `Cek balik: pada harga itu margin = ${pct(back.marginPct)} dan markup = ${pct(back.markupPct)} (markup selalu lebih besar dari margin pada laba yang sama).`;
+      } else if (revMode === 'markup') {
+        const cost = money('rev-cost2');
+        const target = num('rev-markup');
+        const el = result('rev-markup-price');
+        const check = out('rev-markup-check');
+        if (cost === null || target === null || !el) return;
+        const price = priceForMarkup(cost, target);
+        el.textContent = formatIDR(roundIDR(price));
+        const back = marginMarkup(cost, price);
+        if (check) check.textContent = `Cek balik: pada harga itu markup = ${pct(back.markupPct)} dan margin = ${pct(back.marginPct)} — perhatikan marginnya lebih kecil.`;
+      } else {
+        const price = money('rev-price');
+        const target = num('rev-margin2');
+        const el = result('rev-cost-max');
+        const check = out('rev-cost-check');
+        msg('rev-cost', '');
+        if (price === null || target === null || !el) return;
+        if (target >= 100) {
+          el.textContent = '—';
+          msg('rev-cost', 'Target margin 100% atau lebih berarti biaya harus nol atau negatif — tidak ada biaya yang diizinkan.');
+          if (check) check.textContent = '';
+          return;
+        }
+        const maxCost = maxCostForMargin(price, target);
+        el.textContent = formatIDR(roundIDR(maxCost));
+        if (check) check.textContent = `Laba per unit pada biaya maksimum itu: ${formatIDR(price - roundIDR(maxCost))}. Biaya di atas angka ini menggerus margin di bawah target.`;
+      }
+    }
+    root.querySelectorAll('[data-revmode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        revMode = (b as HTMLElement).dataset.revmode || 'margin';
+        renderReverse();
+      });
+    });
+
+    // ---------- Diskon bertumpuk ----------
+    const stepsHost = $('[data-mm-disc-steps]');
+    let stepSeq = 0;
+    function addStep(value: string) {
+      if (!stepsHost) return;
+      stepSeq += 1;
+      const row = document.createElement('div');
+      row.className = 'mm-disc-row';
+      const label = document.createElement('span');
+      label.className = 'mm-disc-label';
+      label.textContent = `Diskon langkah ${stepSeq}`;
+      const inp = document.createElement('input');
+      inp.className = 'fin-inline-in';
+      inp.type = 'text';
+      inp.inputMode = 'decimal';
+      inp.value = value;
+      inp.dataset.discStep = '1';
+      inp.setAttribute('aria-label', `Persen diskon langkah ${stepSeq}`);
+      const unit = document.createElement('span');
+      unit.className = 'fin-field-affix';
+      unit.textContent = '%';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'fin-del';
+      del.textContent = 'Hapus';
+      del.setAttribute('aria-label', `Hapus diskon langkah ${stepSeq}`);
+      del.addEventListener('click', () => { row.remove(); renderDiscount(); });
+      row.append(label, inp, unit, del);
+      stepsHost.appendChild(row);
+    }
+    function renderDiscount() {
+      const base = money('disc-price');
+      const pcts: number[] = [];
+      let invalid = false;
+      root.querySelectorAll<HTMLInputElement>('[data-disc-step]').forEach((el) => {
+        const p = parsePlainNumber(el.value);
+        if (!p.ok || p.value < 0 || p.value > 100) invalid = true;
+        else pcts.push(p.value);
+      });
+      msg('disc', invalid ? 'Setiap langkah diskon harus angka 0–100%.' : '');
+      const finalEl = result('disc-final');
+      const effEl = result('disc-effective');
+      const rowsHost = $('[data-mm-disc-rows]');
+      if (base === null || base < 0 || invalid || !finalEl || !effEl || !rowsHost) {
+        if (finalEl) finalEl.textContent = '—';
+        if (effEl) effEl.textContent = '—';
+        if (rowsHost) rowsHost.replaceChildren();
+        return;
+      }
+      const r = stackedDiscounts(base, pcts);
+      finalEl.textContent = formatIDR(r.finalPrice);
+      effEl.textContent = pct(r.effectiveDiscountPct);
+      rowsHost.replaceChildren();
+      r.steps.forEach((s, i) => {
+        const dt = document.createElement('dt');
+        dt.textContent = `Langkah ${i + 1}: −${formatFloat(pcts[i])}%`;
+        const dd = document.createElement('dd');
+        dd.textContent = `${formatIDRPlain(s.before)} → ${formatIDRPlain(s.after)}`;
+        const rowEl = document.createElement('div');
+        rowEl.className = 'fin-row';
+        rowEl.append(dt, dd);
+        rowsHost.appendChild(rowEl);
+      });
+    }
+    const addBtn = $('[data-mm-disc-add]');
+    if (addBtn) addBtn.addEventListener('click', () => { addStep('5'); renderDiscount(); });
+    addStep('20');
+    addStep('10');
+
+    // ---------- Titik impas ----------
+    function renderBep() {
+      const fixed = money('bep-fixed');
+      const price = money('bep-price');
+      const varCost = money('bep-var');
+      const chart = $('[data-mm-bep-chart]');
+      const okHost = $('[data-mm-bep-ok]');
+      const noneHost = $('[data-mm-bep-none]');
+      if (fixed === null || price === null || varCost === null || fixed < 0 || price < 0 || varCost < 0) {
+        if (okHost) okHost.hidden = true;
+        if (noneHost) noneHost.hidden = true;
+        if (chart) chart.replaceChildren();
+        return;
+      }
+      const r = breakEven(fixed, price, varCost);
+      const status = noneHost ? noneHost.querySelector('[data-status]') : null;
+      if (!r.ok) {
+        if (okHost) okHost.hidden = true;
+        if (noneHost) noneHost.hidden = false;
+        if (status) {
+          (status as HTMLElement).dataset.state = 'error';
+          status.removeAttribute('hidden');
+          const t = status.querySelector('[data-status-title]');
+          const why = status.querySelector('[data-status-reason]');
+          if (t) t.textContent = 'BEP tidak ada — usaha ini tidak pernah impas pada harga ini';
+          if (why) why.textContent = `Contribution margin per unit ${formatIDR(r.contributionMargin)} (harga − biaya variabel ≤ 0): setiap unit yang terjual tidak menyisakan apa pun untuk menutup biaya tetap ${formatIDR(fixed)}, jadi tidak ada jumlah unit yang mencapai titik impas. Naikkan harga atau tekan biaya variabel.`;
+        }
+      } else {
+        if (okHost) okHost.hidden = false;
+        if (noneHost) noneHost.hidden = true;
+        const u = result('bep-units');
+        const rev = result('bep-revenue');
+        const cm = result('bep-cm');
+        if (u) u.textContent = `${formatFloat(r.units)} unit (praktis: ${formatIDRPlain(r.unitsWhole)} unit utuh)`;
+        if (rev) rev.textContent = formatIDR(r.revenue);
+        if (cm) cm.textContent = formatIDR(r.contributionMargin);
+      }
+      // Grafik: pendapatan vs total biaya pada skala yang sama.
+      if (chart) {
+        const W = 640, H = 300, PL = 10, PR = 10, PT = 16, PB = 28;
+        const iw = W - PL - PR, ih = H - PT - PB;
+        const xMax = r.ok ? r.units * 1.7 : Math.max(100, price > 0 ? (fixed / price) * 2 : 100);
+        const yMax = Math.max(price * xMax, fixed + varCost * xMax, 1);
+        const X = (x: number) => PL + (x / xMax) * iw;
+        const Y = (y: number) => PT + ih - (y / yMax) * ih;
+        const f2 = (n: number) => Math.round(n * 100) / 100;
+        let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="presentation" aria-hidden="true">`;
+        svg += `<line x1="${PL}" y1="${Y(0)}" x2="${W - PR}" y2="${Y(0)}" stroke="var(--line)" stroke-width="1.5"/>`;
+        svg += `<line x1="${X(0)}" y1="${PT}" x2="${X(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-width="1.5"/>`;
+        svg += `<text x="${PL + 2}" y="${PT - 4}" font-size="11.5" fill="var(--text-muted)">${formatIDRCompact(yMax)}</text>`;
+        svg += `<text x="${W - PR}" y="${H - 8}" font-size="11.5" fill="var(--text-muted)" text-anchor="end">${formatIDRPlain(Math.round(xMax))} unit</text>`;
+        svg += `<line x1="${f2(X(0))}" y1="${f2(Y(fixed))}" x2="${f2(X(xMax))}" y2="${f2(Y(fixed + varCost * xMax))}" stroke="#dc2626" stroke-width="2.5"/>`;
+        svg += `<line x1="${f2(X(0))}" y1="${f2(Y(0))}" x2="${f2(X(xMax))}" y2="${f2(Y(price * xMax))}" stroke="#059669" stroke-width="2.5"/>`;
+        svg += `<text x="${f2(X(xMax * 0.97))}" y="${f2(Y(fixed + varCost * xMax) - 8)}" font-size="12" fill="#dc2626" text-anchor="end">Total biaya</text>`;
+        svg += `<text x="${f2(X(xMax * 0.97))}" y="${f2(Y(price * xMax) + 18)}" font-size="12" fill="#059669" text-anchor="end">Pendapatan</text>`;
+        if (r.ok) {
+          svg += `<line x1="${f2(X(r.units))}" y1="${f2(Y(r.revenue))}" x2="${f2(X(r.units))}" y2="${f2(Y(0))}" stroke="var(--text-muted)" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+          svg += `<circle cx="${f2(X(r.units))}" cy="${f2(Y(r.revenue))}" r="5.5" fill="var(--accent-brand)"/>`;
+          svg += `<text x="${f2(Math.min(X(r.units) + 10, W - 190))}" y="${f2(Math.max(Y(r.revenue) - 10, 14))}" font-size="12.5" font-weight="700" fill="var(--ink)">BEP ${formatIDRPlain(r.unitsWhole)} unit · ${formatIDRCompact(r.revenue)}</text>`;
+        }
+        svg += '</svg>';
+        chart.innerHTML = svg;
+      }
+    }
+
+    // ---------- Wiring ----------
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-mm-disc-steps]')) { renderDiscount(); return; }
+      const name = (t as HTMLInputElement).dataset?.finInput;
+      if (!name) return;
+      if (name === 'cost' || name === 'price') renderPrice();
+      else if (name.startsWith('rev-')) renderReverse();
+      else if (name === 'disc-price') renderDiscount();
+      else if (name.startsWith('bep-')) renderBep();
+    });
+    const copyBtn = $('[data-mm-copy]');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        if (!stickyText) return;
+        try {
+          await navigator.clipboard.writeText(stickyText);
+          copyBtn.textContent = 'Tersalin ✓';
+        } catch {
+          copyBtn.textContent = 'Gagal menyalin';
+        }
+        setTimeout(() => { copyBtn.textContent = 'Salin'; }, 1600);
+      });
+    }
+    renderPrice();
+    renderReverse();
+    renderDiscount();
+    renderBep();
+  }
+
+  function bootMarginMarkup() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="margin-markup-calculator"]').forEach(initMarginMarkup);
+  }
+  bootMarginMarkup();
+  document.addEventListener('astro:page-load', bootMarginMarkup);
+</script>

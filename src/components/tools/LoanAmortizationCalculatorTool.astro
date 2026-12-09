@@ -1,0 +1,478 @@
+---
+// #137 Kalkulator Amortisasi Pinjaman / KPR / Cicilan (FIN-2). Inti:
+// finance-pipeline/amortization.ts — SATU mesin iterasi integer rupiah
+// untuk rezim anuitas & flat. Kontrak kejujuran konsep §2 #137 + §7.7:
+// kedua rezim selalu dibandingkan berdampingan pada angka yang sama
+// dengan ekuivalen efektif tarif flat (Jebakan 2); panel penjelas
+// perbedaan selalu terlihat; jadwal menutup persis ke 0 (Jebakan 8);
+// tanpa nama bank, tanpa dataset tarif — semua tarif input pengguna.
+import FinField from '../finance/FinField.astro';
+import FinResult from '../finance/FinResult.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+
+const tenorChips = [
+  { label: '5 th', value: '60' },
+  { label: '10 th', value: '120' },
+  { label: '15 th', value: '180' },
+  { label: '20 th', value: '240' },
+  { label: '25 th', value: '300' },
+  { label: '30 th', value: '360' },
+];
+---
+<div data-file-tool="loan-amortization-calculator">
+  <section class="fin-card" aria-label="Pinjaman dan rezim bunga">
+    <h3 class="fin-h">Pinjaman & rezim bunga</h3>
+    <div class="ts-seg ts-seg-2" role="group" aria-label="Rezim bunga" data-la-regime>
+      <button type="button" class="ts-seg-btn" data-regime="annuity" aria-pressed="true">Anuitas (efektif)</button>
+      <button type="button" class="ts-seg-btn" data-regime="flat" aria-pressed="false">Flat</button>
+    </div>
+    <div class="la-explain">
+      <div class="la-explain-box" data-la-explain-annuity>
+        <strong>Anuitas / efektif</strong> — standar KPR bank. Bunga tiap bulan dihitung atas <em>saldo yang menurun</em>; cicilan tetap, porsi bunga besar di awal lalu mengecil.
+      </div>
+      <div class="la-explain-box" data-la-explain-flat>
+        <strong>Flat</strong> — umum pada kredit kendaraan & multiguna. Bunga selalu dihitung atas <em>pokok awal</em> sampai lunas, jadi tarif flat yang terlihat sama sebenarnya jauh lebih mahal — lihat ekuivalen efektifnya di panel perbandingan.
+      </div>
+    </div>
+    <p class="fin-note" data-la-regime-active>Rezim aktif: anuitas — jadwal, grafik, dan tabel di bawah memakai rezim ini; panel perbandingan selalu menampilkan keduanya.</p>
+    <div class="fin-grid-2">
+      <div class="fin-stack">
+        <FinField label="Pokok pinjaman" name="principal" value="500.000.000" prefix="Rp" />
+        <FinField label="Bunga per tahun (angka yang kamu masukkan)" name="rate" value="8" suffix="%" />
+        <ThumbSlider label="Tenor" min={1} max={360} step={1} value={240} unit="bulan" format="tenor" />
+        <div>
+          <span class="fin-field-label">Tenor cepat (tahun)</span>
+          <PresetChips label="Tenor dalam tahun" items={tenorChips} />
+          <p class="fin-note" data-la-tenor-years>240 bulan = 20 tahun.</p>
+        </div>
+      </div>
+      <div class="fin-stack">
+        <div class="la-kpr">
+          <span class="fin-field-label">Mode KPR — turunkan pokok dari harga properti</span>
+          <FinField label="Harga properti" name="price" value="" prefix="Rp" placeholder="mis. 800.000.000" />
+          <FinField label="Uang muka (DP)" name="dp" value="" prefix="Rp" placeholder="mis. 160.000.000" />
+          <p class="fin-note" data-la-kpr-derived>Isi harga dan DP untuk menurunkan pokok pinjaman (pokok = harga − DP).</p>
+          <button type="button" class="fin-btn" data-la-kpr-apply disabled>Terapkan sebagai pokok pinjaman</button>
+        </div>
+        <FinField label="Biaya lain: provisi / admin / asuransi (opsional)" name="fees" value="" prefix="Rp" placeholder="0" />
+        <p class="fin-note">Biaya lain hanya ditambahkan ke <em>total biaya kredit</em> sebagai input pengguna — tool ini tidak menanam angka “standar bank” apa pun.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Perbandingan rezim anuitas dan flat">
+    <h3 class="fin-h" data-la-cmp-title>Perbandingan rezim — angka yang sama, dua arti berbeda</h3>
+    <div class="fin-grid-2">
+      <div class="la-cmp">
+        <h4 class="la-cmp-h">Bila dibaca sebagai ANUITAS 8%</h4>
+        <dl class="fin-rows">
+          <div class="fin-row"><dt>Cicilan per bulan</dt><dd data-la-cmp="a-pay">—</dd></div>
+          <div class="fin-row"><dt>Total bunga</dt><dd data-la-cmp="a-int">—</dd></div>
+          <div class="fin-row"><dt>Total dibayar</dt><dd data-la-cmp="a-total">—</dd></div>
+        </dl>
+      </div>
+      <div class="la-cmp">
+        <h4 class="la-cmp-h">Bila dibaca sebagai FLAT 8%</h4>
+        <dl class="fin-rows">
+          <div class="fin-row"><dt>Cicilan per bulan</dt><dd data-la-cmp="f-pay">—</dd></div>
+          <div class="fin-row"><dt>Total bunga</dt><dd data-la-cmp="f-int">—</dd></div>
+          <div class="fin-row"><dt>Total dibayar</dt><dd data-la-cmp="f-total">—</dd></div>
+        </dl>
+      </div>
+    </div>
+    <p class="la-equiv" data-la-equiv>—</p>
+  </section>
+
+  <section class="fin-card" aria-label="Hasil rezim terpilih">
+    <h3 class="fin-h" data-la-res-title>Hasil — rezim anuitas</h3>
+    <div class="fin-grid-2">
+      <FinResult label="Cicilan per bulan (jadwal integer rupiah)" name="payment" />
+      <FinResult label="Total bunga selama tenor" name="interest" />
+      <FinResult label="Total dibayar (pokok + bunga)" name="paid" />
+      <FinResult label="Total biaya kredit (bunga + biaya lain input kamu)" name="credit-cost" />
+    </div>
+    <p class="fin-note" data-la-final-note></p>
+  </section>
+
+  <section class="fin-card" aria-label="Pembayaran ekstra">
+    <h3 class="fin-h">Pembayaran ekstra — skenario kamu</h3>
+    <ThumbSlider label="Ekstra pokok per bulan" min={0} max={5000000} step={25000} value={0} unit="Rp" format="extra" />
+    <div class="fin-grid-2">
+      <FinField label="Ekstra satu kali (opsional)" name="oneoff-amount" value="" prefix="Rp" placeholder="0" />
+      <FinField label="…dibayar pada bulan ke-" name="oneoff-month" value="" placeholder="mis. 13" />
+    </div>
+    <p class="la-delta" data-la-delta>Belum ada ekstra — jadwal di bawah adalah jadwal dasar.</p>
+    <p class="fin-note" data-la-flat-note hidden>Catatan model flat: pada tool ini bunga flat dibebankan per bulan atas pokok awal <em>selama pinjaman berjalan</em>, jadi lunas lebih cepat menghentikan bunga bulan-bulan sisa. Praktik kreditur nyata bisa berbeda — banyak kontrak flat membebankan bunga penuh satu tenor walau dilunasi awal. Periksa kontrakmu; jangan anggap model ini janji kreditur.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Skenario tarif bertahap">
+    <details class="fin-details">
+      <summary class="fin-summary">Skenario tarif bertahap (fixed → floating) — asumsi berlabel</summary>
+      <div class="fin-grid-2">
+        <FinField label="Tarif tahap kedua per tahun (asumsi kamu)" name="step-rate" value="" suffix="%" placeholder="mis. 12" />
+        <FinField label="Berlaku mulai bulan ke-" name="step-month" value="" placeholder="mis. 37" />
+      </div>
+      <p class="fin-note">Skenario ini memodelkan masa bunga tetap lalu mengambang — pola umum KPR — sebagai <strong>asumsi yang kamu isi</strong>, bukan janji bank mana pun. Cicilan dihitung ulang dari saldo pada titik ganti tarif. Hanya berlaku pada rezim anuitas; pada rezim flat tarif bersifat satu angka untuk seluruh tenor.</p>
+    </details>
+  </section>
+
+  <section class="fin-card" aria-label="Grafik saldo dan komposisi cicilan">
+    <h3 class="fin-h">Saldo menurun & komposisi cicilan per tahun</h3>
+    <div class="fin-chart" data-la-chart role="img" aria-label="Grafik saldo pinjaman menurun dari waktu ke waktu, dan batang komposisi pokok versus bunga per tahun"></div>
+    <div class="fin-legend" data-la-legend></div>
+  </section>
+
+  <section class="fin-card" aria-label="Jadwal amortisasi">
+    <h3 class="fin-h">Jadwal amortisasi — ringkasan per tahun, buka untuk bulanan</h3>
+    <div data-la-years></div>
+  </section>
+
+  <div class="fin-sticky" data-la-sticky>
+    <span class="fin-sticky-text" data-la-sticky-text>—</span>
+    <button type="button" class="fin-copy" data-la-copy>Salin</button>
+  </div>
+
+  <p class="gg-note">
+    Kejujuran angka: tool ini tidak menyebut nama bank dan tidak memiliki dataset tarif — setiap tarif di halaman ini adalah
+    angka yang kamu masukkan. Tarif KPR nyata umumnya tetap (fixed) hanya beberapa tahun lalu mengambang mengikuti kebijakan
+    bank penerbit; gunakan skenario tarif bertahap untuk memodelkannya sebagai asumsi, bukan kepastian. Jadwal dihitung
+    integer rupiah per baris dengan cicilan terakhir menyerap selisih pembulatan, sehingga saldo menutup persis ke nol —
+    jadwal bankmu bisa berbeda beberapa rupiah per baris karena konvensi pembulatannya sendiri. Tarif flat tidak pernah
+    ditampilkan seolah setara tarif efektif: ekuivalen efektifnya selalu dihitung dan ditampilkan. Semua perhitungan berjalan
+    lokal di browser.
+  </p>
+</div>
+
+<script>
+  import {
+    formatIDR, formatIDRPlain, formatIDRCompact, parseMoneyInput,
+    buildAmortizationSchedule, solveFlatEquivalent, yearlySubtotals,
+  } from '../../lib/finance-pipeline/index.ts';
+  import { formatFloat } from '../../lib/math-pipeline/index.ts';
+  import type { AmortizationSchedule, LoanRegime } from '../../lib/finance-pipeline/index.ts';
+
+  const pct2 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  interface LoanState {
+    principal: number; rate: number; months: number; regime: LoanRegime;
+    fees: number; extraMonthly: number; oneOffAmount: number; oneOffMonth: number;
+    stepRate: number | null; stepMonth: number;
+  }
+
+  function initLoan(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const field = (name: string) => root.querySelector<HTMLInputElement>(`[data-fin-input="${name}"]`);
+    const S: LoanState = {
+      principal: 500000000, rate: 8, months: 240, regime: 'annuity',
+      fees: 0, extraMonthly: 0, oneOffAmount: 0, oneOffMonth: 0,
+      stepRate: null, stepMonth: 37,
+    };
+    let stickyText = '';
+    let tableTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const chip240 = root.querySelector('[data-chip][value="240"]');
+    if (chip240) chip240.setAttribute('aria-pressed', 'true');
+
+    function params(withExtra: boolean) {
+      return {
+        principal: S.principal, annualRatePct: S.rate, months: S.months, regime: S.regime,
+        extraMonthly: withExtra ? S.extraMonthly : 0,
+        extraOneOffMonth: withExtra ? S.oneOffMonth : 0,
+        extraOneOffAmount: withExtra ? S.oneOffAmount : 0,
+        rateStep: S.stepRate !== null ? { fromMonth: S.stepMonth, annualRatePct: S.stepRate } : null,
+      };
+    }
+
+    function renderChart(base: AmortizationSchedule, active: AmortizationSchedule) {
+      const chart = $('[data-la-chart]');
+      if (!chart) return;
+      const W = 640, H = 300, PL = 10, PR = 10, PT = 16, PB = 28;
+      const iw = W - PL - PR, ih = H - PT - PB;
+      const n = Math.max(base.months, 1);
+      const yMax = Math.max(S.principal, 1);
+      const X = (m: number) => PL + (m / n) * iw;
+      const Y = (v: number) => PT + ih - (v / yMax) * ih;
+      const f2 = (v: number) => Math.round(v * 100) / 100;
+      const line = (sched: AmortizationSchedule) => {
+        const pts = [`${f2(X(0))},${f2(Y(S.principal))}`];
+        for (const r of sched.rows) pts.push(`${f2(X(r.month))},${f2(Y(r.balance))}`);
+        return pts.join(' ');
+      };
+      let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="presentation" aria-hidden="true">`;
+      svg += `<line x1="${PL}" y1="${f2(Y(0))}" x2="${W - PR}" y2="${f2(Y(0))}" stroke="var(--line)" stroke-width="1.5"/>`;
+      svg += `<text x="${PL + 2}" y="${PT - 4}" font-size="11.5" fill="var(--text-muted)">${formatIDRCompact(yMax)}</text>`;
+      svg += `<text x="${W - PR}" y="${H - 8}" font-size="11.5" fill="var(--text-muted)" text-anchor="end">bulan ke-${n}</text>`;
+      const years = yearlySubtotals(active.rows);
+      if (years.length > 1) {
+        const bw = (iw / years.length) * 0.62;
+        const maxYP = Math.max(...years.map((y) => y.payment), 1);
+        years.forEach((y, idx) => {
+          const cx = PL + ((idx + 0.5) / years.length) * iw;
+          const totalH = (y.payment / maxYP) * ih * 0.45;
+          const intH = y.payment > 0 ? totalH * (y.interest / y.payment) : 0;
+          const prinH = totalH - intH;
+          const yBase = Y(0);
+          svg += `<rect x="${f2(cx - bw / 2)}" y="${f2(yBase - prinH)}" width="${f2(bw)}" height="${f2(prinH)}" fill="#0d9488" opacity="0.85"/>`;
+          svg += `<rect x="${f2(cx - bw / 2)}" y="${f2(yBase - prinH - intH)}" width="${f2(bw)}" height="${f2(intH)}" fill="#d97706" opacity="0.9"/>`;
+        });
+      }
+      const hasExtra = active.months !== base.months || active.totalExtra > 0;
+      if (hasExtra) {
+        svg += `<polyline points="${line(base)}" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="7 5"/>`;
+      }
+      svg += `<polyline points="${line(active)}" fill="none" stroke="#0d9488" stroke-width="3"/>`;
+      svg += '</svg>';
+      chart.innerHTML = svg;
+      const legend = $('[data-la-legend]');
+      if (legend) {
+        legend.replaceChildren();
+        const items: [string, string][] = [
+          ['#0d9488', hasExtra ? 'Saldo — dengan ekstra' : 'Saldo pinjaman'],
+          ['#0d9488', 'Pokok per tahun (batang bawah)'],
+          ['#d97706', 'Bunga per tahun (batang atas)'],
+        ];
+        if (hasExtra) items.splice(1, 0, ['#64748b', 'Saldo — jadwal dasar tanpa ekstra']);
+        for (const [color, text] of items) {
+          const span = document.createElement('span');
+          span.className = 'fin-legend-item';
+          const sw = document.createElement('span');
+          sw.className = 'fin-legend-sw';
+          sw.style.background = color;
+          span.append(sw, document.createTextNode(text));
+          legend.appendChild(span);
+        }
+      }
+    }
+
+    function renderTable(active: AmortizationSchedule) {
+      const host = $('[data-la-years]');
+      if (!host) return;
+      host.replaceChildren();
+      const years = yearlySubtotals(active.rows);
+      const byYear = new Map<number, typeof active.rows>();
+      for (const r of active.rows) {
+        const y = Math.floor((r.month - 1) / 12) + 1;
+        if (!byYear.has(y)) byYear.set(y, []);
+        byYear.get(y)!.push(r);
+      }
+      for (const y of years) {
+        const det = document.createElement('details');
+        det.className = 'fin-details la-year';
+        const sum = document.createElement('summary');
+        sum.className = 'fin-summary';
+        sum.textContent = `Tahun ${y.year} — dibayar ${formatIDR(y.payment)} · bunga ${formatIDR(y.interest)} · saldo akhir ${formatIDR(y.endBalance)}`;
+        det.appendChild(sum);
+        const wrap = document.createElement('div');
+        wrap.className = 'fin-table-wrap';
+        const table = document.createElement('table');
+        table.className = 'fin-table la-mtable';
+        const thead = document.createElement('thead');
+        const htr = document.createElement('tr');
+        for (const h of ['Bulan', 'Cicilan', 'Bunga', 'Pokok', 'Saldo']) {
+          const th = document.createElement('th');
+          th.textContent = h;
+          htr.appendChild(th);
+        }
+        thead.appendChild(htr);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        for (const r of byYear.get(y.year) ?? []) {
+          const tr = document.createElement('tr');
+          const cells = [String(r.month), formatIDRPlain(r.payment), formatIDRPlain(r.interest), formatIDRPlain(r.principal), formatIDRPlain(r.balance)];
+          cells.forEach((c, idx) => {
+            const td = document.createElement('td');
+            td.textContent = c;
+            if (idx === 1 && r.extra > 0) {
+              const tag = document.createElement('span');
+              tag.className = 'la-extra-tag';
+              tag.textContent = `termasuk ekstra ${formatIDRPlain(r.extra)}`;
+              td.appendChild(tag);
+            }
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        det.appendChild(wrap);
+        host.appendChild(det);
+      }
+    }
+
+    function render() {
+      const base = buildAmortizationSchedule(params(false));
+      const active = buildAmortizationSchedule(params(true));
+      const cmpA = buildAmortizationSchedule({ principal: S.principal, annualRatePct: S.rate, months: S.months, regime: 'annuity' });
+      const cmpF = buildAmortizationSchedule({ principal: S.principal, annualRatePct: S.rate, months: S.months, regime: 'flat' });
+      const eq = solveFlatEquivalent(S.principal, S.rate, S.months);
+      const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+      const cmp = (name: string, text: string) => set(`[data-la-cmp="${name}"]`, text);
+      const result = (name: string, text: string) => {
+        const el = root.querySelector(`[data-fin-result="${name}"]`);
+        if (el) el.textContent = text;
+      };
+
+      // Panel penjelas: tandai rezim aktif.
+      const exA = $('[data-la-explain-annuity]');
+      const exF = $('[data-la-explain-flat]');
+      if (exA) exA.classList.toggle('la-explain-on', S.regime === 'annuity');
+      if (exF) exF.classList.toggle('la-explain-on', S.regime === 'flat');
+      set('[data-la-regime-active]', S.regime === 'annuity'
+        ? 'Rezim aktif: anuitas — jadwal, grafik, dan tabel di bawah memakai rezim ini; panel perbandingan selalu menampilkan keduanya.'
+        : 'Rezim aktif: flat — jadwal, grafik, dan tabel di bawah memakai rezim ini; panel perbandingan selalu menampilkan keduanya.');
+
+      // Perbandingan rezim (wajib, selalu tampil).
+      set('[data-la-cmp-title]', `Perbandingan rezim — angka yang sama (${formatFloat(S.rate)}%), dua arti berbeda`);
+      const cmpHeads = root.querySelectorAll('.la-cmp-h');
+      if (cmpHeads[0]) cmpHeads[0].textContent = `Bila dibaca sebagai ANUITAS ${formatFloat(S.rate)}%`;
+      if (cmpHeads[1]) cmpHeads[1].textContent = `Bila dibaca sebagai FLAT ${formatFloat(S.rate)}%`;
+      cmp('a-pay', formatIDR(cmpA.regularPayment));
+      cmp('a-int', formatIDR(cmpA.totalInterest));
+      cmp('a-total', formatIDR(cmpA.totalPaid));
+      cmp('f-pay', formatIDR(cmpF.regularPayment));
+      cmp('f-int', formatIDR(cmpF.totalInterest));
+      cmp('f-total', formatIDR(cmpF.totalPaid));
+      set('[data-la-equiv]', eq
+        ? `Tarif flat ${formatFloat(S.rate)}% pada pinjaman ini setara anuitas nominal ±${pct2.format(eq.nominalAnnualPct)}% per tahun (EAR ±${pct2.format(eq.earPct)}%). Membandingkan “flat ${formatFloat(S.rate)}%” dengan “efektif ${formatFloat(S.rate)}%” seolah setara adalah jebakan konsumen utama domain ini.`
+        : '—');
+
+      // Hasil rezim terpilih.
+      set('[data-la-res-title]', `Hasil — rezim ${S.regime === 'annuity' ? 'anuitas' : 'flat'}`);
+      result('payment', formatIDR(active.regularPayment));
+      result('interest', formatIDR(active.totalInterest));
+      result('paid', formatIDR(active.totalPaid));
+      result('credit-cost', formatIDR(active.totalInterest + S.fees));
+      const notes: string[] = [];
+      if (active.finalPayment !== active.regularPayment && active.months > 1) {
+        notes.push(`Cicilan terakhir ${formatIDR(active.finalPayment)} — menyerap selisih pembulatan rupiah agar saldo menutup persis ke nol.`);
+      }
+      if (S.stepRate !== null && S.regime === 'annuity') {
+        const stepRow = active.rows[S.stepMonth - 1];
+        if (stepRow) notes.push(`Skenario bertahap aktif: mulai bulan ke-${S.stepMonth} tarif menjadi ${formatFloat(S.stepRate)}% (asumsi kamu) dan cicilan dihitung ulang menjadi ${formatIDR(stepRow.payment)}.`);
+      }
+      notes.push(`Lunas pada bulan ke-${active.months} dari tenor ${S.months} bulan.`);
+      set('[data-la-final-note]', notes.join(' '));
+
+      // Delta ekstra.
+      const savedMonths = base.months - active.months;
+      const savedInterest = base.totalInterest - active.totalInterest;
+      const hasExtra = S.extraMonthly > 0 || (S.oneOffAmount > 0 && S.oneOffMonth >= 1);
+      set('[data-la-delta]', !hasExtra
+        ? 'Belum ada ekstra — jadwal di bawah adalah jadwal dasar.'
+        : `Dengan ekstra ini: lunas ${savedMonths} bulan lebih cepat (bulan ke-${active.months} dari ${base.months}) dan hemat bunga ${formatIDR(Math.max(0, savedInterest))} dibanding jadwal dasar pada rezim & tarif yang sama.`);
+      const flatNote = $('[data-la-flat-note]');
+      if (flatNote) flatNote.hidden = S.regime !== 'flat';
+
+      renderChart(base, active);
+      clearTimeout(tableTimer);
+      tableTimer = setTimeout(() => renderTable(active), 120);
+
+      stickyText = `${S.regime === 'annuity' ? 'Anuitas' : 'Flat'} ${formatFloat(S.rate)}% · pokok ${formatIDR(S.principal)} · cicilan ${formatIDR(active.regularPayment)}/bln · total bunga ${formatIDR(active.totalInterest)} · lunas bulan ke-${active.months}`;
+      set('[data-la-sticky-text]', stickyText);
+    }
+
+    function renderKpr() {
+      const price = parseMoneyInput(field('price')?.value ?? '');
+      const dp = parseMoneyInput(field('dp')?.value ?? '');
+      const derivedEl = $('[data-la-kpr-derived]');
+      const btn = $('[data-la-kpr-apply]') as HTMLButtonElement | null;
+      const ok = price !== null && price > 0 && dp !== null && dp >= 0 && dp < price;
+      if (derivedEl) {
+        derivedEl.textContent = ok
+          ? `Pokok dari harga − DP: ${formatIDR(price - (dp ?? 0))} (DP ${pct2.format(((dp ?? 0) / (price ?? 1)) * 100)}% dari harga).`
+          : 'Isi harga dan DP untuk menurunkan pokok pinjaman (pokok = harga − DP).';
+      }
+      if (btn) btn.disabled = !ok;
+      return ok ? (price as number) - (dp as number) : null;
+    }
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      const fin = t.dataset?.finInput;
+      if (fin) {
+        const v = parseMoneyInput(t.value);
+        if (fin === 'principal' && v !== null && v > 0) S.principal = v;
+        else if (fin === 'rate' && v !== null && v >= 0 && v <= 100) S.rate = v;
+        else if (fin === 'fees') S.fees = v !== null && v > 0 ? v : 0;
+        else if (fin === 'oneoff-amount') S.oneOffAmount = v !== null && v > 0 ? v : 0;
+        else if (fin === 'oneoff-month') S.oneOffMonth = v !== null && v >= 1 ? Math.round(v) : 0;
+        else if (fin === 'step-rate') S.stepRate = v !== null && v > 0 ? v : null;
+        else if (fin === 'step-month' && v !== null && v >= 2) S.stepMonth = Math.round(v);
+        else if (fin === 'price' || fin === 'dp') renderKpr();
+        render();
+        return;
+      }
+      const key = t.dataset?.format;
+      if (key === 'tenor') {
+        const v = Number(t.value);
+        if (Number.isFinite(v) && v >= 1) {
+          S.months = Math.round(v);
+          set2('[data-la-tenor-years]', `${S.months} bulan = ${formatFloat(S.months / 12)} tahun.`);
+          render();
+        }
+      } else if (key === 'extra') {
+        const v = Number(t.value);
+        if (Number.isFinite(v) && v >= 0) { S.extraMonthly = v; render(); }
+      }
+    });
+    const set2 = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    root.addEventListener('chip-select', (ev) => {
+      const v = Number((ev as CustomEvent).detail?.value);
+      if (![60, 120, 180, 240, 300, 360].includes(v)) return;
+      S.months = v;
+      root.querySelectorAll<HTMLInputElement>('[data-format="tenor"]').forEach((inp) => { inp.value = String(v); });
+      set2('[data-la-tenor-years]', `${v} bulan = ${formatFloat(v / 12)} tahun.`);
+      render();
+    });
+
+    root.querySelectorAll('[data-regime]').forEach((b) => {
+      b.addEventListener('click', () => {
+        S.regime = ((b as HTMLElement).dataset.regime as LoanRegime) || 'annuity';
+        root.querySelectorAll('[data-regime]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        render();
+      });
+    });
+
+    const applyBtn = $('[data-la-kpr-apply]');
+    if (applyBtn) {
+      applyBtn.addEventListener('click', () => {
+        const derived = renderKpr();
+        if (derived === null) return;
+        S.principal = derived;
+        const pField = field('principal');
+        if (pField) pField.value = formatIDRPlain(derived);
+        render();
+      });
+    }
+
+    const copyBtn = $('[data-la-copy]');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        if (!stickyText) return;
+        try {
+          await navigator.clipboard.writeText(stickyText);
+          copyBtn.textContent = 'Tersalin ✓';
+        } catch {
+          copyBtn.textContent = 'Gagal menyalin';
+        }
+        setTimeout(() => { copyBtn.textContent = 'Salin'; }, 1600);
+      });
+    }
+
+    renderKpr();
+    render();
+    // Tabel pertama tanpa debounce agar smoke/pembaca layar langsung melihatnya.
+    clearTimeout(tableTimer);
+    renderTable(buildAmortizationSchedule(params(true)));
+  }
+
+  function bootLoan() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="loan-amortization-calculator"]').forEach(initLoan);
+  }
+  bootLoan();
+  document.addEventListener('astro:page-load', bootLoan);
+</script>
