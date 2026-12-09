@@ -1,0 +1,455 @@
+---
+// #121 Bandwidth, Throughput & Download Time Calculator (NET-5).
+// Kalkulator tiga arah di atas devops-pipeline/bandwidth.ts:
+// kebenaran tool ini adalah SATUAN (F20, Jebakan 11) — SI pangkat
+// 10 vs IEC pangkat 2 dipilih eksplisit dan basisnya tampil di
+// setiap hasil; Mbps selalu desimal. Hasil adalah batas bawah
+// teoretis; efisiensi hanya asumsi pengguna yang terlihat (U14).
+import BottomSheet from '../design/BottomSheet.astro';
+import PresetChips from '../design/PresetChips.astro';
+
+const modes = [
+  { id: 'time', label: 'Hitung waktu' },
+  { id: 'rate', label: 'Laju minimum' },
+  { id: 'size', label: 'Jumlah data' },
+];
+const ratePresets = [
+  { label: '10 Mbps', value: '10' },
+  { label: '50 Mbps', value: '50' },
+  { label: '100 Mbps', value: '100' },
+  { label: '1 Gbps', value: '1000' },
+];
+const sizePresets = [
+  { label: 'Foto ±5 MB', value: '5:MB' },
+  { label: 'Lagu ±12 MB', value: '12:MB' },
+  { label: 'Film HD ±1,5 GB', value: '1.5:GB' },
+  { label: 'Film 4K ±8 GB', value: '8:GB' },
+  { label: 'Game ±60 GB', value: '60:GB' },
+];
+const raceRates = [10, 50, 100, 1000];
+---
+<div data-file-tool="bandwidth-calculator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="ts-seg ts-seg-3" role="group" aria-label="Mode kalkulator">
+        {modes.map((m) => (
+          <button type="button" class="ts-seg-btn" data-bw-mode={m.id} aria-pressed={m.id === 'time' ? 'true' : 'false'}>{m.label}</button>
+        ))}
+      </div>
+
+      <div class="net-headline" data-bw-headline-wrap>
+        <p class="net-headline-main" data-bw-headline>—</p>
+        <p class="net-headline-sub" data-bw-headline-sub></p>
+      </div>
+
+      <div class="bw-tank-block">
+        <div class="bw-tank" aria-hidden="true">
+          <div class="bw-tank-fill" data-bw-tank-fill></div>
+          <span class="bw-tank-pct" data-bw-tank-pct>0%</span>
+        </div>
+        <p class="bw-pipe" data-bw-pipe></p>
+        <div class="bw-sim-actions">
+          <button type="button" class="btn bw-sim-btn" data-bw-play>▶ Putar simulasi</button>
+          <button type="button" class="btn bw-sim-btn" data-bw-reset>↺ Ulang</button>
+        </div>
+        <p class="bw-readout" data-bw-sim-readout>Simulasi menunjukkan laju pengisian pada angka efektif saat ini — bukan pengukuran jaringanmu.</p>
+      </div>
+
+      <div class="bw-race-block">
+        <span class="gg-group-label">Balapan laju — berkas yang sama, empat laju nominal</span>
+        <div class="bw-race">
+          {raceRates.map((r) => (
+            <div class="bw-race-row">
+              <span class="bw-race-label">{r >= 1000 ? '1 Gbps' : `${r} Mbps`}</span>
+              <span class="bw-race-track"><span class="bw-race-fill" data-bw-race-fill={r}></span></span>
+              <span class="bw-race-time" data-bw-race-time={r}>—</span>
+            </div>
+          ))}
+        </div>
+        <button type="button" class="btn bw-race-btn" data-bw-race-run>Balapan ulang</button>
+        <p class="gg-note">Balapan memakai laju nominal persis seperti yang diiklankan ISP (SI, tanpa efisiensi) agar perbandingan antar-paketnya jujur. Hasil kalkulator di atas tetap <strong>batas bawah teoretis</strong>: overhead protokol, Wi-Fi, server, dan berbagi jaringan tidak dimodelkan oleh satu angka universal.</p>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Ukuran, laju & asumsi">
+        <div class="gg-group" data-bw-group="size">
+          <span class="gg-group-label">Ukuran berkas</span>
+          <div class="bw-numrow">
+            <input type="number" class="net-ipfield-input bw-num" data-bw-size-val value="100" min="0" step="any" inputmode="decimal" aria-label="Nilai ukuran berkas" />
+            <div class="ts-seg ts-seg-5" role="group" aria-label="Satuan ukuran" data-bw-size-units></div>
+          </div>
+          <div class="ts-seg ts-seg-2" role="group" aria-label="Basis ukuran">
+            <button type="button" class="ts-seg-btn" data-bw-size-basis="SI" aria-pressed="true">SI — desimal (10ⁿ)</button>
+            <button type="button" class="ts-seg-btn" data-bw-size-basis="IEC" aria-pressed="false">IEC — biner (2ⁿ)</button>
+          </div>
+          <input type="range" class="bw-range" data-bw-size-range min="3" max="13" step="0.01" value="8" aria-label="Ukuran berkas (slider logaritmik)" />
+          <p class="gg-note" data-bw-size-note></p>
+        </div>
+
+        <div class="gg-group" data-bw-group="rate">
+          <span class="gg-group-label">Laju tautan</span>
+          <div class="bw-numrow">
+            <input type="number" class="net-ipfield-input bw-num" data-bw-rate-val value="100" min="0" step="any" inputmode="decimal" aria-label="Nilai laju tautan" />
+            <div class="ts-seg ts-seg-5" role="group" aria-label="Satuan laju" data-bw-rate-units></div>
+          </div>
+          <div class="ts-seg ts-seg-2" role="group" aria-label="Basis laju">
+            <button type="button" class="ts-seg-btn" data-bw-rate-basis="SI" aria-pressed="true">SI — desimal (10ⁿ)</button>
+            <button type="button" class="ts-seg-btn" data-bw-rate-basis="IEC" aria-pressed="false">IEC — biner (2ⁿ)</button>
+          </div>
+          <input type="range" class="bw-range" data-bw-rate-range min="4" max="11" step="0.01" value="8" aria-label="Laju tautan (slider logaritmik)" />
+          <p class="gg-note" data-bw-rate-note></p>
+        </div>
+
+        <div class="gg-group" data-bw-group="time" hidden>
+          <span class="gg-group-label">Waktu yang tersedia / ditargetkan</span>
+          <div class="bw-numrow">
+            <input type="number" class="net-ipfield-input bw-num" data-bw-time-val value="60" min="0" step="any" inputmode="decimal" aria-label="Nilai waktu" />
+            <div class="ts-seg" role="group" aria-label="Satuan waktu">
+              {['detik', 'menit', 'jam', 'hari'].map((u) => (
+                <button type="button" class="ts-seg-btn" data-bw-time-unit={u} aria-pressed={u === 'detik' ? 'true' : 'false'}>{u}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Efisiensi — asumsi kamu, bukan preset empiris</span>
+          <div class="bw-eff-row">
+            <input type="range" class="bw-range bw-eff-range" data-bw-eff-range min="10" max="100" step="1" value="100" aria-label="Efisiensi laju (persen)" />
+            <span class="bw-eff-val" data-bw-eff-val>100%</span>
+          </div>
+          <p class="gg-note">Geser bila kamu ingin memodelkan "pakai 90% laju" untuk overhead versi kamu. Tidak ada persentase overhead yang berlaku universal — karena itu tool ini tidak menyediakan preset efisiensi yang diklaim empiris.</p>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Preset laju (Mbps, SI)</span>
+          <div data-bw-chips="rate">
+            <PresetChips label="Preset laju" items={ratePresets} />
+          </div>
+          <span class="gg-group-label">Preset berkas (perkiraan — nilainya tetap dapat disunting)</span>
+          <div data-bw-chips="size">
+            <PresetChips label="Preset ukuran berkas" items={sizePresets} />
+          </div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Aturan satuan tool ini</span>
+          <p class="gg-note"><strong>1 byte = 8 bit</strong>, selalu. Prefiks <strong>SI</strong> pangkat 10: 1 MB = 1.000.000 byte, 1 Mbps = 1.000.000 bit/detik — Mbps yang diiklankan ISP adalah desimal, dan memakai 1024 untuknya adalah bug. Prefiks <strong>IEC</strong> pangkat 2: 1 MiB = 1.048.576 byte, 1 Mibit = 1.048.576 bit — inilah yang sering ditampilkan sistem operasi sambil tetap menulis "MB". Karena itu basis dipilih eksplisit di sini dan <strong>ditulis di setiap hasil</strong>: 100 MB dan 100 MiB adalah dua berkas berbeda ukurannya.</p>
+          <p class="gg-note">Rumusnya satu: <code>detik = byte × 8 ÷ bit-per-detik</code>. Tiga mode hanya menyelesaikan ruas yang berbeda dari rumus yang sama.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    SIZE_UNITS, RATE_UNITS, sizeToBytes, bytesToSize, rateToBps, bpsToRate,
+    downloadSeconds, requiredBps, bytesInTime, effectiveBps,
+    formatDuration, formatIdNumber,
+    type SizeUnit, type RateUnit,
+  } from '../../lib/devops-pipeline/index.ts';
+
+  function initBw() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="bandwidth-calculator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    type Basis = 'SI' | 'IEC';
+    type Mode = 'time' | 'rate' | 'size';
+    const SIZE_MAGS: Record<Basis, SizeUnit[]> = {
+      SI: ['B', 'kB', 'MB', 'GB', 'TB'],
+      IEC: ['B', 'KiB', 'MiB', 'GiB', 'TiB'],
+    };
+    const RATE_MAGS: Record<Basis, RateUnit[]> = {
+      SI: ['bps', 'Kbps', 'Mbps', 'Gbps', 'Tbps'],
+      IEC: ['bps', 'Kibps', 'Mibps', 'Gibps', 'Tibps'],
+    };
+    const TIME_UNITS: Record<string, number> = { detik: 1, menit: 60, jam: 3600, hari: 86400 };
+
+    let mode: Mode = 'time';
+    let sizeVal = 100, sizeMag = 2, sizeBasis: Basis = 'SI';
+    let rateVal = 100, rateMag = 2, rateBasis: Basis = 'SI';
+    let timeVal = 60, timeUnit = 'detik';
+    let eff = 100;
+
+    // Keadaan simulasi tangki.
+    let simBytes = 0; // byte yang sudah "terunduh" dalam simulasi
+    let playing = false;
+    let rafId = 0;
+    let lastTs = 0;
+    let stepTimer: number | undefined;
+
+    const sizeUnit = () => SIZE_MAGS[sizeBasis][sizeMag];
+    const rateUnit = () => RATE_MAGS[rateBasis][rateMag];
+    const inputSeconds = () => timeVal * (TIME_UNITS[timeUnit] ?? 1);
+
+    interface Solved { bytes: number; lineBps: number; effBps: number; seconds: number; valid: boolean }
+    function solve(): Solved {
+      const bytesIn = sizeToBytes(sizeVal, sizeUnit());
+      const lineIn = rateToBps(rateVal, rateUnit());
+      const effIn = effectiveBps(lineIn, eff);
+      if (mode === 'time') {
+        const valid = bytesIn > 0 && effIn > 0;
+        return { bytes: bytesIn, lineBps: lineIn, effBps: effIn, seconds: valid ? downloadSeconds(bytesIn, effIn) : NaN, valid };
+      }
+      if (mode === 'rate') {
+        const secs = inputSeconds();
+        const valid = bytesIn > 0 && secs > 0;
+        const effNeeded = valid ? requiredBps(bytesIn, secs) : NaN;
+        const line = effNeeded / (eff / 100);
+        return { bytes: bytesIn, lineBps: line, effBps: effNeeded, seconds: secs, valid };
+      }
+      const secs = inputSeconds();
+      const valid = effIn > 0 && secs > 0;
+      const bytes = valid ? bytesInTime(effIn, secs) : NaN;
+      return { bytes, lineBps: lineIn, effBps: effIn, seconds: secs, valid };
+    }
+
+    function basisLine(): string {
+      const su = sizeUnit();
+      const ru = rateUnit();
+      return `Ukuran berbasis ${sizeBasis}: 1 ${su} = ${formatIdNumber(SIZE_UNITS[su], 0)} byte · Laju berbasis ${rateBasis}: 1 ${ru} = ${formatIdNumber(RATE_UNITS[ru], 0)} bit/detik · Efisiensi ${eff}%`;
+    }
+
+    function renderUnits() {
+      const build = (wrap: HTMLElement, units: string[], active: number, attr: string) => {
+        wrap.innerHTML = units.map((u, i) =>
+          `<button type="button" class="ts-seg-btn" data-bw-unit="${attr}:${i}" aria-pressed="${i === active}">${u}</button>`).join('');
+      };
+      build($('[data-bw-size-units]'), SIZE_MAGS[sizeBasis], sizeMag, 'size');
+      build($('[data-bw-rate-units]'), RATE_MAGS[rateBasis], rateMag, 'rate');
+    }
+
+    function render() {
+      const s = solve();
+      const headline = $('[data-bw-headline]');
+      const sub = $('[data-bw-headline-sub]');
+      if (!s.valid) {
+        headline.textContent = '—';
+        sub.textContent = 'Isi nilai yang lebih besar dari nol pada besaran yang relevan — hasil tidak ditebak dari angka kosong.';
+      } else if (mode === 'time') {
+        headline.textContent = formatDuration(s.seconds);
+        sub.textContent =
+          `${formatIdNumber(sizeVal)} ${sizeUnit()} (${formatIdNumber(s.bytes, 0)} byte) pada ${formatIdNumber(rateVal)} ${rateUnit()}${eff < 100 ? `, efektif ${formatIdNumber(bpsToRate(s.effBps, rateUnit()))} ${rateUnit()} setelah efisiensi` : ''} — batas bawah teoretis.`;
+      } else if (mode === 'rate') {
+        headline.textContent = `≥ ${formatIdNumber(bpsToRate(s.lineBps, 'Mbps'))} Mbps`;
+        sub.textContent =
+          `Agar ${formatIdNumber(sizeVal)} ${sizeUnit()} (${formatIdNumber(s.bytes, 0)} byte) selesai dalam ${formatDuration(s.seconds)} pada efisiensi ${eff}%, laju tautan minimumnya ${formatIdNumber(bpsToRate(s.lineBps, 'Mbps'))} Mbps (SI) = ${formatIdNumber(bpsToRate(s.lineBps, 'Mibps'))} Mibit/s (IEC).`;
+      } else {
+        headline.textContent = `${formatIdNumber(bytesToSize(s.bytes, 'MB'))} MB`;
+        sub.textContent =
+          `Pada ${formatIdNumber(rateVal)} ${rateUnit()} (efektif ${formatIdNumber(bpsToRate(s.effBps, rateUnit()))} ${rateUnit()}) selama ${formatDuration(s.seconds)} terunduh ${formatIdNumber(s.bytes, 0)} byte = ${formatIdNumber(bytesToSize(s.bytes, 'MB'))} MB (SI) = ${formatIdNumber(bytesToSize(s.bytes, 'MiB'))} MiB (IEC).`;
+      }
+      $('[data-bw-pipe]').textContent = s.valid
+        ? `Pipa: ${formatIdNumber(bpsToRate(s.effBps, 'Mbps'))} Mbps efektif · ${basisLine()}`
+        : basisLine();
+      $('[data-bw-size-note]').textContent =
+        `${formatIdNumber(sizeVal)} ${sizeUnit()} = ${formatIdNumber(sizeToBytes(sizeVal, sizeUnit()), 0)} byte persis (basis ${sizeBasis}).`;
+      $('[data-bw-rate-note]').textContent =
+        `${formatIdNumber(rateVal)} ${rateUnit()} = ${formatIdNumber(rateToBps(rateVal, rateUnit()), 0)} bit/detik persis (basis ${rateBasis}).`;
+      // Grup waktu hanya relevan di mode laju & data.
+      $('[data-bw-group="time"]').hidden = mode === 'time';
+      // Balapan: waktu tiap laju nominal untuk berkas saat ini.
+      root.querySelectorAll<HTMLElement>('[data-bw-race-time]').forEach((el) => {
+        const r = Number(el.dataset.bwRaceTime);
+        el.textContent = s.valid && s.bytes > 0 ? formatDuration(downloadSeconds(s.bytes, rateToBps(r, 'Mbps'))) : '—';
+      });
+      updateTank(s);
+    }
+
+    function simScale(s: Solved): number {
+      return s.seconds > 20 ? s.seconds / 20 : 1;
+    }
+
+    function updateTank(s: Solved) {
+      if (!s.valid || s.bytes <= 0) {
+        $('[data-bw-tank-fill]').style.height = '0%';
+        $('[data-bw-tank-pct]').textContent = '—';
+        return;
+      }
+      if (simBytes > s.bytes) simBytes = s.bytes;
+      const pct = (simBytes / s.bytes) * 100;
+      $('[data-bw-tank-fill]').style.height = `${pct}%`;
+      $('[data-bw-tank-pct]').textContent = `${formatIdNumber(pct, 1)}%`;
+      const scale = simScale(s);
+      const elapsedSim = downloadSeconds(simBytes, s.effBps);
+      const remainSim = Math.max(0, s.seconds - elapsedSim);
+      $('[data-bw-sim-readout]').textContent = simBytes >= s.bytes
+        ? `Selesai — ${formatIdNumber(s.bytes, 0)} byte terunduh dalam ${formatDuration(s.seconds)} (waktu teoretis).`
+        : `Terunduh ${formatIdNumber(simBytes, 0)} dari ${formatIdNumber(s.bytes, 0)} byte · berlalu ${formatDuration(elapsedSim)} · sisa ${formatDuration(remainSim)}${scale > 1 ? ` · simulasi dipercepat ×${formatIdNumber(scale, 1)}` : ' · simulasi waktu nyata'}.`;
+    }
+
+    function stopSim() {
+      playing = false;
+      cancelAnimationFrame(rafId);
+      window.clearInterval(stepTimer);
+      $('[data-bw-play]').textContent = '▶ Putar simulasi';
+    }
+
+    function startSim() {
+      const s = solve();
+      if (!s.valid) return;
+      if (simBytes >= s.bytes) simBytes = 0;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      playing = true;
+      $('[data-bw-play]').textContent = '⏸ Jeda';
+      if (reduced) {
+        // Gerak dikurangi: maju dalam langkah diskret, tanpa aliran halus.
+        stepTimer = window.setInterval(() => {
+          const cur = solve();
+          simBytes = Math.min(cur.bytes, simBytes + cur.bytes / 12);
+          updateTank(cur);
+          if (simBytes >= cur.bytes) stopSim();
+        }, 220);
+        return;
+      }
+      lastTs = performance.now();
+      const frame = (ts: number) => {
+        if (!playing) return;
+        const dt = (ts - lastTs) / 1000;
+        lastTs = ts;
+        const cur = solve();
+        // Perubahan input di tengah jalan me-rating ulang aliran:
+        // byte yang sudah lewat dipertahankan, laju & total baru.
+        simBytes = Math.min(cur.bytes, simBytes + (cur.effBps / 8) * simScale(cur) * dt);
+        updateTank(cur);
+        if (simBytes >= cur.bytes) { stopSim(); return; }
+        rafId = requestAnimationFrame(frame);
+      };
+      rafId = requestAnimationFrame(frame);
+    }
+
+    function runRace() {
+      const s = solve();
+      const fills = root.querySelectorAll<HTMLElement>('[data-bw-race-fill]');
+      fills.forEach((f) => { f.style.transition = 'none'; f.style.width = '0%'; });
+      if (!s.valid || s.bytes <= 0) return;
+      const times = [10, 50, 100, 1000].map((r) => downloadSeconds(s.bytes, rateToBps(r, 'Mbps')));
+      const maxT = Math.max(...times);
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        fills.forEach((f, i) => {
+          const dur = reduced ? 0 : (times[i] / maxT) * 5000;
+          f.style.transition = `width ${dur}ms linear`;
+          f.style.width = '100%';
+        });
+      }));
+    }
+
+    function syncSliders() {
+      const sb = sizeToBytes(sizeVal, sizeUnit());
+      if (sb > 0) $<HTMLInputElement>('[data-bw-size-range]').value = String(Math.log10(sb));
+      const rb = rateToBps(rateVal, rateUnit());
+      if (rb > 0) $<HTMLInputElement>('[data-bw-rate-range]').value = String(Math.log10(rb));
+    }
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const modeBtn = t.closest<HTMLButtonElement>('[data-bw-mode]');
+      if (modeBtn) {
+        mode = modeBtn.dataset.bwMode as Mode;
+        root.querySelectorAll('[data-bw-mode]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === modeBtn)));
+        stopSim(); simBytes = 0;
+        render();
+        return;
+      }
+      const unitBtn = t.closest<HTMLButtonElement>('[data-bw-unit]');
+      if (unitBtn) {
+        const [which, idx] = unitBtn.dataset.bwUnit!.split(':');
+        if (which === 'size') sizeMag = Number(idx); else rateMag = Number(idx);
+        renderUnits(); syncSliders(); render();
+        return;
+      }
+      const sb = t.closest<HTMLButtonElement>('[data-bw-size-basis]');
+      if (sb) {
+        sizeBasis = sb.dataset.bwSizeBasis as Basis;
+        root.querySelectorAll('[data-bw-size-basis]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === sb)));
+        renderUnits(); syncSliders(); render();
+        return;
+      }
+      const rb = t.closest<HTMLButtonElement>('[data-bw-rate-basis]');
+      if (rb) {
+        rateBasis = rb.dataset.bwRateBasis as Basis;
+        root.querySelectorAll('[data-bw-rate-basis]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === rb)));
+        renderUnits(); syncSliders(); render();
+        return;
+      }
+      const tu = t.closest<HTMLButtonElement>('[data-bw-time-unit]');
+      if (tu) {
+        timeUnit = tu.dataset.bwTimeUnit!;
+        root.querySelectorAll('[data-bw-time-unit]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === tu)));
+        render();
+        return;
+      }
+      if (t.closest('[data-bw-play]')) { playing ? stopSim() : startSim(); return; }
+      if (t.closest('[data-bw-reset]')) { stopSim(); simBytes = 0; render(); return; }
+      if (t.closest('[data-bw-race-run]')) { runRace(); return; }
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const wrap = (ev.target as HTMLElement).closest<HTMLElement>('[data-bw-chips]');
+      if (!wrap) return;
+      const value = (ev as CustomEvent).detail.value as string;
+      if (wrap.dataset.bwChips === 'rate') {
+        rateVal = Number(value); rateBasis = 'SI'; rateMag = rateVal >= 1000 ? 3 : 2;
+        if (rateVal >= 1000) rateVal = rateVal / 1000;
+        $<HTMLInputElement>('[data-bw-rate-val]').value = String(rateVal);
+        root.querySelectorAll('[data-bw-rate-basis]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b.getAttribute('data-bw-rate-basis') === 'SI')));
+      } else {
+        const [v, u] = value.split(':');
+        sizeVal = Number(v); sizeBasis = 'SI';
+        sizeMag = (SIZE_MAGS.SI as string[]).indexOf(u);
+        $<HTMLInputElement>('[data-bw-size-val]').value = String(sizeVal);
+        root.querySelectorAll('[data-bw-size-basis]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b.getAttribute('data-bw-size-basis') === 'SI')));
+      }
+      renderUnits(); syncSliders(); render();
+    });
+
+    $<HTMLInputElement>('[data-bw-size-val]').addEventListener('input', (e) => {
+      sizeVal = Number((e.target as HTMLInputElement).value);
+      syncSliders(); render();
+    });
+    $<HTMLInputElement>('[data-bw-rate-val]').addEventListener('input', (e) => {
+      rateVal = Number((e.target as HTMLInputElement).value);
+      syncSliders(); render();
+    });
+    $<HTMLInputElement>('[data-bw-time-val]').addEventListener('input', (e) => {
+      timeVal = Number((e.target as HTMLInputElement).value);
+      render();
+    });
+    $<HTMLInputElement>('[data-bw-size-range]').addEventListener('input', (e) => {
+      const bytes = Math.pow(10, Number((e.target as HTMLInputElement).value));
+      sizeVal = Math.max(0, Math.round(bytesToSize(bytes, sizeUnit()) * 100) / 100);
+      $<HTMLInputElement>('[data-bw-size-val]').value = String(sizeVal);
+      render();
+    });
+    $<HTMLInputElement>('[data-bw-rate-range]').addEventListener('input', (e) => {
+      const bps = Math.pow(10, Number((e.target as HTMLInputElement).value));
+      rateVal = Math.max(0, Math.round(bpsToRate(bps, rateUnit()) * 100) / 100);
+      $<HTMLInputElement>('[data-bw-rate-val]').value = String(rateVal);
+      render();
+    });
+    $<HTMLInputElement>('[data-bw-eff-range]').addEventListener('input', (e) => {
+      eff = Number((e.target as HTMLInputElement).value);
+      $('[data-bw-eff-val]').textContent = `${eff}%`;
+      render();
+    });
+
+    renderUnits();
+    syncSliders();
+    render();
+    runRace();
+  }
+
+  initBw();
+  document.addEventListener('astro:page-load', initBw);
+</script>

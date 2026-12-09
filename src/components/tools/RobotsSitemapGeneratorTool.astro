@@ -1,0 +1,410 @@
+---
+// #124 Robots.txt & Sitemap.xml Generator (NET-6). Dua studio di
+// atas devops-pipeline/robots-sitemap.ts (JS murni; engine
+// generator internal situs TIDAK dipakai — delta 08-16f).
+// Robots per RFC 9309 dengan SIMULATOR longest-match; grup agen
+// berbeda dipertahankan terpisah. Sitemap per protokol
+// sitemaps.org: batas keras 50.000 URL / 52.428.800 byte per berkas
+// — melampaui berarti membagi + index, bukan satu berkas tidak sah
+// (Jebakan 17). URL tidak sah ditandai per baris, tidak dibuang
+// diam-diam. robots.txt BUKAN mekanisme keamanan (Jebakan 16).
+import BottomSheet from '../design/BottomSheet.astro';
+
+const AGENT_SUGGESTIONS = ['*', 'Googlebot', 'Bingbot', 'DuckDuckBot', 'GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Bytespider', 'Amazonbot'];
+const CHANGEFREQS = ['', 'always', 'hourly', 'daily', 'weekly', 'monthly', 'yearly', 'never'];
+---
+
+<div data-file-tool="robots-sitemap-generator">
+  <div class="ts-seg ts-seg-2 rs-studio-seg" role="group" aria-label="Pilih studio">
+    <button type="button" class="ts-seg-btn" data-rs-studio="robots" aria-pressed="true">robots.txt</button>
+    <button type="button" class="ts-seg-btn" data-rs-studio="sitemap" aria-pressed="false">sitemap.xml</button>
+  </div>
+
+  <!-- ————— Studio robots.txt ————— -->
+  <div data-rs-pane="robots">
+    <div class="gg-layout">
+      <div class="gg-stage-col">
+        <div class="rs-hardwarn" data-rs-hardwarn hidden>
+          ⚠ <strong>PERINGATAN KERAS:</strong> ada <code>Disallow: /</code> — aturan itu memblokir <strong>seluruh situs</strong> untuk agennya. Pastikan memang itu maksudmu.
+        </div>
+        <section aria-label="Simulator aturan robots">
+          <span class="gg-group-label">Simulator — buktikan aturanmu bekerja (longest-match RFC 9309)</span>
+          <div class="rs-sim-grid">
+            <label class="rs-sim-field">User-agent penguji
+              <input type="text" class="net-ipfield-input" data-rs-sim-ua value="Googlebot" autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="rs-sim-field">Path yang diuji
+              <input type="text" class="net-ipfield-input" data-rs-sim-path value="/admin/panel" autocomplete="off" spellcheck="false" />
+            </label>
+            <button type="button" class="btn btn-primary rs-sim-btn" data-rs-sim-run>Uji path</button>
+          </div>
+          <div class="rs-sim-result" data-rs-sim-result hidden>
+            <span class="rs-sim-badge" data-rs-sim-badge></span>
+            <p class="rs-sim-explain" data-rs-sim-explain></p>
+          </div>
+        </section>
+
+        <section aria-label="Keluaran robots.txt">
+          <span class="gg-group-label">robots.txt yang dihasilkan</span>
+          <pre class="rs-out" data-rs-robots-out></pre>
+          <div class="rs-out-actions">
+            <button type="button" class="btn btn-ghost" data-rs-robots-copy>Salin robots.txt</button>
+            <button type="button" class="btn btn-primary" data-rs-robots-download>Unduh robots.txt</button>
+          </div>
+        </section>
+
+        <p class="gg-note"><strong>robots.txt bukan mekanisme otorisasi atau keamanan</strong> (RFC 9309 membedakannya secara eksplisit): ia adalah permintaan sopan kepada crawler yang patuh — crawler jahat bebas mengabaikannya, dan path yang kamu tulis di sini justru terlihat publik. Jangan pernah mengandalkannya untuk menyembunyikan direktori sensitif.</p>
+      </div>
+
+      <div class="gg-controls">
+        <BottomSheet title="Grup agen & aturan">
+          <div class="rs-groups" data-rs-groups></div>
+          <button type="button" class="btn btn-ghost rs-add-group" data-rs-add-group>+ Tambah grup agen</button>
+          <div class="gg-group">
+            <span class="gg-group-label">Sitemap: (record di akhir berkas)</span>
+            <textarea class="net-ipfield-input" data-rs-sitemap-urls rows="2" autocomplete="off" spellcheck="false"
+              placeholder="https://contoh.id/sitemap.xml" aria-label="URL sitemap untuk robots.txt"></textarea>
+            <p class="gg-hint">Baris <code>Sitemap:</code> adalah <strong>ekstensi non-standar</strong> yang luas dipakai — bukan bagian normatif inti RFC 9309. <code>Crawl-delay</code> juga ekstensi crawler tertentu, bukan bagian RFC 9309.</p>
+          </div>
+          <div class="gg-group">
+            <span class="gg-group-label">Cara kerja pencocokan</span>
+            <p class="gg-note">Grup dipilih dari token agen paling spesifik yang cocok dengan user-agent; grup agen berbeda <strong>tidak digabung</strong> ke <code>*</code> karena itu mengubah semantik. Di dalam grup, rule yang menang adalah yang polanya <strong>paling panjang</strong> (longest match); pada seri, <code>Allow</code> menang. <code>*</code> cocok dengan urutan apa pun dan <code>$</code> mengunci akhir path.</p>
+          </div>
+        </BottomSheet>
+      </div>
+    </div>
+  </div>
+
+  <!-- ————— Studio sitemap.xml ————— -->
+  <div data-rs-pane="sitemap" hidden>
+    <div class="gg-layout">
+      <div class="gg-stage-col">
+        <div class="ts-block">
+          <label class="net-ipfield-label" for="rs-url-input">Daftar URL — satu per baris (opsional: <code>url | lastmod | changefreq | priority</code>)</label>
+          <textarea id="rs-url-input" class="net-ipfield-input rs-url-input" data-rs-url-input rows="10" autocomplete="off" spellcheck="false"
+            placeholder={'https://contoh.id/\nhttps://contoh.id/tentang | 2026-01-15 | monthly | 0.8'}></textarea>
+          <p class="gg-hint" data-rs-input-note>Maksimum 100.000 baris per tempel di UI ini (ditetapkan lewat pertimbangan performa DOM; batas protokolnya sendiri adalah 50.000 URL per berkas). Baris bermasalah ditandai di bawah — tidak dibuang diam-diam.</p>
+        </div>
+
+        <div class="rs-issues" data-rs-issues hidden></div>
+
+        <section aria-label="Kapasitas sitemap">
+          <span class="gg-group-label">Meter kapasitas (batas keras protokol per berkas)</span>
+          <div class="rs-meter">
+            <div class="rs-meter-row"><span>URL</span><div class="rs-meter-track"><div class="rs-meter-fill" data-rs-meter-urls></div></div><span data-rs-meter-urls-label>0 / 50.000</span></div>
+            <div class="rs-meter-row"><span>Ukuran berkas terbesar</span><div class="rs-meter-track"><div class="rs-meter-fill" data-rs-meter-bytes></div></div><span data-rs-meter-bytes-label>0 / 52.428.800 byte</span></div>
+          </div>
+          <p class="gg-hint" data-rs-split-note></p>
+        </section>
+
+        <section aria-label="Keluaran sitemap">
+          <div class="rs-file-chips" data-rs-file-chips role="group" aria-label="Pilih berkas keluaran"></div>
+          <pre class="rs-out" data-rs-sitemap-out></pre>
+          <div class="rs-out-actions">
+            <button type="button" class="btn btn-ghost" data-rs-sitemap-copy>Salin berkas ini</button>
+            <button type="button" class="btn btn-primary" data-rs-sitemap-download>Unduh berkas ini</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="gg-controls">
+        <BottomSheet title="Nilai bawaan & kejujuran elemen">
+          <div class="gg-group">
+            <span class="gg-group-label">Nilai bawaan untuk baris tanpa kolom sendiri</span>
+            <label class="rs-default-field">changefreq
+              <select class="net-ipfield-input" data-rs-def-changefreq>
+                {CHANGEFREQS.map((c) => <option value={c}>{c === '' ? '(tidak diisi)' : c}</option>)}
+              </select>
+            </label>
+            <label class="rs-default-field">priority (0.0–1.0)
+              <input type="text" class="net-ipfield-input" data-rs-def-priority placeholder="(tidak diisi)" inputmode="decimal" />
+            </label>
+            <label class="rs-default-field">lastmod (YYYY-MM-DD)
+              <input type="text" class="net-ipfield-input" data-rs-def-lastmod placeholder="(tidak diisi)" />
+            </label>
+          </div>
+          <div class="gg-group">
+            <span class="gg-group-label">Yang dijanjikan elemen-elemen itu — dan yang tidak</span>
+            <p class="gg-note"><code>&lt;changefreq&gt;</code> dan <code>&lt;priority&gt;</code> adalah elemen protokol sitemaps.org, tetapi mesin pencari besar <strong>sebagian besar mengabaikannya</strong> — mengisinya tidak menjanjikan efek peringkat apa pun. <code>&lt;lastmod&gt;</code> yang akurat lebih berguna. Validasi di tool ini bersifat lokal terhadap aturan protokol yang diimplementasikan; tidak ada jaminan berkas "pasti diterima Google".</p>
+            <p class="gg-note">Semua URL dalam satu sitemap harus <strong>satu host</strong>, absolut, dan lolos escaping XML. Melewati 50.000 URL atau 50 MB per berkas membuat generator <strong>membagi</strong> keluaran menjadi beberapa sitemap + satu sitemap index — bukan menghasilkan satu berkas yang tidak sah.</p>
+          </div>
+        </BottomSheet>
+      </div>
+    </div>
+  </div>
+
+  <datalist id="rs-agent-list">
+    {AGENT_SUGGESTIONS.map((a) => <option value={a}></option>)}
+  </datalist>
+</div>
+
+<script>
+  import {
+    serializeRobots, matchRobots, parseSitemapLines, buildSitemaps,
+    SITEMAP_MAX_URLS, SITEMAP_MAX_BYTES,
+    type RobotsGroup, type BuiltSitemaps,
+  } from '../../lib/devops-pipeline/robots-sitemap.ts';
+
+  const UI_LINE_CAP = 100_000;
+
+  function initRs() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="robots-sitemap-generator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    // ————— Studio switching —————
+    root.addEventListener('click', (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('[data-rs-studio]');
+      if (!btn) return;
+      const studio = btn.dataset.rsStudio;
+      root.querySelectorAll('[data-rs-studio]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      root.querySelectorAll<HTMLElement>('[data-rs-pane]').forEach((p) => { p.hidden = p.dataset.rsPane !== studio; });
+    });
+
+    // ————— Robots state —————
+    let groups: RobotsGroup[] = [
+      { agents: ['*'], rules: [{ type: 'disallow', path: '/admin/' }, { type: 'allow', path: '/admin/login' }], crawlDelay: null },
+      { agents: ['GPTBot'], rules: [{ type: 'disallow', path: '/' }], crawlDelay: null },
+    ];
+    const groupsBox = $('[data-rs-groups]');
+    const robotsOut = $('[data-rs-robots-out]');
+
+    function download(name: string, text: string) {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+    async function copyWithFeedback(text: string, btn: HTMLButtonElement) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const old = btn.textContent; btn.textContent = 'Tersalin ✓';
+        window.setTimeout(() => { btn.textContent = old; }, 1600);
+      } catch { /* abaikan */ }
+    }
+
+    function renderGroups() {
+      groupsBox.replaceChildren();
+      groups.forEach((g, gi) => {
+        const card = document.createElement('div');
+        card.className = 'rs-group-card';
+        const head = document.createElement('div');
+        head.className = 'rs-group-head';
+        const agentInput = document.createElement('input');
+        agentInput.type = 'text';
+        agentInput.className = 'net-ipfield-input rs-agent-input';
+        agentInput.value = g.agents.join(', ');
+        agentInput.setAttribute('list', 'rs-agent-list');
+        agentInput.setAttribute('aria-label', `User-agent grup ${gi + 1} (pisahkan koma untuk beberapa agen)`);
+        agentInput.addEventListener('input', () => {
+          g.agents = agentInput.value.split(',').map((s) => s.trim()).filter(Boolean);
+          renderRobotsOut();
+        });
+        const delGroup = document.createElement('button');
+        delGroup.type = 'button'; delGroup.className = 'rs-icon-btn'; delGroup.textContent = '✕';
+        delGroup.setAttribute('aria-label', `Hapus grup ${gi + 1}`);
+        delGroup.addEventListener('click', () => { groups.splice(gi, 1); renderGroups(); renderRobotsOut(); });
+        head.append(agentInput, delGroup);
+        card.appendChild(head);
+
+        g.rules.forEach((r, ri) => {
+          const row = document.createElement('div');
+          row.className = 'rs-rule-row';
+          row.dataset.rsRuleRow = `${gi}:${ri}`;
+          const seg = document.createElement('div');
+          seg.className = 'ts-seg ts-seg-2 rs-rule-seg';
+          for (const type of ['allow', 'disallow'] as const) {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'ts-seg-btn'; b.textContent = type === 'allow' ? 'Allow' : 'Disallow';
+            b.setAttribute('aria-pressed', String(r.type === type));
+            b.addEventListener('click', () => { r.type = type; renderGroups(); renderRobotsOut(); });
+            seg.appendChild(b);
+          }
+          const pathInput = document.createElement('input');
+          pathInput.type = 'text';
+          pathInput.className = 'net-ipfield-input rs-rule-path';
+          pathInput.value = r.path;
+          pathInput.placeholder = '/path/';
+          pathInput.setAttribute('aria-label', `Path rule ${ri + 1} grup ${gi + 1}`);
+          pathInput.addEventListener('input', () => { r.path = pathInput.value; renderRobotsOut(); });
+          const del = document.createElement('button');
+          del.type = 'button'; del.className = 'rs-icon-btn'; del.textContent = '✕';
+          del.setAttribute('aria-label', `Hapus rule ${ri + 1} grup ${gi + 1}`);
+          del.addEventListener('click', () => { g.rules.splice(ri, 1); renderGroups(); renderRobotsOut(); });
+          row.append(seg, pathInput, del);
+          card.appendChild(row);
+        });
+
+        const foot = document.createElement('div');
+        foot.className = 'rs-group-foot';
+        const addRule = document.createElement('button');
+        addRule.type = 'button'; addRule.className = 'btn btn-ghost rs-add-rule'; addRule.textContent = '+ Rule';
+        addRule.addEventListener('click', () => { g.rules.push({ type: 'disallow', path: '/' }); renderGroups(); renderRobotsOut(); });
+        const delayWrap = document.createElement('label');
+        delayWrap.className = 'rs-delay';
+        delayWrap.textContent = 'Crawl-delay ';
+        const delay = document.createElement('input');
+        delay.type = 'number'; delay.min = '0'; delay.step = '1';
+        delay.className = 'net-ipfield-input rs-delay-input';
+        delay.value = g.crawlDelay === null || g.crawlDelay === undefined ? '' : String(g.crawlDelay);
+        delay.placeholder = '—';
+        delay.setAttribute('aria-label', 'Crawl-delay (ekstensi, opsional)');
+        delay.addEventListener('input', () => { g.crawlDelay = delay.value === '' ? null : Number(delay.value); renderRobotsOut(); });
+        delayWrap.appendChild(delay);
+        foot.append(addRule, delayWrap);
+        card.appendChild(foot);
+        groupsBox.appendChild(card);
+      });
+    }
+
+    function renderRobotsOut() {
+      const sitemaps = ($('[data-rs-sitemap-urls]') as HTMLTextAreaElement).value.split('\n').map((s) => s.trim()).filter(Boolean);
+      robotsOut.textContent = serializeRobots(groups, sitemaps);
+      const hard = groups.some((g) => g.rules.some((r) => r.type === 'disallow' && r.path.trim() === '/'));
+      $('[data-rs-hardwarn]').hidden = !hard;
+    }
+
+    function runSimulator() {
+      const ua = ($('[data-rs-sim-ua]') as HTMLInputElement).value;
+      const path = ($('[data-rs-sim-path]') as HTMLInputElement).value || '/';
+      const m = matchRobots(groups, ua, path);
+      const box = $('[data-rs-sim-result]');
+      box.hidden = false;
+      const badge = $('[data-rs-sim-badge]');
+      badge.textContent = m.allowed ? 'DIIZINKAN' : 'DIBLOKIR';
+      badge.dataset.allowed = String(m.allowed);
+      $('[data-rs-sim-explain]').textContent = m.explanation;
+      groupsBox.querySelectorAll('.rs-rule-row').forEach((row) => row.classList.remove('rs-rule-win'));
+      if (m.matchedRule) {
+        groups.forEach((g, gi) => g.rules.forEach((r, ri) => {
+          if (r === m.matchedRule) {
+            const row = groupsBox.querySelector(`[data-rs-rule-row="${gi}:${ri}"]`);
+            row?.classList.add('rs-rule-win');
+            row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }));
+      }
+    }
+
+    // ————— Sitemap state —————
+    const urlInput = $<HTMLTextAreaElement>('[data-rs-url-input]');
+    urlInput.value = 'https://contoh.id/\nhttps://contoh.id/tentang | 2026-01-15 | monthly | 0.8\nhttps://contoh.id/produk?kategori=a&urutan=baru';
+    let built: BuiltSitemaps | null = null;
+    let activeFile = 0;
+
+    function fmt(n: number): string { return n.toLocaleString('id-ID'); }
+
+    function renderSitemap() {
+      const rawLines = urlInput.value.split('\n');
+      let text = urlInput.value;
+      let cappedNote = '';
+      if (rawLines.length > UI_LINE_CAP) {
+        text = rawLines.slice(0, UI_LINE_CAP).join('\n');
+        cappedNote = `Input melebihi batas UI ${fmt(UI_LINE_CAP)} baris — ${fmt(rawLines.length - UI_LINE_CAP)} baris terakhir tidak diproses (dinyatakan, bukan dibuang diam-diam).`;
+      }
+      const { urls, issues } = parseSitemapLines(text);
+      const defCf = ($('[data-rs-def-changefreq]') as HTMLSelectElement).value;
+      const defPr = ($('[data-rs-def-priority]') as HTMLInputElement).value.trim();
+      const defLm = ($('[data-rs-def-lastmod]') as HTMLInputElement).value.trim();
+      for (const u of urls) {
+        if (!u.changefreq && defCf) u.changefreq = defCf;
+        if (!u.priority && defPr) u.priority = defPr;
+        if (!u.lastmod && defLm) u.lastmod = defLm;
+      }
+      built = buildSitemaps(urls);
+
+      const issuesBox = $('[data-rs-issues]');
+      issuesBox.replaceChildren();
+      const allIssues = [...issues];
+      if (cappedNote) allIssues.unshift({ line: 0, raw: '', issue: cappedNote });
+      issuesBox.hidden = allIssues.length === 0;
+      if (allIssues.length) {
+        const h = document.createElement('span');
+        h.className = 'gg-group-label';
+        h.textContent = `${allIssues.length} baris ditandai (dikeluarkan dari XML, tidak dibuang diam-diam)`;
+        issuesBox.appendChild(h);
+        const ul = document.createElement('ul');
+        for (const is of allIssues.slice(0, 50)) {
+          const li = document.createElement('li');
+          li.textContent = is.line ? `Baris ${is.line}: ${is.issue}` : is.issue;
+          ul.appendChild(li);
+        }
+        if (allIssues.length > 50) {
+          const li = document.createElement('li');
+          li.textContent = `…dan ${allIssues.length - 50} baris lain.`;
+          ul.appendChild(li);
+        }
+        issuesBox.appendChild(ul);
+      }
+
+      const maxBytes = built.files.reduce((mx, f) => Math.max(mx, f.bytes), 0);
+      const urlPct = Math.min(100, (built.totalUrls / SITEMAP_MAX_URLS) * 100);
+      const bytePct = Math.min(100, (maxBytes / SITEMAP_MAX_BYTES) * 100);
+      ($('[data-rs-meter-urls]') as HTMLElement).style.width = `${Math.max(1.5, urlPct)}%`;
+      ($('[data-rs-meter-bytes]') as HTMLElement).style.width = `${Math.max(1.5, bytePct)}%`;
+      $('[data-rs-meter-urls-label]').textContent = `${fmt(built.totalUrls)} URL total`;
+      $('[data-rs-meter-bytes-label]').textContent = `${fmt(maxBytes)} / ${fmt(SITEMAP_MAX_BYTES)} byte (berkas terbesar)`;
+      $('[data-rs-split-note]').textContent = built.files.length > 1
+        ? `Keluaran terbagi menjadi ${built.files.length} sitemap + 1 sitemap index karena batas protokol — masing-masing berkas tetap sah.`
+        : 'Satu berkas sitemap — masih di dalam batas protokol 50.000 URL / 50 MB per berkas.';
+
+      const chips = $('[data-rs-file-chips]');
+      chips.replaceChildren();
+      const names = built.index ? [...built.files.map((f) => f.name), 'sitemap.xml (index)'] : built.files.map((f) => f.name);
+      if (activeFile >= names.length) activeFile = 0;
+      names.forEach((name, i) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'dc-chip';
+        chip.textContent = built!.index && i === names.length - 1 ? 'sitemap index' : name;
+        chip.setAttribute('aria-pressed', String(i === activeFile));
+        chip.addEventListener('click', () => { activeFile = i; renderSitemap(); });
+        chips.appendChild(chip);
+      });
+      const out = $('[data-rs-sitemap-out]');
+      if (built.index && activeFile === names.length - 1) out.textContent = built.index;
+      else out.textContent = built.files[Math.min(activeFile, built.files.length - 1)]?.xml ?? '';
+    }
+
+    function activeSitemapText(): { name: string; text: string } {
+      if (!built) return { name: 'sitemap.xml', text: '' };
+      const names = built.index ? [...built.files.map((f) => f.name), 'sitemap.xml'] : built.files.map((f) => f.name);
+      if (built.index && activeFile === names.length - 1) return { name: 'sitemap.xml', text: built.index };
+      const f = built.files[Math.min(activeFile, built.files.length - 1)];
+      return { name: f?.name ?? 'sitemap.xml', text: f?.xml ?? '' };
+    }
+
+    let smTimer: number | undefined;
+    const scheduleSitemap = () => { window.clearTimeout(smTimer); smTimer = window.setTimeout(renderSitemap, 200); };
+    urlInput.addEventListener('input', scheduleSitemap);
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.matches('[data-rs-sitemap-urls]')) renderRobotsOut();
+      if (t.matches('[data-rs-def-changefreq],[data-rs-def-priority],[data-rs-def-lastmod]')) scheduleSitemap();
+    });
+    root.addEventListener('change', (ev) => {
+      if ((ev.target as HTMLElement).matches('[data-rs-def-changefreq]')) scheduleSitemap();
+    });
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-rs-add-group]')) { groups.push({ agents: ['*'], rules: [], crawlDelay: null }); renderGroups(); renderRobotsOut(); return; }
+      if (t.closest('[data-rs-sim-run]')) { runSimulator(); return; }
+      const rc = t.closest<HTMLButtonElement>('[data-rs-robots-copy]');
+      if (rc) { copyWithFeedback(robotsOut.textContent ?? '', rc); return; }
+      if (t.closest('[data-rs-robots-download]')) { download('robots.txt', robotsOut.textContent ?? ''); return; }
+      const sc = t.closest<HTMLButtonElement>('[data-rs-sitemap-copy]');
+      if (sc) { copyWithFeedback(activeSitemapText().text, sc); return; }
+      if (t.closest('[data-rs-sitemap-download]')) { const a = activeSitemapText(); download(a.name, a.text); return; }
+    });
+
+    renderGroups();
+    renderRobotsOut();
+    renderSitemap();
+  }
+
+  initRs();
+  document.addEventListener('astro:page-load', initRs);
+</script>

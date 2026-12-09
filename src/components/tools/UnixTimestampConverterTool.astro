@@ -1,0 +1,412 @@
+---
+// #115 Unix Timestamp Converter (NET-2). Model INSTANT di atas
+// time-pipeline: satuan SELALU dipilih eksplisit (detik/ms/µs/ns);
+// saran magnitudo terlihat + dapat dibatalkan (Jebakan 9); sisa sub-ms
+// ditampilkan sebagai presisi sumber; di luar rentang Date tampil
+// perhitungan epoch + pesan, bukan Invalid Date (Jebakan 10).
+import ResultStatus from '../network/ResultStatus.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const unitSeg = [
+  { id: 's', label: 'Detik' },
+  { id: 'ms', label: 'Milidetik' },
+  { id: 'us', label: 'Mikrodetik' },
+  { id: 'ns', label: 'Nanodetik' },
+];
+const examples = [
+  { label: '0 — epoch', value: '0|s' },
+  { label: '1000000000 — satu miliar detik', value: '1000000000|s' },
+  { label: '1234567890', value: '1234567890|s' },
+  { label: '2147483647 — batas int32 (2038)', value: '2147483647|s' },
+  { label: '-86400 — sehari sebelum epoch', value: '-86400|s' },
+];
+const spans = [
+  { label: 'Rentang geser: 1 jam', value: '3600000' },
+  { label: '1 hari', value: '86400000' },
+  { label: '30 hari', value: '2592000000' },
+  { label: '1 tahun', value: '31536000000' },
+];
+const tsRows = [
+  { key: 'iso', label: 'UTC (ISO 8601)' },
+  { key: 'rfc', label: 'UTC (RFC 2822)' },
+  { key: 'local', label: 'Waktu lokal perangkat' },
+  { key: 'relative', label: 'Relatif' },
+  { key: 'weekday', label: 'Hari (UTC)' },
+  { key: 's', label: 'Detik' },
+  { key: 'ms', label: 'Milidetik' },
+  { key: 'us', label: 'Mikrodetik' },
+  { key: 'ns', label: 'Nanodetik' },
+];
+const dtRows = [
+  { key: 's', label: 'Detik' },
+  { key: 'ms', label: 'Milidetik' },
+  { key: 'us', label: 'Mikrodetik' },
+  { key: 'ns', label: 'Nanodetik' },
+];
+---
+<div data-file-tool="unix-timestamp-converter">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="ts-now" data-ts-now tabindex="0" role="button" aria-label="Jam epoch sekarang — ketuk untuk memakai waktu sekarang di konverter">
+        <span class="ts-now-label">Sekarang (epoch) — ketuk untuk memakai</span>
+        <span class="ts-now-main"><span data-ts-now-s>—</span><span class="ts-now-ms">.<span data-ts-now-ms>000</span></span></span>
+        <span class="ts-now-units" data-ts-now-units>—</span>
+      </div>
+
+      <div class="ts-block">
+        <label class="net-ipfield-label" for="ts-input">Timestamp</label>
+        <input type="text" id="ts-input" class="net-ipfield-input" data-ts-input value="1234567890"
+          placeholder="mis. 1234567890" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" />
+        <p class="net-ipfield-msg" data-ts-msg role="alert" hidden></p>
+        <div class="ts-seg" role="group" aria-label="Satuan timestamp (dipilih eksplisit)">
+          {unitSeg.map((u) => (
+            <button type="button" class="ts-seg-btn" data-ts-unit={u.id} aria-pressed={u.id === 's' ? 'true' : 'false'}>{u.label}</button>
+          ))}
+        </div>
+        <div class="ts-suggest" data-ts-suggest hidden>
+          <p class="ts-suggest-text" data-ts-suggest-text></p>
+          <div class="ts-suggest-actions">
+            <button type="button" class="btn btn-ghost ts-suggest-btn" data-ts-suggest-apply>Pakai satuan saran</button>
+            <button type="button" class="btn btn-ghost ts-suggest-btn" data-ts-suggest-dismiss>Abaikan — tetap satuan saya</button>
+          </div>
+        </div>
+        <div class="ts-stepper-row">
+          <button type="button" class="net-step-btn ts-step-wide" data-ts-step="-1" aria-label="Kurangi 1 satuan terpilih">−1 satuan</button>
+          <button type="button" class="net-step-btn ts-step-wide" data-ts-step="1" aria-label="Tambah 1 satuan terpilih">+1 satuan</button>
+        </div>
+      </div>
+
+      <div class="ts-block">
+        <span class="gg-group-label">Garis waktu — seret playhead untuk menggeser kasar</span>
+        <div class="ts-scrub" data-ts-scrub aria-label="Garis waktu geser kasar">
+          <div class="ts-scrub-center" aria-hidden="true"></div>
+          <div class="ts-scrub-playhead" data-ts-playhead aria-hidden="true"></div>
+        </div>
+        <PresetChips label="Rentang geser garis waktu" items={spans} />
+        <p class="gg-hint">Geseran playhead menggeser timestamp sebesar jarak seret terhadap rentang terpilih — untuk eksplorasi kasar. Presisi tetap lewat kolom angka dan tombol ±1 satuan.</p>
+      </div>
+
+      <ResultStatus />
+      <div data-ts-body>
+        <div class="net-results">
+          {tsRows.map((r) => (
+            <div class="net-row" data-ts-row={r.key}>
+              <span class="net-row-label">{r.label}</span>
+              <code class="net-row-value" data-ts-value={r.key}></code>
+              <button type="button" class="net-copy" data-ts-copy={r.key} aria-label={`Salin ${r.label}`}>Salin</button>
+            </div>
+          ))}
+          <div class="net-row" data-ts-row="subms" hidden>
+            <span class="net-row-label">Sisa sub-milidetik</span>
+            <code class="net-row-value" data-ts-value="subms"></code>
+          </div>
+        </div>
+        <p class="gg-note" data-ts-rel-note>Relatif dihitung dari waktu perangkatmu sekarang; aturan pembulatan: dibulatkan ke bawah ke satuan terbesar (detik → menit → jam → hari → bulan 30 hari → tahun 365 hari).</p>
+      </div>
+
+      <div class="ts-block">
+        <span class="gg-group-label">Arah sebaliknya: tanggal → timestamp</span>
+        <label class="net-ipfield-label" for="ts-dt">Tanggal & waktu (zona waktu perangkatmu)</label>
+        <input type="datetime-local" id="ts-dt" class="net-ipfield-input" data-ts-dt step="1" />
+        <div class="ts-stepper-row">
+          <button type="button" class="btn btn-ghost ts-suggest-btn" data-ts-dt-now>Sekarang</button>
+        </div>
+        <div class="net-results">
+          {dtRows.map((r) => (
+            <div class="net-row">
+              <span class="net-row-label">{r.label}</span>
+              <code class="net-row-value" data-ts-dt-value={r.key}></code>
+              <button type="button" class="net-copy" data-ts-dt-copy={r.key} aria-label={`Salin ${r.label} dari tanggal`}>Salin</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Contoh & catatan batas">
+        <div class="gg-group">
+          <span class="gg-group-label">Contoh terkurasi</span>
+          <PresetChips label="Contoh timestamp" items={examples} />
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Batas yang jujur</span>
+          <p class="gg-note">JavaScript <code>Date</code> menjangkau ±8.640.000.000.000.000 milidetik dari epoch (kira-kira tahun −271821 sampai 275760). Nilai di luar itu tetap dihitung sebagai angka epoch dan ditandai di luar rentang — tidak pernah ditampilkan sebagai <code>Invalid Date</code>. Angka <strong>2147483647</strong> (19 Januari 2038) adalah batas sistem 32-bit historis, <strong>bukan</strong> batas JavaScript — timestamp sesudahnya tetap sah di sini. <code>Date</code> mengabaikan leap second (detik kabisat tidak dimodelkan). Satuan tidak pernah ditebak diam-diam: saran dari jumlah digit selalu tampil dan bisa kamu batalkan. Timestamp yang kamu ketik tidak pernah meninggalkan browser.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    parseEpochValue, suggestUnit, epochNsToUnitStrings, epochMsToUnitStrings,
+    formatRelative, describeInstantUtc,
+    EpochParseError, type EpochUnit,
+  } from '../../lib/time-pipeline/index.ts';
+  import { attachDrag } from '../design/drag.ts';
+
+  function initTimestamp() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="unix-timestamp-converter"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const input = $<HTMLInputElement>('[data-ts-input]');
+    const msg = $('[data-ts-msg]');
+    const status = $('[data-status]');
+    const statusTitle = $('[data-status-title]');
+    const statusReason = $('[data-status-reason]');
+    const body = $('[data-ts-body]');
+    const suggestBox = $('[data-ts-suggest]');
+    const suggestText = $('[data-ts-suggest-text]');
+    const nowPanel = $('[data-ts-now]');
+
+    let unit: EpochUnit = 's';
+    let suggestedUnit: EpochUnit | null = null;
+    let suggestionDismissedFor = '';
+    let scrubSpanMs = 86400000;
+
+    const nsPerUnit: Record<EpochUnit, bigint> = { s: 1000000000n, ms: 1000000n, us: 1000n, ns: 1n };
+
+    function setStatus(state: 'ok' | 'partial' | 'error', title: string, reason: string) {
+      if (state === 'ok') { status.hidden = true; return; }
+      status.hidden = false;
+      status.dataset.state = state;
+      statusTitle.textContent = title;
+      statusReason.textContent = reason;
+    }
+
+    function setVal(key: string, text: string) {
+      const el = root.querySelector<HTMLElement>(`[data-ts-value="${key}"]`);
+      if (el) el.textContent = text;
+    }
+
+    function render() {
+      // Saran magnitudo: terlihat, dapat dibatalkan, tidak pernah memaksa.
+      const sug = suggestUnit(input.value);
+      suggestedUnit = sug && sug.unit !== unit ? sug.unit : null;
+      if (suggestedUnit && suggestionDismissedFor !== `${input.value}|${suggestedUnit}`) {
+        suggestBox.hidden = false;
+        suggestText.textContent = sug!.reason;
+      } else {
+        suggestBox.hidden = true;
+      }
+
+      let r;
+      try {
+        r = parseEpochValue(input.value, unit);
+      } catch (e) {
+        const message = e instanceof EpochParseError ? e.message : 'Nilai tidak dapat diurai.';
+        msg.hidden = false;
+        msg.textContent = message;
+        input.setAttribute('aria-invalid', 'true');
+        setStatus('error', 'Input ditolak — tidak ada hasil yang ditampilkan', message);
+        body.style.opacity = '0.35';
+        return;
+      }
+      msg.hidden = true;
+      msg.textContent = '';
+      input.removeAttribute('aria-invalid');
+      body.style.opacity = '';
+
+      const strings = epochNsToUnitStrings(r.totalNs);
+      setVal('s', strings.s);
+      setVal('ms', strings.ms);
+      setVal('us', strings.us);
+      setVal('ns', strings.ns);
+
+      const subRow = root.querySelector<HTMLElement>('[data-ts-row="subms"]')!;
+      if (r.subMsNs > 0n || r.subNsText) {
+        subRow.hidden = false;
+        setVal(
+          'subms',
+          `${r.subMsNs.toString()} ns di bawah milidetik Date` +
+            (r.subNsText ? `, ditambah pecahan ${r.subNsText} ns` : '') +
+            ' — presisi sumber input, dipertahankan (bukan dibuang).',
+        );
+      } else {
+        subRow.hidden = true;
+      }
+
+      if (!r.inDateRange || !r.date) {
+        setStatus(
+          'partial',
+          'Di luar rentang Date',
+          'Nilai ini berada di luar ±8.640.000.000.000.000 ms yang dapat diwakili JavaScript Date (kira-kira tahun −271821 sampai 275760), jadi tanggal kalender tidak ditampilkan. Perhitungan epoch di keempat satuan tetap eksak di bawah.',
+        );
+        (['iso', 'rfc', 'local', 'relative', 'weekday'] as const).forEach((k) => {
+          const row = root.querySelector<HTMLElement>(`[data-ts-row="${k}"]`);
+          if (row) row.hidden = true;
+        });
+        return;
+      }
+      setStatus('ok', '', '');
+      (['iso', 'rfc', 'local', 'relative', 'weekday'] as const).forEach((k) => {
+        const row = root.querySelector<HTMLElement>(`[data-ts-row="${k}"]`);
+        if (row) row.hidden = false;
+      });
+      const d = r.date;
+      setVal('iso', d.toISOString());
+      setVal('rfc', d.toUTCString());
+      setVal(
+        'local',
+        new Intl.DateTimeFormat('id-ID', {
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', second: '2-digit',
+        }).format(d),
+      );
+      setVal('relative', formatRelative(Number(r.epochMs), Date.now()));
+      const desc = describeInstantUtc(d);
+      setVal('weekday', `${desc.weekday} · hari ke-${desc.dayOfYear} tahun ${desc.year} (UTC)`);
+    }
+
+    function renderDt() {
+      const dt = $<HTMLInputElement>('[data-ts-dt]');
+      if (!dt.value) return;
+      const date = new Date(dt.value);
+      if (Number.isNaN(date.getTime())) return;
+      const strings = epochMsToUnitStrings(BigInt(date.getTime()));
+      (Object.keys(strings) as EpochUnit[]).forEach((k) => {
+        const el = root.querySelector<HTMLElement>(`[data-ts-dt-value="${k}"]`);
+        if (el) el.textContent = strings[k];
+      });
+    }
+
+    function loadNow() {
+      const nowMs = BigInt(Date.now());
+      input.value = epochMsToUnitStrings(nowMs)[unit];
+      suggestionDismissedFor = '';
+      render();
+    }
+
+    // Jam hidup: detik berjalan + milidetik berputar, diperbarui ~20x/detik.
+    const nowS = $('[data-ts-now-s]');
+    const nowMsEl = $('[data-ts-now-ms]');
+    const nowUnits = $('[data-ts-now-units]');
+    const tick = () => {
+      if (!root.isConnected) return;
+      const now = new Date();
+      const ms = now.getTime();
+      nowS.textContent = String(Math.floor(ms / 1000));
+      nowMsEl.textContent = String(ms % 1000).padStart(3, '0');
+      const u = epochMsToUnitStrings(BigInt(ms));
+      nowUnits.textContent = `${u.s} dtk · ${u.ms} mdtk · ${u.us} µdtk · ${u.ns} ndtk`;
+    };
+    tick();
+    const timer = setInterval(() => {
+      if (!root.isConnected) { clearInterval(timer); return; }
+      tick();
+    }, 47);
+
+    nowPanel.addEventListener('click', loadNow);
+    nowPanel.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); loadNow(); }
+    });
+
+    input.addEventListener('input', render);
+    root.querySelectorAll<HTMLButtonElement>('[data-ts-unit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        unit = btn.dataset.tsUnit as EpochUnit;
+        root.querySelectorAll('[data-ts-unit]').forEach((b) => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'));
+        render();
+      });
+    });
+    $('[data-ts-suggest-apply]').addEventListener('click', () => {
+      if (suggestedUnit) { unit = suggestedUnit; }
+      root.querySelectorAll('[data-ts-unit]').forEach((b) =>
+        b.setAttribute('aria-pressed', b.getAttribute('data-ts-unit') === unit ? 'true' : 'false'));
+      render();
+    });
+    $('[data-ts-suggest-dismiss]').addEventListener('click', () => {
+      suggestionDismissedFor = `${input.value}|${suggestedUnit}`;
+      suggestBox.hidden = true;
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-ts-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        try {
+          const r = parseEpochValue(input.value, unit);
+          const next = r.totalNs + BigInt(btn.dataset.tsStep) * nsPerUnit[unit];
+          input.value = epochNsToUnitStrings(next)[unit];
+          render();
+        } catch { /* pesan parser sudah tampil dari render() */ }
+      });
+    });
+
+    // Garis waktu geser kasar: jarak seret terhadap rentang terpilih.
+    const scrub = $('[data-ts-scrub]');
+    const playhead = $('[data-ts-playhead]');
+    let scrubBase: { totalNs: bigint; fx: number } | null = null;
+    attachDrag(scrub, {
+      onMove: (fx) => {
+        if (!scrubBase) {
+          let base: bigint;
+          try { base = parseEpochValue(input.value, unit).totalNs; }
+          catch { base = BigInt(Date.now()) * 1000000n; }
+          scrubBase = { totalNs: base, fx };
+        }
+        playhead.style.left = `${fx * 100}%`;
+        playhead.dataset.active = 'true';
+        const deltaMs = Math.round((fx - scrubBase.fx) * scrubSpanMs);
+        const next = scrubBase.totalNs + BigInt(deltaMs) * 1000000n;
+        input.value = epochNsToUnitStrings(next)[unit];
+        render();
+      },
+      onEnd: () => { scrubBase = null; playhead.dataset.active = 'false'; },
+    });
+
+    const dtInput = $<HTMLInputElement>('[data-ts-dt]');
+    const toLocalInput = (d: Date) => {
+      const p = (n: number, l = 2) => String(n).padStart(l, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    };
+    dtInput.value = toLocalInput(new Date(1234567890000));
+    dtInput.addEventListener('input', renderDt);
+    $('[data-ts-dt-now]').addEventListener('click', () => {
+      dtInput.value = toLocalInput(new Date());
+      renderDt();
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const detail = (ev as CustomEvent).detail as { value: string };
+      const chipsRoot = (ev.target as HTMLElement).closest('[data-chips]');
+      const label = chipsRoot?.getAttribute('aria-label') ?? '';
+      if (label.startsWith('Rentang geser')) {
+        scrubSpanMs = Number(detail.value);
+        return;
+      }
+      const [value, u] = detail.value.split('|');
+      input.value = value;
+      unit = (u as EpochUnit) || 's';
+      root.querySelectorAll('[data-ts-unit]').forEach((b) =>
+        b.setAttribute('aria-pressed', b.getAttribute('data-ts-unit') === unit ? 'true' : 'false'));
+      suggestionDismissedFor = '';
+      render();
+    });
+
+    root.addEventListener('click', async (ev) => {
+      const t = ev.target as HTMLElement;
+      const copyBtn = t.closest<HTMLButtonElement>('[data-ts-copy]');
+      const dtCopyBtn = t.closest<HTMLButtonElement>('[data-ts-dt-copy]');
+      const btn = copyBtn ?? dtCopyBtn;
+      if (!btn) return;
+      const key = (copyBtn ? copyBtn.dataset.tsCopy : dtCopyBtn!.dataset.tsDtCopy)!;
+      const val = root.querySelector<HTMLElement>(
+        copyBtn ? `[data-ts-value="${key}"]` : `[data-ts-dt-value="${key}"]`,
+      );
+      if (val?.textContent) {
+        await navigator.clipboard.writeText(val.textContent);
+        const old = btn.textContent;
+        btn.textContent = 'Tersalin';
+        setTimeout(() => { btn.textContent = old; }, 1200);
+      }
+    });
+
+    render();
+    renderDt();
+  }
+
+  initTimestamp();
+  document.addEventListener('astro:page-load', initTimestamp);
+</script>

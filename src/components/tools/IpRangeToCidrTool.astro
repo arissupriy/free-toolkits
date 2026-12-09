@@ -1,0 +1,358 @@
+---
+// #114 IP Address Range -> CIDR Converter (NET-2). Dekomposisi interval
+// di net-calc (greedy terikat alignment + sisa, BigInt eksak); kata
+// "minimal" hanya tampil bersama invariant yang terbukti tes. Urutan
+// endpoint TIDAK PERNAH ditukar diam-diam; mixed-family ditolak
+// berpesan — kebijakan parser yang sama dengan #113 (delta 08-13).
+import IpField from '../network/IpField.astro';
+import ResultStatus from '../network/ResultStatus.astro';
+import PresetChips from '../design/PresetChips.astro';
+import CodePanel from '../design/CodePanel.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const presets = [
+  { label: '192.168.1.0 – .255 (satu /24)', value: '192.168.1.0|192.168.1.255' },
+  { label: '10.0.0.1 – 10.0.0.14 (tak sejajar)', value: '10.0.0.1|10.0.0.14' },
+  { label: '192.168.0.1 – 192.168.3.254 (lintas oktet)', value: '192.168.0.1|192.168.3.254' },
+  { label: '2001:db8:: – ::ffff (IPv6)', value: '2001:db8::|2001:db8::ffff' },
+  { label: 'Satu alamat saja', value: '192.0.2.7|192.0.2.7' },
+];
+---
+<div data-file-tool="ip-range-to-cidr-converter">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="net-endpoint">
+        <IpField name="start" label="Alamat awal" value="192.168.1.10" placeholder="mis. 192.168.1.10 atau 2001:db8::1" />
+        <div class="net-endpoint-steps">
+          <button type="button" class="net-step-btn" data-ip-step="start|-1" aria-label="Kurangi alamat awal 1 alamat">−1</button>
+          <button type="button" class="net-step-btn" data-ip-step="start|1" aria-label="Tambah alamat awal 1 alamat">+1</button>
+        </div>
+      </div>
+      <div class="net-endpoint">
+        <IpField name="end" label="Alamat akhir" value="192.168.1.200" placeholder="mis. 192.168.1.200 atau 2001:db8::ffff" />
+        <div class="net-endpoint-steps">
+          <button type="button" class="net-step-btn" data-ip-step="end|-1" aria-label="Kurangi alamat akhir 1 alamat">−1</button>
+          <button type="button" class="net-step-btn" data-ip-step="end|1" aria-label="Tambah alamat akhir 1 alamat">+1</button>
+        </div>
+      </div>
+      <ResultStatus />
+      <div data-rc-body>
+        <div class="net-headline" data-rc-headline-wrap>
+          <p class="net-headline-main" data-rc-headline>—</p>
+          <p class="net-headline-sub" data-rc-headline-sub>—</p>
+        </div>
+
+        <div class="net-rangewrap">
+          <div class="net-rangetrack" data-rc-track aria-label="Lintasan rentang skala log2 — seret handle untuk eksplorasi kasar">
+            <button type="button" class="net-rangehandle" data-rc-handle="start" aria-label="Handle alamat awal (skala log2, eksplorasi kasar — panah menggeser satu langkah bit)"></button>
+            <button type="button" class="net-rangehandle" data-rc-handle="end" aria-label="Handle alamat akhir (skala log2, eksplorasi kasar — panah menggeser satu langkah bit)"></button>
+          </div>
+          <div class="net-ruler-scale"><span data-rc-scale-min>0.0.0.0</span><span>skala log2</span><span data-rc-scale-max>255.255.255.255</span></div>
+          <div class="net-rangebar" data-rc-bar role="group" aria-label="Segmen blok CIDR hasil — ketuk untuk detail"></div>
+          <p class="gg-hint">Lebar segmen sebanding log2 jumlah alamat blok agar blok kecil tetap terlihat dan dapat diketuk. Jalur presisi: kolom endpoint dan tombol −1/+1 di atas — handle hanya untuk eksplorasi kasar.</p>
+        </div>
+
+        <div class="net-blockdetail" data-rc-detail>
+          <p class="net-blockdetail-title" data-rc-detail-title>Ketuk segmen atau kartu blok untuk detailnya.</p>
+          <div data-rc-detail-body hidden>
+            <div class="net-results net-results-flush">
+              <div class="net-row"><span class="net-row-label">Blok CIDR</span><code class="net-row-value" data-rc-d="cidr"></code></div>
+              <div class="net-row"><span class="net-row-label">Alamat pertama</span><code class="net-row-value" data-rc-d="first"></code></div>
+              <div class="net-row"><span class="net-row-label">Alamat terakhir</span><code class="net-row-value" data-rc-d="last"></code></div>
+              <div class="net-row"><span class="net-row-label">Jumlah alamat</span><code class="net-row-value" data-rc-d="count"></code></div>
+            </div>
+            <a class="btn btn-ghost net-open-calc" data-rc-open href="/tools/subnet-calculator/">Buka blok ini di Kalkulator Subnet</a>
+          </div>
+        </div>
+
+        <div class="net-blocklist" data-rc-list aria-label="Daftar blok CIDR hasil"></div>
+
+        <div data-rc-codewrap>
+          <CodePanel id="rc-list-output" label="Daftar CIDR (satu per baris)" code="" />
+        </div>
+
+        <div class="net-results">
+          <div class="net-row"><span class="net-row-label">Jumlah blok</span><code class="net-row-value" data-rc-sum="blocks"></code></div>
+          <div class="net-row"><span class="net-row-label">Total alamat</span><code class="net-row-value" data-rc-sum="total"></code></div>
+          <div class="net-row"><span class="net-row-label">Cakupan</span><code class="net-row-value" data-rc-sum="cover"></code></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Contoh & catatan">
+        <div class="gg-group">
+          <span class="gg-group-label">Contoh cepat</span>
+          <PresetChips label="Contoh rentang" items={presets} />
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Cara kerja & batas</span>
+          <p class="gg-note">Setiap blok dipilih sebesar mungkin yang masih sejajar pada alamat berjalannya dan tidak melampaui alamat akhir — itulah sebabnya daftar ini <strong>minimal</strong>: gabungan blok tepat menutup rentang tanpa celah dan tanpa tumpang tindih (invariant yang dikunci pengujian otomatis). Kedua endpoint harus satu famili; alamat akhir yang lebih kecil dari alamat awal <strong>ditolak dengan pesan</strong>, tidak ditukar diam-diam. Alamat IPv4-mapped (::ffff:…) dihitung sebagai IPv6. Alamat yang kamu ketik tidak pernah meninggalkan browser.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    parseIp, formatIp, formatCount, decomposeRange, rangeTotal,
+    IpParseError, type ParsedIp,
+  } from '../../lib/net-calc/index.ts';
+  import { attachDrag } from '../design/drag.ts';
+
+  function initRange() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="ip-range-to-cidr-converter"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const fields = {
+      start: root.querySelector<HTMLElement>('[data-ip-field="start"]')!,
+      end: root.querySelector<HTMLElement>('[data-ip-field="end"]')!,
+    };
+    const inputs = {
+      start: fields.start.querySelector<HTMLInputElement>('[data-ip-input]')!,
+      end: fields.end.querySelector<HTMLInputElement>('[data-ip-input]')!,
+    };
+    const msgs = {
+      start: fields.start.querySelector<HTMLElement>('[data-ip-msg]')!,
+      end: fields.end.querySelector<HTMLElement>('[data-ip-msg]')!,
+    };
+    const status = $('[data-status]');
+    const statusTitle = $('[data-status-title]');
+    const statusReason = $('[data-status-reason]');
+    const body = $('[data-rc-body]');
+    const bar = $('[data-rc-bar]');
+    const list = $('[data-rc-list]');
+    const track = $('[data-rc-track]');
+
+    let selected = 0;
+    let lastBlocks: ReturnType<typeof decomposeRange> = [];
+    let endpoints: { start: ParsedIp; end: ParsedIp } | null = null;
+
+    const bitsOf = (fam: 4 | 6) => (fam === 4 ? 32 : 128);
+    const maxOf = (fam: 4 | 6) => (1n << BigInt(bitsOf(fam))) - 1n;
+
+    // Posisi log2 pada lintasan: 0 di alamat 0, 1 di alamat maksimum.
+    const logPos = (v: bigint, fam: 4 | 6): number => {
+      if (v <= 0n) return 0;
+      const bits = bitsOf(fam);
+      const bl = v.toString(2).length;
+      const shift = Math.max(0, bl - 40);
+      const approx = Number(v >> BigInt(shift)) * 2 ** shift;
+      return Math.min(1, Math.log2(approx + 1) / bits);
+    };
+    const posValue = (frac: number, fam: 4 | 6): bigint => {
+      const bits = bitsOf(fam);
+      const v = Math.floor(2 ** (frac * bits));
+      const b = BigInt(Math.max(0, v - 1));
+      return b > maxOf(fam) ? maxOf(fam) : b;
+    };
+
+    function setStatus(state: 'ok' | 'partial' | 'error', title: string, reason: string) {
+      if (state === 'ok') { status.hidden = true; return; }
+      status.hidden = false;
+      status.dataset.state = state;
+      statusTitle.textContent = title;
+      statusReason.textContent = reason;
+    }
+
+    function fieldError(which: 'start' | 'end', e: unknown) {
+      const message = e instanceof IpParseError ? e.message : 'Alamat tidak dapat diurai.';
+      msgs[which].hidden = false;
+      msgs[which].textContent = message;
+      inputs[which].setAttribute('aria-invalid', 'true');
+      return message;
+    }
+
+    function renderDetail() {
+      const blk = lastBlocks[selected];
+      const title = $('[data-rc-detail-title]');
+      const detailBody = $('[data-rc-detail-body]');
+      if (!blk) {
+        title.textContent = 'Ketuk segmen atau kartu blok untuk detailnya.';
+        detailBody.hidden = true;
+        return;
+      }
+      const f = (v: bigint) => formatIp(v, blk.family);
+      const cidr = `${f(blk.network)}/${blk.prefix}`;
+      title.textContent = `Blok ${selected + 1} dari ${lastBlocks.length}`;
+      detailBody.hidden = false;
+      root.querySelector<HTMLElement>('[data-rc-d="cidr"]')!.textContent = cidr;
+      root.querySelector<HTMLElement>('[data-rc-d="first"]')!.textContent = f(blk.first);
+      root.querySelector<HTMLElement>('[data-rc-d="last"]')!.textContent = f(blk.last);
+      root.querySelector<HTMLElement>('[data-rc-d="count"]')!.textContent =
+        `${formatCount(blk.count)} alamat (2^${bitsOf(blk.family) - blk.prefix})`;
+      const open = root.querySelector<HTMLAnchorElement>('[data-rc-open]')!;
+      open.href = `/tools/subnet-calculator/?cidr=${encodeURIComponent(cidr)}`;
+      bar.querySelectorAll<HTMLElement>('[data-rc-seg]').forEach((seg, i) => {
+        seg.dataset.active = i === selected ? 'true' : 'false';
+        seg.setAttribute('aria-pressed', i === selected ? 'true' : 'false');
+      });
+      list.querySelectorAll<HTMLElement>('[data-rc-card]').forEach((card, i) => {
+        card.dataset.active = i === selected ? 'true' : 'false';
+      });
+    }
+
+    function render() {
+      let start: ParsedIp | null = null;
+      let end: ParsedIp | null = null;
+      let failed = false;
+      (['start', 'end'] as const).forEach((which) => {
+        msgs[which].hidden = true;
+        msgs[which].textContent = '';
+        inputs[which].removeAttribute('aria-invalid');
+      });
+      try { start = parseIp(inputs.start.value); } catch (e) { fieldError('start', e); failed = true; }
+      try { end = parseIp(inputs.end.value); } catch (e) { fieldError('end', e); failed = true; }
+      if (failed || !start || !end) {
+        setStatus('error', 'Input ditolak — tidak ada hasil yang ditampilkan', 'Perbaiki alamat yang ditandai, lalu hasil dihitung ulang seketika.');
+        body.style.opacity = '0.35';
+        endpoints = null;
+        return;
+      }
+      let blocks: ReturnType<typeof decomposeRange>;
+      try {
+        blocks = decomposeRange(start, end);
+      } catch (e) {
+        const message = e instanceof IpParseError ? e.message : 'Rentang tidak dapat diurai.';
+        setStatus('error', 'Rentang ditolak', message);
+        body.style.opacity = '0.35';
+        endpoints = null;
+        return;
+      }
+      endpoints = { start, end };
+      lastBlocks = blocks;
+      if (selected >= blocks.length) selected = 0;
+      body.style.opacity = '';
+      setStatus('ok', '', '');
+
+      const fam = start.family;
+      const f = (v: bigint) => formatIp(v, fam);
+      const total = rangeTotal(start, end);
+      $('[data-rc-headline]').textContent = `${blocks.length} blok CIDR`;
+      $('[data-rc-headline-sub]').textContent =
+        `${f(start.value)} – ${f(end.value)} · ${formatCount(total)} alamat`;
+      $('[data-rc-scale-min]').textContent = f(0n);
+      $('[data-rc-scale-max]').textContent = f(maxOf(fam));
+
+      const hStart = root.querySelector<HTMLElement>('[data-rc-handle="start"]')!;
+      const hEnd = root.querySelector<HTMLElement>('[data-rc-handle="end"]')!;
+      hStart.style.left = `${logPos(start.value, fam) * 100}%`;
+      hEnd.style.left = `${logPos(end.value, fam) * 100}%`;
+
+      bar.replaceChildren(
+        ...blocks.map((blk, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'net-seg';
+          b.dataset.rcSeg = String(i);
+          b.dataset.hue = String(i % 6);
+          b.style.flexGrow = String(Math.log2(Number(blk.count)) + 1);
+          b.setAttribute('aria-pressed', 'false');
+          b.setAttribute('aria-label', `Blok ${i + 1}: ${f(blk.network)}/${blk.prefix}, ${formatCount(blk.count)} alamat`);
+          b.innerHTML = `<span class="net-seg-label">${f(blk.network)}/${blk.prefix}</span>`;
+          return b;
+        }),
+      );
+      list.replaceChildren(
+        ...blocks.map((blk, i) => {
+          const c = document.createElement('button');
+          c.type = 'button';
+          c.className = 'net-blockcard';
+          c.dataset.rcCard = String(i);
+          c.dataset.hue = String(i % 6);
+          const cidr = `${f(blk.network)}/${blk.prefix}`;
+          c.innerHTML =
+            `<span class="net-blockcard-cidr">${cidr}</span>` +
+            `<span class="net-blockcard-meta">${formatCount(blk.count)} alamat · ${f(blk.first)} – ${f(blk.last)}</span>`;
+          return c;
+        }),
+      );
+      const out = root.querySelector<HTMLElement>('#rc-list-output code') ?? root.querySelector<HTMLElement>('#rc-list-output');
+      if (out) out.textContent = blocks.map((blk) => `${f(blk.network)}/${blk.prefix}`).join('\n');
+
+      root.querySelector<HTMLElement>('[data-rc-sum="blocks"]')!.textContent = `${blocks.length} blok`;
+      const totalLog = total.toString(2).length - 1;
+      const totalNote = (1n << BigInt(totalLog)) === total ? ` (2^${totalLog})` : '';
+      root.querySelector<HTMLElement>('[data-rc-sum="total"]')!.textContent =
+        `${formatCount(total)} alamat${totalNote}`;
+      root.querySelector<HTMLElement>('[data-rc-sum="cover"]')!.textContent =
+        `Terverifikasi: ${blocks.length} blok tepat menutup rentang tanpa celah dan tanpa tumpang tindih — dekomposisi minimal.`;
+      renderDetail();
+    }
+
+    (['start', 'end'] as const).forEach((which) => {
+      inputs[which].addEventListener('input', () => { selected = 0; render(); });
+    });
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const stepBtn = t.closest<HTMLButtonElement>('[data-ip-step]');
+      if (stepBtn) {
+        const [which, delta] = stepBtn.dataset.ipStep!.split('|') as ['start' | 'end', string];
+        try {
+          const ip = parseIp(inputs[which].value);
+          const max = maxOf(ip.family);
+          let v = ip.value + BigInt(delta);
+          if (v < 0n) v = 0n;
+          if (v > max) v = max;
+          inputs[which].value = formatIp(v, ip.family);
+          selected = 0;
+          render();
+        } catch { /* pesan parser sudah tampil dari render() */ }
+        return;
+      }
+      const seg = t.closest<HTMLElement>('[data-rc-seg]');
+      if (seg) { selected = Number(seg.dataset.rcSeg); renderDetail(); return; }
+      const card = t.closest<HTMLElement>('[data-rc-card]');
+      if (card) { selected = Number(card.dataset.rcCard); renderDetail(); }
+    });
+
+    // Handle lintasan: drag = eksplorasi kasar skala log2 (Pointer
+    // Events lewat primitif bersama); panah = satu langkah bit.
+    attachDrag(track, {
+      onMove: (fx) => {
+        if (!endpoints) return;
+        const fam = endpoints.start.family;
+        const v = posValue(fx, fam);
+        const dStart = Math.abs(logPos(endpoints.start.value, fam) - fx);
+        const dEnd = Math.abs(logPos(endpoints.end.value, fam) - fx);
+        const which = dStart <= dEnd ? 'start' : 'end';
+        inputs[which].value = formatIp(v, fam);
+        selected = 0;
+        render();
+      },
+    });
+    track.addEventListener('keydown', (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLElement>('[data-rc-handle]');
+      if (!btn || !endpoints) return;
+      const which = btn.dataset.rcHandle as 'start' | 'end';
+      const ip = endpoints[which];
+      let v = ip.value;
+      if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') v = v === 0n ? 1n : (v << 1n) | 1n;
+      else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') v = v >> 1n;
+      else return;
+      ev.preventDefault();
+      if (v > maxOf(ip.family)) v = maxOf(ip.family);
+      inputs[which].value = formatIp(v, ip.family);
+      selected = 0;
+      render();
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const value = (ev as CustomEvent).detail.value as string;
+      const [s, e] = value.split('|');
+      inputs.start.value = s;
+      inputs.end.value = e;
+      selected = 0;
+      render();
+    });
+
+    render();
+  }
+
+  initRange();
+  document.addEventListener('astro:page-load', initRange);
+</script>

@@ -20,6 +20,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Manipulasi Teks & Penulisan': ['#0ea5e9', '#0891b2'], // sky-500 -> cyan-600 (delta 05-03; pasangan sama dengan kunci konsep 'Teks & Penulisan')
   'Arsip, File, Biner & CSV': ['#f59e0b', '#b45309'], // amber-500 -> amber-700 (delta 06-03; terverifikasi berbeda dari semua pasangan lama)
   'Desain, CSS, Warna & SVG': ['#c026d3', '#7c3aed'], // fuchsia-600 -> violet-600 (delta 07-03; BUKAN kunci lama 'Desain & CSS')
+  'Jaringan, Sistem & DevOps': ['#06b6d4', '#1d4ed8'], // cyan-500 -> blue-700 (delta 08-03; BUKAN kunci konsep lama 'Jaringan & DevOps')
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -180,6 +181,18 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'tailwind-shade-generator': ['#06b6d4', '#8b5cf6'], // cyan-500 -> violet-500 (delta 07-20)
   'svg-optimizer': ['#c026d3', '#4f46e5'], // fuchsia-600 -> indigo-600 (delta 07-20)
   'svg-format-converter': ['#db2777', '#7c3aed'], // pink-600 -> violet-600 (delta 07-20)
+  'subnet-calculator': ['#22d3ee', '#0284c7'], // cyan-400 -> sky-600 (delta 08-22)
+  'ip-range-to-cidr-converter': ['#38bdf8', '#2563eb'], // sky-400 -> blue-600 (delta 08-22)
+  'unix-timestamp-converter': ['#0ea5e9', '#1d4ed8'], // sky-500 -> blue-700 (delta 08-22)
+  'timezone-converter': ['#2dd4bf', '#0284c7'], // teal-400 -> sky-600 (delta 08-22)
+  'chmod-calculator': ['#0891b2', '#0f766e'], // cyan-600 -> teal-700 (delta 08-22)
+  'http-status-reference': ['#3b82f6', '#0e7490'], // blue-500 -> cyan-700 (delta 08-22)
+  'user-agent-parser': ['#67e8f9', '#0891b2'], // cyan-300 -> cyan-600 (delta 08-22)
+  'mac-address-generator': ['#14b8a6', '#1d4ed8'], // teal-500 -> blue-700 (delta 08-22)
+  'bandwidth-calculator': ['#38bdf8', '#0891b2'], // sky-400 -> cyan-600 (delta 08-22)
+  'docker-compose-to-run': ['#2563eb', '#0ea5e9'], // blue-600 -> sky-500 (delta 08-22)
+  'gitignore-generator': ['#0e7490', '#2563eb'], // cyan-700 -> blue-600 (delta 08-22)
+  'robots-sitemap-generator': ['#7dd3fc', '#0284c7'], // sky-300 -> sky-600 (delta 08-22)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -242,6 +255,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Desain, CSS, Warna & SVG': [
     'Lima belas tool gratis untuk desain web yang berjalan langsung di browser: konversi warna antar format HEX, RGB, HSL, OKLCH, Lab, dan CMYK; pemeriksa kontras WCAG 2.2 dan simulator buta warna berbasis model Machado; generator gradien, bayangan, glassmorphism, dan neumorphism; playground Grid & Flexbox; editor clip-path dan border-radius organik; konverter satuan px ke rem/em/vw/pt; generator tangga warna bergaya Tailwind; kalkulator tipografi fluid clamp(); pengoptimal SVG ber-plugin; konverter SVG ke PNG, JSX, dan Data URI; visualizer easing cubic-bezier; serta kalkulator rasio aspek dan breakpoint.',
     'Semua tool di kategori ini interaktif dan diproses sepenuhnya lokal di perangkatmu — mesin warna culori dan pengoptimal SVGO berjalan di browser (SVGO di Web Worker), warna dan berkas SVG-mu tidak pernah diunggah ke server mana pun, tanpa akun.',
+  ],
+  'Jaringan, Sistem & DevOps': [
+    'Dua belas tool gratis untuk jaringan, sistem, dan DevOps yang berjalan langsung di browser: kalkulator subnet IPv4/IPv6 dan konverter rentang IP ke CIDR dengan aritmetika BigInt yang eksak; konverter timestamp Unix dan pemeta zona waktu dengan pencari irisan jam kerja yang sadar DST; kalkulator izin chmod; referensi kode status dan header HTTP dari snapshot registry IANA; pembedah string User-Agent; generator alamat MAC dan kalkulator bandwidth; konverter Docker Compose ke docker run yang melaporkan field yang tidak diterjemahkan; generator .gitignore dari subset terkurasi github/gitignore (CC0-1.0); serta generator robots.txt dan sitemap.xml dengan simulator aturan.',
+    'Semua tool di kategori ini dihitung dan diproses sepenuhnya lokal di perangkatmu — tanpa pemeriksaan jaringan live, tanpa proxy, dan tanpa unggahan: alamat IP, string UA, dan berkas Compose yang kamu tempel tidak pernah meninggalkan browser, tanpa akun.',
   ],
 };
 

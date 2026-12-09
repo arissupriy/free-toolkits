@@ -1,0 +1,111 @@
+---
+// Ruler prefix bersama Kategori 8 (delta 08-15): lintasan seret >=44px
+// dengan handle role="slider" — boundary prefix diseret di atas
+// bit-map dan semua hasil mengikuti. Drag memakai primitif Pointer
+// Events bersama (design/drag.ts, touch-action: none + pointer
+// capture). Kontrak drag bersama: alternatif non-drag ruler ini
+// TERDAFTAR — stepper, slider penuh, dan input numerik prefix di tool
+// pemanggil; handle juga dapat digerakkan panah keyboard di sini.
+//
+// Kontrak event:
+// - keluar: 'prefix-input' (bubbles, detail { prefix }) saat pengguna
+//   menyeret handle/lintasan atau menekan panah pada handle.
+// - masuk: CustomEvent 'prefix-sync' (detail { prefix, bits }) yang
+//   didispatch pemanggil ke elemen [data-prefix-ruler] untuk
+//   memosisikan ulang handle tanpa memicu event keluar.
+interface Props {
+  bits: number;
+  value: number;
+  label?: string;
+}
+const { bits, value, label = 'Batas prefix pada ruler' } = Astro.props;
+---
+<div
+  class="net-ruler"
+  data-prefix-ruler
+  data-bits={bits}
+  data-value={value}
+  role="group"
+  aria-label={label}
+>
+  <div class="net-ruler-track" data-ruler-track>
+    <div class="net-ruler-fill" data-ruler-fill></div>
+    <button
+      type="button"
+      class="net-ruler-handle"
+      data-ruler-handle
+      role="slider"
+      aria-label="Prefix (seret, atau panah kiri/kanan)"
+      aria-valuemin="0"
+      aria-valuemax={bits}
+      aria-valuenow={value}
+      aria-valuetext={`/${value}`}
+    >
+      <span class="net-ruler-badge" data-ruler-badge>/{value}</span>
+    </button>
+  </div>
+  <div class="net-ruler-scale" aria-hidden="true">
+    <span>0</span>
+    <span data-ruler-maxlabel>/{bits}</span>
+  </div>
+</div>
+<script>
+  import { attachDrag } from '../design/drag.ts';
+
+  function initRulers() {
+    document.querySelectorAll<HTMLElement>('[data-prefix-ruler]:not([data-bound])').forEach((root) => {
+      root.dataset.bound = '1';
+      const track = root.querySelector<HTMLElement>('[data-ruler-track]')!;
+      const fill = root.querySelector<HTMLElement>('[data-ruler-fill]')!;
+      const handle = root.querySelector<HTMLButtonElement>('[data-ruler-handle]')!;
+      const badge = root.querySelector<HTMLElement>('[data-ruler-badge]')!;
+      const maxLabel = root.querySelector<HTMLElement>('[data-ruler-maxlabel]')!;
+
+      const bits = () => Number(root.dataset.bits || 32);
+      const value = () => Number(root.dataset.value || 0);
+
+      const paint = () => {
+        const pct = bits() === 0 ? 0 : (value() / bits()) * 100;
+        fill.style.width = `${pct}%`;
+        handle.style.left = `${pct}%`;
+        handle.setAttribute('aria-valuemax', String(bits()));
+        handle.setAttribute('aria-valuenow', String(value()));
+        handle.setAttribute('aria-valuetext', `/${value()}`);
+        badge.textContent = `/${value()}`;
+        maxLabel.textContent = `/${bits()}`;
+      };
+      const emit = (prefix: number) => {
+        const p = Math.min(bits(), Math.max(0, Math.round(prefix)));
+        root.dataset.value = String(p);
+        paint();
+        root.dispatchEvent(new CustomEvent('prefix-input', { bubbles: true, detail: { prefix: p } }));
+      };
+
+      attachDrag(track, {
+        onMove: (fx) => emit(fx * bits()),
+      });
+      handle.addEventListener('keydown', (ev) => {
+        const d =
+          ev.key === 'ArrowRight' || ev.key === 'ArrowUp' ? 1
+          : ev.key === 'ArrowLeft' || ev.key === 'ArrowDown' ? -1
+          : ev.key === 'PageUp' ? 4
+          : ev.key === 'PageDown' ? -4
+          : 0;
+        if (ev.key === 'Home') { ev.preventDefault(); emit(0); return; }
+        if (ev.key === 'End') { ev.preventDefault(); emit(bits()); return; }
+        if (!d) return;
+        ev.preventDefault();
+        emit(value() + d);
+      });
+      root.addEventListener('prefix-sync', (ev) => {
+        const detail = (ev as CustomEvent).detail as { prefix: number; bits: number };
+        if (typeof detail?.bits === 'number') root.dataset.bits = String(detail.bits);
+        if (typeof detail?.prefix === 'number') root.dataset.value = String(detail.prefix);
+        paint();
+      });
+      paint();
+    });
+  }
+  initRulers();
+  document.addEventListener('astro:page-load', initRulers);
+</script>

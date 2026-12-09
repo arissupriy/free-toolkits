@@ -1,0 +1,411 @@
+---
+// #122 Docker Compose → docker run Converter (NET-6). Konversi
+// SEMANTIK di atas yaml 2.9.1 (pemenang bake-off delta 08-08) via
+// devops-pipeline/compose.ts — parser lazy hanya di halaman ini.
+// Fitur intinya adalah KEJUJURAN CAKUPAN (Jebakan 4): panel tiga
+// kelompok selalu tampil; field tak berpadanan dilaporkan dengan
+// nama + alasan, tidak pernah hilang diam-diam. Berkas Compose
+// tidak pernah meninggalkan perangkat dan tidak disimpan.
+import ResultStatus from '../network/ResultStatus.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const SAMPLE_FULL = `services:
+  web:
+    image: nginx:1.27
+    container_name: webku
+    ports:
+      - "8080:80"
+    environment:
+      - MODE=production
+    volumes:
+      - ./data:/data
+    depends_on:
+      - db
+    restart: unless-stopped
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: contoh-sandi
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    secrets:
+      - db_password
+volumes:
+  dbdata:
+secrets:
+  db_password:
+    file: ./db_password.txt
+`;
+
+const SAMPLE_SIMPLE = `services:
+  cache:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+`;
+
+const samples = [
+  { label: 'Contoh lengkap (2 service + secrets)', value: SAMPLE_FULL },
+  { label: 'Contoh sederhana (1 service)', value: SAMPLE_SIMPLE },
+];
+---
+
+<div data-file-tool="docker-compose-to-run">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="ts-block">
+        <label class="net-ipfield-label" for="dc-input">Berkas Docker Compose (docker-compose.yml)</label>
+        <textarea id="dc-input" class="net-ipfield-input dc-input" data-dc-input rows="14" autocomplete="off" spellcheck="false">{SAMPLE_FULL}</textarea>
+        <div class="dc-actions">
+          <label class="btn btn-ghost dc-upload">
+            Unggah berkas
+            <input type="file" accept=".yml,.yaml,text/yaml,text/plain" data-dc-file hidden />
+          </label>
+          <button type="button" class="btn btn-ghost" data-dc-clear>Bersihkan</button>
+        </div>
+        <p class="gg-hint">Satu berkas Compose; converter tidak menyelesaikan interpolasi <code>.env</code>, <code>include</code>, atau extends multi-file. Isi berkas hanya diproses di browser ini — tidak diunggah, tidak disimpan.</p>
+      </div>
+
+      <ResultStatus />
+
+      <div class="dc-banner" data-dc-banner hidden></div>
+
+      <section aria-label="Service dan perintah docker run">
+        <span class="gg-group-label">Service — ketuk untuk memilih</span>
+        <div class="dc-chips" data-dc-chips role="group" aria-label="Pilih service"></div>
+        <div class="ts-seg ts-seg-2 dc-mode" role="group" aria-label="Mode keluaran">
+          <button type="button" class="ts-seg-btn" data-dc-mode="single" aria-pressed="true">Satu service</button>
+          <button type="button" class="ts-seg-btn" data-dc-mode="all" aria-pressed="false">Semua service</button>
+        </div>
+        <div class="dc-out" data-dc-out></div>
+        <p class="gg-hint" data-dc-jump-note hidden></p>
+      </section>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Cakupan konversi & prasyarat">
+        <div class="gg-group">
+          <span class="gg-group-label">Contoh berkas</span>
+          <PresetChips label="Contoh Docker Compose" items={samples} />
+        </div>
+        <div class="gg-group">
+          <label class="dc-toggle">
+            <input type="checkbox" data-dc-prereq-toggle />
+            <span>Tampilkan prasyarat (network/volume yang harus dibuat dulu)</span>
+          </label>
+          <div class="dc-prereq" data-dc-prereq hidden></div>
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Panel cakupan — apa yang terjadi pada setiap field</span>
+          <div class="dc-coverage" data-dc-coverage>
+            <p class="gg-note">Tempel berkas Compose untuk melihat cakupannya di sini.</p>
+          </div>
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Cara membaca hasil</span>
+          <p class="gg-note">Konversi ini <strong>semantik, bukan tekstual</strong>: field Compose dipetakan ke flag <code>docker run</code> hanya bila padanannya memang ada. Yang tidak punya padanan — <code>depends_on</code>, <code>build</code>, <code>secrets</code>, <code>deploy</code>, dan kawanannya — <strong>dilaporkan dengan nama dan alasan</strong>, tidak pernah dihilangkan diam-diam. Banner hasil dilarang berkata "setara penuh" selama daftar itu tidak kosong.</p>
+          <p class="gg-note"><code>secrets</code> sengaja tidak diubah menjadi <code>-e</code> atau bind volume: itu akan membocorkan isi secret ke environment dan hasil <code>docker inspect</code> container.</p>
+          <p class="gg-note">Perintah selalu diawali <code>docker run -d</code> (mode detach adalah pilihan mode CLI, bukan properti berkas). Nilai berspasi atau bertanda kutip dikutip dengan aman agar tidak pecah menjadi argumen lain. Parser: <strong>yaml 2.9.1</strong> (ISC), dipilih lewat bake-off fixture terhadap js-yaml — merge key dan anchor Compose diselesaikan parser ini.</p>
+          <p class="gg-note">Untuk konversi sintaks YAML↔JSON umum, lihat <a href="/tools/json-yaml/">Konverter JSON ↔ YAML</a> — pekerjaan yang berbeda dari konversi semantik ini.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    convertCompose, type ComposeConversion, type ServiceConversion,
+  } from '../../lib/devops-pipeline/compose.ts';
+
+  function initDc() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="docker-compose-to-run"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const input = $<HTMLTextAreaElement>('[data-dc-input]');
+    const chipsBox = $('[data-dc-chips]');
+    const outBox = $('[data-dc-out]');
+    const banner = $('[data-dc-banner]');
+    const coverage = $('[data-dc-coverage]');
+    const prereqBox = $('[data-dc-prereq]');
+    const jumpNote = $('[data-dc-jump-note]');
+
+    let conv: ComposeConversion | null = null;
+    let selected = '';
+    let mode: 'single' | 'all' = 'single';
+
+    function showStatus(title: string, reason: string, state = 'partial') {
+      const status = $('[data-status]');
+      status.hidden = false;
+      status.dataset.state = state;
+      $('[data-status-title]').textContent = title;
+      $('[data-status-reason]').textContent = reason;
+    }
+    function hideStatus() { $('[data-status]').hidden = true; }
+
+    async function copyText(text: string, btn: HTMLButtonElement) {
+      try {
+        await navigator.clipboard.writeText(text);
+        const old = btn.textContent;
+        btn.textContent = 'Tersalin ✓';
+        window.setTimeout(() => { btn.textContent = old; }, 1600);
+      } catch { /* clipboard ditolak — teks tetap dapat dipilih manual */ }
+    }
+
+    function fieldLineRange(field: string, svcName: string): { start: number; end: number } | null {
+      const lines = input.value.split('\n');
+      let svcStart = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (new RegExp(`^  ${svcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*$`).test(lines[i])) { svcStart = i; break; }
+      }
+      if (svcStart === -1) return null;
+      for (let i = svcStart + 1; i < lines.length; i++) {
+        if (/^  \S/.test(lines[i]) || /^\S/.test(lines[i])) break;
+        if (new RegExp(`^    ${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`).test(lines[i])) {
+          let end = i;
+          while (end + 1 < lines.length && /^      /.test(lines[end + 1])) end++;
+          return { start: i, end };
+        }
+      }
+      return null;
+    }
+
+    function jumpToField(field: string, svcName: string) {
+      const range = fieldLineRange(field, svcName);
+      if (!range) { jumpNote.hidden = true; return; }
+      const lines = input.value.split('\n');
+      const start = lines.slice(0, range.start).join('\n').length + (range.start > 0 ? 1 : 0);
+      const end = lines.slice(0, range.end + 1).join('\n').length;
+      input.focus();
+      input.setSelectionRange(start, end);
+      const lineHeight = parseFloat(getComputedStyle(input).lineHeight) || 20;
+      input.scrollTop = Math.max(0, (range.start - 3) * lineHeight);
+      jumpNote.hidden = false;
+      jumpNote.textContent = `Field "${field}" disorot di editor (baris ${range.start + 1}). Ketuk baris mana pun di editor untuk menyorot flag hasilnya.`;
+    }
+
+    function renderServiceBlock(s: ServiceConversion): HTMLElement {
+      const wrap = document.createElement('div');
+      wrap.className = 'dc-svc';
+      const head = document.createElement('div');
+      head.className = 'dc-svc-head';
+      const title = document.createElement('span');
+      title.className = 'dc-svc-name';
+      title.textContent = s.name;
+      head.appendChild(title);
+      if (s.command) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-ghost dc-copy';
+        btn.textContent = 'Salin perintah';
+        btn.addEventListener('click', () => copyText(s.command!, btn));
+        head.appendChild(btn);
+      }
+      wrap.appendChild(head);
+      if (s.command) {
+        const pre = document.createElement('div');
+        pre.className = 'dc-cmd';
+        for (const g of s.groups) {
+          const span = document.createElement('button');
+          span.type = 'button';
+          span.className = 'dc-token-group';
+          span.dataset.field = g.field;
+          span.dataset.svc = s.name;
+          span.textContent = g.tokens.join(' ');
+          span.title = `Field sumber: ${g.field} — ketuk untuk melompat ke editor`;
+          pre.appendChild(span);
+          pre.appendChild(document.createTextNode(' '));
+        }
+        wrap.appendChild(pre);
+      } else {
+        const p = document.createElement('p');
+        p.className = 'gg-note';
+        p.textContent = 'Service ini tidak menghasilkan perintah run — lihat alasannya di panel cakupan.';
+        wrap.appendChild(p);
+      }
+      if (s.warnings.length) {
+        const w = document.createElement('div');
+        w.className = 'dc-warn';
+        w.textContent = s.warnings.join(' ');
+        wrap.appendChild(w);
+      }
+      return wrap;
+    }
+
+    function groupList(title: string, cls: string, items: { field: string; reason: string }[]): HTMLElement {
+      const box = document.createElement('div');
+      box.className = `dc-cov-group ${cls}`;
+      const h = document.createElement('h4');
+      h.textContent = `${title} (${items.length})`;
+      box.appendChild(h);
+      if (!items.length) {
+        const p = document.createElement('p');
+        p.className = 'gg-note';
+        p.textContent = 'Tidak ada.';
+        box.appendChild(p);
+        return box;
+      }
+      const ul = document.createElement('ul');
+      for (const it of items) {
+        const li = document.createElement('li');
+        const code = document.createElement('code');
+        code.textContent = it.field;
+        li.appendChild(code);
+        if (it.reason) { li.appendChild(document.createTextNode(` — ${it.reason}`)); }
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+      return box;
+    }
+
+    function render() {
+      chipsBox.replaceChildren();
+      outBox.replaceChildren();
+      coverage.replaceChildren();
+      prereqBox.replaceChildren();
+      if (!conv) { banner.hidden = true; return; }
+      if (conv.status === 'error') {
+        banner.hidden = true;
+        const pos = conv.error && (conv.error.line !== null) ? ` (baris ${conv.error.line}, kolom ${conv.error.column})` : '';
+        showStatus('Berkas tidak dapat dikonversi', `${conv.error?.message ?? 'Kesalahan tidak dikenal'}${pos}`, 'error');
+        return;
+      }
+      hideStatus();
+      if (!conv.services.some((s) => s.name === selected)) selected = conv.services[0]?.name ?? '';
+
+      for (const s of conv.services) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'dc-chip';
+        chip.dataset.dcChip = s.name;
+        chip.textContent = s.name;
+        chip.setAttribute('aria-pressed', String(s.name === selected));
+        chip.addEventListener('click', () => { selected = s.name; if (mode === 'all') mode = 'single'; syncModeButtons(); render(); });
+        chipsBox.appendChild(chip);
+      }
+
+      banner.hidden = false;
+      if (conv.fullyEquivalent) {
+        banner.dataset.kind = 'ok';
+        banner.textContent = 'Setara penuh — setiap field pada berkas ini punya padanan docker run.';
+      } else {
+        banner.dataset.kind = 'warn';
+        banner.textContent = 'Konversi sebagian — ada field yang tidak diterjemahkan (lihat panel cakupan). Hasil ini TIDAK setara penuh dengan berkas Compose-nya.';
+      }
+
+      const shown = mode === 'all' ? conv.services : conv.services.filter((s) => s.name === selected);
+      if (mode === 'all' && conv.prerequisites.length) {
+        const pre = document.createElement('div');
+        pre.className = 'dc-prereq-inline';
+        const h = document.createElement('span');
+        h.className = 'gg-group-label';
+        h.textContent = 'Prasyarat — jalankan sebelum perintah run';
+        pre.appendChild(h);
+        for (const p of conv.prerequisites) {
+          const code = document.createElement('code');
+          code.className = 'dc-prereq-line';
+          code.textContent = p;
+          pre.appendChild(code);
+        }
+        outBox.appendChild(pre);
+      }
+      for (const s of shown) outBox.appendChild(renderServiceBlock(s));
+
+      const active = conv.services.find((s) => s.name === selected) ?? conv.services[0];
+      if (active) {
+        const scope = document.createElement('p');
+        scope.className = 'gg-note';
+        scope.textContent = `Cakupan untuk service "${active.name}"${mode === 'all' ? ' (ketuk chip service lain untuk melihat cakupannya)' : ''}:`;
+        coverage.appendChild(scope);
+        coverage.appendChild(groupList('Diterjemahkan', 'ok', active.translated));
+        coverage.appendChild(groupList('Diterjemahkan sebagian (dengan catatan)', 'partial', active.partial));
+        coverage.appendChild(groupList('Tidak diterjemahkan', 'bad', active.untranslated));
+      }
+      if (conv.topLevel.length) coverage.appendChild(groupList('Tingkat atas berkas', 'bad', conv.topLevel));
+      if (conv.notes.length) {
+        const n = document.createElement('p');
+        n.className = 'gg-note';
+        n.textContent = conv.notes.join(' ');
+        coverage.appendChild(n);
+      }
+
+      const showPre = ($('[data-dc-prereq-toggle]') as HTMLInputElement).checked && conv.prerequisites.length > 0;
+      prereqBox.hidden = !showPre;
+      if (showPre) {
+        for (const p of conv.prerequisites) {
+          const code = document.createElement('code');
+          code.className = 'dc-prereq-line';
+          code.textContent = p;
+          prereqBox.appendChild(code);
+        }
+      }
+    }
+
+    function syncModeButtons() {
+      root.querySelectorAll<HTMLButtonElement>('[data-dc-mode]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.dcMode === mode)));
+    }
+
+    function convert() {
+      try {
+        conv = convertCompose(input.value);
+      } catch (err) {
+        conv = { status: 'error', error: { message: err instanceof Error ? err.message : String(err), line: null, column: null }, services: [], topLevel: [], prerequisites: [], notes: [], fullyEquivalent: false };
+      }
+      render();
+    }
+
+    let timer: number | undefined;
+    input.addEventListener('input', () => { window.clearTimeout(timer); timer = window.setTimeout(convert, 150); });
+    input.addEventListener('click', () => {
+      // Ketuk baris di editor → sorot grup flag yang berasal dari field baris itu.
+      if (!conv || conv.status !== 'ok') return;
+      const upto = input.value.slice(0, input.selectionStart).split('\n');
+      const lines = input.value.split('\n');
+      let field: string | null = null;
+      for (let i = upto.length - 1; i >= 0; i--) {
+        const m = lines[i].match(/^    ([A-Za-z0-9_-]+):/);
+        if (m) { field = m[1]; break; }
+        if (/^  \S/.test(lines[i]) || /^\S/.test(lines[i])) break;
+      }
+      outBox.querySelectorAll('.dc-token-group').forEach((el) => el.classList.remove('dc-flash'));
+      if (!field) return;
+      const svcName = mode === 'all' ? selected : selected;
+      outBox.querySelectorAll<HTMLElement>(`.dc-token-group[data-field="${CSS.escape(field)}"][data-svc="${CSS.escape(svcName)}"]`).forEach((el) => {
+        el.classList.add('dc-flash');
+        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+    });
+    outBox.addEventListener('click', (ev) => {
+      const t = (ev.target as HTMLElement).closest<HTMLElement>('.dc-token-group');
+      if (t?.dataset.field && t.dataset.svc) jumpToField(t.dataset.field, t.dataset.svc);
+    });
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const modeBtn = t.closest<HTMLButtonElement>('[data-dc-mode]');
+      if (modeBtn) { mode = modeBtn.dataset.dcMode as 'single' | 'all'; syncModeButtons(); render(); return; }
+      if (t.closest('[data-dc-clear]')) { input.value = ''; convert(); input.focus(); }
+    });
+    root.addEventListener('change', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.matches('[data-dc-prereq-toggle]')) { render(); return; }
+      const fileInput = t.closest<HTMLInputElement>('[data-dc-file]');
+      if (fileInput?.files?.[0]) {
+        const f = fileInput.files[0];
+        f.text().then((text) => { input.value = text; convert(); });
+      }
+    });
+    root.addEventListener('chip-select', (ev) => {
+      input.value = (ev as CustomEvent).detail.value as string;
+      convert();
+    });
+
+    convert();
+  }
+
+  initDc();
+  document.addEventListener('astro:page-load', initDc);
+</script>

@@ -1,0 +1,444 @@
+---
+// #116 World Timezone Converter & Overlap Finder (NET-3). Model
+// WALL-CLOCK di atas time-pipeline/zones.ts: offset SELALU per
+// instant dari Intl (aritmetika offset tetap DILARANG — runtuh pada
+// DST); daftar zona dari runtime pengguna; Temporal hanya jalur
+// progresif terverifikasi di dalam modul, tidak pernah diklaim UI.
+import ResultStatus from '../network/ResultStatus.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+---
+<div data-file-tool="timezone-converter">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="tz-topbar">
+        <div class="tz-field">
+          <label class="net-ipfield-label" for="tz-date">Tanggal (berlaku untuk semua zona)</label>
+          <input type="date" id="tz-date" class="net-ipfield-input" data-tz-date />
+        </div>
+        <div class="tz-field">
+          <span class="net-ipfield-label" id="tz-marker-label">Penanda instant — zona referensi: <strong data-tz-refname>—</strong></span>
+          <div class="tz-marker-ctl" role="group" aria-labelledby="tz-marker-label">
+            <button type="button" class="net-step-btn" data-tz-marker-step="-15" aria-label="Geser penanda 15 menit lebih awal">−15m</button>
+            <span class="tz-marker-time" data-tz-marker-time>—</span>
+            <button type="button" class="net-step-btn" data-tz-marker-step="15" aria-label="Geser penanda 15 menit lebih lambat">+15m</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="gg-hint">Seret penanda pada sumbu untuk menggeser instant; seret <strong>tepi</strong> pita jendela untuk mengubah jam kerja (tepi terdekat yang bergerak), atau pakai stepper −15/+15 menit pada kartu tiap peserta. Semua kontrol sentuh ≥44px.</p>
+
+      <div class="tz-timeline" data-tz-timeline>
+        <div class="tz-axis-row">
+          <span class="tz-row-label">Sumbu referensi</span>
+          <div class="tz-axis" data-tz-axis aria-label="Sumbu 24 jam zona referensi — seret untuk menggeser penanda instant">
+            <div class="tz-axis-line" aria-hidden="true"></div>
+            <div class="tz-marker" data-tz-marker aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="tz-axis-row" aria-hidden="true">
+          <span></span>
+          <div class="tz-ticks">
+            <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+          </div>
+        </div>
+        <div data-tz-rows></div>
+        <div class="tz-overlap-row">
+          <span class="tz-row-label">Irisan semua</span>
+          <div class="tz-track tz-track-overlap">
+            <div class="tz-band tz-band-overlap" data-tz-overlap-band hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <div data-tz-dst></div>
+
+      <ResultStatus />
+      <div class="tz-readout" data-tz-readout></div>
+
+      <div class="tz-participants" data-tz-participants></div>
+      <button type="button" class="btn btn-ghost tz-add" data-tz-add>+ Tambah zona peserta</button>
+      <p class="gg-note" data-tz-zonesource></p>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Cara membaca & batas jujur">
+        <div class="gg-group">
+          <span class="gg-group-label">Cara membaca</span>
+          <p class="gg-note">Setiap baris adalah jendela jam kerja satu zona, dipetakan ke sumbu 24 jam zona referensi pada tanggal yang kamu pilih. Pita hijau adalah irisan — instant yang masuk jam kerja <em>semua</em> peserta. Irisan dibaca kembali di ringkasan dalam zona masing-masing, <strong>beserta tanggalnya</strong>, karena irisan yang sama bisa jatuh pada hari yang berbeda di zona yang berbeda.</p>
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Batas yang jujur</span>
+          <p class="gg-note">Offset zona waktu <strong>bukan konstanta</strong>: ia berubah saat DST. Tool ini menghitung offset dari <strong>database zona waktu browsermu</strong> untuk tanggal yang dipilih — mengganti tanggal ke minggu transisi mengubah hasil, dan memang harus begitu. Waktu lokal yang tidak pernah ada (celah DST) atau terjadi dua kali (lipatan DST) pada batas jendela diselesaikan dengan kebijakan terbuka: batas awal lipatan memakai instant paling awal, batas akhir lipatan memakai instant paling akhir, batas pada celah digeser ke instant sah terdekat. Tool ini tidak menjanjikan “waktu terbaik” — ia menunjukkan irisan dari jendela yang kamu tetapkan, pada tanggal yang kamu pilih. Pilihan zona dan jam kerja tidak pernah meninggalkan browser.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    listTimeZones, offsetMinutesAt, formatOffset, zonedParts, dayShift,
+    windowToUtc, intersectWindows, dstTransitionNear,
+    type UtcWindow,
+  } from '../../lib/time-pipeline/index.ts';
+  import { attachDrag } from '../design/drag.ts';
+
+  interface Participant { zone: string; startMin: number; endMin: number }
+
+  function initTimezone() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="timezone-converter"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    const { zones, source } = listTimeZones();
+    const zoneSet = new Set(zones);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toDateStr = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+    let dateStr = toDateStr(new Date());
+    let refIdx = 0;
+    let markerMin = 16 * 60; // 16:00 di zona referensi
+    // Default Jakarta + London: irisannya ada sepanjang tahun
+    // (musim dingin 16:00-17:00 Jakarta; musim panas 15:00-17:00).
+    // Peserta ketiga dst. ditambahkan pengguna lewat tombol tambah.
+    let participants: Participant[] = [
+      { zone: 'Asia/Jakarta', startMin: 540, endMin: 1020 },
+      { zone: 'Europe/London', startMin: 540, endMin: 1020 },
+    ].filter((p) => zoneSet.has(p.zone));
+    if (participants.length < 2) {
+      participants = zones.slice(0, 2).map((zone) => ({ zone, startMin: 540, endMin: 1020 }));
+    }
+    let openPicker: number | null = null;
+    let axis: UtcWindow = { startMs: 0, endMs: 1, crossesMidnight: false, boundaryAdjusted: false };
+    let windows: UtcWindow[] = [];
+
+    const dateInput = $<HTMLInputElement>('[data-tz-date]');
+    dateInput.value = dateStr;
+
+    const fmtMin = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+    const shortName = (z: string) => z.split('/').pop()!.replace(/_/g, ' ');
+    const fmtTime = (zone: string, ms: number) => {
+      const p = zonedParts(zone, ms);
+      return `${pad(p.hour)}:${pad(p.minute)}`;
+    };
+    const fmtDate = (zone: string, ms: number) =>
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: zone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      }).format(new Date(ms));
+    const dateParts = () => {
+      const [y, mo, d] = dateStr.split('-').map(Number);
+      return { y, mo, d };
+    };
+    const duration = (p: Participant) => {
+      const dur = (p.endMin - p.startMin + 1440) % 1440;
+      return dur === 0 ? 1440 : dur;
+    };
+
+    function computeState() {
+      const { y, mo, d } = dateParts();
+      const ref = participants[refIdx];
+      axis = windowToUtc(ref.zone, y, mo, d, 0, 0);
+      windows = participants.map((p) => windowToUtc(p.zone, y, mo, d, p.startMin, p.endMin));
+    }
+
+    /** Perbarui posisi pita, penanda, peringatan DST, dan ringkasan —
+     *  TANPA membangun ulang struktur baris/kartu (aman saat drag). */
+    function updateVisuals() {
+      computeState();
+      const { y, mo, d } = dateParts();
+      const ref = participants[refIdx];
+      const span = axis.endMs - axis.startMs;
+      const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - axis.startMs) / span) * 100));
+
+      $('[data-tz-refname]').textContent = ref.zone;
+      const markerMs = windowToUtc(ref.zone, y, mo, d, markerMin, markerMin).startMs;
+      $('[data-tz-marker-time]').textContent = `${fmtMin(markerMin)} ${shortName(ref.zone)}`;
+      ($('[data-tz-marker]') as HTMLElement).style.left = `${pct(markerMs)}%`;
+
+      root.querySelectorAll<HTMLElement>('[data-tz-track]').forEach((track) => {
+        const w = windows[Number(track.dataset.tzTrack)];
+        const band = track.querySelector<HTMLElement>('.tz-band');
+        if (!w || !band) return;
+        const left = pct(Math.max(w.startMs, axis.startMs));
+        const right = pct(Math.min(w.endMs, axis.endMs));
+        band.style.left = `${left}%`;
+        band.style.width = `${Math.max(0, right - left)}%`;
+        const p = participants[Number(track.dataset.tzTrack)];
+        track.setAttribute('aria-valuetext', `${fmtMin(p.startMin)} sampai ${fmtMin(p.endMin)}`);
+      });
+
+      const ix = intersectWindows(windows);
+      const band = $('[data-tz-overlap-band]') as HTMLElement;
+      if (ix) {
+        band.hidden = false;
+        const left = pct(Math.max(ix.startMs, axis.startMs));
+        band.style.left = `${left}%`;
+        band.style.width = `${Math.max(0, pct(Math.min(ix.endMs, axis.endMs)) - left)}%`;
+      } else {
+        band.hidden = true;
+      }
+
+      const warnings: string[] = [];
+      for (const p of participants) {
+        const t = dstTransitionNear(p.zone, y, mo, d);
+        if (t) {
+          const when = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long' })
+            .format(new Date(Date.UTC(t.year, t.month - 1, t.day)));
+          warnings.push(
+            `<p class="tz-dst-note"><span aria-hidden="true">⚠</span> <strong>${p.zone}</strong>: jam ${t.deltaMinutes > 0 ? 'dimajukan' : 'dimundurkan'} ${Math.abs(t.deltaMinutes)} menit pada ${when} — offset zona ini berubah dalam 7 hari dari tanggal terpilih, jadi irisan minggu ini dapat berbeda dari minggu lain.</p>`,
+          );
+        }
+      }
+      $('[data-tz-dst]').innerHTML = warnings.join('');
+
+      const converterRow = (zone: string) => {
+        const off = offsetMinutesAt(zone, markerMs);
+        const shift = dayShift(zone, ref.zone, markerMs);
+        const shiftTxt = shift === 0 ? '' : ` <span class="tz-shift">${shift > 0 ? '+1 hari' : '−1 hari'}</span>`;
+        return `
+          <div class="net-row">
+            <span class="net-row-label">${zone}</span>
+            <code class="net-row-value">${fmtTime(zone, markerMs)} · ${fmtDate(zone, markerMs)} · ${formatOffset(off)}${shiftTxt}</code>
+          </div>`;
+      };
+
+      const status = $('[data-status]');
+      const statusTitle = $('[data-status-title]');
+      const statusReason = $('[data-status-reason]');
+      const readout = $('[data-tz-readout]');
+      const adjusted = windows.some((w) => w.boundaryAdjusted);
+      if (!ix) {
+        status.hidden = false;
+        status.dataset.state = 'partial';
+        statusTitle.textContent = 'Tidak ada irisan pada tanggal ini';
+        statusReason.textContent =
+          'Tidak ada instant yang masuk jam kerja semua peserta pada tanggal terpilih. Coba tanggal lain (irisan berubah mengikuti DST) atau longgarkan salah satu jendela jam kerja.';
+        readout.innerHTML = `
+          <h3 class="tz-readout-title">Penanda instant: ${fmtTime(ref.zone, markerMs)} ${ref.zone}</h3>
+          <div class="net-results">${participants.map((p) => converterRow(p.zone)).join('')}</div>`;
+      } else {
+        if (adjusted) {
+          status.hidden = false;
+          status.dataset.state = 'partial';
+          statusTitle.textContent = 'Sebagian batas jendela disesuaikan oleh DST';
+          statusReason.textContent =
+            'Satu batas jendela jatuh pada celah atau lipatan DST. Kebijakan terbuka: batas awal lipatan memakai instant paling awal; batas akhir lipatan memakai instant paling akhir; batas pada celah digeser ke instant sah terdekat.';
+        } else {
+          status.hidden = true;
+        }
+        const durMin = Math.round((ix.endMs - ix.startMs) / 60000);
+        readout.innerHTML = `
+          <h3 class="tz-readout-title">Irisan jam kerja — ${Math.floor(durMin / 60)} jam${durMin % 60 ? ` ${durMin % 60} menit` : ''}</h3>
+          <div class="net-results">
+            ${participants.map((p) => `
+              <div class="net-row">
+                <span class="net-row-label">${p.zone}</span>
+                <code class="net-row-value">${fmtTime(p.zone, ix.startMs)} – ${fmtTime(p.zone, ix.endMs)} · ${fmtDate(p.zone, ix.startMs)}</code>
+              </div>`).join('')}
+          </div>
+          <h3 class="tz-readout-title">Penanda instant: ${fmtTime(ref.zone, markerMs)} ${ref.zone}</h3>
+          <div class="net-results">${participants.map((p) => converterRow(p.zone)).join('')}</div>`;
+      }
+
+      participants.forEach((p, i) => {
+        const s = root.querySelector(`[data-tz-win-start="${i}"]`);
+        const e = root.querySelector(`[data-tz-win-end="${i}"]`);
+        if (s) s.textContent = fmtMin(p.startMin);
+        if (e) e.textContent = fmtMin(p.endMin);
+      });
+    }
+
+    /** Bangun ulang struktur baris garis waktu + kartu peserta, lalu visual. */
+    function renderAll() {
+      computeState();
+      $('[data-tz-rows]').innerHTML = participants.map((p, i) => `
+        <div class="tz-row">
+          <span class="tz-row-label">${shortName(p.zone)}${i === refIdx ? ' ★' : ''}</span>
+          <div class="tz-track" data-tz-track="${i}" role="slider" tabindex="0"
+            aria-label="Jendela kerja ${p.zone} — seret tepi untuk mengubah, panah kiri/kanan mengubah jam selesai"
+            aria-valuetext="${fmtMin(p.startMin)} sampai ${fmtMin(p.endMin)}">
+            <div class="tz-band"></div>
+          </div>
+        </div>`).join('');
+      renderParticipants();
+      bindDrag();
+      updateVisuals();
+    }
+
+    function renderParticipants() {
+      const wrap = $('[data-tz-participants]');
+      wrap.innerHTML = participants.map((p, i) => `
+        <div class="tz-card" data-tz-card="${i}">
+          <div class="tz-card-head">
+            <button type="button" class="tz-zone-btn" data-tz-zone-btn="${i}" aria-expanded="${openPicker === i}">
+              <span class="tz-zone-name">${p.zone}</span>
+              <span class="tz-zone-sub">ketuk untuk mengganti zona</span>
+            </button>
+            <div class="tz-card-actions">
+              <button type="button" class="tz-mini-btn" data-tz-ref="${i}" aria-pressed="${i === refIdx}">★ Referensi</button>
+              ${participants.length > 2 ? `<button type="button" class="tz-mini-btn" data-tz-remove="${i}" aria-label="Hapus peserta ${p.zone}">Hapus</button>` : ''}
+            </div>
+          </div>
+          ${openPicker === i ? `
+          <div class="tz-picker">
+            <input type="search" class="net-ipfield-input" data-tz-search="${i}" placeholder="Cari zona — mis. Tokyo, London, Kathmandu…" aria-label="Cari zona waktu" />
+            <div class="tz-picker-list" data-tz-list="${i}"></div>
+          </div>` : ''}
+          <div class="tz-window-ctl">
+            <div class="tz-win-group">
+              <span class="tz-win-label">Mulai kerja</span>
+              <span class="tz-stepper">
+                <button type="button" class="net-step-btn" data-tz-win="${i}:start:-15" aria-label="Jam mulai ${p.zone} 15 menit lebih awal">−</button>
+                <span class="tz-win-time" data-tz-win-start="${i}">${fmtMin(p.startMin)}</span>
+                <button type="button" class="net-step-btn" data-tz-win="${i}:start:15" aria-label="Jam mulai ${p.zone} 15 menit lebih lambat">+</button>
+              </span>
+            </div>
+            <div class="tz-win-group">
+              <span class="tz-win-label">Selesai kerja</span>
+              <span class="tz-stepper">
+                <button type="button" class="net-step-btn" data-tz-win="${i}:end:-15" aria-label="Jam selesai ${p.zone} 15 menit lebih awal">−</button>
+                <span class="tz-win-time" data-tz-win-end="${i}">${fmtMin(p.endMin)}</span>
+                <button type="button" class="net-step-btn" data-tz-win="${i}:end:15" aria-label="Jam selesai ${p.zone} 15 menit lebih lambat">+</button>
+              </span>
+            </div>
+          </div>
+        </div>`).join('');
+      const addBtn = $('[data-tz-add]') as HTMLButtonElement;
+      addBtn.disabled = participants.length >= 4;
+      addBtn.style.opacity = participants.length >= 4 ? '0.45' : '';
+
+      if (openPicker !== null) {
+        const list = root.querySelector<HTMLElement>(`[data-tz-list="${openPicker}"]`);
+        if (list) fillZoneList(list, '');
+        const search = root.querySelector<HTMLInputElement>(`[data-tz-search="${openPicker}"]`);
+        search?.addEventListener('input', () => { if (list) fillZoneList(list, search.value); });
+      }
+      $('[data-tz-zonesource]').textContent = source === 'runtime'
+        ? 'Daftar zona dan seluruh offset berasal dari database zona waktu browsermu (Intl) — bukan daftar tetap situs ini.'
+        : 'Browsermu tidak menyediakan daftar zona lewat Intl, jadi yang dipakai adalah daftar zona terkurasi cadangan (berlabel); offset tetap dihitung dari database zona waktu browsermu.';
+    }
+
+    function fillZoneList(list: HTMLElement, query: string) {
+      const q = query.trim().toLowerCase();
+      const matches = zones.filter((z) => !q || z.toLowerCase().includes(q)).slice(0, 60);
+      list.innerHTML = matches.length
+        ? matches.map((z) => `<button type="button" class="tz-picker-item" data-tz-pick="${z}">${z}</button>`).join('')
+        : '<p class="gg-note">Tidak ada zona yang cocok dengan pencarian itu.</p>';
+    }
+
+    function bindDrag() {
+      const axisEl = $('[data-tz-axis]');
+      if (!axisEl.dataset.dragBound) {
+        axisEl.dataset.dragBound = '1';
+        attachDrag(axisEl, {
+          onMove: (fx) => {
+            const ms = axis.startMs + fx * (axis.endMs - axis.startMs);
+            const p = zonedParts(participants[refIdx].zone, ms);
+            markerMin = (Math.round((p.hour * 60 + p.minute) / 15) * 15) % 1440;
+            updateVisuals();
+          },
+        });
+      }
+      root.querySelectorAll<HTMLElement>('[data-tz-track]').forEach((track) => {
+        const idx = Number(track.dataset.tzTrack);
+        attachDrag(track, {
+          onMove: (fx) => {
+            const part = participants[idx];
+            const w = windows[idx];
+            if (!w) return;
+            const span = axis.endMs - axis.startMs;
+            const ms = axis.startMs + fx * span;
+            const p = zonedParts(part.zone, ms);
+            const mins = (Math.round((p.hour * 60 + p.minute) / 15) * 15) % 1440;
+            const dStart = Math.abs((w.startMs - ms));
+            const dEnd = Math.abs((w.endMs - ms));
+            if (dStart <= dEnd) {
+              const next = { ...part, startMin: mins };
+              if (duration(next) >= 30) part.startMin = mins;
+            } else {
+              const next = { ...part, endMin: mins };
+              if (duration(next) >= 30) part.endMin = mins;
+            }
+            updateVisuals();
+          },
+        });
+        track.addEventListener('keydown', (ev) => {
+          if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+          ev.preventDefault();
+          const part = participants[idx];
+          const delta = ev.key === 'ArrowLeft' ? -15 : 15;
+          const newDur = Math.min(1440, Math.max(30, duration(part) + delta));
+          part.endMin = (part.startMin + newDur) % 1440;
+          updateVisuals();
+        });
+      });
+    }
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const winBtn = t.closest<HTMLButtonElement>('[data-tz-win]');
+      if (winBtn) {
+        const [idx, edge, delta] = winBtn.dataset.tzWin!.split(':');
+        const part = participants[Number(idx)];
+        const key = edge === 'start' ? 'startMin' : 'endMin';
+        part[key] = (((part[key] + Number(delta)) % 1440) + 1440) % 1440;
+        updateVisuals();
+        return;
+      }
+      const markerBtn = t.closest<HTMLButtonElement>('[data-tz-marker-step]');
+      if (markerBtn) {
+        markerMin = (((markerMin + Number(markerBtn.dataset.tzMarkerStep)) % 1440) + 1440) % 1440;
+        updateVisuals();
+        return;
+      }
+      const zoneBtn = t.closest<HTMLButtonElement>('[data-tz-zone-btn]');
+      if (zoneBtn) {
+        const idx = Number(zoneBtn.dataset.tzZoneBtn);
+        openPicker = openPicker === idx ? null : idx;
+        renderAll();
+        return;
+      }
+      const pick = t.closest<HTMLButtonElement>('[data-tz-pick]');
+      if (pick && openPicker !== null) {
+        participants[openPicker].zone = pick.dataset.tzPick!;
+        openPicker = null;
+        renderAll();
+        return;
+      }
+      const refBtn = t.closest<HTMLButtonElement>('[data-tz-ref]');
+      if (refBtn) {
+        refIdx = Number(refBtn.dataset.tzRef);
+        renderAll();
+        return;
+      }
+      const rmBtn = t.closest<HTMLButtonElement>('[data-tz-remove]');
+      if (rmBtn) {
+        const idx = Number(rmBtn.dataset.tzRemove);
+        participants.splice(idx, 1);
+        if (refIdx >= participants.length) refIdx = 0;
+        openPicker = null;
+        renderAll();
+        return;
+      }
+      if (t.closest('[data-tz-add]') && participants.length < 4) {
+        const unused = zones.find((z) => z.includes('Tokyo') && !participants.some((p) => p.zone === z))
+          ?? zones.find((z) => !participants.some((p) => p.zone === z)) ?? 'UTC';
+        participants.push({ zone: unused, startMin: 540, endMin: 1020 });
+        renderAll();
+      }
+    });
+
+    dateInput.addEventListener('input', () => {
+      if (dateInput.value) {
+        dateStr = dateInput.value;
+        updateVisuals();
+      }
+    });
+
+    renderAll();
+  }
+
+  initTimezone();
+  document.addEventListener('astro:page-load', initTimezone);
+</script>

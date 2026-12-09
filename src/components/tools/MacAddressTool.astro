@@ -1,0 +1,409 @@
+---
+// #120 MAC Address Generator & Format Converter (NET-5). Generator
+// WebCrypto + konverter di atas devops-pipeline/mac-address.ts:
+// bit I/G & U/L adalah kebenaran alamat (F19, Jebakan 12/13) —
+// generator lokal memaksa I/G=0 & U/L=1, mode murni
+// memperingatkan, klaim vendor dikualifikasi, dan tool ini
+// BUKAN OUI lookup (tidak ada janji nama vendor).
+import ResultStatus from '../network/ResultStatus.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const formatRows = [
+  { key: 'colon', label: 'Colon — umum' },
+  { key: 'hyphen', label: 'Hyphen — Windows' },
+  { key: 'dot', label: 'Dot — Cisco' },
+  { key: 'plain', label: 'Plain — tanpa pemisah' },
+  { key: 'eui64', label: 'Modified EUI-64 (RFC 4291)' },
+  { key: 'linklocal', label: 'IPv6 link-local (turunan EUI-64)' },
+];
+const genModes = [
+  { id: 'local', label: 'Lokal — disarankan' },
+  { id: 'oui', label: 'Prefix OUI' },
+  { id: 'pure', label: 'Acak murni' },
+];
+const batchCounts = ['1', '5', '10', '20'];
+---
+<div data-file-tool="mac-address-generator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <div class="net-headline" data-mac-headline-wrap>
+        <p class="net-headline-main" data-mac-headline>—</p>
+        <p class="net-headline-sub" data-mac-headline-sub></p>
+        <button type="button" class="net-copy mac-headline-copy" data-mac-copy="colon">Salin alamat</button>
+      </div>
+
+      <span class="net-octet-label" id="mac-tiles-label">Enam oktet — ketuk ubin untuk memilih, sunting lewat keypad hex</span>
+      <div class="mac-tiles" role="group" aria-labelledby="mac-tiles-label">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <button type="button" class="mac-tile" data-mac-tile={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+            <span class="mac-tile-idx">Oktet {i + 1}</span>
+            <span class="mac-tile-val" data-mac-tile-val={i}>00</span>
+          </button>
+        ))}
+      </div>
+
+      <div class="mac-bitblock">
+        <span class="net-octet-label">Oktet pertama — anatomi bit (ketuk bit untuk membalik)</span>
+        <div class="net-bitrow" data-mac-bitrow>
+          {[7, 6, 5, 4, 3, 2, 1, 0].map((pos) => (
+            <button type="button" class="net-bit mac-bit" data-mac-bit={pos}
+              aria-label={pos === 0 ? 'Bit I/G (group/multicast)' : pos === 1 ? 'Bit U/L (lokal/universal)' : `Bit ${pos} oktet pertama`}>
+              0
+            </button>
+          ))}
+        </div>
+        <div class="mac-bitlabels" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span>U/L</span><span>I/G</span>
+        </div>
+        <p class="gg-hint" data-mac-bitnote></p>
+      </div>
+
+      <div class="net-badges" data-mac-badges aria-label="Klasifikasi alamat"></div>
+      <ResultStatus />
+
+      <div class="net-results">
+        {formatRows.map((r) => (
+          <div class="net-row">
+            <span class="net-row-label">{r.label}</span>
+            <code class="net-row-value" data-mac-out={r.key}></code>
+            <button type="button" class="net-copy" data-mac-copy={r.key} aria-label={`Salin format ${r.label}`}>Salin</button>
+          </div>
+        ))}
+      </div>
+      <p class="gg-note">Modified EUI-64 menyisipkan <code>FF:FE</code> di tengah alamat dan <strong>membalik bit U/L</strong> — itulah bentuk yang dipakai IPv6 untuk menurunkan interface identifier, dan dari sanalah alamat link-local <code>fe80::/64</code> di atas berasal.</p>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Generator, konverter & keypad hex">
+        <div class="gg-group">
+          <span class="gg-group-label">Generator — acak kriptografis (WebCrypto)</span>
+          <div class="ts-seg ts-seg-3" role="group" aria-label="Mode generator">
+            {genModes.map((m) => (
+              <button type="button" class="ts-seg-btn" data-mac-mode={m.id} aria-pressed={m.id === 'local' ? 'true' : 'false'}>{m.label}</button>
+            ))}
+          </div>
+          <p class="gg-note" data-mac-mode-note></p>
+          <div data-mac-oui-row hidden>
+            <label class="net-ipfield-label" for="mac-oui-in">Prefix OUI (3 oktet pertama)</label>
+            <input type="text" id="mac-oui-in" class="net-ipfield-input" data-mac-oui-in value="00:1A:2B" autocomplete="off" spellcheck="false" placeholder="mis. 00:1A:2B" />
+            <p class="net-ipfield-msg" data-mac-oui-msg role="alert" hidden></p>
+            <p class="gg-note">Prefix dipakai <strong>apa adanya</strong>: bit U/L mengikuti prefix (prefix universal tetap universal). Tiga oktet sisa diacak. Memakai OUI vendor nyata berarti menyamar sebagai perangkat vendor itu — untuk alamat lokal, mode Lokal lebih jujur.</p>
+          </div>
+          <div class="tz-dst-note" data-mac-pure-warn hidden>
+            <strong>Acak murni tanpa jaring pengaman:</strong> hasil dapat berupa alamat multicast (I/G=1), alamat khusus/reserved, atau menabrak blok yang terdaftar ke vendor. Hanya pakai bila kamu memang menguji perilaku itu.
+          </div>
+          <button type="button" class="btn mac-gen-btn" data-mac-generate>Hasilkan alamat</button>
+          <span class="gg-group-label">Hasilkan banyak sekaligus</span>
+          <div class="ts-seg" role="group" aria-label="Jumlah batch">
+            {batchCounts.map((c) => (
+              <button type="button" class="ts-seg-btn" data-mac-count={c} aria-pressed={c === '5' ? 'true' : 'false'}>{c}</button>
+            ))}
+          </div>
+          <button type="button" class="btn mac-batch-btn" data-mac-batch-generate>Hasilkan batch</button>
+          <div class="mac-batch" data-mac-batch-wrap hidden>
+            <div class="mac-batch-list" data-mac-batch></div>
+            <button type="button" class="net-copy mac-copy-all" data-mac-copy-all>Salin semua</button>
+          </div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Konverter — tempel alamat dalam notasi apa pun</span>
+          <label class="net-ipfield-label" for="mac-conv-in">Alamat MAC (colon, hyphen, dot, atau plain)</label>
+          <div class="cm-input-row">
+            <input type="text" id="mac-conv-in" class="net-ipfield-input" data-mac-conv-in placeholder="mis. 01-00-5e-00-00-fb atau 0100.5e00.00fb" autocomplete="off" spellcheck="false" />
+            <button type="button" class="btn cm-apply" data-mac-conv-apply>Analisis</button>
+          </div>
+          <p class="net-ipfield-msg" data-mac-conv-msg role="alert" hidden></p>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Keypad hex — menyunting oktet terpilih</span>
+          <p class="gg-note" data-mac-keypad-note>Oktet 1 terpilih — ketik 2 digit hex untuk mengisinya, lalu pilihan maju ke oktet berikutnya.</p>
+          <div class="mac-keypad" role="group" aria-label="Keypad hex">
+            {['1', '2', '3', 'A', 'B', 'C', '4', '5', '6', 'D', 'E', 'F', '7', '8', '9', '0', 'back', 'clear'].map((k) => (
+              <button type="button" class="mac-key" data-mac-key={k} aria-label={k === 'back' ? 'Hapus digit terakhir' : k === 'clear' ? 'Nolkan oktet terpilih' : `Digit ${k}`}>
+                {k === 'back' ? '⌫' : k === 'clear' ? 'C' : k}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="gg-group">
+          <span class="gg-group-label">Cara membaca alamat MAC</span>
+          <p class="gg-note">Dua bit pertama yang "hidup" ada di oktet pertama: bit paling tidak signifikan adalah <strong>I/G</strong> (0 = individual/unicast, 1 = group/multicast) dan bit berikutnya <strong>U/L</strong> (0 = universal — ditetapkan IEEE lewat OUI vendor, 1 = lokal — ditetapkan administrator). Karena keduanya duduk di nibble rendah, alamat lokal unicast selalu berdigit hex kedua <strong>2, 6, A, atau E</strong>. Generator mode Lokal memaksa tepat itu: <code>(b &amp; 0b11111100) | 0b10</code>.</p>
+          <p class="gg-note">Klaim "3 oktet pertama selalu vendor" perlu kualifikasi: registri IEEE juga mengenal blok <strong>MA-M dan MA-S</strong> yang prefix-nya lebih panjang dari 3 oktet, dan alamat lokal tidak punya vendor sama sekali. Tool ini <strong>bukan OUI lookup</strong> — ia tidak menjanjikan nama vendor dari alamat mana pun.</p>
+          <p class="gg-note">Alamat yang kamu tempel atau hasilkan tidak pernah meninggalkan browser dan tidak disimpan.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    parseMac, parseOuiPrefix, formatMac, generateMac, classifyMac,
+    toModifiedEui64, formatEui64, linkLocalFromMac, MacParseError,
+    type MacGenMode,
+  } from '../../lib/devops-pipeline/index.ts';
+
+  function initMac() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="mac-address-generator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const rng = (buf: Uint8Array) => { crypto.getRandomValues(buf); };
+
+    let bytes = generateMac(rng, { kind: 'local' });
+    let selected = 0;
+    let pending: string | null = null;
+    let mode: MacGenMode['kind'] = 'local';
+    let batchCount = 5;
+    let rollTimer: number | undefined;
+
+    const MODE_NOTES: Record<string, string> = {
+      local: 'Mode Lokal: oktet pertama dipaksa unicast + lokal (I/G=0, U/L=1) — aman untuk VM, container, dan jaringan privat.',
+      oui: 'Mode Prefix OUI: 3 oktet pertama dari prefix kamu, sisanya acak.',
+      pure: 'Mode Acak murni: 48 bit acak mentah — baca peringatannya.',
+    };
+
+    function setOut(key: string, text: string) {
+      const el = root.querySelector<HTMLElement>(`[data-mac-out="${key}"]`);
+      if (el) el.textContent = text;
+    }
+
+    function render() {
+      const c = classifyMac(bytes);
+      $('[data-mac-headline]').textContent = formatMac(bytes, 'colon');
+      $('[data-mac-headline-sub]').textContent =
+        `${c.multicast ? 'Group (multicast)' : 'Individual (unicast)'} · ${c.local ? 'Lokal (locally administered)' : 'Universal (OUI IEEE)'} · digit hex kedua ${c.secondHexDigit}`;
+      root.querySelectorAll<HTMLElement>('[data-mac-tile-val]').forEach((el, i) => {
+        el.textContent = i === selected && pending !== null
+          ? `${pending}•`
+          : bytes[i].toString(16).toUpperCase().padStart(2, '0');
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-mac-tile]').forEach((t, i) =>
+        t.setAttribute('aria-pressed', String(i === selected)));
+      root.querySelectorAll<HTMLButtonElement>('[data-mac-bit]').forEach((cell) => {
+        const pos = Number(cell.dataset.macBit);
+        const on = (bytes[0] >> pos) & 1;
+        cell.textContent = String(on);
+        cell.dataset.on = String(on);
+        cell.setAttribute('aria-pressed', String(on === 1));
+      });
+      $('[data-mac-bitnote]').innerHTML =
+        `Bit I/G (paling kanan) = <strong>${c.multicast ? '1 — group/multicast' : '0 — individual/unicast'}</strong>; bit U/L di sebelahnya = <strong>${c.local ? '1 — lokal' : '0 — universal'}</strong>. Pada mode Lokal, generator mengunci I/G=0 dan U/L=1; di sini kamu bebas membaliknya untuk belajar — klasifikasinya ikut berubah.`;
+      const badges: string[] = [];
+      badges.push(c.multicast ? 'Multicast (group)' : 'Unicast (individual)');
+      badges.push(c.local ? 'Lokal — tidak bervendor' : 'Universal — blok IEEE');
+      if (c.broadcast) badges.push('Broadcast — alamat khusus');
+      if (c.zero) badges.push('Alamat nol — alamat khusus');
+      if (c.ipv4Multicast) badges.push('Multicast IPv4 (01:00:5E/24-ish)');
+      $('[data-mac-badges]').innerHTML = badges.map((b) => `<span class="net-badge">${b}</span>`).join('');
+      const status = $('[data-status]');
+      const title = $('[data-status-title]');
+      const reason = $('[data-status-reason]');
+      status.hidden = false;
+      if (c.broadcast) {
+        status.dataset.state = 'partial';
+        title.textContent = 'Alamat broadcast';
+        reason.textContent = 'FF:FF:FF:FF:FF:FF adalah alamat khusus untuk semua host di segmen — bukan alamat perangkat dan bukan vendor.';
+      } else if (c.zero) {
+        status.dataset.state = 'partial';
+        title.textContent = 'Alamat nol';
+        reason.textContent = '00:00:00:00:00:00 adalah alamat khusus (tidak ditetapkan) — bukan alamat perangkat nyata.';
+      } else if (c.multicast) {
+        status.dataset.state = 'partial';
+        title.textContent = 'Alamat group (multicast)';
+        reason.textContent = 'Bit I/G=1: alamat ini menunjuk grup, bukan satu perangkat. Generator mode Lokal tidak pernah menghasilkannya.';
+      } else {
+        status.dataset.state = 'ok';
+        title.textContent = c.local ? 'Alamat unicast lokal yang sah' : 'Alamat unicast universal yang sah';
+        reason.textContent = c.local
+          ? 'I/G=0 dan U/L=1 — pola yang benar untuk alamat privat/virtual.'
+          : 'I/G=0 dan U/L=0 — alamat dari blok yang dialokasikan IEEE.';
+      }
+      setOut('colon', formatMac(bytes, 'colon'));
+      setOut('hyphen', formatMac(bytes, 'hyphen'));
+      setOut('dot', formatMac(bytes, 'dot'));
+      setOut('plain', formatMac(bytes, 'plain'));
+      setOut('eui64', formatEui64(toModifiedEui64(bytes)));
+      setOut('linklocal', linkLocalFromMac(bytes));
+      $('[data-mac-keypad-note]').textContent =
+        `Oktet ${selected + 1} terpilih — ketik 2 digit hex untuk mengisinya, lalu pilihan maju ke oktet berikutnya.`;
+    }
+
+    function currentGenMode(): MacGenMode {
+      if (mode === 'oui') return { kind: 'oui', prefix: parseOuiPrefix($<HTMLInputElement>('[data-mac-oui-in]').value) };
+      return { kind: mode };
+    }
+
+    function doGenerate(animate: boolean) {
+      let genMode: MacGenMode;
+      const ouiMsg = $('[data-mac-oui-msg]');
+      try {
+        genMode = currentGenMode();
+        ouiMsg.hidden = true;
+      } catch (e) {
+        ouiMsg.hidden = false;
+        ouiMsg.textContent = e instanceof MacParseError ? e.message : 'Prefix OUI tidak sah.';
+        return;
+      }
+      const final = generateMac(rng, genMode);
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.clearInterval(rollTimer);
+      if (!animate || reduced) {
+        bytes = final;
+        pending = null;
+        render();
+        return;
+      }
+      // Animasi bergulir: ubin menampilkan oktet acak sesaat, lalu
+      // berhenti pada hasil akhir. Angka gulir hanya kosmetik —
+      // hasil akhir tetap dari generateMac (WebCrypto).
+      let frames = 0;
+      rollTimer = window.setInterval(() => {
+        frames++;
+        const scratch = new Uint8Array(6);
+        rng(scratch);
+        root.querySelectorAll<HTMLElement>('[data-mac-tile-val]').forEach((el, i) => {
+          el.textContent = scratch[i].toString(16).toUpperCase().padStart(2, '0');
+        });
+        if (frames >= 9) {
+          window.clearInterval(rollTimer);
+          bytes = final;
+          pending = null;
+          render();
+        }
+      }, 45);
+    }
+
+    function doBatch() {
+      let genMode: MacGenMode;
+      const ouiMsg = $('[data-mac-oui-msg]');
+      try {
+        genMode = currentGenMode();
+        ouiMsg.hidden = true;
+      } catch (e) {
+        ouiMsg.hidden = false;
+        ouiMsg.textContent = e instanceof MacParseError ? e.message : 'Prefix OUI tidak sah.';
+        return;
+      }
+      const list: string[] = [];
+      for (let i = 0; i < batchCount; i++) list.push(formatMac(generateMac(rng, genMode), 'colon'));
+      const wrap = $('[data-mac-batch-wrap]');
+      wrap.hidden = false;
+      $('[data-mac-batch]').innerHTML = list.map((m) =>
+        `<button type="button" class="mac-batch-item" data-mac-batch-item="${m}">${m}</button>`).join('');
+    }
+
+    function copyText(text: string, btn: HTMLButtonElement) {
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => {
+        const old = btn.textContent;
+        btn.textContent = 'Tersalin';
+        setTimeout(() => { btn.textContent = old; }, 1200);
+      });
+    }
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const tile = t.closest<HTMLButtonElement>('[data-mac-tile]');
+      if (tile) { selected = Number(tile.dataset.macTile); pending = null; render(); return; }
+      const bit = t.closest<HTMLButtonElement>('[data-mac-bit]');
+      if (bit) {
+        const pos = Number(bit.dataset.macBit);
+        bytes = Uint8Array.from(bytes);
+        bytes[0] ^= (1 << pos);
+        pending = null;
+        render();
+        return;
+      }
+      const modeBtn = t.closest<HTMLButtonElement>('[data-mac-mode]');
+      if (modeBtn) {
+        mode = modeBtn.dataset.macMode as MacGenMode['kind'];
+        root.querySelectorAll('[data-mac-mode]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === modeBtn)));
+        $('[data-mac-oui-row]').hidden = mode !== 'oui';
+        $('[data-mac-pure-warn]').hidden = mode !== 'pure';
+        $('[data-mac-mode-note]').textContent = MODE_NOTES[mode];
+        return;
+      }
+      const countBtn = t.closest<HTMLButtonElement>('[data-mac-count]');
+      if (countBtn) {
+        batchCount = Number(countBtn.dataset.macCount);
+        root.querySelectorAll('[data-mac-count]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === countBtn)));
+        return;
+      }
+      if (t.closest('[data-mac-generate]')) { doGenerate(true); return; }
+      if (t.closest('[data-mac-batch-generate]')) { doBatch(); return; }
+      const batchItem = t.closest<HTMLButtonElement>('[data-mac-batch-item]');
+      if (batchItem) {
+        try { bytes = parseMac(batchItem.dataset.macBatchItem!); pending = null; render(); } catch { /* item dari generator sendiri */ }
+        return;
+      }
+      if (t.closest('[data-mac-copy-all]')) {
+        const items = Array.from(root.querySelectorAll('[data-mac-batch-item]')).map((el) => el.textContent ?? '');
+        copyText(items.join('\n'), t.closest('[data-mac-copy-all]') as HTMLButtonElement);
+        return;
+      }
+      const key = t.closest<HTMLButtonElement>('[data-mac-key]');
+      if (key) {
+        const k = key.dataset.macKey!;
+        if (k === 'back') {
+          if (pending !== null) pending = null;
+          else if (selected > 0) selected--;
+        } else if (k === 'clear') {
+          bytes = Uint8Array.from(bytes);
+          bytes[selected] = 0;
+          pending = null;
+        } else {
+          const d = parseInt(k, 16);
+          bytes = Uint8Array.from(bytes);
+          if (pending === null) {
+            bytes[selected] = (d << 4) | (bytes[selected] & 0x0f);
+            pending = k;
+          } else {
+            bytes[selected] = (parseInt(pending, 16) << 4) | d;
+            pending = null;
+            if (selected < 5) selected++;
+          }
+        }
+        render();
+        return;
+      }
+      if (t.closest('[data-mac-conv-apply]')) {
+        const input = $<HTMLInputElement>('[data-mac-conv-in]');
+        const msg = $('[data-mac-conv-msg]');
+        try {
+          bytes = parseMac(input.value);
+          pending = null;
+          msg.hidden = true;
+          render();
+        } catch (e) {
+          msg.hidden = false;
+          msg.textContent = e instanceof MacParseError ? e.message : 'Alamat tidak dapat diurai.';
+        }
+        return;
+      }
+      const copyBtn = t.closest<HTMLButtonElement>('[data-mac-copy]');
+      if (copyBtn) {
+        const keyName = copyBtn.dataset.macCopy!;
+        const val = keyName === 'colon'
+          ? formatMac(bytes, 'colon')
+          : root.querySelector<HTMLElement>(`[data-mac-out="${keyName}"]`)?.textContent ?? '';
+        copyText(val, copyBtn);
+      }
+    });
+
+    $<HTMLInputElement>('[data-mac-conv-in]').addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); $('[data-mac-conv-apply]').click(); }
+    });
+
+    $('[data-mac-mode-note]').textContent = MODE_NOTES.local;
+    render();
+  }
+
+  initMac();
+  document.addEventListener('astro:page-load', initMac);
+</script>

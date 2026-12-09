@@ -1,0 +1,388 @@
+---
+// #118 HTTP Status Code & Header Reference Lookup (NET-4).
+// Referensi STATIS dari dataset beku src/data/http-reference.json
+// (snapshot registry IANA, delta 08-09): tool ini TIDAK menerima URL
+// dan TIDAK fetch apa pun (Jebakan 19). "Mesin status" + rel kelas +
+// perbandingan kode terkait + penjelajah header terkurasi.
+import datasetJson from '../../data/http-reference.json';
+import { STATUS_CLASSES, RELATED_GROUPS, type HttpReferenceData } from '../../lib/devops-pipeline/http-reference.ts';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const data = datasetJson as unknown as HttpReferenceData;
+const byClass = STATUS_CLASSES.map((c) => ({
+  ...c,
+  entries: data.statusCodes.filter((e) => Math.floor(e.code / 100) === c.digit),
+}));
+const def = data.statusCodes.find((e) => e.code === 404)!;
+const KIND_LABEL: Record<string, string> = {
+  standard: 'Kode terdaftar',
+  unused: 'Dicadangkan — (Unused)',
+  temporary: 'Registrasi sementara (provisional)',
+  obsoleted: 'Obsolete (usang)',
+};
+const STATUS_ID: Record<string, string> = {
+  permanent: 'Permanen',
+  provisional: 'Provisional',
+  deprecated: 'Deprecated',
+  obsoleted: 'Obsoleted',
+};
+const DIR_ID: Record<string, string> = { request: 'Permintaan', response: 'Respons', both: 'Keduanya' };
+const groupLabel = (g: number[]) => g.join(' ↔ ');
+---
+
+<div data-file-tool="http-status-reference">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <section aria-label="Mesin status">
+        <label class="net-ipfield-label" for="hs-input">Tempel baris status atau ketik kode — kelasnya menyala, kartunya terbuka</label>
+        <div class="hs-input-row">
+          <input type="text" id="hs-input" class="net-ipfield-input hs-input" data-hs-input
+            placeholder="HTTP/1.1 404 Not Found" autocomplete="off" spellcheck="false" inputmode="text" />
+          <div class="hs-stepper" role="group" aria-label="Geser kode">
+            <button type="button" class="net-step-btn" data-hs-step="-1" aria-label="Kode sebelumnya">−</button>
+            <button type="button" class="net-step-btn" data-hs-step="1" aria-label="Kode berikutnya">+</button>
+          </div>
+        </div>
+        <p class="gg-hint" data-hs-hint>Dial berjalan 100–599. Kode yang tidak terdaftar dijelaskan menurut kelasnya (pola x00, RFC 9110) — tidak dikarang.</p>
+        <div class="hs-rails" role="group" aria-label="Rel kelas status">
+          {STATUS_CLASSES.map((c) => (
+            <button type="button" class={`hs-rail hs-cls-${c.digit}`} data-hs-rail={c.digit} aria-pressed="false">
+              <span class="hs-rail-label">{c.label}</span>
+              <span class="hs-rail-title">{c.title}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section aria-label="Jelajahi kode per kelas">
+        <span class="gg-group-label">Jelajahi per kelas — ketuk kode untuk detailnya</span>
+        {byClass.map((c) => (
+          <div class="hs-class-block" data-hs-class-block={c.digit}>
+            <h3 class={`hs-class-head hs-cls-${c.digit}`}><span>{c.label} · {c.title}</span><span class="hs-class-count">{c.entries.length} kode</span></h3>
+            <p class="gg-note">{c.desc}</p>
+            <div class="hs-rows">
+              {c.entries.map((e) => (
+                <button type="button" class="hs-row" data-hs-code={e.code} aria-pressed={e.code === 404 ? 'true' : 'false'}>
+                  <span class="hs-row-code">{e.code}</span>
+                  <span class="hs-row-name">{e.name}{e.kind !== 'standard' && <span class="hs-kind">{KIND_LABEL[e.kind]}</span>}</span>
+                  <span class="hs-row-ref">{e.reference}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section aria-label="Bandingkan kode terkait">
+        <span class="gg-group-label">Bandingkan kode yang sering tertukar</span>
+        <div class="hs-compare-chips" role="group" aria-label="Kelompok perbandingan">
+          {RELATED_GROUPS.map((g, i) => (
+            <button type="button" class="hs-chip" data-hs-compare={g.join(',')} aria-pressed={i === 0 ? 'true' : 'false'}>{groupLabel(g)}</button>
+          ))}
+        </div>
+        <div class="hs-compare" data-hs-compare-box></div>
+      </section>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Detail kode status">
+        <div data-hs-detail>
+          <div class="hs-detail-head">
+            <span class="hs-detail-code" data-hs-d-code>{def.code}</span>
+            <div class="hs-detail-titles">
+              <h3 class="hs-detail-name" data-hs-d-name>{def.name}</h3>
+              <p class="hs-detail-ref" data-hs-d-ref>{def.reference}</p>
+            </div>
+          </div>
+          <div class="hs-badges" data-hs-d-badges></div>
+          <p class="hs-detail-summary" data-hs-d-summary>{def.summary}</p>
+          <p class="hs-detail-usage" data-hs-d-usage>{def.usage}</p>
+          <p class="hs-detail-note" data-hs-d-note hidden></p>
+          <code class="hs-detail-example" data-hs-d-example>HTTP/1.1 {def.code} {def.name}</code>
+          <div class="hs-detail-related" data-hs-d-related></div>
+        </div>
+        <div data-hs-unknown hidden>
+          <div class="hs-detail-head">
+            <span class="hs-detail-code" data-hs-u-code></span>
+            <div class="hs-detail-titles">
+              <h3 class="hs-detail-name">Tidak terdaftar di IANA</h3>
+              <p class="hs-detail-ref">Pola kelas x00 · RFC 9110</p>
+            </div>
+          </div>
+          <p class="hs-detail-summary" data-hs-u-text></p>
+        </div>
+      </BottomSheet>
+
+      <div class="gg-group">
+        <span class="gg-group-label">Asal data — dibekukan, bukan live</span>
+        <p class="gg-note">
+          Dataset tool ini dibekukan dari <strong>IANA HTTP Status Code Registry</strong> (snapshot {data.meta.sources[0].registryUpdated})
+          dan <strong>IANA HTTP Field Name Registry</strong> (snapshot {data.meta.sources[1].registryUpdated}), diambil {data.meta.retrieved}:
+          {' '}{data.meta.statusEntries} kode status dan {data.meta.fieldEntries} field. Penjelasan pedagogis penuh ditulis untuk
+          {' '}{data.meta.curatedFields} field terkurasi dari RFC-nya — tool ini <strong>tidak</strong> mengklaim menjelaskan semua header.
+        </p>
+        <p class="gg-note">
+          Kode <strong>104</strong> dicek ulang saat pembekuan: registrasinya bersifat <em>sementara</em> dan baru diperpanjang sampai 13 November 2027
+          (draf resumable upload) — ia ditampilkan berlabel sementara, bukan sebagai kode stabil.
+        </p>
+        <p class="gg-note">
+          Ini referensi statis: tool ini <strong>tidak menerima URL dan tidak memeriksa situs apa pun</strong>. Untuk menilai blok header
+          yang kamu tempel sendiri, gunakan <a href="/tools/headers-audit/">Audit Header Keamanan HTTP</a>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <section class="hs-fields" aria-label="Penjelajah header HTTP">
+    <h2 class="hs-fields-title">Penjelajah Header HTTP</h2>
+    <p class="gg-note">Semua {data.meta.fieldEntries} field dari registry IANA dengan status registrasinya; {data.meta.curatedFields} field umum dijelaskan penuh (arah, contoh, jebakan). Field yang tidak terdaftar di registry <strong>tidak</strong> otomatis tidak valid — contohnya <code>X-Forwarded-For</code> yang nyata dan luas dipakai tetapi tidak tercatat di IANA; pengganti terstandarnya adalah <code>Forwarded</code> (RFC 7239).</p>
+    <div class="hs-fields-bar">
+      <input type="search" class="net-ipfield-input hs-fields-search" data-hf-search placeholder="Cari header — nama atau fungsi, mis. cookie, cache, autentikasi" aria-label="Cari header" autocomplete="off" spellcheck="false" />
+      <div class="hs-chip-row" role="group" aria-label="Filter arah">
+        <button type="button" class="hs-chip" data-hf-dir="all" aria-pressed="true">Semua arah</button>
+        <button type="button" class="hs-chip" data-hf-dir="request" aria-pressed="false">Permintaan</button>
+        <button type="button" class="hs-chip" data-hf-dir="response" aria-pressed="false">Respons</button>
+        <button type="button" class="hs-chip" data-hf-dir="both" aria-pressed="false">Keduanya</button>
+      </div>
+      <div class="hs-chip-row" role="group" aria-label="Filter status registry">
+        <button type="button" class="hs-chip" data-hf-status="all" aria-pressed="true">Semua status</button>
+        <button type="button" class="hs-chip" data-hf-status="permanent" aria-pressed="false">Permanen</button>
+        <button type="button" class="hs-chip" data-hf-status="provisional" aria-pressed="false">Provisional</button>
+        <button type="button" class="hs-chip" data-hf-status="deprecated" aria-pressed="false">Deprecated</button>
+        <button type="button" class="hs-chip" data-hf-status="obsoleted" aria-pressed="false">Obsoleted</button>
+        <button type="button" class="hs-chip hs-chip-toggle" data-hf-curated aria-pressed="false">Hanya yang dijelaskan penuh</button>
+      </div>
+      <p class="hs-fields-count" data-hf-count role="status"></p>
+    </div>
+    <div class="hs-field-list">
+      {data.fields.map((f) => (
+        <div class="hs-field" data-hf-row
+          data-name={f.name.toLowerCase()}
+          data-status={f.status}
+          data-dir={f.curated?.direction ?? ''}
+          data-curated={f.curated ? '1' : ''}
+          data-search={`${f.name.toLowerCase()} ${f.curated?.summary.toLowerCase() ?? ''} ${f.reference.toLowerCase()}`}>
+          <button type="button" class="hs-field-head" data-hf-head aria-expanded="false">
+            <span class="hs-field-name">{f.name}</span>
+            <span class={`hs-fstatus hs-fstatus-${f.status}`}>{STATUS_ID[f.status]}</span>
+            {f.curated && <span class="hs-field-dir">{DIR_ID[f.curated.direction]}</span>}
+            <span class="hs-field-ref">{f.reference}</span>
+          </button>
+          <div class="hs-field-detail" data-hf-detail hidden>
+            {f.curated ? (
+              <>
+                <p class="hs-field-summary">{f.curated.summary}</p>
+                <code class="hs-field-example">{f.curated.example}</code>
+                <p class="hs-field-pitfall"><strong>Jebakan:</strong> {f.curated.pitfall}</p>
+              </>
+            ) : (
+              <p class="hs-field-summary">Field ini tercatat di registry IANA berstatus <strong>{STATUS_ID[f.status]}</strong> dengan referensi {f.reference}. Penjelasan pedagogis penuh belum tersedia untuk field ini — dataset tool ini menjelaskan {data.meta.curatedFields} field terkurasi dan tidak mengklaim menjelaskan semua header.</p>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  </section>
+</div>
+
+<script>
+  import dataset from '../../data/http-reference.json';
+  import {
+    findStatus, parseStatusInput, unknownCodeInfo, relatedGroup, statusClassDigit,
+    RELATED_GROUPS, type HttpReferenceData,
+  } from '../../lib/devops-pipeline/http-reference.ts';
+
+  const data = dataset as unknown as HttpReferenceData;
+  const KIND_LABEL: Record<string, string> = {
+    standard: 'Kode terdaftar',
+    unused: 'Dicadangkan — (Unused)',
+    temporary: 'Registrasi sementara (provisional)',
+    obsoleted: 'Obsolete (usang)',
+  };
+
+  function initHttpRef() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="http-status-reference"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    let current = 404;
+
+    function openSheetOnMobile() {
+      if (!window.matchMedia('(max-width: 860px)').matches) return;
+      const wrap = root.querySelector<HTMLElement>('[data-sheet]');
+      if (wrap && wrap.dataset.open !== '1') {
+        wrap.querySelector<HTMLButtonElement>('[data-sheet-toggle]')?.click();
+      }
+    }
+
+    function renderDetail(code: number) {
+      const entry = findStatus(data, code);
+      const detail = $('[data-hs-detail]');
+      const unknown = $('[data-hs-unknown]');
+      // Rel kelas menyala mengikuti kelas kode terpilih.
+      $$('[data-hs-rail]').forEach((r) =>
+        r.setAttribute('aria-pressed', String(Number(r.dataset.hsRail) === statusClassDigit(code))));
+      $$('[data-hs-code]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(Number(b.dataset.hsCode) === code)));
+      if (!entry) {
+        const info = unknownCodeInfo(code);
+        detail.hidden = true;
+        unknown.hidden = false;
+        $('[data-hs-u-code]').textContent = String(code);
+        $('[data-hs-u-text]').textContent = info?.explanation ?? '';
+        return;
+      }
+      unknown.hidden = true;
+      detail.hidden = false;
+      $('[data-hs-d-code]').textContent = String(entry.code);
+      $('[data-hs-d-code]').className = `hs-detail-code hs-cls-text-${statusClassDigit(code)}`;
+      $('[data-hs-d-name]').textContent = entry.name;
+      $('[data-hs-d-ref]').textContent = entry.reference;
+      const badges: string[] = [
+        KIND_LABEL[entry.kind],
+        `${statusClassDigit(code)}xx`,
+      ];
+      if (entry.cacheableByDefault) badges.push('Boleh di-cache secara default (RFC 9111)');
+      if (entry.alias) badges.push(entry.alias);
+      $('[data-hs-d-badges]').innerHTML = badges
+        .map((b) => `<span class="net-badge">${b}</span>`).join('');
+      $('[data-hs-d-summary]').textContent = entry.summary;
+      $('[data-hs-d-usage]').textContent = entry.usage;
+      const note = $('[data-hs-d-note]');
+      if (entry.registryNote) {
+        note.hidden = false;
+        note.textContent = `Catatan registry: ${entry.registryNote}.`;
+      } else note.hidden = true;
+      const example = $('[data-hs-d-example]');
+      if (entry.kind === 'standard' || entry.kind === 'temporary') {
+        example.hidden = false;
+        example.textContent = `HTTP/1.1 ${entry.code} ${entry.name}`;
+      } else example.hidden = true;
+      const rel = relatedGroup(data, code);
+      $('[data-hs-d-related]').innerHTML = rel.length
+        ? `<span class="hs-related-label">Sering tertukar dengan:</span> ` + rel
+          .filter((e) => e.code !== code)
+          .map((e) => `<button type="button" class="hs-chip" data-hs-jump="${e.code}">${e.code} ${e.name}</button>`)
+          .join('')
+        : '';
+    }
+
+    function select(code: number, openSheet = true) {
+      current = Math.min(599, Math.max(100, code));
+      renderDetail(current);
+      if (openSheet) openSheetOnMobile();
+    }
+
+    function renderCompare(codes: number[]) {
+      const box = $('[data-hs-compare-box]');
+      box.innerHTML = codes.map((c) => {
+        const e = findStatus(data, c);
+        if (!e) return '';
+        return `<button type="button" class="hs-compare-card" data-hs-jump="${e.code}">
+          <span class="hs-compare-code hs-cls-text-${statusClassDigit(e.code)}">${e.code}</span>
+          <span class="hs-compare-name">${e.name}</span>
+          <span class="hs-compare-summary">${e.summary}</span>
+          <span class="hs-compare-ref">${e.reference}</span>
+        </button>`;
+      }).join('');
+    }
+
+    const input = $<HTMLInputElement>('[data-hs-input]');
+    input.addEventListener('input', () => {
+      const code = parseStatusInput(input.value);
+      const hint = $('[data-hs-hint]');
+      if (code === null) {
+        hint.textContent = input.value.trim()
+          ? 'Format tidak dikenali — tempel baris seperti "HTTP/1.1 404 Not Found" atau ketik kode 100–599.'
+          : 'Dial berjalan 100–599. Kode yang tidak terdaftar dijelaskan menurut kelasnya (pola x00, RFC 9110) — tidak dikarang.';
+        return;
+      }
+      hint.textContent = 'Dial berjalan 100–599. Kode yang tidak terdaftar dijelaskan menurut kelasnya (pola x00, RFC 9110) — tidak dikarang.';
+      select(code, false);
+    });
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const step = t.closest<HTMLButtonElement>('[data-hs-step]');
+      if (step) { select(current + Number(step.dataset.hsStep)); return; }
+      const rail = t.closest<HTMLButtonElement>('[data-hs-rail]');
+      if (rail) {
+        const digit = Number(rail.dataset.hsRail);
+        const first = data.statusCodes.find((e) => statusClassDigit(e.code) === digit);
+        if (first) select(first.code);
+        root.querySelector(`[data-hs-class-block="${digit}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      const row = t.closest<HTMLButtonElement>('[data-hs-code]');
+      if (row) { select(Number(row.dataset.hsCode)); return; }
+      const jump = t.closest<HTMLButtonElement>('[data-hs-jump]');
+      if (jump) { select(Number(jump.dataset.hsJump)); return; }
+      const cmp = t.closest<HTMLButtonElement>('[data-hs-compare]');
+      if (cmp) {
+        $$('[data-hs-compare]').forEach((b) => b.setAttribute('aria-pressed', String(b === cmp)));
+        renderCompare(cmp.dataset.hsCompare!.split(',').map(Number));
+        return;
+      }
+      // Penjelajah header: akordeon satu terbuka.
+      const head = t.closest<HTMLButtonElement>('[data-hf-head]');
+      if (head) {
+        const wrap = head.closest<HTMLElement>('[data-hf-row]')!;
+        const detail = wrap.querySelector<HTMLElement>('[data-hf-detail]')!;
+        const willOpen = detail.hidden;
+        $$('[data-hf-detail]').forEach((d) => { d.hidden = true; });
+        $$('[data-hf-head]').forEach((h) => h.setAttribute('aria-expanded', 'false'));
+        detail.hidden = !willOpen;
+        head.setAttribute('aria-expanded', String(willOpen));
+      }
+    });
+
+    // Filter header (pencarian + arah + status + kurasi).
+    const searchInput = $<HTMLInputElement>('[data-hf-search]');
+    let dirFilter = 'all';
+    let statusFilter = 'all';
+    let curatedOnly = false;
+    function applyFieldFilter() {
+      const q = searchInput.value.trim().toLowerCase();
+      let shown = 0;
+      $$('[data-hf-row]').forEach((row) => {
+        const okStatus = statusFilter === 'all' || row.dataset.status === statusFilter;
+        const okCurated = !curatedOnly || row.dataset.curated === '1';
+        const okDir = dirFilter === 'all'
+          || (row.dataset.curated === '1' && (dirFilter === 'both'
+            ? row.dataset.dir === 'both'
+            : row.dataset.dir === dirFilter || row.dataset.dir === 'both'));
+        const okQuery = !q || (row.dataset.search ?? '').includes(q);
+        const show = okStatus && okCurated && okDir && okQuery;
+        row.hidden = !show;
+        if (show) shown++;
+      });
+      $('[data-hf-count]').textContent = `Menampilkan ${shown} dari ${data.fields.length} field registry.`;
+    }
+    searchInput.addEventListener('input', applyFieldFilter);
+    $$('[data-hf-dir]').forEach((b) => b.addEventListener('click', () => {
+      dirFilter = b.dataset.hfDir!;
+      $$('[data-hf-dir]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      applyFieldFilter();
+    }));
+    $$('[data-hf-status]').forEach((b) => b.addEventListener('click', () => {
+      statusFilter = b.dataset.hfStatus!;
+      $$('[data-hf-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      applyFieldFilter();
+    }));
+    $('[data-hf-curated]').addEventListener('click', (ev) => {
+      curatedOnly = !curatedOnly;
+      (ev.currentTarget as HTMLButtonElement).setAttribute('aria-pressed', String(curatedOnly));
+      applyFieldFilter();
+    });
+
+    renderCompare(RELATED_GROUPS[0]);
+    select(404, false);
+    applyFieldFilter();
+  }
+
+  initHttpRef();
+  document.addEventListener('astro:page-load', initHttpRef);
+</script>

@@ -1,0 +1,223 @@
+---
+// #123 .gitignore Generator (NET-6). Merakit berkas dari subset beku
+// github/gitignore (CC0-1.0, delta 08-12) via devops-pipeline/
+// gitignore.ts. Aturan gabung last-match-wins dihormati mesin
+// perakit: dedupe hanya membuang non-negasi persis; negasi tidak
+// pernah dibuang (Jebakan 15). UI selalu melabeli "subset
+// terkurasi" + atribusi CC0-1.0 — dilarang klaim semua template.
+import BottomSheet from '../design/BottomSheet.astro';
+import datasetJson from '../../data/gitignore-templates.json';
+import type { GitignoreDataset } from '../../lib/devops-pipeline/gitignore.ts';
+
+const dataset = datasetJson as GitignoreDataset;
+const categories = [...new Set(dataset.templates.map((t) => t.category))];
+const commitShort = dataset.meta.commit.slice(0, 7);
+---
+
+<div data-file-tool="gitignore-generator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <section aria-label="Pratinjau .gitignore">
+        <span class="gg-group-label">Pratinjau — dapat disunting langsung</span>
+        <textarea class="net-ipfield-input gi-preview" data-gi-preview rows="16" autocomplete="off" spellcheck="false"
+          placeholder="Pilih template di panel untuk mulai merakit .gitignore…"></textarea>
+        <p class="gg-hint" data-gi-section-note hidden></p>
+        <div class="gi-stats" data-gi-stats>
+          <span data-gi-count>0 pola</span>
+          <span data-gi-dup></span>
+        </div>
+      </section>
+
+      <div class="gi-stickybar">
+        <button type="button" class="btn btn-primary" data-gi-download>Unduh .gitignore</button>
+        <button type="button" class="btn btn-ghost" data-gi-copy>Salin</button>
+      </div>
+
+      <p class="gg-note gi-env-warn"><strong>Penting:</strong> menambahkan pola <code>.env</code> (atau pola apa pun) ke .gitignore <strong>tidak</strong> membuat berkas yang sudah ter-track menjadi untracked. Berkas yang sudah masuk riwayat Git tetap terlacak sampai kamu menjalankan <code>git rm --cached</code>.</p>
+      <p class="gg-note">Dataset: <strong>subset terkurasi</strong> {dataset.meta.subsetCount} dari {dataset.meta.treeCount} template di <a href={dataset.meta.source} rel="noopener">github/gitignore</a> (lisensi <strong>CC0-1.0</strong>), commit <code>{commitShort}</code>, dibekukan {dataset.meta.frozenAt}. Ini bukan semua template resmi — template di luar subset memang tidak tersedia di sini.</p>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Template, rak pilihan & pola kustom">
+        <div class="gg-group">
+          <span class="gg-group-label">Cari template</span>
+          <input type="search" class="net-ipfield-input" data-gi-search placeholder="Cari: node, python, macOS…" aria-label="Cari template" />
+        </div>
+        {categories.map((cat) => (
+          <div class="gg-group" data-gi-catgroup={cat}>
+            <span class="gg-group-label">{cat}</span>
+            <div class="gi-cards">
+              {dataset.templates.filter((t) => t.category === cat).map((t) => (
+                <button type="button" class="gi-card" data-gi-card={t.id} data-gi-name={t.name.toLowerCase()} aria-pressed="false">
+                  <span class="gi-card-name">{t.name}</span>
+                  <span class="gi-card-src">{t.sourcePath}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div class="gg-group">
+          <span class="gg-group-label">Rak pilihan — urutan menentukan hasil (last-match-wins)</span>
+          <div class="gi-shelf" data-gi-shelf>
+            <p class="gg-note">Belum ada template dipilih. Ketuk kartu template untuk menambahkannya ke rak.</p>
+          </div>
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Pola kustom (satu per baris)</span>
+          <textarea class="net-ipfield-input" data-gi-custom rows="4" autocomplete="off" spellcheck="false"
+            placeholder={'dist/\n.env\n!important.log'} aria-label="Pola kustom"></textarea>
+          <div class="gi-extra-row">
+            <button type="button" class="btn btn-ghost gi-extra" data-gi-add-env>+ .env</button>
+            <button type="button" class="btn btn-ghost gi-extra" data-gi-add-dsstore>+ .DS_Store</button>
+          </div>
+          <p class="gg-hint" data-gi-custom-note>Baris diawali <code>!</code> adalah negasi (pengecualian); berakhiran <code>/</code> hanya direktori; diawali <code>/</code> berjangkar ke folder ini.</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    composeGitignore, explainPattern, type GitignoreDataset, type GitignoreComposition,
+  } from '../../lib/devops-pipeline/gitignore.ts';
+  import datasetJson from '../../data/gitignore-templates.json';
+
+  const dataset = datasetJson as unknown as GitignoreDataset;
+
+  function initGi() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="gitignore-generator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const preview = $<HTMLTextAreaElement>('[data-gi-preview]');
+    const custom = $<HTMLTextAreaElement>('[data-gi-custom]');
+    const shelf = $('[data-gi-shelf]');
+    const sectionNote = $('[data-gi-section-note]');
+    let selected: string[] = ['node'];
+    let composition: GitignoreComposition | null = null;
+
+    function recompose() {
+      composition = composeGitignore(dataset, selected, custom.value);
+      preview.value = composition.text;
+      $('[data-gi-count]').textContent = `${composition.patternCount} pola`;
+      $('[data-gi-dup]').textContent = composition.duplicatesRemoved.length
+        ? `${composition.duplicatesRemoved.length} baris duplikat (non-negasi) dibuang: ${composition.duplicatesRemoved.join(', ')}`
+        : '';
+      root.querySelectorAll<HTMLElement>('[data-gi-card]').forEach((card) => {
+        card.setAttribute('aria-pressed', String(selected.includes(card.dataset.giCard!)));
+      });
+      renderShelf();
+    }
+
+    function renderShelf() {
+      shelf.replaceChildren();
+      if (!selected.length) {
+        const p = document.createElement('p');
+        p.className = 'gg-note';
+        p.textContent = 'Belum ada template dipilih. Ketuk kartu template untuk menambahkannya ke rak.';
+        shelf.appendChild(p);
+        return;
+      }
+      selected.forEach((id, idx) => {
+        const tpl = dataset.templates.find((t) => t.id === id)!;
+        const row = document.createElement('div');
+        row.className = 'gi-shelf-row';
+        const label = document.createElement('button');
+        label.type = 'button';
+        label.className = 'gi-shelf-name';
+        label.textContent = `${idx + 1}. ${tpl.name}`;
+        label.title = 'Ketuk untuk menyorot bagiannya di pratinjau';
+        label.addEventListener('click', () => highlightSection(id));
+        const up = document.createElement('button');
+        up.type = 'button'; up.className = 'gi-shelf-btn'; up.textContent = '↑'; up.setAttribute('aria-label', `Naikkan ${tpl.name}`);
+        up.disabled = idx === 0;
+        up.addEventListener('click', () => { [selected[idx - 1], selected[idx]] = [selected[idx], selected[idx - 1]]; recompose(); });
+        const down = document.createElement('button');
+        down.type = 'button'; down.className = 'gi-shelf-btn'; down.textContent = '↓'; down.setAttribute('aria-label', `Turunkan ${tpl.name}`);
+        down.disabled = idx === selected.length - 1;
+        down.addEventListener('click', () => { [selected[idx + 1], selected[idx]] = [selected[idx], selected[idx + 1]]; recompose(); });
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'gi-shelf-btn'; del.textContent = '✕'; del.setAttribute('aria-label', `Hapus ${tpl.name} dari pilihan`);
+        del.addEventListener('click', () => { selected = selected.filter((s) => s !== id); recompose(); });
+        row.append(label, up, down, del);
+        shelf.appendChild(row);
+      });
+    }
+
+    function highlightSection(id: string) {
+      if (!composition) return;
+      const sec = composition.sections.find((s) => s.id === id);
+      if (!sec) return;
+      const lines = preview.value.split('\n');
+      const start = lines.slice(0, sec.startLine - 1).join('\n').length + (sec.startLine > 1 ? 1 : 0);
+      const end = lines.slice(0, sec.endLine).join('\n').length;
+      preview.focus();
+      preview.setSelectionRange(start, end);
+      const lineHeight = parseFloat(getComputedStyle(preview).lineHeight) || 20;
+      preview.scrollTop = Math.max(0, (sec.startLine - 3) * lineHeight);
+      sectionNote.hidden = false;
+      sectionNote.textContent = `Bagian "${sec.name}" disorot (baris ${sec.startLine}–${sec.endLine}${sec.sourcePath ? `, sumber ${sec.sourcePath}` : ''}).`;
+    }
+
+    let customTimer: number | undefined;
+    custom.addEventListener('input', () => {
+      window.clearTimeout(customTimer);
+      customTimer = window.setTimeout(() => {
+        recompose();
+        const lastLine = custom.value.split('\n').map((l) => l.trim()).filter(Boolean).pop();
+        if (lastLine) {
+          const ex = explainPattern(lastLine);
+          $('[data-gi-custom-note]').textContent = `"${lastLine}": ${ex.note}`;
+        }
+      }, 200);
+    });
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const card = t.closest<HTMLElement>('[data-gi-card]');
+      if (card) {
+        const id = card.dataset.giCard!;
+        selected = selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id];
+        recompose();
+        return;
+      }
+      if (t.closest('[data-gi-add-env]')) { custom.value = (custom.value.replace(/\n*$/, '') + '\n.env\n').replace(/^\n/, ''); recompose(); return; }
+      if (t.closest('[data-gi-add-dsstore]')) { custom.value = (custom.value.replace(/\n*$/, '') + '\n.DS_Store\n').replace(/^\n/, ''); recompose(); return; }
+      if (t.closest('[data-gi-download]')) {
+        const blob = new Blob([preview.value], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = '.gitignore';
+        document.body.appendChild(a); a.click(); a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+        return;
+      }
+      if (t.closest('[data-gi-copy]')) {
+        const btn = t.closest<HTMLButtonElement>('[data-gi-copy]')!;
+        navigator.clipboard.writeText(preview.value).then(() => {
+          const old = btn.textContent; btn.textContent = 'Tersalin ✓';
+          window.setTimeout(() => { btn.textContent = old; }, 1600);
+        }).catch(() => {});
+      }
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.matches('[data-gi-search]')) {
+        const q = (t as HTMLInputElement).value.trim().toLowerCase();
+        root.querySelectorAll<HTMLElement>('[data-gi-card]').forEach((card) => {
+          card.style.display = !q || card.dataset.giName!.includes(q) ? '' : 'none';
+        });
+        root.querySelectorAll<HTMLElement>('[data-gi-catgroup]').forEach((g) => {
+          const any = [...g.querySelectorAll<HTMLElement>('[data-gi-card]')].some((c) => c.style.display !== 'none');
+          g.style.display = any ? '' : 'none';
+        });
+      }
+    });
+
+    recompose();
+  }
+
+  initGi();
+  document.addEventListener('astro:page-load', initGi);
+</script>

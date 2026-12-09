@@ -1,0 +1,392 @@
+---
+// #113 IPv4/IPv6 Subnet & CIDR Calculator (NET-1). Bit-map utama +
+// ruler prefix seret di atas mesin net-calc BigInt; parser ketat
+// delta 08-13 (penolakan berpesan, tanpa tebakan). Splitter/VLSM
+// TIDAK dibangun dan TIDAK dijanjikan (delta 08-11).
+import IpField from '../network/IpField.astro';
+import NetStepper from '../network/NetStepper.astro';
+import PrefixRuler from '../network/PrefixRuler.astro';
+import BitMap from '../network/BitMap.astro';
+import ResultStatus from '../network/ResultStatus.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
+
+const presets = [
+  { label: '192.168.1.0/24', value: '192.168.1.0/24' },
+  { label: '10.0.0.0/8', value: '10.0.0.0/8' },
+  { label: '172.16.0.0/12', value: '172.16.0.0/12' },
+  { label: '2001:db8::/64', value: '2001:db8::/64' },
+  { label: 'fe80::/10', value: 'fe80::/10' },
+  { label: '::1/128', value: '::1/128' },
+];
+
+const rows = [
+  { key: 'address', label: 'Alamat IP', fam: 'both' },
+  { key: 'expanded', label: 'Bentuk penuh', fam: 'v6' },
+  { key: 'network', label: 'Alamat network', fam: 'both' },
+  { key: 'netmask', label: 'Netmask', fam: 'both' },
+  { key: 'wildcard', label: 'Wildcard mask', fam: 'v4' },
+  { key: 'broadcast', label: 'Broadcast', fam: 'v4' },
+  { key: 'first', label: 'Host pertama', fam: 'both' },
+  { key: 'last', label: 'Host terakhir', fam: 'both' },
+  { key: 'total', label: 'Total alamat', fam: 'both' },
+  { key: 'usable', label: 'Host dapat dipakai', fam: 'v4' },
+  { key: 'binary', label: 'Representasi biner', fam: 'both' },
+  { key: 'hex', label: 'Representasi hex', fam: 'both' },
+];
+---
+<div data-file-tool="subnet-calculator">
+  <div class="gg-layout">
+    <div class="gg-stage-col">
+      <IpField name="address" label="Alamat IP (atau notasi CIDR)" value="192.168.1.0" placeholder="mis. 192.168.1.0 atau 2001:db8::/64" />
+      <ResultStatus />
+      <div class="net-headline" data-sn-headline-wrap>
+        <p class="net-headline-main" data-sn-headline>192.168.1.0/24</p>
+        <p class="net-headline-sub" data-sn-headline-sub>256 alamat · 254 host dapat dipakai</p>
+      </div>
+      <div data-sn-badges class="net-badges" aria-label="Tipe alamat"></div>
+      <PrefixRuler bits={32} value={24} />
+      <BitMap />
+      <p class="gg-hint">Seret batas pada ruler — atau ketuk bit pada bit-map IPv4 — untuk memindahkan prefix; semua hasil mengikuti seketika. Pada IPv6, ketuk grup hextet untuk membuka inspector 16 bit grup itu. Jalur presisi tanpa seret: stepper, slider, dan input angka prefix di panel kontrol.</p>
+      <div class="net-results" data-sn-results>
+        {rows.map((r) => (
+          <div class="net-row" data-sn-row={r.key} data-fam={r.fam}>
+            <span class="net-row-label">{r.label}</span>
+            <code class="net-row-value" data-sn-value={r.key}></code>
+            <button type="button" class="net-copy" data-sn-copy={r.key} aria-label={`Salin ${r.label}`}>Salin</button>
+          </div>
+        ))}
+        <p class="gg-note net-v6-note" data-sn-v6note hidden>IPv6 tidak mengenal broadcast dan tidak memakai konvensi "total − 2": alamat terakhir blok ditampilkan apa adanya sebagai alamat terakhir, dan alamat network adalah alamat anycast subnet-router.</p>
+        <p class="gg-note" data-sn-usablenote></p>
+      </div>
+    </div>
+
+    <div class="gg-controls">
+      <BottomSheet title="Prefix, contoh & catatan">
+        <div class="gg-group">
+          <NetStepper name="prefix" label="Prefix" value={24} min={0} max={32} />
+          <div data-sn-ctx="prefixslider">
+            <ThumbSlider label="Prefix (slider)" min={0} max={32} step={1} value={24} unit="" ariaLabel="Prefix (slider)" />
+          </div>
+          <p class="gg-note">Prefix sah 0–32 untuk IPv4 dan 0–128 untuk IPv6. Mengubah prefix tidak mengubah alamat — network dihitung ulang dari bit yang tersisa.</p>
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Contoh cepat</span>
+          <PresetChips label="Contoh subnet" items={presets} />
+        </div>
+        <div class="gg-group">
+          <span class="gg-group-label">Batas tool ini</span>
+          <p class="gg-note">Tool ini <strong>menghitung</strong> alamat — bukan memindai jaringan: tidak ada ping, socket, atau pemeriksaan host hidup, dan alamat yang kamu ketik tidak pernah meninggalkan browser. Bentuk input yang ambigu ditolak dengan pesan: oktet di atas 255, leading zero pada oktet IPv4 (ambiguitas oktal), dan zone ID (%eth0). IPv4 tertanam hanya diterima pada alamat IPv4-mapped/compatible (::ffff:192.0.2.1, ::192.0.2.1).</p>
+        </div>
+      </BottomSheet>
+    </div>
+  </div>
+</div>
+
+<script>
+  import {
+    parseIp, parseCidr, parsePrefix, computeSubnet, classifyIp,
+    formatIp, formatIpExpanded, formatIpBinary, formatIpHex, formatCount,
+    IpParseError, type ParsedIp, type SubnetInfo,
+  } from '../../lib/net-calc/index.ts';
+
+  function initSubnet() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="subnet-calculator"]:not([data-bound])');
+    if (!root) return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    const field = root.querySelector<HTMLElement>('[data-ip-field="address"]')!;
+    const input = field.querySelector<HTMLInputElement>('[data-ip-input]')!;
+    const msg = field.querySelector<HTMLElement>('[data-ip-msg]')!;
+    const status = $('[data-status]');
+    const statusTitle = $('[data-status-title]');
+    const statusReason = $('[data-status-reason]');
+    const ruler = $('[data-prefix-ruler]');
+    const results = $('[data-sn-results]');
+
+    let prefix = 24;
+    let family: 4 | 6 = 4;
+
+    // Sel bit IPv4 dibangun sekali (32 tombol); IPv6 memakai 16 sel
+    // tampilan per grup di dalam BitMap.
+    const bitBtns: HTMLButtonElement[] = [];
+    $$('[data-bitrow]').forEach((row) => {
+      const o = Number(row.dataset.bitrow);
+      for (let i = 0; i < 8; i++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'net-bit';
+        b.dataset.bitIdx = String(o * 8 + i);
+        b.setAttribute('aria-label', `Bit ${o * 8 + i + 1} — ketuk untuk memindahkan batas prefix`);
+        row.appendChild(b);
+        bitBtns.push(b);
+      }
+    });
+    const bitCells6: HTMLElement[][] = [];
+    $$('[data-bitrow6]').forEach((row) => {
+      const cells: HTMLElement[] = [];
+      for (let i = 0; i < 16; i++) {
+        const c = document.createElement('span');
+        c.className = 'net-bit net-bit-ro';
+        row.appendChild(c);
+        cells.push(c);
+      }
+      bitCells6[Number(row.dataset.bitrow6)] = cells;
+    });
+
+    const bitAt = (value: bigint, bits: number, idx: number) =>
+      Number((value >> BigInt(bits - 1 - idx)) & 1n);
+
+    function setStatus(state: 'ok' | 'partial' | 'error', title: string, reason: string) {
+      if (state === 'ok') { status.hidden = true; return; }
+      status.hidden = false;
+      status.dataset.state = state;
+      statusTitle.textContent = title;
+      statusReason.textContent = reason;
+    }
+
+    function syncPrefixControls() {
+      const max = family === 4 ? 32 : 128;
+      const stepperNum = root.querySelector<HTMLInputElement>('[data-net-stepper="prefix"] [data-step-num]');
+      if (stepperNum) {
+        stepperNum.max = String(max);
+        if (document.activeElement !== stepperNum) stepperNum.value = String(prefix);
+      }
+      const range = root.querySelector<HTMLInputElement>('[data-sn-ctx="prefixslider"] [data-range]');
+      const num = root.querySelector<HTMLInputElement>('[data-sn-ctx="prefixslider"] [data-num]');
+      if (range) {
+        range.max = String(max);
+        if (document.activeElement !== range) range.value = String(prefix);
+      }
+      if (num) {
+        num.max = String(max);
+        if (document.activeElement !== num) num.value = String(prefix);
+      }
+      ruler.dispatchEvent(new CustomEvent('prefix-sync', { detail: { prefix, bits: max } }));
+    }
+
+    function renderBitmap(ip: ParsedIp, info: SubnetInfo) {
+      const bits4 = $('[data-bits4]');
+      const bits6 = $('[data-bits6]');
+      bits4.hidden = ip.family !== 4;
+      bits6.hidden = ip.family !== 6;
+      if (ip.family === 4) {
+        bitBtns.forEach((b, i) => {
+          const bit = bitAt(ip.value, 32, i);
+          b.textContent = String(bit);
+          b.dataset.region = i < prefix ? 'net' : 'host';
+          b.dataset.bit = String(bit);
+          b.classList.toggle('net-bit-boundary', i === prefix - 1);
+        });
+        return;
+      }
+      for (let g = 0; g < 8; g++) {
+        const groupEl = $(`[data-hgroup="${g}"]`);
+        const groupVal = Number((ip.value >> BigInt((7 - g) * 16)) & 0xffffn);
+        groupEl.querySelector<HTMLElement>('[data-hgroup-value]')!.textContent =
+          groupVal.toString(16).padStart(4, '0');
+        const netBits = Math.min(16, Math.max(0, prefix - g * 16));
+        groupEl.querySelector<HTMLElement>('[data-hgroup-net]')!.style.width = `${(netBits / 16) * 100}%`;
+        groupEl.querySelector<HTMLElement>('[data-hgroup-host]')!.style.width = `${((16 - netBits) / 16) * 100}%`;
+        groupEl.querySelector<HTMLElement>('[data-hgroup-kind]')!.textContent =
+          netBits === 16 ? 'network' : netBits === 0 ? 'host' : `terbagi · ${netBits} net / ${16 - netBits} host`;
+        const cells = bitCells6[g];
+        for (let i = 0; i < 16; i++) {
+          const idx = g * 16 + i;
+          const bit = bitAt(ip.value, 128, idx);
+          cells[i].textContent = String(bit);
+          cells[i].dataset.region = idx < prefix ? 'net' : 'host';
+          cells[i].dataset.bit = String(bit);
+        }
+        groupEl.querySelector<HTMLElement>('[data-hgroup-range]')!.textContent =
+          `Bit global ${g * 16 + 1}–${g * 16 + 16} · ${netBits} bit network, ${16 - netBits} bit host` +
+          (info ? ` · potongan network grup ini: ${((info.network >> BigInt((7 - g) * 16)) & 0xffffn).toString(16).padStart(4, '0')}` : '');
+      }
+    }
+
+    function render() {
+      let ip: ParsedIp | null = null;
+      let cidrPrefix: number | null = null;
+      const raw = input.value;
+      try {
+        if (raw.includes('/')) {
+          const c = parseCidr(raw);
+          ip = c.ip;
+          cidrPrefix = c.prefix;
+        } else {
+          ip = parseIp(raw);
+        }
+      } catch (e) {
+        const message = e instanceof IpParseError ? e.message : 'Alamat tidak dapat diurai.';
+        msg.hidden = false;
+        msg.textContent = message;
+        input.setAttribute('aria-invalid', 'true');
+        setStatus('error', 'Input ditolak — tidak ada hasil yang ditampilkan', message);
+        results.hidden = true;
+        $('[data-sn-headline-wrap]').style.opacity = '0.35';
+        $('[data-bitmap]').style.opacity = '0.35';
+        ruler.style.opacity = '0.35';
+        return;
+      }
+      if (cidrPrefix !== null) prefix = cidrPrefix;
+      family = ip.family;
+      prefix = Math.min(family === 4 ? 32 : 128, Math.max(0, prefix));
+      const info = computeSubnet(ip, prefix);
+
+      msg.hidden = true;
+      msg.textContent = '';
+      input.removeAttribute('aria-invalid');
+      results.hidden = false;
+      $('[data-sn-headline-wrap]').style.opacity = '';
+      $('[data-bitmap]').style.opacity = '';
+      ruler.style.opacity = '';
+
+      const f = (v: bigint) => formatIp(v, ip.family);
+      const setVal = (key: string, text: string) => {
+        const el = root.querySelector<HTMLElement>(`[data-sn-value="${key}"]`);
+        if (el) el.textContent = text;
+      };
+      setVal('address', f(ip.value) + (ip.embeddedIpv4 ? ' (IPv4 tertanam)' : ''));
+      setVal('expanded', formatIpExpanded(ip.value, ip.family));
+      setVal('network', `${f(info.network)}/${prefix}`);
+      setVal('netmask', ip.family === 4 ? f(info.netmask) : `${formatIpExpanded(info.netmask, 6)} (/${prefix})`);
+      if (info.wildcard !== null) setVal('wildcard', f(info.wildcard));
+      if (info.broadcast !== null) setVal('broadcast', f(info.broadcast));
+      setVal('first', f(info.firstHost));
+      setVal('last', f(info.lastHost));
+      setVal('total', `${formatCount(info.total)} alamat (2^${info.bits - prefix})`);
+      if (info.usableHosts !== null) setVal('usable', `${formatCount(info.usableHosts)} host`);
+      setVal('binary', formatIpBinary(ip.value, ip.family));
+      setVal('hex', `0x${formatIpHex(ip.value, ip.family)}`);
+
+      $$('[data-sn-row]').forEach((row) => {
+        const fam = row.dataset.fam;
+        row.hidden = fam === 'v4' ? ip.family !== 4 : fam === 'v6' ? ip.family !== 6 : false;
+      });
+      (root.querySelector<HTMLElement>('[data-sn-v6note]')!).hidden = ip.family !== 6;
+      const usableNote = root.querySelector<HTMLElement>('[data-sn-usablenote]')!;
+      usableNote.textContent =
+        info.usableKind === 'general'
+          ? 'Konvensi "host dapat dipakai" = total − 2: alamat network dan broadcast dicadangkan.'
+          : info.usableKind === 'rfc3021'
+            ? 'Prefix /31 mengikuti RFC 3021 (tautan point-to-point): tidak ada alamat network/broadcast yang dicadangkan — kedua alamat dapat dipakai.'
+            : info.usableKind === 'host-route'
+              ? 'Prefix /32 adalah host route: tepat satu alamat, dan alamat itu sendiri yang dipakai.'
+              : '';
+
+      $('[data-sn-headline]').textContent = `${f(info.network)}/${prefix}`;
+      $('[data-sn-headline-sub]').textContent =
+        ip.family === 4 && info.usableHosts !== null
+          ? `${formatCount(info.total)} alamat · ${formatCount(info.usableHosts)} host dapat dipakai`
+          : `${formatCount(info.total)} alamat`;
+
+      const badges = $('[data-sn-badges]');
+      badges.replaceChildren(
+        ...classifyIp(ip.value, ip.family).map((c) => {
+          const s = document.createElement('span');
+          s.className = 'net-badge';
+          s.textContent = c.label;
+          s.title = c.ref;
+          return s;
+        }),
+      );
+
+      if (!info.isNetworkAddress) {
+        setStatus(
+          'partial',
+          'Alamat yang dimasukkan adalah host address',
+          `Prefix ini bukan network address — network-nya adalah ${f(info.network)}/${prefix}. Hasil di bawah adalah properti blok network tersebut.`,
+        );
+      } else {
+        setStatus('ok', '', '');
+      }
+      renderBitmap(ip, info);
+      syncPrefixControls();
+    }
+
+    input.addEventListener('input', render);
+    input.addEventListener('change', () => {
+      // Normalisasi tempelan CIDR: pisahkan prefix ke kontrolnya.
+      if (input.value.includes('/')) {
+        try {
+          const c = parseCidr(input.value);
+          input.value = formatIp(c.ip.value, c.ip.family);
+          prefix = c.prefix;
+          render();
+        } catch { /* pesan penolakan sudah tampil dari render() */ }
+      }
+    });
+
+    ruler.addEventListener('prefix-input', (ev) => {
+      prefix = (ev as CustomEvent).detail.prefix;
+      render();
+    });
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLElement;
+      if (t.closest('[data-net-stepper="prefix"]')) {
+        const num = root.querySelector<HTMLInputElement>('[data-net-stepper="prefix"] [data-step-num]');
+        const v = Number(num?.value);
+        if (num && num.value.trim() !== '' && Number.isFinite(v)) {
+          try { prefix = parsePrefix(String(v), family); render(); } catch { /* di luar rentang: stepper sudah clamp */ }
+        }
+        return;
+      }
+      if (t.closest('[data-sn-ctx="prefixslider"]')) {
+        const range = root.querySelector<HTMLInputElement>('[data-sn-ctx="prefixslider"] [data-range]');
+        if (range) { prefix = Number(range.value); render(); }
+      }
+    });
+
+    root.addEventListener('click', async (ev) => {
+      const t = ev.target as HTMLElement;
+      const bitBtn = t.closest<HTMLButtonElement>('.net-bit[data-bit-idx]');
+      if (bitBtn) {
+        const i = Number(bitBtn.dataset.bitIdx);
+        prefix = i === prefix - 1 ? i : i + 1;
+        render();
+        return;
+      }
+      const copyBtn = t.closest<HTMLButtonElement>('[data-sn-copy]');
+      if (copyBtn) {
+        const val = root.querySelector<HTMLElement>(`[data-sn-value="${copyBtn.dataset.snCopy}"]`);
+        if (val?.textContent) {
+          await navigator.clipboard.writeText(val.textContent);
+          const old = copyBtn.textContent;
+          copyBtn.textContent = 'Tersalin';
+          setTimeout(() => { copyBtn.textContent = old; }, 1200);
+        }
+      }
+    });
+
+    root.addEventListener('chip-select', (ev) => {
+      const value = (ev as CustomEvent).detail.value as string;
+      try {
+        const c = parseCidr(value);
+        input.value = formatIp(c.ip.value, c.ip.family);
+        prefix = c.prefix;
+        render();
+      } catch { /* chip adalah contoh terkurasi — selalu sah */ }
+    });
+
+    // Prefill dari #114 ("Buka blok ini di Kalkulator Subnet",
+    // delta 08-16e): ?cidr= dibaca sekali saat halaman dibuka; bentuk
+    // yang tidak sah diabaikan dan parser menampilkan pesannya sendiri.
+    const prefill = new URLSearchParams(location.search).get('cidr');
+    if (prefill) {
+      try {
+        const c = parseCidr(prefill);
+        input.value = formatIp(c.ip.value, c.ip.family);
+        prefix = c.prefix;
+      } catch { /* abaikan — render() menampilkan keadaan awal */ }
+    }
+
+    render();
+  }
+
+  initSubnet();
+  document.addEventListener('astro:page-load', initSubnet);
+</script>

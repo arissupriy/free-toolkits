@@ -232,22 +232,29 @@ Seluruh 15 tool selesai dibangun & terverifikasi (sprint DSG-1..DSG-7,
 | 111 | CSS Cubic-Bezier Easing Visualizer | JS | selesai |
 | 112 | Aspect Ratio & Responsive Breakpoint Calculator | JS | selesai |
 
-## 8. Jaringan, Sistem & DevOps (113-124)
+## 8. Jaringan, Sistem & DevOps (113-124) — SELESAI
+
+Seluruh 12 tool selesai dibangun & terverifikasi (sprint NET-1..NET-7,
+2026-12-08 s.d. 2026-12-09): registry 153 tool, sitemap 164 loc, build 165 halaman.
+
+> Konsep production-grade: `docs/concepts/kategori-8/spec.md` (riset 8 Des 2026, tanpa asumsi). Keputusan engine hasil probe nyata: **12/12 JS, tanpa modul Wasm baru** — keempat tebakan TinyGo gugur oleh probe (#113 299.299 B/75.216 B Brotli, #114 186.500/47.757, #119 404.513/107.971, #122 1.344.682/334.378; delta 08-05). Mesin bersama: BigInt platform (`net-calc`) untuk #113/#114, `Date`/`Intl` (`time-pipeline`) untuk #115/#116, Bowser 2.15.1 untuk #119 (UAParser.js 2.x ditolak — AGPL), parser YAML JS (bake-off NET-6) untuk #122.
+> Delta adaptasi: `docs/plans/08-network-systems-devops.md` · Rencana: `tasks/plan-net.md` + `tasks/todo-net.md` (7 sprint NET-1..7). Splitter/VLSM #113 ditunda dari v1 (delta 08-11); kebijakan input IP ketat + keputusan embedded IPv4 di delta 08-13 (adendum NET-1).
+> Penundaan kategori ini: **splitter/VLSM/supernet #113 DITUNDA dari v1** (delta 08-11) — tidak dibangun dan tidak dijanjikan di UI/deskripsi. Bake-off parser YAML dimenangkan `yaml` 2.9.1 (adendum NET-6); dataset #118 dibekukan dari snapshot IANA 2026-12-08 dengan kode 104 tetap berstatus sementara (adendum NET-4). Status akhir register UNVERIFIED U1–U14: adendum NET-7 di plan 08.
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 113 | IPv4 / IPv6 Subnet & CIDR Calculator | TinyGo | plan |
-| 114 | IP Address Range to CIDR Converter | TinyGo | plan |
-| 115 | Unix Timestamp Converter | JS | plan |
-| 116 | World Timezone Converter & Overlap Finder | JS | plan |
-| 117 | Linux chmod Permission Calculator | JS | plan |
-| 118 | HTTP Status Code & Header Reference Lookup | JS | plan |
-| 119 | User-Agent String Parser | TinyGo | plan |
-| 120 | MAC Address Generator & Format Converter | JS | plan |
-| 121 | Bandwidth, Throughput & Download Time Calculator | JS | plan |
-| 122 | Docker Compose to docker run Converter | TinyGo | plan |
-| 123 | .gitignore Generator | JS | plan |
-| 124 | Robots.txt & Sitemap.xml Generator | JS | plan |
+| 113 | IPv4 / IPv6 Subnet & CIDR Calculator | JS | selesai |
+| 114 | IP Address Range to CIDR Converter | JS | selesai |
+| 115 | Unix Timestamp Converter | JS | selesai |
+| 116 | World Timezone Converter & Overlap Finder | JS | selesai |
+| 117 | Linux chmod Permission Calculator | JS | selesai |
+| 118 | HTTP Status Code & Header Reference Lookup | JS | selesai |
+| 119 | User-Agent String Parser | JS | selesai |
+| 120 | MAC Address Generator & Format Converter | JS | selesai |
+| 121 | Bandwidth, Throughput & Download Time Calculator | JS | selesai |
+| 122 | Docker Compose to docker run Converter | JS | selesai |
+| 123 | .gitignore Generator | JS | selesai |
+| 124 | Robots.txt & Sitemap.xml Generator | JS | selesai |
 
 ## 9. Matematika, Statistik & Konversi (125-134)
 
