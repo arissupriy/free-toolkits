@@ -1,6 +1,7 @@
 ---
 import CodePane from '../dev/CodePane.astro';
 import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+import JsonTree from '../dev/JsonTree.astro';
 ---
 <div data-dev-tool="json-xml">
   <div class="dev-grid">
@@ -27,7 +28,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         <span id="jsonxml-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
       </div>
       <div id="jsonxml-empty" class="dev-empty">Hasil konversi akan muncul di sini.</div>
-      <div id="jsonxml-result" class="dev-result" hidden></div>
+      <JsonTree id="jsonxml-tree" label="Pohon JSON dengan badge atribut/teks"><div id="jsonxml-result" class="dev-result" hidden></div></JsonTree>
       <p id="jsonxml-stats" class="dev-stats" aria-live="polite"></p>
       <div class="dev-actions">
         <button id="jsonxml-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
@@ -38,7 +39,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
 </div>
 <script>
   import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
-  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe, initJsonTree } from '../../lib/dev-pipeline/workspace';
   import type { DevJobResponse } from '../../lib/dev-pipeline/types';
 
   const SAMPLE_JSON = JSON.stringify({
@@ -59,6 +60,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
     const empty = root.querySelector<HTMLElement>('#jsonxml-empty')!;
     const resultBox = root.querySelector<HTMLElement>('#jsonxml-result')!;
+    const tree = initJsonTree(root.querySelector<HTMLElement>('#jsonxml-tree')!);
     const stats = root.querySelector<HTMLElement>('#jsonxml-stats')!;
     const diagBox = root.querySelector<HTMLElement>('#jsonxml-diag')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#jsonxml-copy')!;
@@ -85,6 +87,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
         empty.hidden = false;
         resultBox.hidden = true;
+        tree.hide();
         stats.textContent = '';
         copyBtn.disabled = true;
         dlBtn.disabled = true;
@@ -97,6 +100,8 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       empty.hidden = true;
       resultBox.hidden = false;
       renderCodeViewer(resultBox, res.output, direction === 'json-to-xml' ? 'xml' : 'json');
+      // Pohon sisi JSON: badge @attr/#text menunjukkan pemetaan ke XML.
+      try { tree.show(JSON.parse(direction === 'json-to-xml' ? pane.getValue() : res.output)); } catch { tree.hide(); }
       const m = res.meta ?? {};
       const inB = typeof m.inputBytes === 'number' ? m.inputBytes : lastInputBytes;
       const outB = typeof m.outputBytes === 'number' ? m.outputBytes : new TextEncoder().encode(res.output).length;
@@ -134,6 +139,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
           renderDiagnostics(diagBox, [], () => {});
           empty.hidden = false;
           resultBox.hidden = true;
+        tree.hide();
           stats.textContent = '';
           copyBtn.disabled = true;
           dlBtn.disabled = true;
@@ -156,6 +162,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         renderDiagnostics(diagBox, [], () => {});
         empty.hidden = false;
         resultBox.hidden = true;
+        tree.hide();
         stats.textContent = '';
         copyBtn.disabled = true;
         dlBtn.disabled = true;

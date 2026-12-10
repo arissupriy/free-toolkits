@@ -67,10 +67,9 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
           <span class="dev-col-title">Daftar isi arsip</span>
           <span class="dev-status" role="status" data-tar-extract-status><span class="dot"></span><span data-status-text>Menunggu arsip</span></span>
         </div>
-        <ArchiveListing prefix="tarl" />
-        <div class="dev-actions mt-3">
-          <button type="button" class="btn btn-primary" data-tar-extract-selected>Ekstrak terpilih (per file)</button>
-        </div>
+        <ArchiveListing prefix="tarl">
+          <button slot="actions" type="button" class="btn btn-primary" data-tar-extract-selected>Ekstrak terpilih (per file)</button>
+        </ArchiveListing>
         <ProgressCancel prefix="tar-extract" label="Progres ekstraksi TAR" />
         <ResultSummary prefix="tar-extract" title="Ringkasan ekstraksi" />
       </section>
@@ -81,7 +80,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   import { ArchiveClient, formatBytes } from '../../lib/file-pipeline/client';
   import { createDownloadSink, type DownloadSink } from '../../lib/file-pipeline/download';
   import { sanitizeDownloadName } from '../../lib/file-pipeline/names';
-  import { FileQueueManager, ProgressController, bindSingleDropzone, renderEntryRow, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
+  import { ArchiveListingController, FileQueueManager, ProgressController, bindSingleDropzone, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
   import type { ArchiveEntryInfo } from '../../lib/file-pipeline/types';
 
   function initTarTool() {
@@ -158,21 +157,21 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     let archiveGzipped = false;
     let listing: ArchiveEntryInfo[] = [];
     const listingBox = root.querySelector<HTMLElement>('[data-listing="tarl"]')!;
-    const listingBody = listingBox.querySelector<HTMLElement>('[data-listing-body]')!;
     const listingCount = listingBox.querySelector<HTMLElement>('[data-listing-count]')!;
     const listingNotes = listingBox.querySelector<HTMLElement>('[data-listing-notes]')!;
-
-    function renderListing() {
-      listingBody.replaceChildren();
-      listing.forEach((entry, i) => {
+    // ArchiveListing v2 (RETRO-5): pohon lipat + filter; pengelompokan
+    // murni tampilan, indeks entri asli dipertahankan (R-12).
+    const listingCtl = new ArchiveListingController(listingBox, {
+      infoText: (entry) => {
         const kindLabel = entry.kind === 'dir' ? 'folder' : entry.kind === 'symlink' ? 'symlink' : entry.kind === 'hardlink' ? 'hardlink' : entry.kind === 'file' ? 'file' : entry.kind;
         const modeLabel = entry.mode !== undefined ? `mode ${entry.mode.toString(8).padStart(4, '0')}` : '';
-        const row = renderEntryRow(entry, i, {
-          infoText: `${kindLabel}${modeLabel ? ` · ${modeLabel}` : ''}`,
-          checked: entry.kind === 'file' && !entry.rejectedReason,
-        });
-        listingBody.appendChild(row);
-      });
+        return `${kindLabel}${modeLabel ? ` · ${modeLabel}` : ''}`;
+      },
+      checked: (entry) => entry.kind === 'file' && !entry.rejectedReason,
+    });
+
+    function renderListing() {
+      listingCtl.show(listing);
       listingCount.textContent = `${listing.length} entri · total (header) ${formatBytes(listing.reduce((a, e) => a + e.uncompressedSize, 0))}`;
       listingNotes.replaceChildren();
       const notes: string[] = [];
@@ -196,12 +195,11 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
         const head = new Uint8Array(await archiveFile.slice(0, 2).arrayBuffer());
         archiveGzipped = head[0] === 0x1f && head[1] === 0x8b;
         listing = await client.listTar(archiveFile, archiveGzipped);
-        listingBox.hidden = false;
         renderListing();
         setStatus(root, '[data-tar-extract-status]', `${listing.length} entri terbaca`, 'ok');
       } catch (e) {
         listing = [];
-        listingBox.hidden = true;
+        listingCtl.hide('Daftar isi gagal dibaca.');
         setStatus(root, '[data-tar-extract-status]', e instanceof Error ? e.message : 'Gagal membaca arsip.', 'err');
       }
     }
@@ -212,17 +210,9 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       meta.textContent = `${file.name} · ${formatBytes(file.size)}`;
       void loadListing();
     });
-    listingBox.querySelector('[data-listing-all]')?.addEventListener('click', () => {
-      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)').forEach((cb) => { cb.checked = true; });
-    });
-    listingBox.querySelector('[data-listing-none]')?.addEventListener('click', () => {
-      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
-    });
-
     root.querySelector('[data-tar-extract-selected]')?.addEventListener('click', async () => {
       if (!archiveFile) { setStatus(root, '[data-tar-extract-status]', 'Pilih arsip dulu', 'err'); return; }
-      const selected = [...listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')]
-        .map((cb) => Number(cb.dataset.entryIndex));
+      const selected = listingCtl.selectedIndices();
       if (!selected.length) { setStatus(root, '[data-tar-extract-status]', 'Tidak ada entri terpilih', 'err'); return; }
       setStatus(root, '[data-tar-extract-status]', 'Mengekstrak…');
       extractProgress.show('Menyiapkan…');

@@ -2,6 +2,12 @@
 // lewat textContent / DOM API — tidak pernah innerHTML (delta 06-17).
 import type { ArchiveEntryInfo } from './types.ts';
 import { formatBytes } from './client.ts';
+import {
+  buildArchiveTree,
+  entryDisabled,
+  flattenArchiveTree,
+  type ArchiveTreeNode,
+} from './archive-tree.ts';
 
 export { formatBytes };
 
@@ -108,14 +114,27 @@ export class FileQueueManager {
   }
 }
 
-/** Baris tabel daftar isi arsip (ZIP/TAR) — semua teks via textContent. */
+/**
+ * Baris tabel daftar isi arsip (ZIP/TAR) — semua teks via textContent.
+ * RETRO-5: kedalaman pohon menggeser nama, batang ukuran opsional (ZIP),
+ * area ketuk checkbox ≥44px. Indeks + rumus nonaktif tidak berubah (R-12).
+ */
 export function renderEntryRow(
   entry: ArchiveEntryInfo,
   index: number,
-  opts: { infoText: string; checked: boolean },
+  opts: {
+    infoText: string;
+    checked: boolean;
+    depth?: number;
+    displayName?: string;
+    barFrac?: number;
+  },
 ): HTMLTableRowElement {
   const tr = document.createElement('tr');
+  tr.className = 'entry-row';
   const tdCheck = document.createElement('td');
+  const label = document.createElement('label');
+  label.className = 'entry-check';
   const cb = document.createElement('input');
   cb.type = 'checkbox';
   cb.checked = opts.checked;
@@ -123,15 +142,19 @@ export function renderEntryRow(
   // Hanya file yang dapat diekstrak yang boleh dipilih: folder, entri
   // terenkripsi, entri tertolak traversal, dan symlink/hardlink/jenis lain
   // dikunci nonaktif (lapis UI; core tetap menolaknya juga sebagai
-  // pertahanan berlapis).
-  cb.disabled = entry.kind !== 'file' || entry.encrypted || Boolean(entry.rejectedReason);
+  // pertahanan berlapis). Rumus tunggal: entryDisabled (archive-tree.ts).
+  cb.disabled = entryDisabled(entry);
   cb.setAttribute('aria-label', `Pilih ${entry.name}`);
-  tdCheck.appendChild(cb);
+  if (!cb.disabled) tr.dataset.selectable = '1';
+  label.appendChild(cb);
+  tdCheck.appendChild(label);
 
   const tdName = document.createElement('td');
+  if (opts.depth) tdName.style.paddingLeft = `calc(0.7rem + ${opts.depth * 1.1}rem)`;
   const nameSpan = document.createElement('span');
   nameSpan.className = 'entry-name';
-  nameSpan.textContent = entry.name; // teks — payload XSS nama arsip tetap inert
+  nameSpan.textContent = opts.displayName ?? entry.name; // teks — payload XSS nama arsip tetap inert
+  nameSpan.title = entry.name;
   tdName.appendChild(nameSpan);
   if (entry.linkName) {
     const link = document.createElement('span');
@@ -142,6 +165,17 @@ export function renderEntryRow(
 
   const tdSize = document.createElement('td');
   tdSize.textContent = entry.isDirectory ? '—' : formatBytes(entry.uncompressedSize);
+  if (opts.barFrac !== undefined && !entry.isDirectory) {
+    // Batang ukuran relatif (ZIP): angka persisnya ada di teks ukuran/info.
+    const bar = document.createElement('span');
+    bar.className = 'entry-bar';
+    bar.setAttribute('aria-hidden', 'true');
+    const fill = document.createElement('span');
+    fill.className = 'entry-bar-fill';
+    fill.style.width = `${Math.max(2, Math.round(opts.barFrac * 100))}%`;
+    bar.appendChild(fill);
+    tdSize.appendChild(bar);
+  }
 
   const tdInfo = document.createElement('td');
   tdInfo.textContent = opts.infoText;
@@ -160,6 +194,218 @@ export function renderEntryRow(
 
   tr.append(tdCheck, tdName, tdSize, tdInfo, tdStatus);
   return tr;
+}
+
+export interface ArchiveListingOpts {
+  infoText(entry: ArchiveEntryInfo, index: number): string;
+  checked(entry: ArchiveEntryInfo, index: number): boolean;
+  /** Fraksi batang ukuran 0..1 (ZIP); undefined = tanpa batang. */
+  barFrac?(entry: ArchiveEntryInfo, index: number): number | undefined;
+}
+
+/**
+ * Pengendali ArchiveListing v2 (RETRO-5): pohon folder lipat + filter nama +
+ * pilihan yang bertahan melewati lipat/filter. Pengelompokan murni tampilan
+ * (R-12): pilihan selalu disimpan per indeks entri asli; "Pilih semua"
+ * hanya memilih entri aktif yang sedang tampak (filter/lipatan dihormati,
+ * tidak ada entri tersembunyi yang ikut terekstrak diam-diam), "Batalkan
+ * pilihan" membersihkan seluruh pilihan.
+ */
+export class ArchiveListingController {
+  private box: HTMLElement;
+  private main: HTMLElement;
+  private body: HTMLElement;
+  private filterInput: HTMLInputElement;
+  private filterMeta: HTMLElement;
+  private summary: HTMLElement;
+  private opts: ArchiveListingOpts;
+  private entries: ArchiveEntryInfo[] = [];
+  private tree: ArchiveTreeNode[] = [];
+  private collapsed = new Set<string>();
+  private selected = new Set<number>();
+
+  constructor(box: HTMLElement, opts: ArchiveListingOpts) {
+    this.box = box;
+    this.opts = opts;
+    this.main = box.querySelector('[data-listing-main]')!;
+    this.body = box.querySelector('[data-listing-body]')!;
+    this.filterInput = box.querySelector('[data-listing-filter]')!;
+    this.filterMeta = box.querySelector('[data-listing-filter-meta]')!;
+    this.summary = box.querySelector('[data-listing-summary]')!;
+    this.filterInput.addEventListener('input', () => this.render());
+    box.querySelector('[data-listing-all]')?.addEventListener('click', () => {
+      for (const cb of this.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)')) {
+        this.selected.add(Number(cb.dataset.entryIndex));
+      }
+      this.render();
+    });
+    box.querySelector('[data-listing-none]')?.addEventListener('click', () => {
+      this.selected.clear();
+      this.render();
+    });
+    // Ketuk baris (di luar label checkbox) ikut memilih/membatalkan.
+    this.body.addEventListener('click', (ev) => {
+      const target = ev.target as HTMLElement;
+      if (target.closest('label, button, input')) return;
+      const tr = target.closest<HTMLElement>('tr.entry-row[data-selectable]');
+      const cb = tr?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      if (cb) {
+        cb.checked = !cb.checked;
+        cb.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    this.body.addEventListener('change', (ev) => {
+      const cb = ev.target as HTMLInputElement;
+      if (cb.type !== 'checkbox' || cb.dataset.entryIndex === undefined) return;
+      const index = Number(cb.dataset.entryIndex);
+      if (cb.checked && !cb.disabled) this.selected.add(index);
+      else this.selected.delete(index);
+      this.renderSummary();
+    });
+  }
+
+  /** Tampilkan daftar isi baru: pohon dibangun ulang, pilihan = bawaan tool. */
+  show(entries: ArchiveEntryInfo[]): void {
+    this.entries = entries;
+    this.tree = buildArchiveTree(entries);
+    this.collapsed.clear();
+    this.filterInput.value = '';
+    this.selected = new Set(
+      entries
+        .map((entry, i) => (this.opts.checked(entry, i) && !entryDisabled(entry) ? i : -1))
+        .filter((i) => i >= 0),
+    );
+    this.main.hidden = false;
+    this.render();
+  }
+
+  hide(message = 'Belum ada arsip dipilih.'): void {
+    this.entries = [];
+    this.tree = [];
+    this.selected.clear();
+    this.main.hidden = true;
+    this.summary.textContent = message;
+  }
+
+  selectedIndices(): number[] {
+    return [...this.selected].sort((a, b) => a - b);
+  }
+
+  private renderSummary(): void {
+    if (!this.entries.length) return;
+    const total = this.selectedIndices().reduce(
+      (a, i) => a + this.entries[i].uncompressedSize,
+      0,
+    );
+    this.summary.textContent = this.selected.size
+      ? `${this.selected.size} entri terpilih · total ${formatBytes(total)} (menurut header)`
+      : 'Tidak ada entri terpilih.';
+  }
+
+  private render(): void {
+    const filter = this.filterInput.value;
+    const rows = flattenArchiveTree(this.tree, {
+      entries: this.entries,
+      collapsed: this.collapsed,
+      filter,
+    });
+    this.body.replaceChildren();
+    let visibleEntries = 0;
+    for (const row of rows) {
+      if (row.type === 'folder') {
+        this.body.appendChild(this.renderFolderRow(row));
+      } else {
+        visibleEntries++;
+        const entry = this.entries[row.index];
+        this.body.appendChild(
+          renderEntryRow(entry, row.index, {
+            infoText: this.opts.infoText(entry, row.index),
+            checked: this.selected.has(row.index),
+            depth: row.depth,
+            // Daun berkelompok tampil nama daunnya; akar (termasuk entri
+            // berbahaya) tampil nama utuh. Nama penuh selalu di title/aria.
+            displayName:
+              row.depth > 0 ? entry.name.split('/').filter(Boolean).pop() : entry.name,
+            barFrac: this.opts.barFrac?.(entry, row.index),
+          }),
+        );
+      }
+    }
+    if (!rows.length) {
+      const tr = document.createElement('tr');
+      tr.className = 'entry-empty';
+      const td = document.createElement('td');
+      td.colSpan = 5;
+      td.textContent = 'Tidak ada entri yang cocok dengan filter.';
+      tr.appendChild(td);
+      this.body.appendChild(tr);
+    }
+    this.filterMeta.textContent = filter.trim()
+      ? `${visibleEntries} entri cocok`
+      : '';
+    this.renderSummary();
+  }
+
+  private renderFolderRow(row: {
+    path: string;
+    name: string;
+    depth: number;
+    expanded: boolean;
+    entryCount: number;
+    totalSize: number;
+    dirIndex?: number;
+  }): HTMLTableRowElement {
+    const tr = document.createElement('tr');
+    tr.className = 'entry-row entry-folder-row';
+    if (row.dirIndex !== undefined) tr.dataset.entryIndex = String(row.dirIndex);
+    const tdPad = document.createElement('td');
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    if (row.depth) td.style.paddingLeft = `calc(0.7rem + ${row.depth * 1.1}rem)`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'entry-folder-btn';
+    btn.dataset.folderPath = row.path;
+    btn.setAttribute('aria-expanded', String(row.expanded));
+    btn.setAttribute(
+      'aria-label',
+      `Folder ${row.path}, ${row.entryCount} entri, ${row.expanded ? 'lipat' : 'buka'}`,
+    );
+    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.setAttribute('class', 'entry-folder-chevron');
+    chevron.setAttribute('width', '16');
+    chevron.setAttribute('height', '16');
+    chevron.setAttribute('viewBox', '0 0 24 24');
+    chevron.setAttribute('fill', 'none');
+    chevron.setAttribute('stroke', 'currentColor');
+    chevron.setAttribute('stroke-width', '2.4');
+    chevron.setAttribute('stroke-linecap', 'round');
+    chevron.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'm9 6 6 6-6 6');
+    chevron.appendChild(path);
+    const name = document.createElement('span');
+    name.className = 'entry-folder-name';
+    name.textContent = `${row.name}/`; // teks — nama folder arsip tetap inert
+    const meta = document.createElement('span');
+    meta.className = 'entry-folder-meta';
+    meta.textContent = `${row.entryCount} entri · ${formatBytes(row.totalSize)}`;
+    btn.append(chevron, name, meta);
+    btn.addEventListener('click', () => {
+      if (this.collapsed.has(row.path)) this.collapsed.delete(row.path);
+      else this.collapsed.add(row.path);
+      this.render();
+      // Fokus kembali ke tombol folder yang sama sesudah render ulang.
+      this.body
+        .querySelector<HTMLButtonElement>(
+          `[data-folder-path="${CSS.escape(row.path)}"]`,
+        )
+        ?.focus();
+    });
+    td.appendChild(btn);
+    tr.append(tdPad, td);
+    return tr;
+  }
 }
 
 /** Ikat dropzone satu-file (mode Bongkar): klik/pilih + drag-drop + nama terpilih. */

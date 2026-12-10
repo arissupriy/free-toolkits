@@ -6,6 +6,10 @@ import { SEVERITY_LABEL, SEVERITY_ORDER } from './types';
 import { exportReport } from './client';
 import type { ExportFormat } from './client';
 import { copyText } from '../dev-pipeline/workspace';
+import {
+  severityCounts, visibleFindings, expandedByDefault, filterNotice, headerCoverage,
+} from './findings-model.ts';
+import type { HeaderStatus } from './findings-model.ts';
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -16,6 +20,14 @@ function h<K extends keyof HTMLElementTagNameMap>(
   if (cls) el.className = cls;
   if (text !== undefined) el.textContent = text;
   return el;
+}
+
+// RETRO-1: pembungkus gulir horizontal konsisten untuk tabel matriks
+// HAR/SBOM/lockfile agar tidak meluber di mobile.
+function matrixWrap(table: HTMLElement): HTMLElement {
+  const wrap = h('div', 'sec-matrix-wrap');
+  wrap.appendChild(table);
+  return wrap;
 }
 
 export function severityChip(sev: SecSeverity): HTMLSpanElement {
@@ -68,71 +80,148 @@ export function renderScoreCard(container: HTMLElement, report: SecAuditReport):
   container.appendChild(bars);
 }
 
-// renderFindings: daftar temuan terurut severity (kritis dulu, lolos terakhir).
-// opts.onFindingClick (opsional): bila diisi, tiap temuan menjadi tombol
-// keyboard-reachable yang memanggil balik dengan temuannya (dipakai
-// #169/#170 untuk lompat ke baris input).
+// renderFindings (RETRO-6, R-13): chip filter keparahan + lipat-ke-judul
+// (ketuk judul membuka; kritis/tinggi terbuka bawaan) untuk 19 tool
+// pipeline. Filter hanya tampilan — laporan dan ekspor JSON/MD/CSV tetap
+// SELURUH temuan, dinyatakan di UI bila filter aktif. Nilai termasking
+// tidak pernah dibuka oleh filter/lipat (R-06): badan temuan hanya
+// merender evidenceMasked apa adanya.
+// opts.onFindingClick (opsional, #169/#170): tombol "Baris N" eksplisit
+// di kepala temuan untuk lompat ke baris input.
 export function renderFindings(
   container: HTMLElement,
   report: SecAuditReport,
   opts?: { onFindingClick?: (f: SecurityFinding) => void },
 ): void {
   container.replaceChildren();
-  const sorted = [...report.findings].sort(
-    (a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity),
-  );
-  if (sorted.length === 0) {
+  const total = report.findings.length;
+  if (total === 0) {
     container.appendChild(h('p', 'sec-empty', 'Tidak ada temuan.'));
     return;
   }
-  const head = h('div', 'sec-findings-head', `${sorted.length} temuan — diurutkan dari yang paling berat`);
+  const counts = severityCounts(report.findings);
+  const active = new Set<SecSeverity>();
+  // Keadaan lipat per temuan (indeks urutan tampil) bertahan melewati filter.
+  const expanded = new Map<number, boolean>();
+  const sortedAll = visibleFindings(report.findings, new Set());
+  sortedAll.forEach((f, i) => expanded.set(i, expandedByDefault(f.severity)));
+
+  const head = h('div', 'sec-findings-head');
   container.appendChild(head);
-  for (const f of sorted) {
-    container.appendChild(renderFinding(f, opts?.onFindingClick));
+
+  const chips = h('div', 'sec-filter-chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Filter temuan berdasarkan keparahan');
+  container.appendChild(chips);
+
+  const notice = h('p', 'sec-filter-notice');
+  notice.setAttribute('aria-live', 'polite');
+  notice.hidden = true;
+  container.appendChild(notice);
+
+  const list = h('div', 'sec-findings-list');
+  container.appendChild(list);
+
+  const chipBtns = new Map<SecSeverity | 'all', HTMLButtonElement>();
+  const mkChip = (key: SecSeverity | 'all', label: string) => {
+    const btn = h('button', `sec-filter-chip${key === 'all' ? ' sec-filter-chip-all' : ` sec-filter-chip-${key}`}`, label);
+    btn.type = 'button';
+    btn.dataset.filter = key;
+    btn.addEventListener('click', () => {
+      if (key === 'all') active.clear();
+      else if (active.has(key)) active.delete(key);
+      else active.add(key);
+      draw();
+    });
+    chipBtns.set(key, btn);
+    chips.appendChild(btn);
+  };
+  mkChip('all', `Semua (${total})`);
+  for (const sev of SEVERITY_ORDER) {
+    if (counts[sev] > 0) mkChip(sev, `${SEVERITY_LABEL[sev]} (${counts[sev]})`);
   }
+
+  function draw() {
+    for (const [key, btn] of chipBtns) {
+      const on = key === 'all' ? active.size === 0 : active.has(key);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.classList.toggle('sec-filter-chip-on', on);
+    }
+    const shown = visibleFindings(report.findings, active);
+    head.textContent = active.size === 0
+      ? `${total} temuan — diurutkan dari yang paling berat, ketuk judul untuk membuka/menutup`
+      : `${shown.length} dari ${total} temuan ditampilkan`;
+    const note = filterNotice(active, shown.length, total);
+    notice.hidden = note === null;
+    notice.textContent = note ?? '';
+    list.replaceChildren();
+    if (shown.length === 0) {
+      list.appendChild(h('p', 'sec-empty', 'Tidak ada temuan pada keparahan terpilih.'));
+      return;
+    }
+    for (const f of shown) {
+      const idx = sortedAll.indexOf(f);
+      list.appendChild(renderFinding(f, {
+        expanded: expanded.get(idx) ?? expandedByDefault(f.severity),
+        onToggle: (open) => expanded.set(idx, open),
+        onFindingClick: opts?.onFindingClick,
+      }));
+    }
+  }
+  draw();
 }
 
-function renderFinding(f: SecurityFinding, onClick?: (f: SecurityFinding) => void): HTMLElement {
+function renderFinding(
+  f: SecurityFinding,
+  opts: {
+    expanded: boolean;
+    onToggle: (open: boolean) => void;
+    onFindingClick?: (f: SecurityFinding) => void;
+  },
+): HTMLElement {
   const art = h('article', `sec-finding sec-finding-${f.severity}`);
-  if (onClick && f.location?.line) {
-    art.classList.add('sec-finding-clickable');
-    art.tabIndex = 0;
-    art.setAttribute('role', 'button');
-    art.title = `Lompat ke baris ${f.location.line} di input`;
-    const jump = () => onClick(f);
-    art.addEventListener('click', jump);
-    art.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        jump();
-      }
-    });
-  }
   const head = h('div', 'sec-finding-head');
-  head.appendChild(severityChip(f.severity));
-  head.appendChild(h('h3', 'sec-finding-title', f.title));
-  if (f.standardRef) head.appendChild(h('span', 'sec-finding-ref', f.standardRef));
+  const toggle = h('button', 'sec-finding-toggle');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-expanded', String(opts.expanded));
+  toggle.appendChild(severityChip(f.severity));
+  toggle.appendChild(h('span', 'sec-finding-title', f.title));
+  if (f.standardRef) toggle.appendChild(h('span', 'sec-finding-ref', f.standardRef));
+  toggle.appendChild(h('span', 'sec-finding-chevron', '▾'));
+  head.appendChild(toggle);
+  if (opts.onFindingClick && f.location?.line) {
+    const jump = h('button', 'btn btn-sm sec-finding-jump', `Baris ${f.location.line} ↗`);
+    jump.type = 'button';
+    jump.title = `Lompat ke baris ${f.location.line} di input`;
+    jump.addEventListener('click', () => opts.onFindingClick!(f));
+    head.appendChild(jump);
+  }
   art.appendChild(head);
+
+  const body = h('div', 'sec-finding-body');
+  body.hidden = !opts.expanded;
+  toggle.addEventListener('click', () => {
+    body.hidden = !body.hidden;
+    toggle.setAttribute('aria-expanded', String(!body.hidden));
+    opts.onToggle(!body.hidden);
+  });
   if (f.location?.field) {
-    art.appendChild(h('div', 'sec-finding-loc', `Lokasi: ${f.location.field}`));
+    body.appendChild(h('div', 'sec-finding-loc', `Lokasi: ${f.location.field}`));
   }
   if (f.evidenceMasked) {
     const ev = h('div', 'sec-evidence');
-    const label = h('span', 'sec-evidence-label', 'Bukti');
-    ev.appendChild(label);
+    ev.appendChild(h('span', 'sec-evidence-label', 'Bukti'));
     ev.appendChild(h('code', '', f.evidenceMasked));
-    art.appendChild(ev);
+    body.appendChild(ev);
   }
-  art.appendChild(h('p', 'sec-finding-desc', f.description));
+  body.appendChild(h('p', 'sec-finding-desc', f.description));
   const remed = h('p', 'sec-finding-remed');
-  const remedLabel = h('strong', '', 'Perbaikan: ');
-  remed.appendChild(remedLabel);
+  remed.appendChild(h('strong', '', 'Perbaikan: '));
   remed.appendChild(document.createTextNode(f.remediation));
-  art.appendChild(remed);
+  body.appendChild(remed);
   if (f.fixSnippet) {
     const fixWrap = h('div', 'sec-fix-wrap');
-    const pre = h('pre', 'sec-fix', f.fixSnippet);
-    fixWrap.appendChild(pre);
+    fixWrap.appendChild(h('pre', 'sec-fix', f.fixSnippet));
     const copyBtn = h('button', 'btn btn-sm sec-copy', 'Salin perbaikan');
     copyBtn.type = 'button';
     copyBtn.addEventListener('click', async () => {
@@ -141,9 +230,52 @@ function renderFinding(f: SecurityFinding, onClick?: (f: SecurityFinding) => voi
       setTimeout(() => { copyBtn.textContent = 'Salin perbaikan'; }, 1500);
     });
     fixWrap.appendChild(copyBtn);
-    art.appendChild(fixWrap);
+    body.appendChild(fixWrap);
   }
+  art.appendChild(body);
   return art;
+}
+
+// renderHeaderCoverage (RETRO-6): matriks cakupan per-header headers-audit
+// (ada kuat / ada lemah / hilang / tidak dikirim-benar) di atas temuan,
+// pola renderCookieMatrix + sec-matrix-wrap (RETRO-1). Murni dari
+// metadata.present + location.field temuan yang sudah ada.
+export function renderHeaderCoverage(container: HTMLElement, report: SecAuditReport): void {
+  container.replaceChildren();
+  const rows = headerCoverage(report);
+  const strong = rows.filter((r) => r.status === 'ada-kuat' || r.status === 'absen-benar').length;
+  container.appendChild(h('div', 'sec-findings-head',
+    `Matriks cakupan header — ${strong} dari ${rows.length} header berstatus baik`));
+  const label: Record<HeaderStatus, { text: string; cls: string }> = {
+    'ada-kuat': { text: '✓ Ada — kuat', cls: 'sec-cell-pass' },
+    'ada-lemah': { text: '⚠ Ada — lemah', cls: 'sec-cell-warn' },
+    'hilang': { text: '✗ Hilang', cls: 'sec-cell-fail' },
+    'absen-benar': { text: '✓ Tidak dikirim (benar)', cls: 'sec-cell-pass' },
+  };
+  const table = h('table', 'sec-matrix');
+  const thead = h('thead');
+  const headRow = h('tr');
+  for (const col of ['Header', 'Status', 'Terberat', 'Temuan terberat']) {
+    headRow.appendChild(h('th', '', col));
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = h('tbody');
+  for (const r of rows) {
+    const row = h('tr');
+    row.dataset.headerField = r.field;
+    row.dataset.headerStatus = r.status;
+    row.appendChild(h('td', 'sec-matrix-name', r.name));
+    row.appendChild(h('td', label[r.status].cls, label[r.status].text));
+    const sevCell = h('td');
+    if (r.worst) sevCell.appendChild(severityChip(r.worst));
+    else sevCell.textContent = '—';
+    row.appendChild(sevCell);
+    row.appendChild(h('td', 'sec-matrix-note', r.count > 1 ? `${r.worstTitle} (+${r.count - 1} lagi)` : r.worstTitle));
+    tbody.appendChild(row);
+  }
+  table.appendChild(tbody);
+  container.appendChild(matrixWrap(table));
 }
 
 // initExportBar: tombol unduh JSON/Markdown/CSV + salin JSON.
@@ -410,7 +542,7 @@ export function renderHarTable(container: HTMLElement, report: SecAuditReport): 
     tbody.appendChild(row);
   }
   table.appendChild(tbody);
-  container.appendChild(table);
+  container.appendChild(matrixWrap(table));
   if (entries.length > shown.length) {
     container.appendChild(h('p', 'sec-empty', `Menampilkan ${shown.length} dari ${entries.length} entri — unduh laporan JSON/CSV untuk daftar lengkap.`));
   }
@@ -477,7 +609,7 @@ export function renderSbomTree(container: HTMLElement, report: SecAuditReport): 
     tbody.appendChild(row);
   }
   table.appendChild(tbody);
-  container.appendChild(table);
+  container.appendChild(matrixWrap(table));
   if (comps.length > 200) {
     container.appendChild(h('p', 'sec-empty', `Menampilkan 200 dari ${comps.length} komponen — unduh laporan JSON/CSV untuk daftar lengkap.`));
   }
@@ -533,7 +665,7 @@ export function renderLockfileTable(container: HTMLElement, report: SecAuditRepo
     tbody.appendChild(row);
   }
   table.appendChild(tbody);
-  container.appendChild(table);
+  container.appendChild(matrixWrap(table));
   if (pkgs.length > 200) {
     container.appendChild(h('p', 'sec-empty', `Menampilkan 200 dari ${pkgs.length} paket — unduh laporan JSON/CSV untuk daftar lengkap.`));
   }

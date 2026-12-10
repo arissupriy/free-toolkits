@@ -3,7 +3,7 @@
 // di-parse kembali di sini. TIDAK PERNAH log isi input ke console dan
 // TIDAK PERNAH simpan input ke localStorage.
 import type { SecAuditReport, SecCoreAction, SecJobResponse, SecLiteAction } from './types';
-import { formatBytes, formatMs } from '../dev-pipeline/client';
+import { formatBytes, formatMs } from '../dev-pipeline/client.ts';
 
 export { formatBytes, formatMs };
 

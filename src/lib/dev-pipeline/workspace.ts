@@ -3,6 +3,10 @@
 // penampil hasil. Tanpa React — DOM vanilla + Astro.
 import type { DevDiagnostic, DevJobResponse } from './types';
 import { debounceMsFor } from './client';
+import { highlightCode, type HighlightLang } from './highlight';
+import { buildTree, ancestorPaths, type TreeNode, type FieldRow, type SqlClause } from './tree-model';
+
+export { highlightCode, type HighlightLang };
 
 export interface CodePaneApi {
   textarea: HTMLTextAreaElement;
@@ -104,6 +108,7 @@ export function initCodePane(
     setValue,
     getValue: () => textarea.value,
     focusLine(line: number, column = 1) {
+      if (line < 1) return;
       const lines = textarea.value.split('\n');
       const idx = Math.max(0, Math.min(line - 1, lines.length - 1));
       let offset = 0;
@@ -127,7 +132,7 @@ export function formatBytesId(n: number): string {
 export function renderDiagnostics(
   container: HTMLElement,
   diags: DevDiagnostic[],
-  jumpTo: (line: number, column?: number) => void,
+  jumpTo: (line: number, column?: number, path?: string) => void,
 ): void {
   container.innerHTML = '';
   if (diags.length === 0) {
@@ -143,129 +148,17 @@ export function renderDiagnostics(
     const path = d.path ? ` · ${d.path}` : '';
     btn.textContent = `${pos} — ${d.message}${path}`;
     btn.addEventListener('click', () => {
-      if (d.line) jumpTo(d.line, d.column);
+      jumpTo(d.line ?? 0, d.column, d.path);
     });
     container.appendChild(btn);
   }
-}
-
-// --- Syntax highlighter ringan (tanpa library) ---
-
-const GO_KEYWORDS = new Set('break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var'.split(' '));
-const TS_KEYWORDS = new Set('const let var function return if else for while do switch case break continue class extends implements interface type enum import from export default new typeof instanceof in of try catch finally throw async await true false null undefined this super void delete'.split(' '));
-
-function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-// highlightCode: tokenizer per karakter — string dulu, lalu komentar,
-// angka, kata kunci. Output HTML yang sudah di-escape (aman disuntik).
-export function highlightCode(code: string, lang: 'json' | 'go' | 'ts' | 'xml'): string {
-  const keywords = lang === 'go' ? GO_KEYWORDS : lang === 'ts' ? TS_KEYWORDS : null;
-  let out = '';
-  let i = 0;
-  const n = code.length;
-  const push = (cls: string, text: string) => {
-    out += cls ? `<span class="${cls}">${esc(text)}</span>` : esc(text);
-  };
-  while (i < n) {
-    const c = code[i];
-    // --- XML: komentar, nama tag (tok-key), nilai atribut (tok-str) ---
-    if (lang === 'xml') {
-      if (code.startsWith('<!--', i)) {
-        const end = code.indexOf('-->', i + 4);
-        const j = end === -1 ? n : end + 3;
-        push('tok-com', code.slice(i, j));
-        i = j;
-        continue;
-      }
-      if (c === '<') {
-        let j = i + 1;
-        if (code[j] === '/' || code[j] === '?' || code[j] === '!') j++;
-        const nameStart = j;
-        while (j < n && /[A-Za-z0-9_:.\-]/.test(code[j])) j++;
-        push('', code.slice(i, nameStart));
-        if (j > nameStart) push('tok-key', code.slice(nameStart, j));
-        i = j;
-        continue;
-      }
-      if (c === '"') {
-        let j = i + 1;
-        while (j < n && code[j] !== '"' && code[j] !== '\n') j++;
-        if (j < n) j++;
-        push('tok-str', code.slice(i, j));
-        i = j;
-        continue;
-      }
-      // Teks di antara tag: sampai '<' berikutnya.
-      let j = i;
-      while (j < n && code[j] !== '<' && code[j] !== '"') j++;
-      push('', code.slice(i, j));
-      i = j;
-      continue;
-    }
-    // String "..." (dan `...` untuk Go/TS, '...' untuk TS char literal)
-    if (c === '"' || c === '`' || (c === "'" && lang === 'ts')) {
-      const q = c;
-      let j = i + 1;
-      while (j < n) {
-        if (code[j] === '\\') { j += 2; continue; }
-        if (code[j] === q) break;
-        if (q !== '`' && code[j] === '\n') break;
-        j++;
-      }
-      if (j < n) j++;
-      const text = code.slice(i, j);
-      // JSON: string yang diikuti ':' adalah kunci objek.
-      let cls = 'tok-str';
-      if (lang === 'json') {
-        let k = j;
-        while (k < n && /\s/.test(code[k])) k++;
-        if (code[k] === ':') cls = 'tok-key';
-      }
-      push(cls, text);
-      i = j;
-      continue;
-    }
-    // Komentar // dan /* */ (Go/TS)
-    if ((c === '/' && code[i + 1] === '/') || (c === '/' && code[i + 1] === '*')) {
-      const end = code[i + 1] === '/' ? code.indexOf('\n', i) : code.indexOf('*/', i);
-      const j = end === -1 ? n : code[i + 1] === '/' ? end : end + 2;
-      push('tok-com', code.slice(i, j));
-      i = j;
-      continue;
-    }
-    // Angka
-    if ((c >= '0' && c <= '9') || (c === '-' && code[i + 1] >= '0' && code[i + 1] <= '9')) {
-      let j = i;
-      if (code[j] === '-') j++;
-      while (j < n && /[0-9a-fA-FxX._eE+-]/.test(code[j]) && !(code[j] === '+' || code[j] === '-') || (j > i && (code[j] === '+' || code[j] === '-') && (code[j - 1] === 'e' || code[j - 1] === 'E'))) j++;
-      push('tok-num', code.slice(i, j));
-      i = j;
-      continue;
-    }
-    // Kata / identifier
-    if (/[A-Za-z_$]/.test(c)) {
-      let j = i;
-      while (j < n && /[A-Za-z0-9_$]/.test(code[j])) j++;
-      const word = code.slice(i, j);
-      if (keywords?.has(word)) push('tok-kw', word);
-      else if (word === 'true' || word === 'false' || word === 'null') push('tok-bool', word);
-      else push('', word);
-      i = j;
-      continue;
-    }
-    push('', c);
-    i++;
-  }
-  return out;
 }
 
 // renderCodeViewer: penampil hasil dengan nomor baris (gutter menempel,
 // ikut scroll secara alami karena satu wadah scroll). lang 'text' =
 // teks polos via textContent (tanpa highlight — aman untuk konten apa pun,
 // mis. hasil decode HTML entities).
-export function renderCodeViewer(container: HTMLElement, code: string, lang: 'json' | 'go' | 'ts' | 'xml' | 'text'): void {
+export function renderCodeViewer(container: HTMLElement, code: string, lang: HighlightLang | 'text'): void {
   const lines = code.split('\n').length;
   let nums = '';
   for (let i = 1; i <= lines; i++) nums += i + '\n';
@@ -403,4 +296,206 @@ export function createLivePipe(opts: {
 
   if (manual) manual.addEventListener('click', () => runNow(latest));
   return { schedule, runNow };
+}
+
+// --- Pohon JSON lipat bersama (RETRO-4) ---
+// Markup: components/dev/JsonTree.astro. CSS global .dev-tree-* karena
+// baris node dibuat JS (scoped Astro tak menjangkau DOM suntikan).
+
+export interface JsonTreeApi {
+  show: (value: unknown, annotations?: Map<string, string>) => void;
+  hide: () => void;
+  focusPath: (path: string) => void;
+}
+
+const TREE_NODE_CAP = 2000;
+
+export function initJsonTree(root: HTMLElement): JsonTreeApi {
+  const body = root.querySelector<HTMLElement>('[data-tree-body]')!;
+  const rawPane = root.querySelector<HTMLElement>('[data-tree-raw]');
+  const modeBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-tree-mode]')];
+  let mode: 'tree' | 'raw' = 'tree';
+  let annotations = new Map<string, string>();
+  let rendered = 0;
+
+  function setMode(m: 'tree' | 'raw') {
+    mode = m;
+    for (const b of modeBtns) b.setAttribute('aria-pressed', String(b.dataset.treeMode === m));
+    body.hidden = m !== 'tree';
+    if (rawPane) rawPane.hidden = m !== 'raw';
+  }
+  modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.treeMode as 'tree' | 'raw')));
+  root.querySelectorAll<HTMLButtonElement>('[data-tree-all]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const open = b.dataset.treeAll === 'open';
+      body.querySelectorAll<HTMLElement>('.dev-tree-node').forEach((n) => setOpen(n, open));
+    });
+  });
+
+  function setOpen(node: HTMLElement, open: boolean) {
+    node.dataset.open = String(open);
+    const kids = node.querySelector<HTMLElement>(':scope > .dev-tree-kids');
+    if (kids) kids.hidden = !open;
+    const row = node.querySelector<HTMLButtonElement>(':scope > .dev-tree-row');
+    if (row) row.setAttribute('aria-expanded', String(open));
+  }
+
+  function renderNode(node: TreeNode, depth: number): HTMLElement {
+    rendered++;
+    const wrap = document.createElement('div');
+    wrap.className = 'dev-tree-node';
+    wrap.dataset.path = node.path;
+    const isContainer = node.kind === 'object' || node.kind === 'array';
+    const row = document.createElement(isContainer ? 'button' : 'div');
+    row.className = 'dev-tree-row' + (annotations.has(node.path) ? ' dev-tree-err' : '');
+    if (isContainer) {
+      (row as HTMLButtonElement).type = 'button';
+      const chev = document.createElement('span');
+      chev.className = 'dev-tree-chev';
+      chev.textContent = '▸';
+      chev.setAttribute('aria-hidden', 'true');
+      row.appendChild(chev);
+    }
+    const key = document.createElement('span');
+    key.className = 'dev-tree-key';
+    key.textContent = node.key === '' ? 'root' : node.key;
+    row.appendChild(key);
+    if (node.badge) {
+      const badge = document.createElement('span');
+      badge.className = 'dev-tree-badge';
+      badge.textContent = node.badge === '@attr' ? 'atribut' : 'teks';
+      badge.title = node.badge === '@attr' ? 'Kunci @… menjadi atribut XML' : 'Kunci #text menjadi isi teks XML';
+      row.appendChild(badge);
+    }
+    const val = document.createElement('span');
+    val.className = `dev-tree-val tok-${node.kind === 'string' ? 'str' : node.kind === 'number' ? 'num' : node.kind === 'boolean' || node.kind === 'null' ? 'bool' : 'com'}`;
+    val.textContent = node.preview;
+    row.appendChild(val);
+    wrap.appendChild(row);
+    const note = annotations.get(node.path);
+    if (note) {
+      const n = document.createElement('p');
+      n.className = 'dev-tree-note';
+      n.textContent = note;
+      wrap.appendChild(n);
+    }
+    if (isContainer && node.children.length > 0) {
+      const kids = document.createElement('div');
+      kids.className = 'dev-tree-kids';
+      for (const child of node.children) {
+        if (rendered >= TREE_NODE_CAP) break;
+        kids.appendChild(renderNode(child, depth + 1));
+      }
+      wrap.appendChild(kids);
+      const forced = [...annotations.keys()].some((p) => ancestorPaths(p).includes(node.path));
+      setOpen(wrap, depth < 2 || forced);
+      row.addEventListener('click', () => setOpen(wrap, wrap.dataset.open !== 'true'));
+    }
+    return wrap;
+  }
+
+  return {
+    show(value, ann) {
+      annotations = ann ?? new Map();
+      rendered = 0;
+      body.innerHTML = '';
+      body.appendChild(renderNode(buildTree(value), 0));
+      if (rendered >= TREE_NODE_CAP) {
+        const p = document.createElement('p');
+        p.className = 'dev-tree-note';
+        p.style.color = 'var(--text-muted)';
+        p.textContent = `Pohon dipotong pada ${TREE_NODE_CAP.toLocaleString('id-ID')} node pertama — pakai tampilan Mentah untuk sisanya.`;
+        body.appendChild(p);
+      }
+      root.hidden = false;
+      setMode(rawPane ? mode : 'tree');
+    },
+    hide() { root.hidden = true; },
+    focusPath(path) {
+      setMode('tree');
+      for (const p of ancestorPaths(path)) {
+        const n = body.querySelector<HTMLElement>(`.dev-tree-node[data-path="${CSS.escape(p)}"]`);
+        if (n) setOpen(n, true);
+      }
+      const target = body.querySelector<HTMLElement>(`.dev-tree-node[data-path="${CSS.escape(path)}"] > .dev-tree-row`);
+      if (!target) return;
+      body.querySelectorAll('.dev-tree-flash').forEach((e) => e.classList.remove('dev-tree-flash'));
+      target.classList.add('dev-tree-flash');
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    },
+  };
+}
+
+// --- Tabel field→tipe tersinkron (RETRO-4): baris ketuk menyorot baris
+// kode hasil lewat highlightViewerLine. ---
+
+export function renderFieldTable(
+  container: HTMLElement,
+  rows: FieldRow[],
+  opts: { constraint: boolean; onPick: (row: FieldRow) => void },
+): void {
+  container.innerHTML = '';
+  container.hidden = rows.length === 0;
+  if (rows.length === 0) return;
+  const head = document.createElement('div');
+  head.className = 'dev-field-row dev-field-head' + (opts.constraint ? ' dev-field-3col' : '');
+  for (const label of opts.constraint ? ['Field', 'Tipe', 'Batasan'] : ['Field', 'Tipe']) {
+    const s = document.createElement('span');
+    s.textContent = label;
+    head.appendChild(s);
+  }
+  container.appendChild(head);
+  for (const r of rows) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dev-field-row' + (opts.constraint ? ' dev-field-3col' : '');
+    btn.dataset.line = String(r.line);
+    const cells = opts.constraint ? [r.field, r.type, r.constraint || '—'] : [r.field, r.type];
+    cells.forEach((text, i) => {
+      const s = document.createElement('span');
+      s.className = i === 0 ? 'dev-field-name' : 'dev-field-type';
+      s.textContent = text;
+      btn.appendChild(s);
+    });
+    btn.addEventListener('click', () => {
+      container.querySelectorAll('.dev-field-on').forEach((e) => e.classList.remove('dev-field-on'));
+      btn.classList.add('dev-field-on');
+      opts.onPick(r);
+    });
+    container.appendChild(btn);
+  }
+}
+
+// Sorot satu baris di penampil hasil (render ulang per baris; kode hasil
+// generator/SQL tak punya string multi-baris yang pecah oleh ini).
+export function highlightViewerLine(container: HTMLElement, code: string, lang: HighlightLang, line: number): void {
+  const pre = container.querySelector<HTMLElement>('.dev-result-pre');
+  if (!pre) return;
+  pre.innerHTML = code.split('\n')
+    .map((l, i) => `<span class="dev-line${i === line ? ' dev-line-on' : ''}">${highlightCode(l, lang) || ' '}</span>`)
+    .join('');
+  const target = pre.querySelector<HTMLElement>('.dev-line-on');
+  if (target) container.scrollTop = Math.max(0, target.offsetTop - container.clientHeight / 3);
+}
+
+// --- Chip rincian klausa SQL (RETRO-4) ---
+export function renderClauseChips(
+  container: HTMLElement,
+  clauses: SqlClause[],
+  onPick: (clause: SqlClause) => void,
+): void {
+  container.innerHTML = '';
+  container.hidden = clauses.length === 0;
+  for (const c of clauses) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dev-clause-chip';
+    btn.textContent = c.name;
+    btn.addEventListener('click', () => {
+      container.querySelectorAll('.dev-clause-on').forEach((e) => e.classList.remove('dev-clause-on'));
+      btn.classList.add('dev-clause-on');
+      onPick(c);
+    });
+    container.appendChild(btn);
+  }
 }

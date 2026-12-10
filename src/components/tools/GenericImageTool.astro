@@ -1,43 +1,117 @@
 ---
 // UI generik untuk tool gambar berbasis image-pipeline (Konsep 01).
 // Konfigurasi datang dari registry (entry.data.image): tool, engine, fields, mode.
-import UniversalDropzone from '../ui/UniversalDropzone.astro';
+// RETRO-2 (R-09/R-20): pratinjau hidup ter-debounce atas salinan diperkecil,
+// adopsi FileQueue/ProgressCancel/ResultSummary, BA hidup, restore bg-jobs,
+// lima tool unggulan hidup (compressor/filters/converter/png/watermark).
+import FileQueue from '../files/FileQueue.astro';
+import ProgressCancel from '../files/ProgressCancel.astro';
+import ResultSummary from '../files/ResultSummary.astro';
 import BeforeAfterSlider from '../ui/BeforeAfterSlider.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
+import { WATERMARK_POSITIONS } from '../../lib/image-pipeline/preview';
 interface Props { config: Record<string, any>; slug?: string; title?: string }
 const { config, slug = '', title = '' } = Astro.props;
 const uid = 'img-' + Math.random().toString(36).slice(2, 9);
+const FLAGSHIPS = new Set(['image-compressor', 'image-filters', 'image-format-converter', 'png-compressor', 'batch-watermark']);
+const isFlagship = FLAGSHIPS.has(slug);
+// Field angka batch-watermark menjadi ThumbSlider (nilai opsi sama persis).
+const sliderOverride = (f: any) =>
+  slug === 'batch-watermark' && f.name === 'opacity' ? { min: 0, max: 1, step: 0.05, unit: '' }
+  : slug === 'batch-watermark' && f.name === 'size' ? { min: 1, max: 20, step: 0.5, unit: '%' }
+  : null;
+const FILTER_PRESETS = [
+  { label: 'Normal', values: { brightness: 0, contrast: 0, saturation: 0, blur: 0, sharpen: 0, mode: '' } },
+  { label: 'Vivid', values: { brightness: 5, contrast: 20, saturation: 45, blur: 0, sharpen: 0.5, mode: '' } },
+  { label: 'Mono', values: { brightness: 0, contrast: 15, saturation: 0, blur: 0, sharpen: 0, mode: 'grayscale' } },
+  { label: 'Sepia', values: { brightness: 5, contrast: 0, saturation: -20, blur: 0, sharpen: 0, mode: 'sepia' } },
+  { label: 'Lembut', values: { brightness: 10, contrast: -15, saturation: -10, blur: 1, sharpen: 0, mode: '' } },
+];
 ---
 <section class="imgtool" data-config={JSON.stringify(config)} data-slug={slug} data-title={title}>
-  <UniversalDropzone id={uid + '-file'} accept={config.accept ?? 'image/*'} multiple={config.multiple !== false} />
+  <FileQueue prefix={uid} accept={config.accept ?? 'image/*'} />
+  <div class="restored-chip" hidden></div>
   {config.fields?.length > 0 && (
     <fieldset class="fields">
       <legend>Pengaturan</legend>
-      {config.fields.map((f: any) => (
-        <label class="field">
-          <span>{f.label}</span>
-          {f.type === 'select' ? (
-            <select name={f.name}>{(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{o}</option>)}</select>
-          ) : f.type === 'checkbox' ? (
-            <input type="checkbox" name={f.name} checked={f.def === true} />
-          ) : f.type === 'range' ? (
-            <span class="range-wrap"><input type="range" name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} /><output>{f.def}</output></span>
-          ) : f.type === 'color' ? (
-            <input type="color" name={f.name} value={f.def ?? '#ffffff'} />
-          ) : (
-            <input type={f.type === 'number' ? 'number' : 'text'} name={f.name} value={f.def ?? ''} min={f.min} max={f.max} step={f.step} />
-          )}
-        </label>
-      ))}
+      {config.fields.map((f: any) => {
+        const ov = sliderOverride(f);
+        if (slug === 'batch-watermark' && f.name === 'position') return (
+          <div class="field-block">
+            <span class="field-block-label">{f.label}</span>
+            <input type="hidden" name="position" value={f.def ?? 'bottom-right'} />
+            <div class="pos-grid" role="group" aria-label="Posisi watermark">
+              {WATERMARK_POSITIONS.map((p) => (
+                <button type="button" class="dsg-chip pos-chip" data-pos={p.value} aria-label={p.label} aria-pressed={String((f.def ?? 'bottom-right') === p.value)}>{p.label}</button>
+              ))}
+            </div>
+          </div>
+        );
+        if (ov) return (
+          <div class="field-block">
+            <ThumbSlider label={f.label} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
+          </div>
+        );
+        if (isFlagship && f.type === 'range') return (
+          <div class="field-block">
+            <ThumbSlider label={f.label} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : ''} />
+          </div>
+        );
+        return (
+          <label class="field">
+            <span>{f.label}</span>
+            {f.type === 'select' ? (
+              <select name={f.name}>{(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{o === '' ? '(tanpa mode)' : o}</option>)}</select>
+            ) : f.type === 'checkbox' ? (
+              <span class="check-wrap"><input type="checkbox" name={f.name} checked={f.def === true} /></span>
+            ) : f.type === 'range' ? (
+              <span class="range-wrap"><input type="range" class="dsg-range" name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} /><output>{f.def}</output></span>
+            ) : f.type === 'color' ? (
+              <input type="color" name={f.name} value={f.def ?? '#ffffff'} />
+            ) : (
+              <input type={f.type === 'number' ? 'number' : 'text'} name={f.name} value={f.def ?? ''} min={f.min} max={f.max} step={f.step} />
+            )}
+          </label>
+        );
+      })}
+      {slug === 'image-filters' && (
+        <div class="field-block">
+          <span class="field-block-label">Preset</span>
+          <div class="preset-row" role="group" aria-label="Preset filter">
+            {FILTER_PRESETS.map((p) => (
+              <button type="button" class="dsg-chip" data-preset={JSON.stringify(p.values)}>{p.label}</button>
+            ))}
+          </div>
+          <p class="field-note">Selama slider digerakkan pratinjau memakai aproksimasi CSS; hasil Wasm diterapkan saat slider dilepas. Sharpen hanya terlihat pada hasil Wasm.</p>
+        </div>
+      )}
+      {slug === 'image-format-converter' && (
+        <div class="field-block format-chips-block" hidden>
+          <span class="field-block-label">Ukuran per format (pratinjau diperkecil)</span>
+          <div class="preset-row format-chips" role="group" aria-label="Ukuran per format"></div>
+        </div>
+      )}
     </fieldset>
   )}
+  <div class="preview" hidden>
+    <div class="preview-head">
+      <span class="preview-title">Pratinjau hidup</span>
+      <span class="preview-readout" role="status"></span>
+    </div>
+    <img class="preview-img" alt="Pratinjau hasil" hidden />
+    <pre class="preview-text" hidden></pre>
+    <div class="preview-meta"></div>
+    <p class="preview-note"></p>
+  </div>
+  <BeforeAfterSlider id={uid + '-ba'} />
+  <div class="ba-placeholder" hidden></div>
   <div class="actions">
     <button type="button" class="run">Proses</button>
-    <button type="button" class="cancel" hidden>Batalkan</button>
     <button type="button" class="zipall" hidden>Unduh Semua (.zip)</button>
   </div>
-  <ul class="queue" aria-live="polite"></ul>
+  <ProgressCancel prefix={uid} label="Progres pemrosesan gambar" />
   <p class="status" role="status"></p>
-  <BeforeAfterSlider id={uid + '-ba'} />
+  <ResultSummary prefix={uid} title="Ringkasan hasil" />
   <div class="meta"></div>
   <div class="outputs"></div>
 </section>
@@ -47,33 +121,56 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
   .imgtool > * { min-width: 0; }
   .fields { border: 1px solid var(--line); border-radius: 20px; background: var(--bg-surface); padding: 1.1rem 1.25rem; display: grid; gap: .65rem; }
   .fields legend { font-weight: 600; padding: 0 .4rem; }
-  .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .925rem; flex-wrap: wrap; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .925rem; flex-wrap: wrap; min-height: 44px; }
   .field > span:first-child { min-width: 0; }
-  .field select, .field input[type='number'], .field input[type='text'] { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .65rem; background: var(--bg-surface); color: var(--ink); min-width: 0; max-width: 100%; }
-  .range-wrap { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
-  .range-wrap input[type='range'] { min-width: 0; }
+  .field select, .field input[type='number'], .field input[type='text'] { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .65rem; background: var(--bg-surface); color: var(--ink); min-width: 0; max-width: 100%; min-height: 44px; }
+  .field input[type='color'] { min-width: 44px; min-height: 44px; cursor: pointer; }
+  .check-wrap { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+  .check-wrap input { width: 24px; height: 24px; accent-color: var(--btn); cursor: pointer; }
+  .range-wrap { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; flex: 1 1 180px; }
+  .range-wrap input[type='range'] { min-width: 0; flex: 1; }
+  .field-block { display: grid; gap: .45rem; min-width: 0; }
+  .field-block-label { font-size: 13px; font-weight: 600; color: var(--text-ink-2, var(--ink-2)); }
+  .field-note { margin: 0; font-size: .8rem; color: var(--faint); }
+  .pos-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+  .pos-chip { justify-content: center; padding: .45rem .35rem; font-size: 12.5px; text-align: center; }
+  .preset-row { display: flex; flex-wrap: wrap; gap: .5rem; }
   .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .actions button { border-radius: 999px; padding: .6rem 1.4rem; font-weight: 500; font-size: .95rem; cursor: pointer; border: 1px solid transparent; transition: background .2s; } .actions button:disabled { opacity: .45; cursor: default; }
+  .actions button { border-radius: 999px; padding: .6rem 1.4rem; font-weight: 500; font-size: .95rem; cursor: pointer; border: 1px solid transparent; transition: background .2s; min-height: 44px; }
+  .actions .run { min-height: 52px; flex: 1 1 160px; } .actions button:disabled { opacity: .45; cursor: default; }
   .run { background: var(--btn); color: #fff; } .run:hover:not(:disabled) { background: var(--btn-hover); }
-  .cancel { background: var(--bg-surface); border-color: var(--line); color: var(--danger); }
   .zipall { background: var(--ink); color: #fff; }
-  .queue { list-style: none; padding: 0; margin: 0; display: grid; gap: .3rem; font-size: .875rem; }
-  .queue li { display: flex; justify-content: space-between; gap: 1rem; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 12px; padding: .5rem .8rem; color: var(--ink-2); min-width: 0; }
-  .queue li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .queue li > span:last-child { flex-shrink: 0; }
+  .status { color: var(--faint); min-height: 1.25rem; font-size: .925rem; margin: 0; }
+  .preview { border: 1px solid var(--line); border-radius: 20px; background: var(--bg-surface); padding: .9rem; display: grid; gap: .6rem; }
+  .preview[hidden] { display: none; }
+  .preview-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: baseline; }
+  .preview-title { font-weight: 600; font-size: .925rem; }
+  .preview-readout { font-size: .85rem; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 0; }
+  .preview-img { max-width: 100%; max-height: 480px; object-fit: contain; border-radius: 12px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; transition: filter .08s linear; }
+  .preview-text { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .9rem; font-size: .8rem; max-height: 320px; overflow: auto; margin: 0; }
+  .preview-note { margin: 0; font-size: .8rem; color: var(--faint); }
+  .restored-chip, .ba-placeholder { border: 1px dashed var(--line); border-radius: 14px; padding: .7rem .9rem; font-size: .875rem; color: var(--ink-2); background: var(--bg-surface); }
   .outputs { display: grid; gap: .75rem; }
   .outputs > * { min-width: 0; }
-  .outputs figure { margin: 0; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 20px; padding: .9rem; display: grid; gap: .6rem; } .outputs figcaption a { color: var(--accent); font-weight: 500; font-size: .925rem; }
-  .outputs img { max-width: 100%; border-radius: 12px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
-  .outputs pre { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .9rem; font-size: .8rem; max-height: 320px; overflow: auto; }
-  .meta .swatches { display: flex; gap: .5rem; flex-wrap: wrap; }
-  .meta .swatch { width: 64px; text-align: center; font-size: .7rem; }
-  .meta .swatch i { display: block; height: 40px; border-radius: 10px; border: 1px solid var(--line); }
-  .status { color: var(--faint); min-height: 1.25rem; font-size: .925rem; }
+  /* Elemen buatan JS tidak membawa cid Astro: gaya harus :global berjangkar
+     root (pelajaran RETRO-1; .queue li/.outputs figure lama tak pernah kena). */
+  :global(.imgtool .fq-item) { min-width: 0; }
+  :global(.imgtool .fq-name) { max-width: 100%; }
+  :global(.imgtool .outputs figure) { margin: 0; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 20px; padding: .9rem; display: grid; gap: .6rem; min-width: 0; }
+  :global(.imgtool .outputs figcaption a) { color: var(--accent); font-weight: 500; font-size: .925rem; display: inline-flex; align-items: center; min-height: 44px; }
+  :global(.imgtool .outputs img) { max-width: 100%; border-radius: 12px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
+  :global(.imgtool .outputs pre) { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .9rem; font-size: .8rem; max-height: 320px; overflow: auto; margin: 0; }
+  :global(.imgtool .swatches) { display: flex; gap: .5rem; flex-wrap: wrap; }
+  :global(.imgtool .swatch) { width: 64px; text-align: center; font-size: .7rem; }
+  :global(.imgtool .swatch i) { display: block; height: 40px; border-radius: 10px; border: 1px solid var(--line); }
+  :global(.imgtool .meta pre), :global(.imgtool .preview-meta pre) { white-space: pre-wrap; word-break: break-word; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 12px; padding: .9rem; font-size: .8rem; overflow: auto; max-height: 300px; margin: 0; min-width: 0; }
+  .preview > *, .meta, .preview-meta { min-width: 0; }
 </style>
 
 <script>
-  import { runImageJob, fileBytes, outputUrl } from '../../lib/image-pipeline/client';
+  import { runImageJob, fileBytes } from '../../lib/image-pipeline/client';
+  import { previewSize, scaleOptionsForPreview, estimateFullBytes, cssFilterFor, PreviewScheduler, pickRestoreInput, restoreDecision } from '../../lib/image-pipeline/preview';
+  import { FileQueueManager, ProgressController, renderSummary } from '../../lib/file-pipeline/ui-helpers';
   import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob, dismissJob, getByTool, markSeen, subscribe, type StoredOutput } from '../../lib/jobs/store';
 
   const MAGIC: Record<string, number[][]> = {
@@ -89,6 +186,7 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
     if (!sigs) return true;
     return sigs.some((sig) => sig.every((b, i) => head[i] === b) || (file.type === 'image/webp' && head[8] === 0x57 && head[9] === 0x45));
   }
+  const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
 
   // Paste global tunggal, diarahkan ke instance .imgtool yang terakhir di-init.
   let pasteSink: { root: HTMLElement; setFiles: (l: FileList | File[]) => void } | null = null;
@@ -107,44 +205,59 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
     if (root.dataset.bound) return;
     root.dataset.bound = '1';
     const config = JSON.parse(root.dataset.config || '{}');
-    const input = root.parentElement?.querySelector<HTMLInputElement>('input[type=file]') ?? root.querySelector<HTMLInputElement>('input[type=file]');
-    const drop = root.querySelector<HTMLElement>('[data-dropzone]') ?? document.querySelector(`[data-dropzone]`);
     const runBtn = root.querySelector<HTMLButtonElement>('.run')!;
-    const cancelBtn = root.querySelector<HTMLButtonElement>('.cancel')!;
     const zipBtn = root.querySelector<HTMLButtonElement>('.zipall')!;
-    const queueEl = root.querySelector<HTMLUListElement>('.queue')!;
     const statusEl = root.querySelector<HTMLElement>('.status')!;
     const outputsEl = root.querySelector<HTMLElement>('.outputs')!;
     const metaEl = root.querySelector<HTMLElement>('.meta')!;
     const ba = root.querySelector<HTMLElement>('.ba');
+    const previewEl = root.querySelector<HTMLElement>('.preview')!;
+    const previewImg = root.querySelector<HTMLImageElement>('.preview-img')!;
+    const previewText = root.querySelector<HTMLElement>('.preview-text')!;
+    const previewMeta = root.querySelector<HTMLElement>('.preview-meta')!;
+    const readoutEl = root.querySelector<HTMLElement>('.preview-readout')!;
+    const previewNote = root.querySelector<HTMLElement>('.preview-note')!;
+    const restoredChip = root.querySelector<HTMLElement>('.restored-chip')!;
+    const baPlaceholder = root.querySelector<HTMLElement>('.ba-placeholder')!;
+    const slug = root.dataset.slug || '';
+    const toolTitle = root.dataset.title || config.tool || slug;
+    const prefix = root.querySelector<HTMLElement>('[data-file-queue]')!.dataset.fileQueue!;
+    const queue = new FileQueueManager(root.querySelector<HTMLElement>('[data-file-queue]')!);
+    const progress = new ProgressController(root, prefix);
     let files: File[] = [];
     let outputs: { name: string; blob: Blob; url: string; own: boolean }[] = [];
     let controller: AbortController | null = null;
-    const slug = root.dataset.slug || '';
-    const toolTitle = root.dataset.title || config.tool || slug;
-    let ownJobId: string | null = null;      // job yang dimulai instance ini
+    let running = false;
+    let ownJobId: string | null = null;
     let runCollected: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }[] | null = null;
-    let attachedJobId: string | null = null; // job dari registry yang dirender instance ini
+    let attachedJobId: string | null = null;
+    let thumbUrl: string | null = null;
+    let previewUrl: string | null = null;
+    let baBeforeUrl: string | null = null;
+    let previewGen = 0;
+    let previewCanvas: OffscreenCanvas | null = null;
 
-    const fileInput = document.getElementById(root.querySelector('input[type=file]')?.id ?? '') as HTMLInputElement | null;
-    const dzInput = (drop?.querySelector('input[type=file]') ?? fileInput) as HTMLInputElement | null;
-
-    function setFiles(list: FileList | File[]) {
-      files = Array.from(list);
-      queueEl.innerHTML = files.map((f) => `<li><span>${f.name}</span><span data-st>menunggu · ${(f.size / 1024).toFixed(1)} KB</span></li>`).join('');
-      statusEl.textContent = files.length ? `${files.length} file siap diproses.` : '';
+    // BA slider: ikat sekali; setupBA hanya mengganti sumber + caption.
+    if (ba) {
+      const slider = ba.querySelector<HTMLInputElement>('input[type=range]')!;
+      const wrap = ba.querySelector<HTMLElement>('.ba-after-wrap')!;
+      slider.addEventListener('input', () => { wrap.style.width = slider.value + '%'; });
     }
-    dzInput?.addEventListener('change', () => dzInput.files && setFiles(dzInput.files));
-    if (drop) {
-      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
-      drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
-      drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); if (e.dataTransfer?.files.length) setFiles(e.dataTransfer.files); });
+    function setupBA(before: File | { name: string; size: number; blob: Blob }, afterUrl: string, caption: string) {
+      if (!ba) return;
+      const beforeImg = ba.querySelector<HTMLImageElement>('.ba-before')!;
+      const afterImg = ba.querySelector<HTMLImageElement>('.ba-after')!;
+      const captionEl = ba.querySelector<HTMLElement>('.ba-caption')!;
+      if (baBeforeUrl) URL.revokeObjectURL(baBeforeUrl);
+      baBeforeUrl = URL.createObjectURL('blob' in before ? before.blob : before);
+      beforeImg.src = baBeforeUrl;
+      afterImg.style.filter = '';
+      afterImg.src = afterUrl;
+      afterImg.onload = () => { afterImg.style.width = beforeImg.clientWidth + 'px'; };
+      captionEl.textContent = caption;
+      ba.hidden = false;
+      baPlaceholder.hidden = true;
     }
-    pasteSink = { root, setFiles };
-    ensurePasteBound();
-    root.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((r) => {
-      r.addEventListener('input', () => { const out = r.parentElement?.querySelector('output'); if (out) out.textContent = r.value; });
-    });
 
     function readOptions(): Record<string, unknown> {
       const opts: Record<string, unknown> = {};
@@ -158,15 +271,25 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       return opts;
     }
 
-    function renderMeta(meta: any) {
+    function renderMeta(el: HTMLElement, meta: any) {
+      el.replaceChildren();
       if (!meta) return;
       if (Array.isArray(meta.colors)) {
-        metaEl.innerHTML = '<div class="swatches">' + meta.colors.map((c: any) => `<span class="swatch"><i style="background:${c.hex}"></i>${c.hex}<br>${(c.share * 100).toFixed(0)}%</span>`).join('') + '</div>';
+        const box = document.createElement('div');
+        box.className = 'swatches';
+        for (const c of meta.colors) {
+          const s = document.createElement('span');
+          s.className = 'swatch';
+          const i = document.createElement('i');
+          i.style.background = c.hex;
+          s.append(i, document.createTextNode(c.hex), document.createElement('br'), document.createTextNode(`${(c.share * 100).toFixed(0)}%`));
+          box.append(s);
+        }
+        el.append(box);
       } else {
         const pre = document.createElement('pre');
         pre.textContent = JSON.stringify(meta, null, 2);
-        pre.style.cssText = 'white-space:pre-wrap;background:var(--bg-surface);border:1px solid var(--line);border-radius:12px;padding:.9rem;font-size:.8rem;overflow:auto;max-height:300px';
-        metaEl.replaceChildren(pre);
+        el.append(pre);
       }
     }
 
@@ -192,56 +315,296 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
       return out;
     }
 
-    function addOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, collect = true) {
+    // ---------- Pratinjau hidup (RETRO-2) ----------
+    const scheduler = new PreviewScheduler(250, runPreview);
+    function schedulePreview() {
+      if (!files.length || running) return;
+      previewEl.dataset.state = 'loading';
+      scheduler.schedule();
+    }
+
+    async function downscaled(file: File): Promise<{ canvas: OffscreenCanvas; factor: number; mp: number } | null> {
+      const bmp = await createImageBitmap(file).catch(() => null);
+      if (!bmp) return null;
+      const mp = (bmp.width * bmp.height) / 1e6;
+      const size = previewSize(bmp.width, bmp.height);
+      const canvas = new OffscreenCanvas(size.width, size.height);
+      canvas.getContext('2d')!.drawImage(bmp, 0, 0, size.width, size.height);
+      bmp.close();
+      return { canvas, factor: size.factor, mp };
+    }
+
+    async function runPreview(signal: AbortSignal): Promise<void> {
+      const gen = ++previewGen;
+      const first = files[0];
+      if (!first) return;
+      const opts = readOptions();
+      readoutEl.textContent = 'Menyiapkan pratinjau…';
+      try {
+        let payloads: Uint8Array[];
+        let previewOpts: Record<string, unknown>;
+        let factor = 1;
+        previewCanvas = null;
+        if (config.mode === 'all') {
+          const parts: Uint8Array[] = [];
+          for (const f of files) {
+            const d = await downscaled(f);
+            if (!d) throw new Error('berkas bukan gambar yang dapat didekode');
+            if (d.mp > 100) { previewNote.textContent = `${f.name} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.`; readoutEl.textContent = ''; return; }
+            if (!parts.length) { factor = d.factor; previewCanvas = d.canvas; }
+            parts.push(new Uint8Array(await (await d.canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()));
+          }
+          payloads = parts;
+          previewOpts = scaleOptionsForPreview(opts, factor);
+        } else if ((slug === 'exif-viewer' || slug === 'dpi-inspector' || (slug === 'bmp-converter' && opts.to === 'png')) && first.size <= 16 * 1024 * 1024) {
+          // Inspector metadata: salinan diperkecil menghancurkan subjeknya
+          // (EXIF/DPI hilang). BMP->PNG: payload harus BMP asli, bukan PNG
+          // salinan. Keduanya parse/konversi terikat ukuran berkas; plafon
+          // 16 MiB menjaga pool, di atasnya jalur diperkecil/error jujur.
+          payloads = [await fileBytes(first)];
+          previewOpts = { ...opts };
+        } else {
+          const d = await downscaled(first);
+          if (!d) {
+            // Bukan gambar terdekode (teks Base64, ICO): pratinjau dari
+            // payload asli hanya bila kecil, agar tidak membintangi pool.
+            if (first.size > 2 * 1024 * 1024) { readoutEl.textContent = ''; previewNote.textContent = 'Pratinjau dilewati untuk berkas sebesar ini — tekan Proses untuk hasil akhir.'; return; }
+            payloads = [await fileBytes(first)];
+            previewOpts = { ...opts };
+          } else {
+            if (d.mp > 100) { previewNote.textContent = `${first.name} berukuran ${d.mp.toFixed(0)} megapiksel (>100 MP): pratinjau dilewati demi RAM; konfirmasi tetap diminta saat Proses.`; readoutEl.textContent = ''; return; }
+            factor = d.factor;
+            previewCanvas = d.canvas;
+            previewOpts = scaleOptionsForPreview(opts, factor);
+            if (config.rgbaInput) {
+              const cx = d.canvas.getContext('2d')!;
+              const data = cx.getImageData(0, 0, d.canvas.width, d.canvas.height);
+              payloads = [new Uint8Array(data.data.buffer.slice(0))];
+              previewOpts = { ...previewOpts, width: d.canvas.width, height: d.canvas.height };
+            } else {
+              payloads = [new Uint8Array(await (await d.canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())];
+            }
+          }
+        }
+        if (signal.aborted || gen !== previewGen) return;
+        const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...previewOpts, outputName: config.outputName }, signal });
+        const res = await Promise.all(raw.map(normalizeOutput));
+        if (signal.aborted || gen !== previewGen || !res[0]) return;
+        renderPreview(res[0], factor, opts);
+      } catch (e) {
+        if ((e as Error).name === 'AbortError' || gen !== previewGen) return;
+        readoutEl.textContent = '';
+        previewNote.textContent = `Pratinjau tidak tersedia (${(e as Error).message}) — Proses tetap bisa dijalankan.`;
+      }
+    }
+
+    function renderPreview(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, factor: number, opts: Record<string, unknown>) {
       const blob = new Blob([out.buffer], { type: out.mimeType });
-      const url = URL.createObjectURL(blob);
-      outputs.push({ name: out.filename, blob, url, own: true });
-      if (collect && runCollected) runCollected.push(out);
-      const fig = document.createElement('figure');
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(blob);
+      previewEl.hidden = false;
+      previewEl.dataset.state = 'ready';
+      previewEl.dataset.previewBytes = String(blob.size);
+      let readout = `${out.filename} · ${kb(blob.size)} pratinjau`;
+      if (slug === 'image-compressor') {
+        const est = estimateFullBytes(blob.size, factor);
+        readout += ` · perkiraan hasil penuh ±${kb(est)} (asli ${kb(files[0].size)})`;
+      } else if (slug === 'png-compressor') {
+        readout += ` · maks ${opts.colors} warna · perkiraan penuh ±${kb(estimateFullBytes(blob.size, factor))} (asli ${kb(files[0].size)})`;
+      }
+      readoutEl.textContent = readout;
+      const metaNote = slug === 'exif-stripper'
+        ? ' Pratinjau dari salinan diperkecil: metadata berkas asli tidak ikut; hasil akhir dihitung dari berkas asli.'
+        : (slug === 'exif-viewer' || slug === 'dpi-inspector')
+          ? ' Pratinjau membaca metadata berkas asli.'
+          : '';
+      previewNote.textContent = (factor < 1
+        ? 'Pratinjau dari salinan diperkecil — tekan Proses untuk hasil resolusi penuh.'
+        : 'Pratinjau — tekan Proses untuk hasil akhir.') + metaNote;
+      // Meta dimensi saja adalah derau di panel pratinjau; warna/info lain tampil.
+      const metaKeys = out.meta ? Object.keys(out.meta).filter((k) => k !== 'width' && k !== 'height') : [];
+      renderMeta(previewMeta, metaKeys.length ? out.meta : null);
       if (out.mimeType.startsWith('image/')) {
-        const img = document.createElement('img'); img.src = url; img.alt = out.filename; fig.append(img);
+        previewText.hidden = true;
+        if (config.showBeforeAfter && ba && files[0]) {
+          previewImg.hidden = true;
+          setupBA(files[0], previewUrl, `Sebelum ${kb(files[0].size)} → Sesudah (pratinjau) ${kb(blob.size)}`);
+        } else {
+          previewImg.style.filter = '';
+          previewImg.src = previewUrl;
+          previewImg.hidden = false;
+        }
       } else if (out.mimeType.startsWith('text/') || out.mimeType === 'application/json') {
+        previewImg.hidden = true;
+        previewText.hidden = false;
+        blob.text().then((t) => { previewText.textContent = t.slice(0, 4000); });
+      } else {
+        previewImg.hidden = true;
+        previewText.hidden = true;
+      }
+      if (slug === 'image-format-converter') void renderFormatChips(opts);
+    }
+
+    // Chip ukuran PNG/WebP/AVIF dari canvas pratinjau yang sama.
+    async function renderFormatChips(opts: Record<string, unknown>) {
+      const block = root.querySelector<HTMLElement>('.format-chips-block');
+      const box = root.querySelector<HTMLElement>('.format-chips');
+      if (!block || !box || !previewCanvas) return;
+      const quality = typeof opts.quality === 'number' ? (opts.quality as number) / 100 : 0.8;
+      box.replaceChildren();
+      block.hidden = false;
+      for (const fmt of ['image/png', 'image/webp', 'image/avif']) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dsg-chip';
+        btn.setAttribute('aria-pressed', String(opts.format === fmt));
+        const label = fmt.split('/')[1].toUpperCase();
+        try {
+          const blob = await previewCanvas.convertToBlob({ type: fmt, quality });
+          if (blob.type !== fmt) { btn.textContent = `${label} · tidak didukung browser ini`; btn.disabled = true; }
+          else btn.textContent = `${label} · ${kb(blob.size)}`;
+        } catch { btn.textContent = `${label} · tidak didukung browser ini`; btn.disabled = true; }
+        btn.addEventListener('click', () => {
+          const sel = root.querySelector<HTMLSelectElement>('.fields [name="format"]');
+          if (sel) { sel.value = fmt; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+        });
+        box.append(btn);
+      }
+    }
+
+    // Aproksimasi CSS-filter image-filters selama slider digerakkan.
+    function applyCssApprox() {
+      const f = cssFilterFor(readOptions());
+      const target = (config.showBeforeAfter && ba && !ba.hidden)
+        ? ba.querySelector<HTMLImageElement>('.ba-after')!
+        : previewImg;
+      target.style.filter = f === 'none' ? '' : f;
+    }
+
+    function onQueueChange() {
+      if (config.multiple === false && queue.files.length > 1) {
+        // Tool satu berkas: yang terakhir dipilih yang berlaku.
+        queue.files.slice(0, -1).forEach((i) => queue.remove(i.id));
+        return; // remove memicu onChange lagi
+      }
+      files = queue.files.map((i) => i.file);
+      restoredChip.hidden = true;
+      if (!files.length) {
+        previewEl.hidden = true;
+        if (ba) ba.hidden = true;
+        statusEl.textContent = '';
+        scheduler.cancel();
+        return;
+      }
+      statusEl.textContent = `${files.length} file siap diproses.`;
+      // Thumbnail input segera saat berkas dipilih.
+      previewEl.hidden = false;
+      previewEl.dataset.state = 'loading';
+      previewText.hidden = true;
+      renderMeta(previewMeta, null);
+      readoutEl.textContent = `${files[0].name} · ${kb(files[0].size)}`;
+      previewNote.textContent = 'Memuat pratinjau…';
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      thumbUrl = null;
+      if (files[0].type.startsWith('image/')) {
+        thumbUrl = URL.createObjectURL(files[0]);
+        previewImg.style.filter = '';
+        previewImg.src = thumbUrl;
+        previewImg.hidden = false;
+        if (ba) ba.hidden = true;
+      } else {
+        previewImg.hidden = true;
+      }
+      schedulePreview();
+    }
+    queue.onChange = onQueueChange;
+
+    function setFiles(list: FileList | File[]) {
+      if (config.multiple === false) queue.clear();
+      queue.addFiles(Array.from(list));
+    }
+    pasteSink = { root, setFiles };
+    ensurePasteBound();
+
+    // Perubahan field apa pun menjadwalkan pratinjau ulang (debounce).
+    const fieldsEl = root.querySelector<HTMLElement>('.fields');
+    fieldsEl?.addEventListener('input', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.hasAttribute('data-num')) return; // ThumbSlider: nilai final via event change range
+      const range = t as HTMLInputElement;
+      if (range.type === 'range') {
+        const out = range.parentElement?.querySelector('output');
+        if (out) out.textContent = range.value;
+      }
+      if (slug === 'image-filters') applyCssApprox();
+      schedulePreview();
+    });
+    fieldsEl?.addEventListener('change', () => schedulePreview());
+
+    // Grid posisi 3x3 batch-watermark.
+    root.querySelectorAll<HTMLButtonElement>('[data-pos]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        root.querySelectorAll('[data-pos]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+        btn.setAttribute('aria-pressed', 'true');
+        const hidden = root.querySelector<HTMLInputElement>('.fields [name="position"]')!;
+        hidden.value = btn.dataset.pos!;
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+    // Chip preset image-filters.
+    root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const values = JSON.parse(btn.dataset.preset || '{}');
+        for (const [name, value] of Object.entries(values)) {
+          const el = root.querySelector<HTMLInputElement | HTMLSelectElement>(`.fields [name="${name}"]`);
+          if (!el) continue;
+          el.value = String(value);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        schedulePreview();
+      });
+    });
+
+    function figureFor(name: string, mimeType: string, blob: Blob, url: string): HTMLElement {
+      const fig = document.createElement('figure');
+      if (mimeType.startsWith('image/')) {
+        const img = document.createElement('img'); img.src = url; img.alt = name; fig.append(img);
+      } else if (mimeType.startsWith('text/') || mimeType === 'application/json') {
         const pre = document.createElement('pre');
         blob.text().then((t) => { pre.textContent = t.slice(0, 4000); });
         fig.append(pre);
       }
       const cap = document.createElement('figcaption');
       const a = document.createElement('a');
-      a.href = url; a.download = out.filename; a.textContent = `Unduh ${out.filename} (${(blob.size / 1024).toFixed(1)} KB)`;
+      a.href = url; a.download = name; a.textContent = `Unduh ${name} (${kb(blob.size)})`;
       cap.append(a); fig.append(cap);
-      outputsEl.append(fig);
-      if (out.meta) renderMeta(out.meta);
+      return fig;
+    }
+
+    function addOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, collect = true) {
+      const blob = new Blob([out.buffer], { type: out.mimeType });
+      const url = URL.createObjectURL(blob);
+      outputs.push({ name: out.filename, blob, url, own: true });
+      if (collect && runCollected) runCollected.push(out);
+      outputsEl.append(figureFor(out.filename, out.mimeType, blob, url));
+      if (out.meta) renderMeta(metaEl, out.meta);
       zipBtn.hidden = outputs.length < 2;
       return url;
     }
 
-    // Render satu output milik registry. URL objek dibuat sendiri dari blob-nya,
-    // jadi revoke oleh registry (dismiss) tidak memengaruhi tampilan halaman ini.
     function renderStoredOutput(out: StoredOutput) {
       const url = URL.createObjectURL(out.blob);
       outputs.push({ name: out.name, blob: out.blob, url, own: true });
-      const fig = document.createElement('figure');
-      if (out.mimeType.startsWith('image/')) {
-        const img = document.createElement('img'); img.src = url; img.alt = out.name; fig.append(img);
-      } else if (out.mimeType.startsWith('text/') || out.mimeType === 'application/json') {
-        const pre = document.createElement('pre');
-        out.blob.text().then((t) => { pre.textContent = t.slice(0, 4000); });
-        fig.append(pre);
-      }
-      const cap = document.createElement('figcaption');
-      const a = document.createElement('a');
-      a.href = url; a.download = out.name; a.textContent = `Unduh ${out.name} (${(out.blob.size / 1024).toFixed(1)} KB)`;
-      cap.append(a); fig.append(cap);
-      outputsEl.append(fig);
-      if (out.meta) renderMeta(out.meta);
+      outputsEl.append(figureFor(out.name, out.mimeType, out.blob, url));
+      if (out.meta) renderMeta(metaEl, out.meta);
       zipBtn.hidden = outputs.length < 2;
       return url;
     }
 
-    cancelBtn.addEventListener('click', () => {
+    progress.onCancel = () => {
       if (controller) controller.abort();
       else if (attachedJobId) getByTool(slug)?.abort?.();
-    });
+    };
     zipBtn.addEventListener('click', async () => {
       try {
         const payloads = await Promise.all(outputs.map(async (o) => new Uint8Array(await o.blob.arrayBuffer())));
@@ -260,29 +623,31 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
           if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (mp > 100 && !confirm(`${f.name} berukuran ${mp.toFixed(0)} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?`)) return; }
         }
       }
+      scheduler.cancel();
       if (slug) { const prev = getByTool(slug); if (prev && prev.status !== 'running') dismissJob(prev.id); }
       outputs.forEach((o) => { if (o.own) URL.revokeObjectURL(o.url); });
-      outputs = []; outputsEl.innerHTML = ''; metaEl.innerHTML = '';
+      outputs = []; outputsEl.innerHTML = ''; renderMeta(metaEl, null);
       attachedJobId = null;
       controller = new AbortController();
-      cancelBtn.hidden = false; runBtn.disabled = true;
+      running = true;
+      runBtn.disabled = true;
+      progress.show('Memproses…');
       const opts = readOptions();
-      const items = queueEl.querySelectorAll('[data-st]');
-      const job = slug ? registerJob(slug, toolTitle) : null;
+      const items = queue.files;
+      const job = slug ? registerJob(slug, toolTitle, pickRestoreInput(files.map((f) => ({ name: f.name, size: f.size, blob: f })))) : null;
       if (job) { ownJobId = job.id; const ctrl = controller; setAbort(job.id, () => ctrl.abort()); }
       runCollected = [];
       try {
         if (config.mode === 'all') {
-          statusEl.textContent = 'Memproses…';
           const payloads = await Promise.all(files.map(fileBytes));
-          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${s} — ${p}%`; if (job) setProgress(job.id, p, s); } });
+          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { progress.set(p / 100, s); if (job) setProgress(job.id, p, s); } });
           const res = await Promise.all(raw.map(normalizeOutput));
           const urls = res.map((o) => addOutput(o));
-          if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(ba as HTMLElement, files[0], urls[0], outputs[0]);
-          items.forEach((el) => (el.textContent = 'selesai'));
+          if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(files[0], urls[0], `Sebelum ${kb(files[0].size)} → Sesudah ${kb(outputs[0].blob.size)}`);
+          items.forEach((i) => queue.setStatus(i.id, 'selesai'));
         } else {
           for (let i = 0; i < files.length; i++) {
-            const st = items[i]; if (st) st.textContent = 'memproses…';
+            queue.setStatus(items[i].id, 'proses');
             let payloads: Uint8Array[];
             let fileOpts = { ...opts };
             if (config.rgbaInput) {
@@ -292,15 +657,20 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
             } else {
               payloads = [await fileBytes(files[i])];
             }
-            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { statusEl.textContent = `${files[i].name}: ${s} — ${p}%`; if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
+            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { progress.set((i + p / 100) / files.length, `${files[i].name}: ${s} — ${p}%`); if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
             const res = await Promise.all(raw.map(normalizeOutput));
             const urls = res.map((o) => addOutput(o));
-            if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(ba as HTMLElement, files[0], urls[0], outputs[0]);
-            if (st) st.textContent = 'selesai';
+            if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(files[0], urls[0], `Sebelum ${kb(files[0].size)} → Sesudah ${kb(outputs[0].blob.size)}`);
+            queue.setStatus(items[i].id, 'selesai');
           }
         }
         if (job) completeJob(job.id, runCollected ?? []);
         statusEl.textContent = 'Selesai. Semua diproses lokal di browser kamu.';
+        renderSummary(root, prefix, [
+          ['Berkas diproses', String(files.length)],
+          ['Hasil', String(outputs.length)],
+          ['Ukuran hasil', kb(outputs.reduce((a, o) => a + o.blob.size, 0))],
+        ], []);
       } catch (e) {
         if ((e as Error).name === 'AbortError') {
           if (job) removeJob(job.id);
@@ -311,54 +681,59 @@ const uid = 'img-' + Math.random().toString(36).slice(2, 9);
         }
       } finally {
         runCollected = null;
-        cancelBtn.hidden = true; runBtn.disabled = false; controller = null;
+        running = false;
+        progress.hide();
+        runBtn.disabled = false; controller = null;
       }
     });
 
-    function setupBA(baEl: HTMLElement, beforeFile: File, afterUrl: string, afterOut: { blob: Blob }) {
-      const before = baEl.querySelector<HTMLImageElement>('.ba-before')!;
-      const after = baEl.querySelector<HTMLImageElement>('.ba-after')!;
-      const wrap = baEl.querySelector<HTMLElement>('.ba-after-wrap')!;
-      const slider = baEl.querySelector<HTMLInputElement>('input[type=range]')!;
-      const caption = baEl.querySelector<HTMLElement>('.ba-caption')!;
-      const bUrl = URL.createObjectURL(beforeFile);
-      before.src = bUrl; after.src = afterUrl;
-      after.onload = () => { after.style.width = before.clientWidth + 'px'; };
-      slider.addEventListener('input', () => { wrap.style.width = slider.value + '%'; });
-      caption.textContent = `Sebelum ${(beforeFile.size / 1024).toFixed(1)} KB → Sesudah ${(afterOut.blob.size / 1024).toFixed(1)} KB`;
-      baEl.hidden = false;
-    }
-
-    // Pasang ulang state dari registry (bg-jobs): job yang ditinggal navigasi
-    // tetap tampil di sini — progress live bila masih berjalan, hasil bila
-    // selesai, error bila gagal. Callback job menulis ke registry dulu;
-    // tampilan ini hanya membaca dari registry.
+    // Pasang ulang state dari registry (bg-jobs) + restore BA (R-20).
     const unsub = subscribe(syncFromStore);
     function syncFromStore() {
       if (!root.isConnected) { unsub(); return; }
       if (!slug) return;
       const job = getByTool(slug);
       if (!job) {
-        if (attachedJobId) { // job yang dipasang dibatalkan dari tempat lain (dock)
+        if (attachedJobId) {
           attachedJobId = null;
-          cancelBtn.hidden = true; runBtn.disabled = false;
+          progress.hide(); runBtn.disabled = false;
           statusEl.textContent = 'Dibatalkan.';
         }
         return;
       }
-      if (job.id === ownJobId) return; // job milik instance ini: UI digerakkan alur run langsung
+      if (job.id === ownJobId) return;
       if (job.status === 'running') {
         attachedJobId = job.id;
-        cancelBtn.hidden = false; runBtn.disabled = true;
-        statusEl.textContent = `Memproses di latar — ${job.stage} — ${job.percent}%`;
+        runBtn.disabled = true;
+        progress.show(`Memproses di latar — ${job.stage} — ${job.percent}%`);
+        progress.set(job.percent / 100, `Memproses di latar — ${job.stage} — ${job.percent}%`);
       } else {
-        if (attachedJobId === job.id) return; // hasil job ini sudah dirender
+        if (attachedJobId === job.id) return;
         attachedJobId = job.id;
-        job.outputs.forEach(renderStoredOutput);
-        cancelBtn.hidden = true; runBtn.disabled = false;
+        const urls = job.outputs.map(renderStoredOutput);
+        progress.hide(); runBtn.disabled = false;
         statusEl.textContent = job.status === 'done'
           ? 'Selesai. Semua diproses lokal di browser kamu.'
           : 'Gagal: ' + (job.error ?? 'kesalahan tidak dikenal');
+        renderSummary(root, prefix, [
+          ['Hasil', String(job.outputs.length)],
+          ['Ukuran hasil', kb(job.outputs.reduce((a, o) => a + o.blob.size, 0))],
+        ], job.restoreInput ? ['Hasil dipulihkan dari pekerjaan latar.'] : []);
+        if (config.showBeforeAfter && ba && urls[0] && job.outputs[0]?.mimeType.startsWith('image/')) {
+          if (restoreDecision(job) === 'restore' && job.restoreInput) {
+            setupBA(
+              { name: job.restoreInput.name, size: job.restoreInput.blob.size, blob: job.restoreInput.blob },
+              urls[0],
+              `Sebelum ${kb(job.restoreInput.blob.size)} → Sesudah ${kb(job.outputs[0].blob.size)}`,
+            );
+            restoredChip.textContent = `Berkas pulih: ${job.restoreInput.name} (${kb(job.restoreInput.blob.size)}). Untuk memproses ulang, pilih berkas lagi.`;
+            restoredChip.hidden = false;
+          } else {
+            ba.hidden = true;
+            baPlaceholder.textContent = 'Slider sebelum/sesudah tidak dipulihkan untuk berkas sebesar ini — hasil unduhan tetap tersedia di bawah. Pilih berkas lagi untuk memproses ulang.';
+            baPlaceholder.hidden = false;
+          }
+        }
         markSeen(job.id);
       }
     }

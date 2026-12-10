@@ -76,11 +76,10 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
           <span class="dev-col-title">Daftar isi arsip</span>
           <span class="dev-status" role="status" data-zip-extract-status><span class="dot"></span><span data-status-text>Menunggu arsip</span></span>
         </div>
-        <ArchiveListing prefix="zipl" />
-        <div class="dev-actions mt-3">
-          <button type="button" class="btn btn-primary" data-zip-extract-selected>Ekstrak terpilih (per file)</button>
-          <button type="button" class="btn" data-zip-extract-bundle>Ekstrak terpilih sebagai satu ZIP</button>
-        </div>
+        <ArchiveListing prefix="zipl">
+          <button slot="actions" type="button" class="btn btn-primary" data-zip-extract-selected>Ekstrak terpilih (per file)</button>
+          <button slot="actions" type="button" class="btn" data-zip-extract-bundle>Ekstrak terpilih sebagai satu ZIP</button>
+        </ArchiveListing>
         <ProgressCancel prefix="zip-extract" label="Progres ekstraksi ZIP" />
         <ResultSummary prefix="zip-extract" title="Ringkasan ekstraksi" />
       </section>
@@ -91,8 +90,9 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   import { ArchiveClient, formatBytes } from '../../lib/file-pipeline/client';
   import { createDownloadSink, type DownloadSink } from '../../lib/file-pipeline/download';
   import { sanitizeDownloadName } from '../../lib/file-pipeline/names';
-  import { FileQueueManager, ProgressController, bindSingleDropzone, renderEntryRow, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
+  import { ArchiveListingController, FileQueueManager, ProgressController, bindSingleDropzone, renderSummary, setStatus } from '../../lib/file-pipeline/ui-helpers';
   import type { ZipListingEntry } from '../../lib/file-pipeline/zip-listing';
+  import { sizeBarFraction } from '../../lib/file-pipeline/archive-tree';
 
   function initZipTool() {
     const root = document.querySelector<HTMLElement>('[data-file-tool="zip-creator-extractor"]');
@@ -167,22 +167,25 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     let archiveFile: File | null = null;
     let listing: ZipListingEntry[] = [];
     const listingBox = root.querySelector<HTMLElement>('[data-listing="zipl"]')!;
-    const listingBody = listingBox.querySelector<HTMLElement>('[data-listing-body]')!;
     const listingCount = listingBox.querySelector<HTMLElement>('[data-listing-count]')!;
     const listingNotes = listingBox.querySelector<HTMLElement>('[data-listing-notes]')!;
+    // ArchiveListing v2 (RETRO-5): pohon lipat + filter + batang ukuran;
+    // pengelompokan murni tampilan, indeks entri asli dipertahankan (R-12).
+    let maxEntrySize = 0;
+    const listingCtl = new ArchiveListingController(listingBox, {
+      infoText: (entry) => {
+        const ratio = entry.compressedSize > 0 ? (entry.uncompressedSize / entry.compressedSize).toFixed(1) : '—';
+        return entry.isDirectory ? '—' : `${formatBytes(entry.compressedSize)} · rasio ${ratio}×`;
+      },
+      checked: (entry) => !entry.isDirectory && !entry.encrypted && !entry.rejectedReason,
+      barFrac: (entry) => sizeBarFraction(entry.uncompressedSize, maxEntrySize),
+    });
     const encodingWrap = root.querySelector<HTMLElement>('[data-zip-encoding-wrap]')!;
     const encodingSel = root.querySelector<HTMLSelectElement>('[data-zip-encoding]')!;
 
     function renderListing() {
-      listingBody.replaceChildren();
-      listing.forEach((entry, i) => {
-        const ratio = entry.compressedSize > 0 ? (entry.uncompressedSize / entry.compressedSize).toFixed(1) : '—';
-        const row = renderEntryRow(entry, i, {
-          infoText: entry.isDirectory ? '—' : `${formatBytes(entry.compressedSize)} · rasio ${ratio}×`,
-          checked: !entry.isDirectory && !entry.encrypted && !entry.rejectedReason,
-        });
-        listingBody.appendChild(row);
-      });
+      maxEntrySize = listing.reduce((a, e) => Math.max(a, e.uncompressedSize), 0);
+      listingCtl.show(listing);
       listingCount.textContent = `${listing.length} entri · total terdekompresi (header) ${formatBytes(listing.reduce((a, e) => a + e.uncompressedSize, 0))}`;
       listingNotes.replaceChildren();
       const rejected = listing.filter((e) => e.rejectedReason).length;
@@ -207,12 +210,11 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       setStatus(root, '[data-zip-extract-status]', 'Membaca daftar isi…');
       try {
         listing = await client.listZip(archiveFile, encodingSel.value);
-        listingBox.hidden = false;
         renderListing();
         setStatus(root, '[data-zip-extract-status]', `${listing.length} entri terbaca`, 'ok');
       } catch (e) {
         listing = [];
-        listingBox.hidden = true;
+        listingCtl.hide('Daftar isi gagal dibaca.');
         setStatus(root, '[data-zip-extract-status]', e instanceof Error ? e.message : 'Gagal membaca arsip.', 'err');
       }
     }
@@ -224,16 +226,8 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       void loadListing();
     });
     encodingSel.addEventListener('change', () => void loadListing());
-    listingBox.querySelector('[data-listing-all]')?.addEventListener('click', () => {
-      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)').forEach((cb) => { cb.checked = true; });
-    });
-    listingBox.querySelector('[data-listing-none]')?.addEventListener('click', () => {
-      listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
-    });
-
     function selectedIndices(): number[] {
-      return [...listingBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked')]
-        .map((cb) => Number(cb.dataset.entryIndex));
+      return listingCtl.selectedIndices();
     }
 
     root.querySelector('[data-zip-extract-selected]')?.addEventListener('click', async () => {

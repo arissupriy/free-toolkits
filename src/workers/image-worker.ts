@@ -86,7 +86,9 @@ async function runJs(msg: JobMessage): Promise<Out[]> {
   const parts = splitPayloads(msg.payload[0]);
   const o = msg.options ?? {};
   const fmt = (o.format as string) || 'image/png';
-  const quality = typeof o.quality === 'number' ? o.quality : undefined;
+  // Registry memakai skala 10-100; convertToBlob mengharapkan 0-1.
+  // Tanpa normalisasi ini slider kualitas tidak berpengaruh (>1 di-clamp).
+  const quality = typeof o.quality === 'number' ? (o.quality > 1 ? o.quality / 100 : o.quality) : undefined;
   const ext = fmt === 'image/jpeg' ? 'jpg' : fmt === 'image/webp' ? 'webp' : fmt === 'image/avif' ? 'avif' : 'png';
 
   if (msg.tool === 'image-rotate') {
@@ -264,11 +266,17 @@ async function runJs(msg: JobMessage): Promise<Out[]> {
       const drawAt = (x: number, y: number) => ctx.fillText(text, x, y);
       if (tile) {
         for (let y = px; y < c.height + px; y += px * 3) for (let x = 0; x < c.width; x += tw + px * 2) drawAt(x, y);
-      } else if (position === 'bottom-right') drawAt(c.width - tw - pad, c.height - pad);
-      else if (position === 'bottom-left') drawAt(pad, c.height - pad);
-      else if (position === 'top-right') drawAt(c.width - tw - pad, pad + px * 0.6);
-      else if (position === 'top-left') drawAt(pad, pad + px * 0.6);
-      else drawAt((c.width - tw) / 2, c.height / 2);
+      } else {
+        // Grid 3x3 (RETRO-2): nilai lama (bottom-right, center, dst.)
+        // tetap valid; top-center/center-left/center-right/bottom-center baru.
+        const x = position.endsWith('left') ? pad
+          : position.endsWith('right') ? c.width - tw - pad
+          : (c.width - tw) / 2;
+        const y = position.startsWith('top') ? pad + px * 0.6
+          : position.startsWith('bottom') ? c.height - pad
+          : c.height / 2;
+        drawAt(x, y);
+      }
       ctx.globalAlpha = 1;
       outs.push({ filename: `watermark-${idx + 1}.${ext}`, mimeType: fmt, buffer: await encode(c, fmt, quality) });
     }

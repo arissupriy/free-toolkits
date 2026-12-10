@@ -26,6 +26,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       </div>
       <div id="jtt-empty" class="dev-empty">Interface, type, atau skema Zod hasil inferensi tipe akan muncul di sini.</div>
       <div id="jtt-result" class="dev-result" hidden></div>
+      <div id="jtt-fields" class="dev-field-table" aria-label="Tabel field ke tipe TypeScript/Zod" hidden></div>
       <p id="jtt-stats" class="dev-stats" aria-live="polite"></p>
       <div class="dev-actions">
         <button id="jtt-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin kode</button>
@@ -36,7 +37,8 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
 </div>
 <script>
   import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
-  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe, renderFieldTable, highlightViewerLine } from '../../lib/dev-pipeline/workspace';
+  import { parseTsFields } from '../../lib/dev-pipeline/tree-model';
   import type { DevJobResponse } from '../../lib/dev-pipeline/types';
 
   const SAMPLE = JSON.stringify({
@@ -58,6 +60,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     const empty = root.querySelector<HTMLElement>('#jtt-empty')!;
     const resultBox = root.querySelector<HTMLElement>('#jtt-result')!;
     const stats = root.querySelector<HTMLElement>('#jtt-stats')!;
+    const fieldsBox = root.querySelector<HTMLElement>('#jtt-fields')!;
     const diagBox = root.querySelector<HTMLElement>('#jtt-diag')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#jtt-copy')!;
     const dlBtn = root.querySelector<HTMLButtonElement>('#jtt-download')!;
@@ -81,6 +84,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
         empty.hidden = false;
         resultBox.hidden = true;
+        fieldsBox.hidden = true;
         stats.textContent = '';
         copyBtn.disabled = true;
         dlBtn.disabled = true;
@@ -93,6 +97,10 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       empty.hidden = true;
       resultBox.hidden = false;
       renderCodeViewer(resultBox, res.output, 'ts');
+      renderFieldTable(fieldsBox, parseTsFields(res.output, mode as 'interface' | 'type' | 'zod'), {
+        constraint: true,
+        onPick: (r) => highlightViewerLine(resultBox, lastOutput, 'ts', r.line),
+      });
       const m = res.meta ?? {};
       stats.textContent = '';
       const parts: [string, string][] = [
@@ -126,6 +134,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
           renderDiagnostics(diagBox, [], () => {});
           empty.hidden = false;
           resultBox.hidden = true;
+        fieldsBox.hidden = true;
           stats.textContent = '';
           copyBtn.disabled = true;
           dlBtn.disabled = true;

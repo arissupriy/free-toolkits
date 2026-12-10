@@ -1,33 +1,77 @@
 ---
-// Daftar isi arsip bersama (pola daftar-isi-dulu #86/#88): toolbar pilih,
-// tabel entri (di-render renderEntryRow via textContent), area catatan.
-// Kontrol tambahan tool (mis. pemilih encoding nama) masuk lewat slot.
+// Daftar isi arsip bersama v2 (RETRO-5, R-12): pohon folder lipat dari path
+// entri + filter nama + baris ketuk ≥44px + batang ukuran ZIP. Pengelompokan
+// murni presentasi — data-entry-index dan keadaan nonaktif entri berbahaya
+// identik dengan daftar datar lama (digerbangi tests/archive-tree.test.mjs).
+// Bar aksi ringkasan ekstraksi: statis di desktop, lengket gaya BottomSheet
+// di mobile (pola RETRO-3). Kontrol tambahan tool lewat slot default,
+// tombol ekstraksi tool lewat slot "actions".
 interface Props { prefix: string }
 const { prefix } = Astro.props;
 ---
-<div data-listing={prefix} hidden>
-  <div class="listing-toolbar">
-    <span class="dev-pane-meta" data-listing-count>—</span>
-    <span class="listing-actions">
-      <button type="button" class="btn btn-ghost text-sm" data-listing-all>Pilih semua</button>
-      <button type="button" class="btn btn-ghost text-sm" data-listing-none>Batalkan pilihan</button>
-    </span>
+<div data-listing={prefix}>
+  <div data-listing-main hidden>
+    <div class="listing-toolbar">
+      <span class="dev-pane-meta" data-listing-count>—</span>
+      <span class="listing-actions">
+        <button type="button" class="btn btn-ghost text-sm" data-listing-all>Pilih semua</button>
+        <button type="button" class="btn btn-ghost text-sm" data-listing-none>Batalkan pilihan</button>
+      </span>
+    </div>
+    <slot />
+    <div class="listing-filter">
+      <label class="listing-filter-label" for={`${prefix}-filter`}>Filter nama entri</label>
+      <input id={`${prefix}-filter`} type="search" class="field-input listing-filter-input" data-listing-filter placeholder="Ketik sebagian nama file…" autocomplete="off" />
+      <span class="dev-pane-meta" data-listing-filter-meta role="status"></span>
+    </div>
+    <div class="dev-table-wrap">
+      <table class="dev-table">
+        <thead>
+          <tr><th scope="col">Pilih</th><th scope="col">Nama</th><th scope="col">Ukuran</th><th scope="col">Info</th><th scope="col">Status</th></tr>
+        </thead>
+        <tbody data-listing-body></tbody>
+      </table>
+    </div>
+    <div data-listing-notes></div>
   </div>
-  <slot />
-  <div class="dev-table-wrap">
-    <table class="dev-table">
-      <thead>
-        <tr><th scope="col">Pilih</th><th scope="col">Nama</th><th scope="col">Ukuran</th><th scope="col">Info</th><th scope="col">Status</th></tr>
-      </thead>
-      <tbody data-listing-body></tbody>
-    </table>
+  <div class="listing-bar">
+    <span class="listing-summary" data-listing-summary role="status">Belum ada arsip dipilih.</span>
+    <span class="listing-bar-actions"><slot name="actions" /></span>
   </div>
-  <div data-listing-notes></div>
 </div>
 <style>
   .listing-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0.75rem 0 0.5rem; flex-wrap: wrap; }
-  .listing-actions { display: inline-flex; gap: 0.4rem; }
-  :global(.entry-name) { font-family: var(--font-mono); font-size: 12.5px; word-break: break-all; }
-  :global(.entry-sub) { display: block; font-size: 12px; color: var(--text-muted); }
-  :global(.entry-warn) { color: var(--danger); }
+  .listing-actions { display: inline-flex; gap: 0.4rem; flex-wrap: wrap; }
+  .listing-filter { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 0 0 0.6rem; }
+  .listing-filter-label { font-size: 13px; font-weight: 600; }
+  .listing-filter-input { flex: 1 1 180px; min-height: 44px; }
+  .listing-bar { display: flex; align-items: center; gap: 0.6rem 1rem; flex-wrap: wrap; margin-top: 0.9rem; }
+  .listing-summary { font-size: 13px; color: var(--text-muted); margin-right: auto; }
+  .listing-bar-actions { display: inline-flex; gap: 0.5rem; flex-wrap: wrap; }
+  @media (max-width: 860px) {
+    .listing-bar { position: sticky; bottom: max(0.6rem, env(safe-area-inset-bottom)); z-index: 20; background: color-mix(in srgb, var(--bg-surface) 92%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 20px; padding: 0.65rem 0.9rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14); }
+    .listing-bar-actions { width: 100%; }
+    .listing-bar-actions :global(.btn) { flex: 1 1 auto; min-height: 52px; }
+  }
+  /* Baris dibuat JS (renderEntryRow/controller) — CSS scoped Astro tidak
+     menjangkaunya, jadi global terjangkar [data-listing]. */
+  :global([data-listing] .entry-row td) { height: 44px; vertical-align: middle; }
+  :global([data-listing] .entry-check) { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -0.45rem -0.7rem; cursor: pointer; }
+  :global([data-listing] .entry-check input) { width: 20px; height: 20px; flex-shrink: 0; }
+  :global([data-listing] .entry-check:has(input:disabled)) { cursor: not-allowed; opacity: 0.55; }
+  :global([data-listing] .entry-row[data-selectable]) { cursor: pointer; }
+  :global([data-listing] .entry-name) { font-family: var(--font-mono); font-size: 12.5px; word-break: break-all; }
+  :global([data-listing] .entry-sub) { display: block; font-size: 12px; color: var(--text-muted); }
+  :global([data-listing] .entry-warn) { color: var(--danger); }
+  :global([data-listing] .entry-bar) { display: block; height: 5px; min-width: 56px; margin-top: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); overflow: hidden; }
+  :global([data-listing] .entry-bar-fill) { display: block; height: 100%; border-radius: inherit; background: var(--accent-brand, var(--btn)); transition: width 0.35s ease; }
+  :global([data-listing] .entry-folder-btn) { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0.3rem 0.2rem; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  :global([data-listing] .entry-folder-chevron) { flex-shrink: 0; transition: transform 0.2s ease; }
+  :global([data-listing] .entry-folder-btn[aria-expanded="true"] .entry-folder-chevron) { transform: rotate(90deg); }
+  :global([data-listing] .entry-folder-name) { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; word-break: break-all; }
+  :global([data-listing] .entry-folder-meta) { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+  :global([data-listing] .entry-empty td) { height: 44px; vertical-align: middle; color: var(--text-muted); }
+  @media (prefers-reduced-motion: reduce) {
+    :global([data-listing] .entry-bar-fill), :global([data-listing] .entry-folder-chevron) { transition: none; }
+  }
 </style>

@@ -39,6 +39,11 @@ export interface Job {
   stage: string;
   outputs: StoredOutput[];
   error?: string;
+  /** RETRO-2/R-20: berkas input pertama (hanya bila ≤32 MiB) agar
+   *  BeforeAfter dapat dipulihkan sesudah navigasi. Hanya di memori. */
+  restoreInput?: { name: string; blob: Blob };
+  /** true bila restoreInput sengaja diomit karena di atas plafon. */
+  restoreOmitted?: boolean;
   /** true setelah halaman tool ybs membuka hasil ini (dock menyembunyikannya). */
   seen: boolean;
   createdAt: number;
@@ -70,13 +75,19 @@ export function subscribe(fn: Listener): () => void {
   return () => { s.listeners.delete(fn); };
 }
 
-export function registerJob(toolSlug: string, toolTitle: string): Job {
+export function registerJob(
+  toolSlug: string,
+  toolTitle: string,
+  restore?: { restoreInput?: { name: string; blob: Blob }; restoreOmitted?: boolean },
+): Job {
   const s = state();
   const job: Job = {
     id: `job-${++s.seq}`,
     toolSlug, toolTitle,
     status: 'running', percent: 0, stage: 'Memulai…',
     outputs: [], seen: false, createdAt: Date.now(),
+    restoreInput: restore?.restoreInput,
+    restoreOmitted: restore?.restoreOmitted,
   };
   s.jobs.set(job.id, job);
   emit();

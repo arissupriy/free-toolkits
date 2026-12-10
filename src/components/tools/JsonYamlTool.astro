@@ -1,6 +1,7 @@
 ---
 import CodePane from '../dev/CodePane.astro';
 import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+import JsonTree from '../dev/JsonTree.astro';
 ---
 <div data-dev-tool="json-yaml">
   <div class="dev-field mb-3">
@@ -27,7 +28,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         <span id="yaml-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
       </div>
       <div id="yaml-empty" class="dev-empty">Hasil konversi akan muncul di sini.</div>
-      <div id="yaml-result" class="dev-result" hidden></div>
+      <JsonTree id="yaml-tree"><div id="yaml-result" class="dev-result" hidden></div></JsonTree>
       <p id="yaml-stats" class="dev-stats" aria-live="polite"></p>
       <div class="dev-actions">
         <button id="yaml-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
@@ -39,7 +40,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
 </div>
 <script>
   import { createSchemaRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/schema-client';
-  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe, initJsonTree } from '../../lib/dev-pipeline/workspace';
   import type { DevJobResponse, DevSchemaAction } from '../../lib/dev-pipeline/types';
 
   const SAMPLES: Record<DevSchemaAction, string> = {
@@ -55,6 +56,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
     const empty = root.querySelector<HTMLElement>('#yaml-empty')!;
     const resultBox = root.querySelector<HTMLElement>('#yaml-result')!;
+    const tree = initJsonTree(root.querySelector<HTMLElement>('#yaml-tree')!);
     const stats = root.querySelector<HTMLElement>('#yaml-stats')!;
     const diagBox = root.querySelector<HTMLElement>('#yaml-diag')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#yaml-copy')!;
@@ -76,6 +78,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
         empty.hidden = false;
         resultBox.hidden = true;
+        tree.hide();
         stats.textContent = '';
         copyBtn.disabled = true;
         dlBtn.disabled = true;
@@ -87,7 +90,8 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       renderDiagnostics(diagBox, res.diagnostics ?? [], () => {});
       empty.hidden = true;
       resultBox.hidden = false;
-      renderCodeViewer(resultBox, res.output, direction === 'yaml-to-json' ? 'json' : 'text');
+      renderCodeViewer(resultBox, res.output, direction === 'yaml-to-json' ? 'json' : 'yaml');
+      try { tree.show(JSON.parse(direction === 'json-to-yaml' ? pane.getValue() : res.output)); } catch { tree.hide(); }
       const m = res.meta ?? {};
       const inB = lastInputBytes;
       const outB = new TextEncoder().encode(res.output).length;
@@ -126,6 +130,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
           renderDiagnostics(diagBox, [], () => {});
           empty.hidden = false;
           resultBox.hidden = true;
+        tree.hide();
           stats.textContent = '';
           copyBtn.disabled = true;
           dlBtn.disabled = true;

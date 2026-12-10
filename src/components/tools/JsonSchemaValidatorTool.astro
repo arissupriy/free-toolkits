@@ -1,6 +1,7 @@
 ---
 import CodePane from '../dev/CodePane.astro';
 import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+import JsonTree from '../dev/JsonTree.astro';
 ---
 <div data-dev-tool="json-schema-validator">
   <div class="dev-grid">
@@ -19,6 +20,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     </div>
     <div id="schema-empty" class="dev-empty">Isi skema dan data — hasil validasi akan muncul di sini.</div>
     <div id="schema-valid" class="dev-empty" hidden></div>
+    <JsonTree id="schema-tree" label="Pohon data JSON dengan anotasi error" />
     <DiagnosticsPanel id="schema-diag" title="Pohon error" />
     <p id="schema-note" class="dev-note" hidden></p>
     <p id="schema-stats" class="dev-stats" aria-live="polite"></p>
@@ -30,7 +32,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
 </div>
 <script>
   import { createSchemaRunner, formatMs } from '../../lib/dev-pipeline/schema-client';
-  import { initCodePane, renderDiagnostics, copyText, createLivePipe } from '../../lib/dev-pipeline/workspace';
+  import { initCodePane, renderDiagnostics, copyText, createLivePipe, initJsonTree } from '../../lib/dev-pipeline/workspace';
   import type { DevJobResponse } from '../../lib/dev-pipeline/types';
 
   const SAMPLE_SCHEMA = JSON.stringify({
@@ -54,6 +56,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     const empty = root.querySelector<HTMLElement>('#schema-empty')!;
     const validBox = root.querySelector<HTMLElement>('#schema-valid')!;
     const diagBox = root.querySelector<HTMLElement>('#schema-diag')!;
+    const tree = initJsonTree(root.querySelector<HTMLElement>('#schema-tree')!);
     const noteEl = root.querySelector<HTMLElement>('#schema-note')!;
     const stats = root.querySelector<HTMLElement>('#schema-stats')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#schema-copy')!;
@@ -70,7 +73,17 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         const diags = res.diagnostics ?? [];
         if (res.code === 'VALIDATION_FAILED' && diags.length > 0) {
           setStatus('err', res.message);
-          renderDiagnostics(diagBox, diags, (line, col) => dataPane.focusLine(line, col));
+          renderDiagnostics(diagBox, diags, (line, col, path) => {
+            dataPane.focusLine(line, col);
+            if (path !== undefined) tree.focusPath(path);
+          });
+          // Anotasi error ke node pohon per JSON Pointer diagnostik.
+          const ann = new Map<string, string>();
+          for (const d of diags) {
+            if (d.path === undefined) continue;
+            ann.set(d.path, ann.has(d.path) ? `${ann.get(d.path)} · ${d.message}` : d.message);
+          }
+          try { tree.show(JSON.parse(dataPane.getValue()), ann); } catch { tree.hide(); }
           empty.hidden = true;
           validBox.hidden = true;
           noteEl.hidden = true;
@@ -78,6 +91,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
           lastReport = `TIDAK VALID — ${diags.length} kesalahan:\n` + diags.map((d) => `${d.path ?? ''} (baris ${d.line ?? '-'}) — ${d.message}`).join('\n');
         } else {
           setStatus('err', res.message);
+          tree.hide();
           renderDiagnostics(diagBox, diags, (line, col) => dataPane.focusLine(line, col));
           empty.hidden = true;
           validBox.hidden = true;
@@ -93,6 +107,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       renderDiagnostics(diagBox, [], () => {});
       empty.hidden = true;
       validBox.hidden = false;
+      try { tree.show(JSON.parse(dataPane.getValue())); } catch { tree.hide(); }
       validBox.textContent = `Data valid menurut skema (Draft ${String(m.draft ?? '2020-12')}). Semua properti, tipe, dan format terpenuhi.`;
       noteEl.hidden = true;
       const parts: [string, string][] = [
@@ -122,6 +137,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       const data = dataPane.getValue();
       if (!schema.trim() || !data.trim()) {
         setStatus('idle', 'Menunggu skema dan data');
+        tree.hide();
         renderDiagnostics(diagBox, [], () => {});
         empty.hidden = false;
         validBox.hidden = true;
