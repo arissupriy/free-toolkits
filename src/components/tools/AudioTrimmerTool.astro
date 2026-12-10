@@ -1,0 +1,165 @@
+---
+import MedCard from '../media/MedCard.astro';
+import WaveEditor from '../media/WaveEditor.astro';
+---
+<div data-file-tool="audio-trimmer">
+  <MedCard label="Muat audio">
+    <label class="med-field"><span class="med-field-label">Berkas audio (maks 100 MB, maks 20 menit — diperiksa sebelum decode)</span>
+    <span class="med-field-box"><input class="med-field-input" data-at-file type="file" accept="audio/*" aria-label="Pilih berkas audio" /></span></label>
+    <p class="med-msg" data-at-msg role="status"></p>
+    <p class="med-note" data-at-meta></p>
+  </MedCard>
+  <div data-at-editor-wrap hidden>
+    <MedCard label="Editor waveform">
+      <WaveEditor id="at" />
+      <div class="med-grid-2">
+        <div>
+          <span class="med-field-label">Awal segmen</span>
+          <div style="display:flex;gap:.45rem;align-items:stretch">
+            <button type="button" class="med-btn at-nudge" data-at-nudge="start,-0.1" aria-label="Awal mundur 0,1 detik">−0,1</button>
+            <span class="med-field-box" style="flex:1"><input class="med-field-input" data-at-start value="00:00.000" aria-label="Awal segmen mm:ss.ms" /></span>
+            <button type="button" class="med-btn at-nudge" data-at-nudge="start,0.1" aria-label="Awal maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div>
+          <span class="med-field-label">Akhir segmen</span>
+          <div style="display:flex;gap:.45rem;align-items:stretch">
+            <button type="button" class="med-btn at-nudge" data-at-nudge="end,-0.1" aria-label="Akhir mundur 0,1 detik">−0,1</button>
+            <span class="med-field-box" style="flex:1"><input class="med-field-input" data-at-end value="00:00.000" aria-label="Akhir segmen mm:ss.ms" /></span>
+            <button type="button" class="med-btn at-nudge" data-at-nudge="end,0.1" aria-label="Akhir maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <label class="med-field"><span class="med-field-label">Fade in (detik)</span><span class="med-field-box"><input class="med-field-input" data-at-fadein type="number" min="0" step="0.1" value="0" inputmode="decimal" /></span></label>
+        <label class="med-field"><span class="med-field-label">Fade out (detik)</span><span class="med-field-box"><input class="med-field-input" data-at-fadeout type="number" min="0" step="0.1" value="0" inputmode="decimal" /></span></label>
+      </div>
+    </MedCard>
+    <MedCard label="Ekspor">
+      <div role="radiogroup" aria-label="Format ekspor" data-at-formats style="display:flex;flex-wrap:wrap;gap:.45rem">
+        <label class="med-chip at-fmt"><input type="radio" name="at-format" value="wav" checked /> WAV</label>
+        <label class="med-chip at-fmt"><input type="radio" name="at-format" value="mp3" /> MP3</label>
+        <span data-at-wc></span>
+      </div>
+      <label class="med-field"><span class="med-field-label">Bitrate MP3</span><span class="med-field-box"><select class="med-field-input" data-at-bitrate><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="320">320 kbps</option></select></span></label>
+      <p class="med-note">Mengekspor MP3 ke WAV tidak meningkatkan kualitas — WAV hanya menyimpan PCM apa adanya.</p>
+      <p class="med-note" data-at-wc-note></p>
+      <button type="button" class="med-primary med-btn-wide" data-at-export style="min-height:52px">Ekspor Segmen</button>
+      <p class="med-msg" data-at-export-msg role="status"></p>
+      <div data-at-result hidden>
+        <p class="med-note" data-at-result-meta></p>
+        <audio controls data-at-player style="width:100%;min-height:44px"></audio>
+        <a class="med-primary at-download" data-at-download href="#" download style="display:flex;align-items:center;justify-content:center;min-height:52px;text-decoration:none;margin-top:.6rem">Unduh Hasil</a>
+      </div>
+    </MedCard>
+  </div>
+</div>
+<style>.at-nudge{min-height:44px;min-width:44px}.at-fmt{min-height:44px;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer}</style>
+<script>
+  import { decodeFile } from '../../lib/audio-pipeline/decode.ts';
+  import { renderSegmentChannels, RenderToken } from '../../lib/audio-pipeline/render.ts';
+  import { bufferToWavBlob, encodeMp3, probeWebCodecsExport, encodeWebCodecs, type WebCodecsOption } from '../../lib/audio-pipeline/export.ts';
+  import { formatClock, parseClock } from '../../lib/audio-pipeline/format.ts';
+  import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob } from '../../lib/jobs/store.ts';
+
+  const root = document.querySelector('[data-file-tool="audio-trimmer"]') as HTMLElement;
+  const $ = <T extends Element = HTMLElement>(s:string)=>root.querySelector(s) as T;
+  const fileInput = $('[data-at-file]') as HTMLInputElement;
+  const msg = $('[data-at-msg]'); const meta = $('[data-at-meta]');
+  const wrap = $('[data-at-editor-wrap]') as HTMLElement;
+  const startInput = $('[data-at-start]') as HTMLInputElement;
+  const endInput = $('[data-at-end]') as HTMLInputElement;
+  let buffer: AudioBuffer | null = null;
+  let fileName = 'audio'; let fileSize = 0;
+  let editor: any = null;
+  let wcOptions: WebCodecsOption[] = [];
+  const token = new RenderToken();
+  let resultUrl = '';
+
+  fileInput.addEventListener('change', async () => {
+    const f = fileInput.files?.[0]; if(!f) return;
+    msg.textContent = 'Mendecode audio…'; fileName = f.name.replace(/\.[^.]+$/,''); fileSize = f.size;
+    try {
+      buffer = await decodeFile(f);
+    } catch(e){ msg.textContent = (e as Error).message; wrap.hidden = true; return; }
+    msg.textContent = '';
+    meta.textContent = `${f.name} · ${formatClock(buffer.duration)} · ${buffer.sampleRate} Hz · ${buffer.numberOfChannels} kanal · ${(f.size/1024).toFixed(0)} KB`;
+    wrap.hidden = false;
+    // WaveEditor lazy
+    const create = (window as any).__createWaveEditor;
+    if (create) {
+      if (editor) { try{editor.destroy();}catch{} }
+      editor = await create(root.querySelector('[data-wave-editor]'), { onRegionChange: (r:any)=>{ startInput.value = formatClock(r.start); endInput.value = formatClock(r.end); } });
+      await editor.load(f);
+    }
+    startInput.value = formatClock(0); endInput.value = formatClock(buffer.duration);
+    // probe WebCodecs once per file
+    wcOptions = await probeWebCodecsExport({ sampleRate: buffer.sampleRate, numberOfChannels: buffer.numberOfChannels });
+    const wcSpan = $('[data-at-wc]'); wcSpan.innerHTML='';
+    const note = $('[data-at-wc-note]');
+    if (wcOptions.length===0) note.textContent = 'Browser ini tidak menyediakan encoder Opus/AAC (WebCodecs) — WAV & MP3 tetap tersedia.';
+    else {
+      note.textContent = '';
+      for (const o of wcOptions) {
+        const lab = document.createElement('label'); lab.className='med-chip at-fmt';
+        lab.innerHTML = `<input type="radio" name="at-format" value="${o.id}" /> ${o.label}`;
+        wcSpan.appendChild(lab);
+      }
+    }
+  });
+
+  function syncRegionFromInputs(){
+    const s = parseClock(startInput.value); const e = parseClock(endInput.value);
+    if (s===null || e===null || !buffer) return;
+    const cs = Math.max(0, Math.min(s, buffer.duration)); const ce = Math.max(cs+0.1, Math.min(e, buffer.duration));
+    startInput.value = formatClock(cs); endInput.value = formatClock(ce);
+    editor?.setRegion(cs, ce);
+  }
+  startInput.addEventListener('change', syncRegionFromInputs);
+  endInput.addEventListener('change', syncRegionFromInputs);
+  root.querySelectorAll('[data-at-nudge]').forEach(b=>b.addEventListener('click',()=>{
+    const [which, delta] = (b as HTMLElement).dataset.atNudge!.split(',');
+    const inp = which==='start'? startInput : endInput;
+    const v = parseClock(inp.value); if(v===null) return;
+    inp.value = formatClock(Math.max(0, v + Number(delta)));
+    syncRegionFromInputs();
+  }));
+
+  $('[data-at-export]').addEventListener('click', async () => {
+    if(!buffer) return;
+    const s = parseClock(startInput.value) ?? 0; const e = parseClock(endInput.value) ?? buffer.duration;
+    const fadeIn = Math.max(0, Number(($('[data-at-fadein]') as HTMLInputElement).value)||0);
+    const fadeOut = Math.max(0, Number(($('[data-at-fadeout]') as HTMLInputElement).value)||0);
+    const fmt = (root.querySelector('input[name="at-format"]:checked') as HTMLInputElement)?.value ?? 'wav';
+    const exportMsg = $('[data-at-export-msg]'); exportMsg.textContent='Merender…';
+    const myToken = token.begin();
+    const needsJob = buffer.duration > 30 || fmt !== 'wav';
+    let job: any = null;
+    if (needsJob) {
+      job = registerJob('audio-trimmer', 'Pemotong Audio (Audio Trimmer & Cutter)');
+      setAbort(job.id, ()=>{ token.invalidate(); if(job) removeJob(job.id); exportMsg.textContent='Dibatalkan.'; });
+      setProgress(job.id, 10, 'Merender segmen…');
+    }
+    try {
+      const rendered = renderSegmentChannels(buffer as any, { startSec:s, endSec:e, fadeInSec:fadeIn, fadeOutSec:fadeOut });
+      if (!token.isCurrent(myToken)) return;
+      if (job) setProgress(job.id, 50, 'Mengenkode…');
+      let blob: Blob; let ext = 'wav'; let mime='audio/wav';
+      if (fmt==='wav') blob = bufferToWavBlob(rendered);
+      else if (fmt==='mp3') { blob = await encodeMp3(rendered, { bitrateKbps: Number(($('[data-at-bitrate]') as HTMLSelectElement).value)||192 }); ext='mp3'; mime='audio/mpeg'; }
+      else { const opt = wcOptions.find(o=>o.id===fmt); if(!opt) throw new Error('Format WebCodecs tidak tersedia.'); blob = await encodeWebCodecs(rendered, opt); ext=opt.extension; mime = blob.type; }
+      if (!token.isCurrent(myToken)) { if(job) removeJob(job.id); return; }
+      const ab = await blob.arrayBuffer();
+      if (job) completeJob(job.id, [{ filename: `${fileName}-potong.${ext}`, buffer: ab, mimeType: mime }]);
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultUrl = URL.createObjectURL(blob);
+      const resWrap = $('[data-at-result]') as HTMLElement; resWrap.hidden=false;
+      ($('[data-at-player]') as HTMLAudioElement).src = resultUrl;
+      const dl = $('[data-at-download]') as HTMLAnchorElement; dl.href=resultUrl; dl.download=`${fileName}-potong.${ext}`;
+      ($('[data-at-result-meta]') as HTMLElement).textContent = `Sebelum: ${formatClock(buffer.duration)} · ${(fileSize/1024).toFixed(0)} KB → Sesudah: ${formatClock(e-s)} · ${(blob.size/1024).toFixed(0)} KB (${ext.toUpperCase()})`;
+      exportMsg.textContent='Selesai.';
+    } catch(err){
+      if (!token.isCurrent(myToken)) return;
+      if (job) failJob(job.id, (err as Error).message);
+      exportMsg.textContent = 'Gagal: ' + (err as Error).message;
+    }
+  });
+</script>

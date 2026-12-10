@@ -1,0 +1,691 @@
+---
+import MedCard from '../media/MedCard.astro';
+
+// Keputusan desain (MED-8, delta 11-19): SATU berkas, TIGA lapis
+// progresif — lapis 1 parser box MP4 instan (mp4probe atas potongan
+// kepala ≤8 MB; moov bisa di ekor berkas, jadi bila durasi/track
+// belum terbaca potongan ekor ≤8 MB ikut diprobe dan digabung),
+// lapis 2 tag music-metadata (impor dinamis parseBlob), lapis 3
+// MediaInfo di Web Worker yang dibuat LAZY hanya saat berkas
+// diinspeksi (wasm 2,6 MB tidak dibayar halaman lain). Ringkasan
+// "yang penting" di atas, tiap nilai berlabel lapis sumbernya dan
+// hanya ditimpa lapis yang lebih dalam. Kartu fakta terkelompok
+// terlipat dari lapis terdalam yang tersedia; salin JSON per grup.
+// Cap 2 GB ditegakkan sebelum baca (delta 11-13). Berkas tak dikenal
+// ditolak jujur + tautan #93. Bukan ffprobe; tanpa perbandingan dua
+// berkas (delta 11-19); tanpa localStorage (delta 11-20).
+---
+
+<div data-file-tool="video-metadata-inspector">
+  <MedCard label="Berkas media">
+    <label class="vmi-drop" data-vmi-drop>
+      <span class="med-field-label">Berkas video/audio (maks 2 GB — batas kebijakan tool, dibaca per potongan). Seret &amp; letakkan di sini atau pilih:</span>
+      <span class="med-field-box"><input class="med-field-input" data-vmi-file type="file" accept="video/*,audio/*,.mkv,.avi,.mov,.webm,.mp4,.m4a,.mp3,.flac,.ogg,.wav" aria-label="Pilih berkas video atau audio" /></span>
+    </label>
+    <p class="med-msg" data-vmi-msg role="status"></p>
+    <p class="med-warn">Inspeksi oleh MediaInfo + parser JS lokal — bukan ffprobe. Berkas tidak diunggah; dibaca per potongan di perangkatmu. Codec tidak pernah ditebak dari ekstensi berkas, dan tool ini tidak menyimpan apa pun.</p>
+  </MedCard>
+
+  <MedCard label="Ringkasan">
+    <p class="med-note" data-vmi-empty>Belum ada berkas. Muat video atau audio untuk melihat resolusi, codec, durasi, bitrate, dan tag-nya — tiga lapis inspeksi berjalan progresif: instan (parser box MP4), tag (music-metadata), lalu dalam (MediaInfo).</p>
+    <div data-vmi-result hidden>
+      <p class="vmi-fileline" data-vmi-fileline></p>
+      <div class="vmi-layers" role="group" aria-label="Status lapis inspeksi">
+        <span class="vmi-layer" data-vmi-layer="1"><strong>Lapis 1 · Instan</strong><span data-vmi-layer-status>menunggu</span></span>
+        <span class="vmi-layer" data-vmi-layer="2"><strong>Lapis 2 · Tag</strong><span data-vmi-layer-status>menunggu</span></span>
+        <span class="vmi-layer" data-vmi-layer="3"><strong>Lapis 3 · Dalam (MediaInfo)</strong><span data-vmi-layer-status>menunggu</span></span>
+      </div>
+      <div class="vmi-summary" data-vmi-summary></div>
+      <div class="vmi-reject" data-vmi-reject hidden>
+        <p><strong>Berkas ini tidak dikenali sebagai media.</strong> Ketiga lapis tidak menemukan kontainer video/audio yang terbaca di dalamnya — ekstensi berkas tidak dipakai sebagai bukti codec.</p>
+        <p>Untuk mengidentifikasi jenis berkas dari magic bytes-nya, pakai <a href="/tools/file-type-detector/">Detektor Jenis Berkas (#93)</a>.</p>
+      </div>
+    </div>
+  </MedCard>
+
+  <MedCard label="Kartu fakta">
+    <p class="med-note" data-vmi-groups-empty>Kartu fakta terkelompok (Kontainer / Video / Audio / Subtitle / Tag) tampil di sini sesudah berkas diinspeksi, dari lapis terdalam yang tersedia.</p>
+    <div data-vmi-groups></div>
+  </MedCard>
+</div>
+
+<style>
+  .vmi-drop { display: flex; flex-direction: column; gap: 0.35rem; }
+  .vmi-drop[data-drag="true"] .med-field-box { border-color: #db2777; outline: 2px solid color-mix(in srgb, #db2777 40%, transparent); }
+  .vmi-fileline { margin: 0; font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+  .vmi-layers { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.7rem; }
+  .vmi-layer { min-height: 44px; display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-elevated); padding: 0.35rem 0.85rem; font-size: 13px; color: var(--text-ink-2); }
+  .vmi-layer strong { color: var(--ink); }
+  .vmi-layer[data-state="done"] { border-color: color-mix(in srgb, #16a34a 60%, var(--line)); }
+  .vmi-layer[data-state="fail"] { border-color: color-mix(in srgb, #dc2626 55%, var(--line)); }
+  .vmi-layer[data-state="run"] { border-color: #db2777; }
+  .vmi-reject { margin-top: 0.9rem; border: 1px solid color-mix(in srgb, #dc2626 55%, var(--line)); background: color-mix(in srgb, #dc2626 6%, var(--bg-surface)); border-radius: 12px; padding: 0.8rem 0.9rem; font-size: 14px; line-height: 1.55; color: var(--text-ink-2); }
+  .vmi-reject p { margin: 0 0 0.4rem; }
+  .vmi-reject p:last-child { margin-bottom: 0; }
+  .vmi-reject a { color: #db2777; font-weight: 700; }
+</style>
+
+<style is:global>
+  /* Baris dinamis (ringkasan + kartu fakta dibuat JS) — scoped CSS
+     Astro tidak menempel padanya (jebakan MED-5), global berprefiks vmi-. */
+  .vmi-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; margin-top: 0.9rem; }
+  .vmi-sum-card { border: 1px solid var(--line); border-radius: 14px; background: var(--bg-elevated); padding: 0.7rem 0.8rem; min-width: 0; }
+  .vmi-sum-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+  .vmi-sum-value { display: block; margin-top: 0.25rem; font-family: var(--font-mono); font-size: 19px; font-weight: 800; color: var(--ink); overflow-wrap: anywhere; }
+  .vmi-sum-src { display: inline-block; margin-top: 0.35rem; font-size: 11.5px; font-weight: 700; color: #db2777; border: 1px solid color-mix(in srgb, #db2777 45%, var(--line)); border-radius: 999px; padding: 0.1rem 0.5rem; }
+  .vmi-group { border: 1px solid var(--line); border-radius: 14px; background: var(--bg-elevated); margin-bottom: 0.7rem; overflow: hidden; }
+  .vmi-group-head { display: flex; align-items: stretch; gap: 0.5rem; padding: 0.45rem; }
+  .vmi-group-toggle { flex: 1; min-height: 52px; min-width: 0; display: flex; align-items: center; gap: 0.6rem; border: none; border-radius: 10px; background: transparent; color: var(--ink); font-size: 16px; font-weight: 800; text-align: left; cursor: pointer; padding: 0.4rem 0.6rem; }
+  .vmi-group-toggle .vmi-chev { flex-shrink: 0; transition: transform 0.18s ease; font-size: 13px; color: #db2777; }
+  .vmi-group[data-open="true"] .vmi-chev { transform: rotate(90deg); }
+  .vmi-group-meta { font-size: 12.5px; font-weight: 600; color: var(--text-muted); overflow-wrap: anywhere; }
+  .vmi-copy { min-height: 44px; align-self: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); color: var(--ink); font-size: 13.5px; font-weight: 700; cursor: pointer; padding: 0.35rem 0.8rem; flex-shrink: 0; }
+  .vmi-group-body { border-top: 1px solid var(--line); padding: 0.4rem 0.9rem 0.8rem; }
+  .vmi-group[data-open="false"] .vmi-group-body { display: none; }
+  .vmi-track-title { margin: 0.7rem 0 0.2rem; font-size: 14px; font-weight: 800; color: var(--ink); }
+  .vmi-facts { margin: 0; }
+  .vmi-fact { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: 0.4rem 1rem; padding: 0.42rem 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+  .vmi-fact:last-child { border-bottom: none; }
+  .vmi-fact dt { font-size: 13px; font-weight: 600; color: var(--text-muted); overflow-wrap: anywhere; }
+  .vmi-fact dd { margin: 0; font-family: var(--font-mono); font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+  .vmi-group-empty { margin: 0.5rem 0 0.2rem; font-size: 13.5px; color: var(--text-muted); }
+  @media (max-width: 480px) {
+    .vmi-fact { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vmi-group-toggle .vmi-chev { transition: none; }
+  }
+</style>
+
+<script>
+  import { probeMp4, INSPECT_MAX_BYTES } from '../../lib/media-pipeline/mp4probe.ts';
+  import type { Mp4Probe } from '../../lib/media-pipeline/mp4probe.ts';
+
+  const root = document.querySelector('[data-file-tool="video-metadata-inspector"]');
+  if (root) {
+    const $ = (s: string) => root.querySelector(s) as HTMLElement;
+    const fileInput = $('[data-vmi-file]') as HTMLInputElement;
+    const msg = $('[data-vmi-msg]');
+    const emptyNote = $('[data-vmi-empty]');
+    const resultWrap = $('[data-vmi-result]');
+    const fileLine = $('[data-vmi-fileline]');
+    const summaryEl = $('[data-vmi-summary]');
+    const rejectEl = $('[data-vmi-reject]');
+    const groupsEl = $('[data-vmi-groups]');
+    const groupsEmpty = $('[data-vmi-groups-empty]');
+
+    const HEAD_BYTES = 8 * 1024 * 1024;
+    let opToken = 0;
+    let worker: Worker | null = null;
+
+    // ---------- format ----------
+    const idNum = (n: number, digits = 1) => n.toFixed(digits).replace('.', ',');
+    function fmtBytes(b: number): string {
+      if (b >= 1024 ** 3) return `${idNum(b / 1024 ** 3, 2)} GB`;
+      if (b >= 1024 ** 2) return `${idNum(b / 1024 ** 2)} MB`;
+      if (b >= 1024) return `${idNum(b / 1024, 0)} KB`;
+      return `${b} B`;
+    }
+    function fmtDuration(sec: number): string {
+      if (!Number.isFinite(sec) || sec < 0) return '—';
+      const total = Math.round(sec);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      const mmss = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      return h > 0 ? `${h}:${mmss}` : mmss;
+    }
+    function fmtBitrate(bps: number): string {
+      if (!Number.isFinite(bps) || bps <= 0) return '—';
+      if (bps >= 1e6) return `${idNum(bps / 1e6, 2)} Mb/s`;
+      return `${idNum(bps / 1e3, 0)} kb/s`;
+    }
+    function fmtAspect(w: number, h: number): string {
+      const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+      const g = gcd(w, h) || 1;
+      return `${w / g}:${h / g} (${idNum(w / h, 2)})`;
+    }
+
+    // ---------- ringkasan berlabel lapis ----------
+    type SumKey = 'resolusi' | 'codecVideo' | 'codecAudio' | 'durasi' | 'bitrate' | 'ukuran' | 'rasio';
+    const SUM_DEFS: Array<{ key: SumKey; label: string }> = [
+      { key: 'resolusi', label: 'Resolusi' },
+      { key: 'codecVideo', label: 'Codec video' },
+      { key: 'codecAudio', label: 'Codec audio' },
+      { key: 'durasi', label: 'Durasi' },
+      { key: 'bitrate', label: 'Bitrate keseluruhan' },
+      { key: 'ukuran', label: 'Ukuran berkas' },
+      { key: 'rasio', label: 'Rasio aspek' },
+    ];
+    const sumState = new Map<SumKey, { layer: number; value: string }>();
+    const sumEls = new Map<SumKey, { value: HTMLElement; src: HTMLElement }>();
+
+    function buildSummary() {
+      summaryEl.replaceChildren();
+      sumState.clear();
+      sumEls.clear();
+      for (const def of SUM_DEFS) {
+        const card = document.createElement('div');
+        card.className = 'vmi-sum-card';
+        card.dataset.vmiSum = def.key;
+        const label = document.createElement('span');
+        label.className = 'vmi-sum-label';
+        label.textContent = def.label;
+        const value = document.createElement('span');
+        value.className = 'vmi-sum-value';
+        value.textContent = '—';
+        const src = document.createElement('span');
+        src.className = 'vmi-sum-src';
+        src.textContent = 'menunggu lapis';
+        card.append(label, value, src);
+        summaryEl.append(card);
+        sumEls.set(def.key, { value, src });
+      }
+    }
+
+    /** Nilai hanya ditimpa lapis yang sama/lebih dalam (1<2<3). */
+    function setSummary(key: SumKey, value: string, layer: 0 | 1 | 2 | 3, srcLabel: string) {
+      const prev = sumState.get(key);
+      if (prev && prev.layer > layer) return;
+      sumState.set(key, { layer, value });
+      const els = sumEls.get(key);
+      if (els) {
+        els.value.textContent = value;
+        els.src.textContent = srcLabel;
+      }
+    }
+
+    function setLayer(n: 1 | 2 | 3, state: 'run' | 'done' | 'fail', text: string) {
+      const chip = $(`[data-vmi-layer="${n}"]`);
+      chip.dataset.state = state;
+      (chip.querySelector('[data-vmi-layer-status]') as HTMLElement).textContent = text;
+    }
+
+    // ---------- kartu fakta ----------
+    interface FactRow { label: string; value: string }
+    interface FactSection { title?: string; rows: FactRow[] }
+    interface GroupState {
+      id: string;
+      title: string;
+      meta: string;
+      sections: FactSection[];
+      emptyText: string;
+      raw: unknown;
+      open: boolean;
+    }
+    let groups: GroupState[] = [];
+
+    function renderGroups() {
+      groupsEl.replaceChildren();
+      groupsEmpty.hidden = groups.length > 0;
+      for (const group of groups) {
+        const hasRows = group.sections.some((s) => s.rows.length > 0);
+        const wrap = document.createElement('div');
+        wrap.className = 'vmi-group';
+        wrap.dataset.vmiGroup = group.id;
+        wrap.dataset.open = String(group.open && hasRows ? true : group.open);
+        const head = document.createElement('div');
+        head.className = 'vmi-group-head';
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'vmi-group-toggle';
+        toggle.setAttribute('aria-expanded', wrap.dataset.open);
+        const chev = document.createElement('span');
+        chev.className = 'vmi-chev';
+        chev.textContent = '▶';
+        const titleWrap = document.createElement('span');
+        const title = document.createElement('span');
+        title.textContent = group.title;
+        const meta = document.createElement('span');
+        meta.className = 'vmi-group-meta';
+        meta.textContent = group.meta ? ` · ${group.meta}` : '';
+        titleWrap.append(title, meta);
+        toggle.append(chev, titleWrap);
+        toggle.addEventListener('click', () => {
+          group.open = wrap.dataset.open !== 'true';
+          wrap.dataset.open = String(group.open);
+          toggle.setAttribute('aria-expanded', String(group.open));
+        });
+        const copy = document.createElement('button');
+        copy.type = 'button';
+        copy.className = 'vmi-copy';
+        copy.textContent = 'Salin JSON';
+        copy.setAttribute('aria-label', `Salin JSON grup ${group.title}`);
+        copy.addEventListener('click', async () => {
+          const text = JSON.stringify(group.raw ?? {}, null, 2);
+          try {
+            await navigator.clipboard.writeText(text);
+            copy.textContent = 'Tersalin';
+          } catch {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.append(ta);
+            ta.select();
+            copy.textContent = document.execCommand('copy') ? 'Tersalin' : 'Gagal menyalin';
+            ta.remove();
+          }
+          setTimeout(() => { copy.textContent = 'Salin JSON'; }, 1400);
+        });
+        head.append(toggle, copy);
+        const body = document.createElement('div');
+        body.className = 'vmi-group-body';
+        if (!hasRows) {
+          const p = document.createElement('p');
+          p.className = 'vmi-group-empty';
+          p.textContent = group.emptyText;
+          body.append(p);
+        }
+        for (const section of group.sections) {
+          if (section.title) {
+            const h = document.createElement('p');
+            h.className = 'vmi-track-title';
+            h.textContent = section.title;
+            body.append(h);
+          }
+          const dl = document.createElement('dl');
+          dl.className = 'vmi-facts';
+          for (const row of section.rows) {
+            const div = document.createElement('div');
+            div.className = 'vmi-fact';
+            const dt = document.createElement('dt');
+            dt.textContent = row.label;
+            const dd = document.createElement('dd');
+            dd.textContent = row.value;
+            div.append(dt, dd);
+            dl.append(div);
+          }
+          body.append(dl);
+        }
+        wrap.append(head, body);
+        groupsEl.append(wrap);
+      }
+    }
+
+    function upsertGroup(group: GroupState) {
+      const i = groups.findIndex((g) => g.id === group.id);
+      if (i >= 0) {
+        group.open = groups[i].open;
+        groups[i] = group;
+      } else {
+        groups.push(group);
+      }
+      const order = ['kontainer', 'video', 'audio', 'subtitle', 'tag'];
+      groups.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      renderGroups();
+    }
+
+    // ---------- pemetaan fakta ----------
+    type Track = Record<string, unknown> & { '@type'?: string };
+    const str = (t: Track, key: string): string | undefined => {
+      const v = t[key];
+      return v === undefined || v === null || v === '' ? undefined : String(v);
+    };
+    const num = (t: Track, key: string): number | undefined => {
+      const v = t[key];
+      return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+    };
+
+    /** Baris fakta dari daftar kunci terkurasi [kunci MediaInfo, label, format?]. */
+    function rowsFrom(
+      t: Track,
+      defs: Array<[string, string, ((v: string, t: Track) => string)?]>,
+    ): FactRow[] {
+      const rows: FactRow[] = [];
+      for (const [key, label, fmt] of defs) {
+        const v = str(t, key);
+        if (v !== undefined) rows.push({ label, value: fmt ? fmt(v, t) : v });
+      }
+      return rows;
+    }
+
+    const GENERAL_DEFS: Array<[string, string, ((v: string, t: Track) => string)?]> = [
+      ['Format', 'Format kontainer'],
+      ['Format_Profile', 'Profil format'],
+      ['CodecID', 'Codec ID kontainer'],
+      ['Duration_String', 'Durasi'],
+      ['OverallBitRate_String', 'Bitrate keseluruhan'],
+      ['FrameRate_String', 'Frame rate keseluruhan'],
+      ['Encoded_Application', 'Aplikasi encoder'],
+      ['Encoded_Library', 'Library encoder'],
+      ['Encoded_Date', 'Tanggal encode'],
+      ['Tagged_Date', 'Tanggal tag'],
+      ['File_Modified_Date', 'Berkas diubah'],
+      ['IsStreamable', 'Streamable (moov di depan)'],
+    ];
+    const VIDEO_DEFS: Array<[string, string, ((v: string, t: Track) => string)?]> = [
+      ['Format', 'Codec'],
+      ['Format_Profile', 'Profil'],
+      ['Format_Level', 'Level'],
+      ['CodecID', 'Codec ID'],
+      ['Width', 'Lebar (px)'],
+      ['Height', 'Tinggi (px)'],
+      ['DisplayAspectRatio_String', 'Rasio aspek tampil'],
+      ['FrameRate_String', 'Frame rate'],
+      ['BitRate_String', 'Bitrate'],
+      ['BitDepth', 'Bit depth'],
+      ['ColorSpace', 'Color space'],
+      ['ChromaSubsampling', 'Chroma subsampling'],
+      ['ScanType', 'Scan type'],
+      ['Duration_String', 'Durasi track'],
+      ['Language', 'Bahasa'],
+      ['Title', 'Judul track'],
+      ['Default', 'Default'],
+      ['Forced', 'Forced'],
+    ];
+    const AUDIO_DEFS: Array<[string, string, ((v: string, t: Track) => string)?]> = [
+      ['Format', 'Codec'],
+      ['Format_Profile', 'Profil'],
+      ['CodecID', 'Codec ID'],
+      ['Channels', 'Channel'],
+      ['ChannelLayout', 'Layout channel'],
+      ['SamplingRate_String', 'Sample rate'],
+      ['BitRate_String', 'Bitrate'],
+      ['BitDepth', 'Bit depth'],
+      ['Compression_Mode', 'Kompresi'],
+      ['Duration_String', 'Durasi track'],
+      ['Language', 'Bahasa'],
+      ['Title', 'Judul track'],
+      ['Default', 'Default'],
+      ['Forced', 'Forced'],
+    ];
+    const TEXT_DEFS: Array<[string, string, ((v: string, t: Track) => string)?]> = [
+      ['Format', 'Format subtitle'],
+      ['CodecID', 'Codec ID'],
+      ['Language', 'Bahasa'],
+      ['Title', 'Judul track'],
+      ['Default', 'Default'],
+      ['Forced', 'Forced'],
+      ['Duration_String', 'Durasi track'],
+    ];
+
+    // ---------- lapis 1 ----------
+    async function runLayer1(file: File, token: number): Promise<Mp4Probe> {
+      setLayer(1, 'run', 'memindai box…');
+      const head = new Uint8Array(await file.slice(0, Math.min(HEAD_BYTES, file.size)).arrayBuffer());
+      let probe = probeMp4(head);
+      let tailUsed = false;
+      const incomplete = probe.durationSec === undefined && probe.tracks.length === 0;
+      if (incomplete && file.size > HEAD_BYTES) {
+        // moov mungkin di ekor berkas (MP4/MOV tanpa faststart).
+        const tail = new Uint8Array(await file.slice(file.size - HEAD_BYTES).arrayBuffer());
+        const tailProbe = probeMp4(tail);
+        if (tailProbe.isMp4 || tailProbe.tracks.length > 0) {
+          tailUsed = true;
+          probe = {
+            isMp4: probe.isMp4 || tailProbe.isMp4,
+            majorBrand: probe.majorBrand ?? tailProbe.majorBrand,
+            compatibleBrands: probe.compatibleBrands ?? tailProbe.compatibleBrands,
+            durationSec: probe.durationSec ?? tailProbe.durationSec,
+            tracks: probe.tracks.length ? probe.tracks : tailProbe.tracks,
+          };
+        }
+      }
+      if (token !== opToken) return probe;
+      if (!probe.isMp4) {
+        setLayer(1, 'done', 'bukan MP4 — lapis ini hanya untuk box ISO-BMFF');
+        return probe;
+      }
+      const vide = probe.tracks.find((t) => t.handler === 'vide' && t.width && t.height);
+      if (vide?.width && vide?.height) {
+        setSummary('resolusi', `${vide.width}×${vide.height}`, 1, 'Lapis 1 · Instan');
+        setSummary('rasio', fmtAspect(vide.width, vide.height), 1, 'Lapis 1 · Instan');
+      }
+      if (probe.durationSec !== undefined) {
+        setSummary('durasi', fmtDuration(probe.durationSec), 1, 'Lapis 1 · Instan');
+      }
+      const brandText = probe.majorBrand ? `MP4/MOV · brand ${probe.majorBrand}` : 'MP4/MOV';
+      setLayer(1, 'done', `${brandText} · ${probe.tracks.length} track${tailUsed ? ' · moov di ekor berkas' : ''}`);
+      const rows: FactRow[] = [];
+      if (probe.majorBrand) rows.push({ label: 'Major brand (ftyp)', value: probe.majorBrand });
+      if (probe.compatibleBrands?.length) rows.push({ label: 'Compatible brands', value: probe.compatibleBrands.join(', ') });
+      if (probe.durationSec !== undefined) rows.push({ label: 'Durasi (mvhd)', value: `${fmtDuration(probe.durationSec)} (${idNum(probe.durationSec, 2)} dtk)` });
+      probe.tracks.forEach((t, i) => {
+        rows.push({
+          label: `Track ${i + 1} (hdlr)`,
+          value: t.width && t.height ? `${t.handler || '?'} · ${t.width}×${t.height}` : t.handler || '?',
+        });
+      });
+      upsertGroup({
+        id: 'kontainer', title: 'Kontainer', meta: 'Lapis 1 · Instan',
+        sections: [{ rows }], emptyText: 'Tidak ada fakta kontainer terbaca.',
+        raw: { lapis1: probe }, open: true,
+      });
+      return probe;
+    }
+
+    // ---------- lapis 2 ----------
+    async function runLayer2(file: File, token: number): Promise<boolean> {
+      setLayer(2, 'run', 'membaca tag…');
+      try {
+        const { parseBlob } = await import('music-metadata');
+        const meta = await parseBlob(file, { skipCovers: true });
+        if (token !== opToken) return false;
+        const f = meta.format;
+        const common = meta.common as Record<string, unknown>;
+        const recognized = Boolean(f.container || f.codec || f.hasAudio || f.hasVideo);
+        if (!recognized) {
+          setLayer(2, 'fail', 'tidak terbaca sebagai media bertag');
+          return false;
+        }
+        const dur = f.containerDuration ?? f.duration;
+        if (dur !== undefined) setSummary('durasi', fmtDuration(dur), 2, 'Lapis 2 · Tag');
+        const br = f.overallBitrate ?? f.bitrate;
+        if (br !== undefined) setSummary('bitrate', fmtBitrate(br), 2, 'Lapis 2 · Tag');
+        if (f.codec && f.hasAudio !== false && !f.hasVideo) {
+          setSummary('codecAudio', f.codec, 2, 'Lapis 2 · Tag');
+        }
+        const videoTrack = (f.trackInfo ?? []).find((t) => t.video?.pixelWidth && t.video?.pixelHeight);
+        if (videoTrack?.video?.pixelWidth && videoTrack?.video?.pixelHeight) {
+          const w = videoTrack.video.pixelWidth;
+          const h = videoTrack.video.pixelHeight;
+          setSummary('resolusi', `${w}×${h}`, 2, 'Lapis 2 · Tag');
+          setSummary('rasio', fmtAspect(w, h), 2, 'Lapis 2 · Tag');
+        }
+        // Grup Tag dari common tags terkurasi.
+        const tagDefs: Array<[string, string]> = [
+          ['title', 'Judul'], ['artist', 'Artis'], ['albumArtist', 'Artis album'],
+          ['album', 'Album'], ['year', 'Tahun'], ['genre', 'Genre'],
+          ['composer', 'Komposer'], ['trackNumber', 'Nomor track'],
+          ['discNumber', 'Nomor disc'], ['bpm', 'BPM'], ['isrc', 'ISRC'],
+          ['copyright', 'Copyright'], ['comment', 'Komentar'],
+        ];
+        const tagRows: FactRow[] = [];
+        for (const [key, label] of tagDefs) {
+          const v = common[key];
+          if (v === undefined || v === null || v === '') continue;
+          tagRows.push({ label, value: Array.isArray(v) ? v.map(String).join(', ') : String(v) });
+        }
+        const formatRows: FactRow[] = [];
+        if (f.container) formatRows.push({ label: 'Kontainer (music-metadata)', value: f.container });
+        if (f.codec) formatRows.push({ label: 'Codec (music-metadata)', value: f.codecProfile ? `${f.codec} · ${f.codecProfile}` : f.codec });
+        if (f.tagTypes?.length) formatRows.push({ label: 'Jenis tag', value: f.tagTypes.join(', ') });
+        if (f.sampleRate) formatRows.push({ label: 'Sample rate', value: `${f.sampleRate} Hz` });
+        if (f.numberOfChannels) formatRows.push({ label: 'Channel', value: String(f.numberOfChannels) });
+        if (f.bitsPerSample) formatRows.push({ label: 'Bit depth', value: String(f.bitsPerSample) });
+        if (f.lossless !== undefined) formatRows.push({ label: 'Lossless', value: f.lossless ? 'ya' : 'tidak' });
+        if (f.tool) formatRows.push({ label: 'Encoder (tool)', value: f.tool });
+        const sections: FactSection[] = [];
+        if (tagRows.length) sections.push({ title: 'Tag umum (music-metadata)', rows: tagRows });
+        if (formatRows.length) sections.push({ title: 'Format (music-metadata)', rows: formatRows });
+        upsertGroup({
+          id: 'tag', title: 'Tag', meta: 'Lapis 2 · music-metadata',
+          sections, emptyText: 'Tidak ada tag terbaca di berkas ini.',
+          raw: { common: meta.common, format: { ...f, audioMD5: undefined } },
+          open: tagRows.length > 0,
+        });
+        setLayer(2, 'done', `${f.container ?? 'media'}${tagRows.length ? ` · ${tagRows.length} tag` : ' · tanpa tag'}`);
+        return true;
+      } catch {
+        if (token === opToken) setLayer(2, 'fail', 'tidak terbaca (bukan format bertag yang dikenal)');
+        return false;
+      }
+    }
+
+    // ---------- lapis 3 ----------
+    function runLayer3(file: File, token: number): Promise<boolean> {
+      setLayer(3, 'run', 'memuat MediaInfo…');
+      return new Promise((resolve) => {
+        if (worker) worker.terminate();
+        worker = new Worker(
+          new URL('../../lib/media-pipeline/mediainfo.worker.ts', import.meta.url),
+          { type: 'module' },
+        );
+        const current = worker;
+        current.onmessage = (event: MessageEvent) => {
+          const data = event.data as { ok: boolean; result?: { media?: { track?: Track[] } }; error?: string };
+          current.terminate();
+          if (worker === current) worker = null;
+          if (token !== opToken) { resolve(false); return; }
+          if (!data.ok) {
+            setLayer(3, 'fail', `gagal: ${data.error ?? 'error tak dikenal'}`);
+            resolve(false);
+            return;
+          }
+          resolve(applyMediaInfo(data.result?.media?.track ?? []));
+        };
+        current.onerror = () => {
+          current.terminate();
+          if (worker === current) worker = null;
+          if (token === opToken) setLayer(3, 'fail', 'Worker MediaInfo gagal dimuat');
+          resolve(false);
+        };
+        current.postMessage({ file });
+      });
+    }
+
+    function applyMediaInfo(tracks: Track[]): boolean {
+      const general = tracks.find((t) => t['@type'] === 'General');
+      const videos = tracks.filter((t) => t['@type'] === 'Video');
+      const audios = tracks.filter((t) => t['@type'] === 'Audio');
+      const texts = tracks.filter((t) => t['@type'] === 'Text');
+      const recognized = Boolean(general && str(general, 'Format')) || videos.length > 0 || audios.length > 0;
+      if (!recognized) {
+        setLayer(3, 'done', 'tidak ada track media terbaca');
+        return false;
+      }
+      // Ringkasan dari lapis terdalam.
+      const v0 = videos[0];
+      if (v0) {
+        const w = num(v0, 'Width');
+        const h = num(v0, 'Height');
+        if (w && h) {
+          setSummary('resolusi', `${w}×${h}`, 3, 'Lapis 3 · MediaInfo');
+          setSummary('rasio', fmtAspect(w, h), 3, 'Lapis 3 · MediaInfo');
+        }
+        const codec = str(v0, 'Format');
+        if (codec) setSummary('codecVideo', codec, 3, 'Lapis 3 · MediaInfo');
+      }
+      const a0 = audios[0];
+      if (a0) {
+        const codec = str(a0, 'Format');
+        if (codec) setSummary('codecAudio', codec, 3, 'Lapis 3 · MediaInfo');
+      }
+      if (general) {
+        const dur = num(general, 'Duration');
+        if (dur !== undefined) setSummary('durasi', fmtDuration(dur), 3, 'Lapis 3 · MediaInfo');
+        const br = num(general, 'OverallBitRate');
+        if (br !== undefined) setSummary('bitrate', fmtBitrate(br), 3, 'Lapis 3 · MediaInfo');
+      }
+      // Grup fakta dari lapis terdalam (menimpa grup lapis dangkal).
+      if (general) {
+        upsertGroup({
+          id: 'kontainer', title: 'Kontainer', meta: 'Lapis 3 · MediaInfo',
+          sections: [{ rows: rowsFrom(general, GENERAL_DEFS) }],
+          emptyText: 'Tidak ada fakta kontainer terbaca.',
+          raw: general, open: true,
+        });
+      }
+      upsertGroup({
+        id: 'video', title: 'Video', meta: videos.length ? `Lapis 3 · MediaInfo · ${videos.length} track` : 'Lapis 3 · MediaInfo',
+        sections: videos.map((t, i) => ({
+          title: videos.length > 1 ? `Track video ${i + 1}` : undefined,
+          rows: rowsFrom(t, VIDEO_DEFS),
+        })),
+        emptyText: 'Tidak ada track video terbaca (berkas audio saja?).',
+        raw: videos, open: videos.length > 0,
+      });
+      upsertGroup({
+        id: 'audio', title: 'Audio', meta: audios.length ? `Lapis 3 · MediaInfo · ${audios.length} track` : 'Lapis 3 · MediaInfo',
+        sections: audios.map((t, i) => ({
+          title: audios.length > 1 ? `Track audio ${i + 1}` : undefined,
+          rows: rowsFrom(t, AUDIO_DEFS),
+        })),
+        emptyText: 'Tidak ada track audio terbaca.',
+        raw: audios, open: audios.length > 0,
+      });
+      upsertGroup({
+        id: 'subtitle', title: 'Subtitle', meta: texts.length ? `Lapis 3 · MediaInfo · ${texts.length} track` : 'Lapis 3 · MediaInfo',
+        sections: texts.map((t, i) => ({
+          title: texts.length > 1 ? `Track subtitle ${i + 1}` : undefined,
+          rows: rowsFrom(t, TEXT_DEFS),
+        })),
+        emptyText: 'Tidak ada track subtitle tertanam terbaca.',
+        raw: texts, open: texts.length > 0,
+      });
+      const formatName = general ? str(general, 'Format') : undefined;
+      setLayer(3, 'done', `${formatName ?? 'media'} · ${videos.length} video · ${audios.length} audio · ${texts.length} subtitle`);
+      return true;
+    }
+
+    // ---------- orkestrasi ----------
+    async function inspect(file: File) {
+      const token = ++opToken;
+      msg.textContent = '';
+      if (file.size > INSPECT_MAX_BYTES) {
+        msg.textContent = `Berkas ${fmtBytes(file.size)} melebihi batas kebijakan 2 GB tool ini — inspeksi dibatalkan sebelum berkas dibaca.`;
+        return;
+      }
+      if (file.size === 0) {
+        msg.textContent = 'Berkas kosong (0 byte) — tidak ada yang bisa diinspeksi.';
+        return;
+      }
+      groups = [];
+      renderGroups();
+      buildSummary();
+      rejectEl.hidden = true;
+      emptyNote.hidden = true;
+      resultWrap.hidden = false;
+      fileLine.textContent = `${file.name} · ${fmtBytes(file.size)}`;
+      setSummary('ukuran', fmtBytes(file.size), 0, 'Berkas');
+      setLayer(1, 'run', 'menunggu');
+      setLayer(2, 'run', 'menunggu');
+      setLayer(3, 'run', 'menunggu');
+
+      const probe = await runLayer1(file, token);
+      if (token !== opToken) return;
+      const [tagOk, deepOk] = await Promise.all([runLayer2(file, token), runLayer3(file, token)]);
+      if (token !== opToken) return;
+      for (const def of SUM_DEFS) {
+        if (!sumState.has(def.key)) {
+          const els = sumEls.get(def.key);
+          if (els) els.src.textContent = 'tidak terbaca';
+        }
+      }
+      if (!probe.isMp4 && !tagOk && !deepOk) {
+        rejectEl.hidden = false;
+        summaryEl.hidden = true;
+        groups = [];
+        renderGroups();
+        groupsEmpty.hidden = true;
+      } else {
+        summaryEl.hidden = false;
+      }
+    }
+
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (f) void inspect(f);
+    });
+    const drop = $('[data-vmi-drop]');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.dataset.drag = 'true'; });
+    drop.addEventListener('dragleave', () => { delete drop.dataset.drag; });
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      delete drop.dataset.drag;
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) void inspect(f);
+    });
+  }
+</script>

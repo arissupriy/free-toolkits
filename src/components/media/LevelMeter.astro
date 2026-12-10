@@ -1,0 +1,134 @@
+---
+// LevelMeter — meter level hidup bersama (#144, reusable #145):
+// AnalyserNode → bar dBFS horizontal dengan skala, penanda peak-hold,
+// dan indikator klip yang mengunci merah (latch) sampai direset.
+// Factory window.__createLevelMeter(root) mengembalikan
+// { attach(analyser), start(), stop(), resetClip(), getState() }.
+// Meter membaca peak sampel dari getFloatTimeDomainData — ini peak
+// sesaat, BUKAN loudness LUFS; label UI menyatakannya.
+interface Props { id?: string; }
+const { id = 'lm' } = Astro.props;
+---
+<div class="lm-root" data-level-meter={id}>
+  <div class="lm-head">
+    <span class="lm-label">Meter level (peak sesaat, dBFS)</span>
+    <span class="lm-readout" data-lm-readout>−∞ dBFS</span>
+    <span class="lm-clip" data-lm-clip aria-label="Indikator klip">KLIP</span>
+  </div>
+  <canvas class="lm-canvas" data-lm-canvas height="36" aria-hidden="true"></canvas>
+  <div class="lm-scale" aria-hidden="true">
+    <span>−60</span><span>−40</span><span>−20</span><span>−12</span><span>−6</span><span>−3</span><span>0</span><span>+6</span>
+  </div>
+</div>
+<style>
+  .lm-root{display:flex;flex-direction:column;gap:.3rem;min-width:0}
+  .lm-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  .lm-label{font-size:13.5px;font-weight:600;color:var(--text-ink-2)}
+  .lm-readout{font-family:var(--font-mono);font-size:14px;font-weight:700;color:var(--ink);margin-left:auto}
+  .lm-clip{font-size:11px;font-weight:800;letter-spacing:.06em;padding:.2rem .5rem;border-radius:6px;border:1px solid var(--line);color:var(--text-muted);background:var(--bg-elevated)}
+  .lm-clip.is-clipped{background:#dc2626;border-color:#dc2626;color:#fff}
+  .lm-canvas{display:block;width:100%;height:36px;border:1px solid var(--line);border-radius:10px;background:#0f0a1a}
+  .lm-scale{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11px;color:var(--text-muted);padding:0 2px}
+</style>
+<script>
+  (window as any).__createLevelMeter = function createLevelMeter(rootEl: HTMLElement) {
+    const canvas = rootEl.querySelector('[data-lm-canvas]') as HTMLCanvasElement;
+    const readout = rootEl.querySelector('[data-lm-readout]') as HTMLElement;
+    const clipEl = rootEl.querySelector('[data-lm-clip]') as HTMLElement;
+    const ctx = canvas.getContext('2d')!;
+    const MIN_DB = -60;
+    const MAX_DB = 6;
+    let analyser: AnalyserNode | null = null;
+    let raf = 0;
+    let peakHoldDb = -Infinity;
+    let peakHoldAt = 0;
+    let clipped = false;
+    let currentDb = -Infinity;
+    const fmtDb = (db: number) => !Number.isFinite(db) ? '−∞ dBFS' : `${db.toFixed(1).replace('.', ',')} dBFS`;
+    function xForDb(db: number, w: number) {
+      return ((Math.max(MIN_DB, Math.min(MAX_DB, db)) - MIN_DB) / (MAX_DB - MIN_DB)) * w;
+    }
+    function draw() {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = canvas.clientWidth;
+      const h = 36;
+      if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      // Zona: hijau < −12, kuning −12…−3, oranye −3…0, merah ≥ 0.
+      const zones: Array<[number, number, string]> = [
+        [MIN_DB, -12, 'rgba(34,197,94,0.25)'],
+        [-12, -3, 'rgba(234,179,8,0.25)'],
+        [-3, 0, 'rgba(249,115,22,0.3)'],
+        [0, MAX_DB, 'rgba(220,38,38,0.35)'],
+      ];
+      for (const [a, b, color] of zones) {
+        ctx.fillStyle = color;
+        ctx.fillRect(xForDb(a, w), 0, xForDb(b, w) - xForDb(a, w), h);
+      }
+      // Bar level kini.
+      if (Number.isFinite(currentDb)) {
+        const x = xForDb(currentDb, w);
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
+        grad.addColorStop(0, '#22c55e');
+        grad.addColorStop(xForDb(-12, w) / w, '#eab308');
+        grad.addColorStop(xForDb(-3, w) / w, '#f97316');
+        grad.addColorStop(1, '#dc2626');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 6, x, h - 12);
+      }
+      // Garis 0 dBFS.
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(xForDb(0, w) - 1, 0, 2, h);
+      // Peak-hold.
+      if (Number.isFinite(peakHoldDb)) {
+        ctx.fillStyle = peakHoldDb >= 0 ? '#dc2626' : '#f8fafc';
+        ctx.fillRect(xForDb(peakHoldDb, w) - 1.5, 2, 3, h - 4);
+      }
+    }
+    function tick() {
+      if (analyser) {
+        const data = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(data);
+        let peak = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = Math.abs(data[i]);
+          if (v > peak) peak = v;
+        }
+        currentDb = peak > 0 ? 20 * Math.log10(peak) : -Infinity;
+        const now = performance.now();
+        if (currentDb >= peakHoldDb || now - peakHoldAt > 1500) {
+          peakHoldDb = currentDb;
+          peakHoldAt = now;
+        }
+        if (currentDb >= 0 && !clipped) {
+          clipped = true;
+          clipEl.classList.add('is-clipped');
+        }
+        readout.textContent = fmtDb(currentDb);
+        rootEl.dataset.lmDb = Number.isFinite(currentDb) ? currentDb.toFixed(2) : '-inf';
+      }
+      draw();
+      raf = requestAnimationFrame(tick);
+    }
+    draw();
+    return {
+      attach(a: AnalyserNode) { analyser = a; },
+      start() { if (!raf) raf = requestAnimationFrame(tick); },
+      stop() {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        currentDb = -Infinity;
+        readout.textContent = fmtDb(-Infinity);
+        draw();
+      },
+      resetClip() {
+        clipped = false;
+        peakHoldDb = -Infinity;
+        clipEl.classList.remove('is-clipped');
+        draw();
+      },
+      getState() { return { currentDb, peakHoldDb, clipped }; },
+    };
+  };
+</script>

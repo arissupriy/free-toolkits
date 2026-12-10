@@ -296,18 +296,23 @@ Seluruh 8 tool selesai dibangun & terverifikasi (sprint FIN-1..FIN-8, 2026-12-09
 | 141 | Pomodoro Timer & Local Session Log | JS | selesai |
 | 142 | Local Scratchpad / Markdown Notes | JS | selesai |
 
-## 11. Audio, Video & Media Lokal (143-150)
+## 11. Audio, Video & Media Lokal (143-150) — SELESAI
+
+Seluruh 8 tool selesai dibangun & terverifikasi (sprint MED-1..MED-9, 2026-12-10): registry **179 tool, 13 kategori**, sitemap 193 loc, build 194 halaman. **Status penutup roadmap:** angka akhir 179 tool / 13 kategori melampaui nama berkas rencana ini (171) karena Kategori 11 yang lama berstatus "plan" kini benar-benar terbangun — audit retrofit 2026-12-10 membuktikan 171 lama tercapai TANPA kategori ini, lewat komposisi registry yang jujur dicatat apa adanya: **Kategori 1 memuat 27 tool registry** (bukan 20 baris rencana §1 — beberapa nomor rencana terbelah menjadi dua tool, mis. EXIF viewer/stripper dan ICO dua arah, ditambah dpi-setter dan png-compressor), kategori lain sesuai hitungan registry-nya, dan tool referensi sha256-hash di kategori Hash & Crypto; 171 + 8 tool Kategori 11 = 179. Push/deploy Kategori 11 adalah milestone terpisah atas persetujuan Aris; sampai saat itu statusnya selesai lokal, belum live.
+
+> Konsep production-grade: `docs/concepts/kategori-11/spec.md` (riset 10 Des 2026, tanpa asumsi). Keputusan engine: **8/8 JS native, tanpa modul Wasm Go/TinyGo baru** — ffmpeg.wasm mustahil di situs ini (core @ffmpeg/core 0.12.10 terukur 32.232.419 B > batas 25 MiB per berkas Cloudflare, core GPL-2.0-or-later, CDN terblokir CSP produksi); kedua tebakan TinyGo gugur oleh bukti (#148: MediaInfoModule.wasm pihak ketiga hanya 2.637.071 B di Web Worker; #149: aritmetika teks murni). Mesin bersama: `audio-pipeline` (caps satu-satunya sumber angka cap; wav encoder RIFF tulisan tangan; levels peak/RMS + LUFS BS.1770 di belakang gerbang fixture delta 11-14; noise white/pink Kellet/brown difixture statistik; tone; format; segment) + `media-pipeline`.
+> Delta adaptasi: `docs/plans/11-audio-video-media.md` · Rencana: `tasks/plan-med.md` + `tasks/todo-med.md` (9 sprint MED-1..9, 40 item; 41 baris checkbox aktual — adendum MED-9). Integrasi akhir MED-9: search 16/16 kueri peringkat 0, gradien 203 entri/193 unik (9 baru unik, 8 grup duplikat lama), audit 12 jebakan + U1–U8 bersih (grep @ffmpeg = 0, `_headers` identik sebelum kategori, pin eksak keenam paket utuh, tanpa GIF/trim video, tanpa ETA/daftar codec Safari tertanam), MediaInfoModule.wasm 2.637.071 B hanya di graf #148, regresi 1.244 tes 0 gagal, sensus 582 pemeriksaan 0 meluber, smoke CDP 8/8 tool + beranda/kategori bersih. LUFS #144 dikirim sesudah gerbang fixture delta 11-14 lulus; perekaman layar/izin nyata + Safari/Firefox tidak terverifikasi headless (tercatat MED-7).
 
 | # | Tool | Engine | Status |
 |---|------|--------|--------|
-| 143 | Audio Trimmer & Cutter | JS | plan |
-| 144 | Audio Volume Booster & Normalizer | JS | plan |
-| 145 | Audio Speed & Pitch Changer | JS | plan |
-| 146 | Local Screen, Webcam & Audio Recorder | JS | plan |
-| 147 | Video Frame / Thumbnail Extractor | JS | plan |
-| 148 | Video Metadata & Codec Inspector | TinyGo | plan |
-| 149 | Subtitle (SRT to VTT) Converter & Time Shifter | TinyGo | plan |
-| 150 | Tone / Frequency & White Noise Generator | JS | plan |
+| 143 | Audio Trimmer & Cutter | JS | selesai |
+| 144 | Audio Volume Booster & Normalizer | JS | selesai |
+| 145 | Audio Speed & Pitch Changer | JS | selesai |
+| 146 | Local Screen, Webcam & Audio Recorder | JS | selesai |
+| 147 | Video Frame / Thumbnail Extractor | JS | selesai |
+| 148 | Video Metadata & Codec Inspector | JS | selesai |
+| 149 | Subtitle (SRT to VTT) Converter & Time Shifter | JS | selesai |
+| 150 | Tone / Frequency & White Noise Generator | JS | selesai |
 
 ## 12. Audit Keamanan Defensif & AppSec (151-171)
 

@@ -1,0 +1,596 @@
+---
+// #150 Generator Nada, Frekuensi & White Noise (MED-1, delta 11-16a).
+// Etalase interactive-first kategori 11: osiloskop + spektrum HIDUP
+// dari AnalyserNode, keyboard piano SENTUH satu oktav, slider
+// frekuensi LOGARITMIK + input Hz dapat diketik + nama nada terdekat,
+// mode sweep & binaural (berlabel headphone), kartu noise
+// white/pink/brown dari audio-pipeline, timer tidur fade-out, ekspor
+// WAV via OfflineAudioContext → wav.ts (cap render TONE_MAX_RENDER_
+// SECONDS dari caps.ts). Gain awal RENDAH 0,15 (keamanan dengar).
+// TANPA penyimpanan lokal (delta 11-20). Perilaku piano: menekan
+// tuts MEMUTAR nada selama tuts ditahan; melepas menghentikannya
+// (bila pemutaran dimulai oleh tuts itu).
+import MedCard from '../media/MedCard.astro';
+
+const waveforms = [
+  { id: 'sine', label: 'Sine' },
+  { id: 'square', label: 'Square' },
+  { id: 'triangle', label: 'Triangle' },
+  { id: 'sawtooth', label: 'Sawtooth' },
+];
+const sleepChips = [
+  { min: 0, label: 'Mati' },
+  { min: 5, label: '5 mnt' },
+  { min: 10, label: '10 mnt' },
+  { min: 20, label: '20 mnt' },
+  { min: 30, label: '30 mnt' },
+];
+---
+<div data-file-tool="tone-noise-generator">
+  <MedCard label="Visualisasi bunyi hidup">
+    <div class="tn-viz">
+      <div class="tn-canvas-box">
+        <canvas data-tn-scope width="640" height="110"></canvas>
+        <p class="tn-canvas-label">Osiloskop</p>
+      </div>
+      <div class="tn-canvas-box">
+        <canvas data-tn-spectrum width="640" height="110"></canvas>
+        <p class="tn-canvas-label">Spektrum</p>
+      </div>
+    </div>
+    <p class="med-note" data-tn-status role="status">Belum ada bunyi — pilih mode lalu tekan Putar, atau tekan tuts piano.</p>
+  </MedCard>
+
+  <MedCard label="Mode bunyi">
+    <div class="med-seg" role="group" aria-label="Mode bunyi" data-tn-modes>
+      <button type="button" class="med-seg-btn" data-tn-mode="nada" aria-pressed="true">Nada</button>
+      <button type="button" class="med-seg-btn" data-tn-mode="sweep" aria-pressed="false">Sweep</button>
+      <button type="button" class="med-seg-btn" data-tn-mode="binaural" aria-pressed="false">Binaural</button>
+      <button type="button" class="med-seg-btn" data-tn-mode="noise" aria-pressed="false">Noise</button>
+    </div>
+
+    <div data-tn-panel="nada" class="med-stack">
+      <div>
+        <span class="med-field-label">Bentuk gelombang</span>
+        <div class="med-chips" role="group" aria-label="Bentuk gelombang" data-tn-waves>
+          {waveforms.map((w, i) => (
+            <button type="button" class="med-chip" data-tn-wave={w.id} aria-pressed={i === 0 ? 'true' : 'false'}>{w.label}</button>
+          ))}
+        </div>
+      </div>
+      <div class="tn-readout">
+        <span class="tn-freq-big" data-tn-freq-big>440 Hz</span>
+        <span class="tn-note-name" data-tn-note>A4 · +0 cent</span>
+      </div>
+      <label class="med-field">
+        <span class="med-field-label">Frekuensi — slider logaritmik 20 Hz–20 kHz</span>
+        <input class="med-range" data-tn-slider type="range" min="0" max="1000" step="1" value="500" aria-label="Frekuensi (slider logaritmik)" />
+      </label>
+      <label class="med-field">
+        <span class="med-field-label">Frekuensi tepat (dapat diketik)</span>
+        <span class="med-field-box">
+          <input class="med-field-input" data-tn-hz type="number" min="20" max="20000" step="0.1" value="440" inputmode="decimal" />
+          <span class="med-field-affix">Hz</span>
+        </span>
+      </label>
+      <div>
+        <div class="med-chips" role="group" aria-label="Geser oktav piano" style="margin-bottom:0.55rem">
+          <button type="button" class="med-chip" data-tn-oct-down aria-label="Oktaf turun">− Oktaf</button>
+          <button type="button" class="med-chip" data-tn-oct-label aria-pressed="true">Piano: oktaf 4</button>
+          <button type="button" class="med-chip" data-tn-oct-up aria-label="Oktaf naik">Oktaf +</button>
+        </div>
+        <div class="tn-piano" data-tn-piano role="group" aria-label="Keyboard piano satu oktav — tekan tuts untuk memainkan nada selama ditahan"></div>
+        <p class="med-note" style="margin-top:0.5rem">Tekan &amp; tahan tuts piano untuk memainkan nadanya; lepas untuk berhenti. Menggeser oktaf memindahkan seluruh oktav piano.</p>
+      </div>
+    </div>
+
+    <div data-tn-panel="sweep" class="med-stack" hidden>
+      <div class="med-grid-2">
+        <label class="med-field"><span class="med-field-label">Frekuensi awal</span><span class="med-field-box"><input class="med-field-input" data-tn-sweep="start" type="number" min="20" max="20000" step="1" value="100" inputmode="decimal" /><span class="med-field-affix">Hz</span></span></label>
+        <label class="med-field"><span class="med-field-label">Frekuensi akhir</span><span class="med-field-box"><input class="med-field-input" data-tn-sweep="end" type="number" min="20" max="20000" step="1" value="5000" inputmode="decimal" /><span class="med-field-affix">Hz</span></span></label>
+        <label class="med-field"><span class="med-field-label">Durasi sweep</span><span class="med-field-box"><input class="med-field-input" data-tn-sweep="dur" type="number" min="1" max="120" step="1" value="5" inputmode="decimal" /><span class="med-field-affix">dtk</span></span></label>
+        <div class="med-field">
+          <span class="med-field-label">Kurva geser</span>
+          <div class="med-chips" role="group" aria-label="Kurva sweep" data-tn-sweep-curves>
+            <button type="button" class="med-chip" data-tn-sweep-curve="log" aria-pressed="true">Logaritmik</button>
+            <button type="button" class="med-chip" data-tn-sweep-curve="lin" aria-pressed="false">Linear</button>
+          </div>
+        </div>
+      </div>
+      <p class="med-note">Sweep dimainkan sekali dari frekuensi awal ke akhir memakai bentuk gelombang yang dipilih di mode Nada — berguna untuk mengetes respons speaker &amp; headphone di seluruh rentang.</p>
+    </div>
+
+    <div data-tn-panel="binaural" class="med-stack" hidden>
+      <p class="tn-headphone">🎧 WAJIB HEADPHONE — nada binaural hanya bekerja bila telinga kiri dan kanan menerima frekuensi yang berbeda. Lewat speaker, kedua frekuensi bercampur di udara dan denyutnya hilang.</p>
+      <div class="med-grid-2">
+        <label class="med-field"><span class="med-field-label">Frekuensi dasar (telinga kiri)</span><span class="med-field-box"><input class="med-field-input" data-tn-bin="base" type="number" min="20" max="20000" step="1" value="200" inputmode="decimal" /><span class="med-field-affix">Hz</span></span></label>
+        <label class="med-field"><span class="med-field-label">Selisih denyut / beat (kanan = dasar + selisih)</span><span class="med-field-box"><input class="med-field-input" data-tn-bin="beat" type="number" min="0.5" max="100" step="0.5" value="10" inputmode="decimal" /><span class="med-field-affix">Hz</span></span></label>
+      </div>
+      <p class="med-note" data-tn-bin-readout>Kiri 200 Hz · Kanan 210 Hz · Denyut 10 Hz</p>
+    </div>
+
+    <div data-tn-panel="noise" class="med-stack" hidden>
+      <div class="tn-noise-grid" role="group" aria-label="Jenis noise">
+        <button type="button" class="tn-noise-card" data-tn-noise="white" aria-pressed="false">
+          <span class="tn-noise-name">White Noise</span>
+          <span class="tn-noise-desc">Energi datar di semua frekuensi — seperti desis radio/TV. Kemiringan spektrum ≈ 0 dB/oktav.</span>
+        </button>
+        <button type="button" class="tn-noise-card" data-tn-noise="pink" aria-pressed="false">
+          <span class="tn-noise-name">Pink Noise</span>
+          <span class="tn-noise-desc">Lebih lembut &amp; seimbang di telinga (−3 dB/oktav, filter keluarga Paul Kellet) — favorit untuk fokus &amp; tidur.</span>
+        </button>
+        <button type="button" class="tn-noise-card" data-tn-noise="brown" aria-pressed="false">
+          <span class="tn-noise-name">Brown Noise</span>
+          <span class="tn-noise-desc">Dalam dan bergemuruh seperti hujan deras/ombak (−6 dB/oktav, integrator bocor) — menutupi suara lingkungan rendah.</span>
+        </button>
+      </div>
+      <p class="med-note">Ketuk kartu untuk memilih jenis noise, lalu tekan Putar. Spektrum di atas akan menunjukkan kemiringan khas tiap jenis.</p>
+    </div>
+  </MedCard>
+
+  <MedCard label="Pemutaran, volume, dan timer tidur">
+    <button type="button" class="med-primary med-btn-wide" data-tn-play>▶ Putar</button>
+    <label class="med-field">
+      <span class="med-field-label">Volume — <span data-tn-vol-label>15%</span></span>
+      <input class="med-range" data-tn-vol type="range" min="0" max="100" step="1" value="15" aria-label="Volume" />
+    </label>
+    <p class="med-warn"><strong>Keamanan dengar:</strong> volume mulai rendah (gain 0,15) dengan sengaja — nada murni, terutama frekuensi tinggi dan gelombang square/sawtooth, terasa jauh lebih keras daripada musik pada angka volume yang sama dan dapat merusak pendengaran. Naikkan perlahan. Speaker HP juga <strong>tidak mereproduksi frekuensi rendah</strong> di ujung bawah rentang 20 Hz–20 kHz; nada rendah yang tak terdengar di HP akan terdengar di headphone/speaker besar — itu keterbatasan perangkat keras, bukan kerusakan.</p>
+    <div>
+      <span class="med-field-label">Timer tidur (fade-out halus, lalu berhenti)</span>
+      <div class="med-chips" role="group" aria-label="Timer tidur" data-tn-sleep-chips style="margin-top:0.35rem">
+        {sleepChips.map((c, i) => (
+          <button type="button" class="med-chip" data-tn-sleep={c.min} aria-pressed={i === 0 ? 'true' : 'false'}>{c.label}</button>
+        ))}
+      </div>
+      <label class="med-field" style="margin-top:0.6rem">
+        <span class="med-field-label">Atau durasi khusus</span>
+        <span class="med-field-box">
+          <input class="med-field-input" data-tn-sleep-custom type="number" min="1" max="600" step="1" placeholder="mis. 45" inputmode="numeric" />
+          <span class="med-field-affix">menit</span>
+        </span>
+      </label>
+      <p class="med-note" data-tn-sleep-status style="margin-top:0.4rem">Timer tidur mati.</p>
+    </div>
+  </MedCard>
+
+  <MedCard title="Ekspor WAV" label="Ekspor WAV">
+    <p class="med-note">Render mode yang sedang aktif menjadi berkas WAV lewat <code>OfflineAudioContext</code> — nada/sweep/binaural memakai pengaturan saat ini, noise memakai jenis yang dipilih. Batas render tool ini 10 menit (kebijakan berlabel dari <code>caps.ts</code>).</p>
+    <label class="med-field">
+      <span class="med-field-label">Durasi ekspor</span>
+      <span class="med-field-box">
+        <select class="med-field-input" data-tn-export-dur aria-label="Durasi ekspor WAV">
+          <option value="5">5 detik</option>
+          <option value="10" selected>10 detik</option>
+          <option value="30">30 detik</option>
+          <option value="60">1 menit</option>
+          <option value="300">5 menit</option>
+          <option value="600">10 menit (maks)</option>
+        </select>
+      </span>
+    </label>
+    <button type="button" class="med-primary med-btn-wide" data-tn-export>Ekspor WAV</button>
+    <p class="med-msg" data-tn-export-msg role="status"></p>
+    <p class="med-note">Semua dibangkitkan &amp; diproses 100% lokal di perangkatmu — tidak ada berkas audio yang diunduh dari server, tidak ada yang diunggah, dan tool ini <strong>tidak menyimpan apa pun</strong>: menutup halaman mengembalikan semua pengaturan ke awal.</p>
+  </MedCard>
+</div>
+
+<script>
+  import {
+    TONE_MAX_RENDER_SECONDS,
+    encodeWav, mulberry32, makeWhiteNoise, makePinkNoise, makeBrownNoise,
+    freqToNote, sliderPosToFreq, freqToSliderPos, formatClock,
+  } from '../../lib/audio-pipeline/index.ts';
+
+  const root = document.querySelector('[data-file-tool="tone-noise-generator"]') as HTMLElement;
+  const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
+  const $$ = (sel: string) => [...root.querySelectorAll(sel)] as HTMLElement[];
+
+  type Mode = 'nada' | 'sweep' | 'binaural' | 'noise';
+  type NoiseKind = 'white' | 'pink' | 'brown';
+  let mode: Mode = 'nada';
+  let waveform: OscillatorType = 'sine';
+  let freq = 440;
+  let volume = 0.15;
+  let noiseKind: NoiseKind = 'white';
+  let sweepCurve: 'log' | 'lin' = 'log';
+  let octave = 4;
+  let sleepMinutes = 0;
+
+  let ctx: AudioContext | null = null;
+  let master: GainNode | null = null;
+  let analyser: AnalyserNode | null = null;
+  let sources: AudioNode[] = [];
+  let playing = false;
+  let rafId = 0;
+  let sleepTimer: number | undefined;
+  let fadeTimer: number | undefined;
+  let pianoStop: (() => void) | null = null;
+
+  const playBtn = $('[data-tn-play]') as HTMLButtonElement;
+  const statusEl = $('[data-tn-status]');
+  const freqBig = $('[data-tn-freq-big]');
+  const noteEl = $('[data-tn-note]');
+  const slider = $('[data-tn-slider]') as HTMLInputElement;
+  const hzInput = $('[data-tn-hz]') as HTMLInputElement;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function ensureCtx(): AudioContext {
+    if (!ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      ctx = new Ctor();
+      master = ctx.createGain();
+      master.gain.value = volume;
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      master.connect(analyser);
+      analyser.connect(ctx.destination);
+    }
+    return ctx;
+  }
+
+  function noiseBuffer(c: AudioContext | OfflineAudioContext, seconds: number): AudioBuffer {
+    const sr = c.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const buffer = c.createBuffer(2, len, sr);
+    const gen = noiseKind === 'white' ? makeWhiteNoise : noiseKind === 'pink' ? makePinkNoise : makeBrownNoise;
+    for (let ch = 0; ch < 2; ch++) {
+      const data = gen(len, mulberry32((Math.random() * 1e9) | 0));
+      buffer.getChannelData(ch).set(data);
+    }
+    return buffer;
+  }
+
+  function buildGraph(c: AudioContext | OfflineAudioContext, dest: AudioNode, durSec: number): AudioNode[] {
+    const nodes: AudioNode[] = [];
+    const now = c.currentTime;
+    if (mode === 'nada' || mode === 'sweep') {
+      const osc = c.createOscillator();
+      osc.type = waveform;
+      if (mode === 'nada') {
+        osc.frequency.value = freq;
+      } else {
+        const start = Number(($('[data-tn-sweep="start"]') as HTMLInputElement).value) || 100;
+        const end = Number(($('[data-tn-sweep="end"]') as HTMLInputElement).value) || 5000;
+        const dur = Math.min(Number(($('[data-tn-sweep="dur"]') as HTMLInputElement).value) || 5, durSec);
+        osc.frequency.setValueAtTime(Math.max(20, start), now);
+        if (sweepCurve === 'log') osc.frequency.exponentialRampToValueAtTime(Math.max(20, end), now + dur);
+        else osc.frequency.linearRampToValueAtTime(Math.max(20, end), now + dur);
+        if (c instanceof AudioContext) {
+          osc.onended = () => { if (playing && mode === 'sweep') stop(); };
+        }
+      }
+      osc.connect(dest);
+      osc.start();
+      nodes.push(osc);
+    } else if (mode === 'binaural') {
+      const base = Number(($('[data-tn-bin="base"]') as HTMLInputElement).value) || 200;
+      const beat = Number(($('[data-tn-bin="beat"]') as HTMLInputElement).value) || 10;
+      const mk = (f: number, pan: number) => {
+        const osc = c.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        const panner = c.createStereoPanner();
+        panner.pan.value = pan;
+        osc.connect(panner);
+        panner.connect(dest);
+        osc.start();
+        nodes.push(osc, panner);
+      };
+      mk(base, -1);
+      mk(base + beat, 1);
+    } else {
+      const src = c.createBufferSource();
+      src.buffer = noiseBuffer(c, 8);
+      src.loop = true;
+      src.connect(dest);
+      src.start();
+      nodes.push(src);
+    }
+    return nodes;
+  }
+
+  function clearSleep(): void {
+    window.clearTimeout(sleepTimer);
+    window.clearTimeout(fadeTimer);
+    sleepTimer = fadeTimer = undefined;
+    updateSleepStatus();
+  }
+
+  function armSleep(): void {
+    window.clearTimeout(sleepTimer);
+    window.clearTimeout(fadeTimer);
+    if (!playing || sleepMinutes <= 0 || !ctx || !master) { updateSleepStatus(); return; }
+    const totalMs = sleepMinutes * 60000;
+    const fadeMs = Math.min(5000, totalMs * 0.25);
+    fadeTimer = window.setTimeout(() => {
+      if (!ctx || !master) return;
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setValueAtTime(volume, ctx.currentTime);
+      master.gain.linearRampToValueAtTime(0, ctx.currentTime + fadeMs / 1000);
+    }, totalMs - fadeMs);
+    sleepTimer = window.setTimeout(() => {
+      stop();
+      if (master) master.gain.value = volume;
+    }, totalMs);
+    updateSleepStatus();
+  }
+
+  function updateSleepStatus(): void {
+    ($('[data-tn-sleep-status]') as HTMLElement).textContent = sleepMinutes > 0
+      ? `Timer tidur: bunyi berhenti sendiri sesudah ${sleepMinutes} menit dengan fade-out pada detik-detik terakhir${playing ? ' (sedang berjalan)' : ' (berlaku saat bunyi diputar)'}.`
+      : 'Timer tidur mati.';
+  }
+
+  function start(): void {
+    const c = ensureCtx();
+    void c.resume();
+    stopSources();
+    if (master) { master.gain.cancelScheduledValues(c.currentTime); master.gain.value = volume; }
+    sources = buildGraph(c, master as GainNode, TONE_MAX_RENDER_SECONDS);
+    playing = true;
+    playBtn.textContent = '⏹ Berhenti';
+    statusEl.textContent = mode === 'noise'
+      ? `Memainkan ${noiseKind} noise — perhatikan kemiringan spektrumnya.`
+      : mode === 'binaural'
+        ? 'Memainkan nada binaural — pastikan headphone terpasang.'
+        : mode === 'sweep'
+          ? 'Memainkan sweep frekuensi sekali jalan.'
+          : `Memainkan nada ${waveform} ${Math.round(freq)} Hz.`;
+    armSleep();
+    drawLoop();
+  }
+
+  function stopSources(): void {
+    for (const n of sources) {
+      try { (n as AudioScheduledSourceNode).stop?.(); } catch { /* sudah berhenti */ }
+      try { n.disconnect(); } catch { /* abaikan */ }
+    }
+    sources = [];
+  }
+
+  function stop(): void {
+    stopSources();
+    playing = false;
+    pianoStop = null;
+    playBtn.textContent = '▶ Putar';
+    statusEl.textContent = 'Bunyi berhenti.';
+    clearSleep();
+    cancelAnimationFrame(rafId);
+    drawIdle();
+  }
+
+  playBtn.addEventListener('click', () => { if (playing) stop(); else start(); });
+
+  // --- Visualisasi ---
+  const scope = $('[data-tn-scope]') as HTMLCanvasElement;
+  const spectrum = $('[data-tn-spectrum]') as HTMLCanvasElement;
+  function drawIdle(): void {
+    for (const [cv, label] of [[scope, ''], [spectrum, '']] as const) {
+      const g = cv.getContext('2d');
+      if (!g) return;
+      void label;
+      g.fillStyle = '#0f0a1a';
+      g.fillRect(0, 0, cv.width, cv.height);
+      g.strokeStyle = 'rgba(196,181,253,0.35)';
+      g.beginPath();
+      g.moveTo(0, cv.height / 2);
+      g.lineTo(cv.width, cv.height / 2);
+      g.stroke();
+    }
+  }
+  function draw(): void {
+    if (!analyser) return;
+    const sg = scope.getContext('2d');
+    const fg = spectrum.getContext('2d');
+    if (!sg || !fg) return;
+    const timeData = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(timeData);
+    sg.fillStyle = '#0f0a1a';
+    sg.fillRect(0, 0, scope.width, scope.height);
+    sg.strokeStyle = '#f472b6';
+    sg.lineWidth = 2;
+    sg.beginPath();
+    const step = Math.ceil(timeData.length / scope.width);
+    for (let x = 0; x < scope.width; x++) {
+      const v = timeData[Math.min(timeData.length - 1, x * step)] / 255;
+      const y = v * scope.height;
+      if (x === 0) sg.moveTo(x, y); else sg.lineTo(x, y);
+    }
+    sg.stroke();
+    const freqData = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(freqData);
+    fg.fillStyle = '#0f0a1a';
+    fg.fillRect(0, 0, spectrum.width, spectrum.height);
+    const bars = 48;
+    const barW = spectrum.width / bars;
+    fg.fillStyle = '#a78bfa';
+    for (let i = 0; i < bars; i++) {
+      // pemetaan log: bar merata pada skala log frekuensi
+      const idx = Math.floor(Math.pow(i / bars, 2) * freqData.length * 0.72);
+      const h = (freqData[idx] / 255) * spectrum.height;
+      fg.fillRect(i * barW + 1, spectrum.height - h, barW - 2, h);
+    }
+  }
+  let lastDraw = 0;
+  function drawLoop(ts = 0): void {
+    if (!playing) return;
+    if (!reducedMotion || ts - lastDraw > 250) { draw(); lastDraw = ts; }
+    rafId = requestAnimationFrame(drawLoop);
+  }
+  drawIdle();
+
+  // --- Mode & panel ---
+  function setMode(m: Mode): void {
+    mode = m;
+    $$('[data-tn-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tnMode === m)));
+    $$('[data-tn-panel]').forEach((p) => { (p as HTMLElement).hidden = p.dataset.tnPanel !== m; });
+    if (playing) start();
+  }
+  $$('[data-tn-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.tnMode as Mode)));
+
+  // --- Nada: gelombang, slider log, input Hz, nama nada ---
+  function paintFreq(): void {
+    const rounded = freq < 100 ? Math.round(freq * 10) / 10 : Math.round(freq);
+    freqBig.textContent = `${String(rounded).replace('.', ',')} Hz`;
+    const n = freqToNote(freq);
+    noteEl.textContent = `${n.name} · ${n.cents >= 0 ? '+' : ''}${n.cents} cent`;
+    hzInput.value = String(rounded);
+    slider.value = String(Math.round(freqToSliderPos(freq) * 1000));
+  }
+  function setFreq(f: number, restart = true): void {
+    freq = Math.min(20000, Math.max(20, f));
+    paintFreq();
+    if (playing && mode === 'nada') {
+      const osc = sources.find((n) => n instanceof OscillatorNode) as OscillatorNode | undefined;
+      if (osc && ctx) osc.frequency.setTargetAtTime(freq, ctx.currentTime, 0.02);
+    }
+    void restart;
+  }
+  slider.addEventListener('input', () => setFreq(sliderPosToFreq(Number(slider.value) / 1000)));
+  hzInput.addEventListener('change', () => {
+    const v = Number(hzInput.value);
+    if (Number.isFinite(v) && v > 0) setFreq(v); else paintFreq();
+  });
+  $$('[data-tn-wave]').forEach((b) => b.addEventListener('click', () => {
+    waveform = b.dataset.tnWave as OscillatorType;
+    $$('[data-tn-wave]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    if (playing && mode === 'nada') {
+      const osc = sources.find((n) => n instanceof OscillatorNode) as OscillatorNode | undefined;
+      if (osc) osc.type = waveform;
+    }
+  }));
+
+  // --- Piano: satu oktav terlihat, tuts ≥44px, tekan-tahan = bunyi ---
+  const piano = $('[data-tn-piano]');
+  const WHITE = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  const BLACK: Record<string, string> = { C: 'C#', D: 'D#', F: 'F#', G: 'G#', A: 'A#' };
+  function buildPiano(): void {
+    piano.replaceChildren();
+    WHITE.forEach((name, i) => {
+      const key = document.createElement('button');
+      key.type = 'button';
+      key.className = 'tn-key-w';
+      key.textContent = name === 'C' ? `C${octave}` : name;
+      key.dataset.note = `${name}${octave}`;
+      key.setAttribute('aria-label', `Tuts ${name}${octave}`);
+      piano.appendChild(key);
+      if (BLACK[name]) {
+        const bk = document.createElement('button');
+        bk.type = 'button';
+        bk.className = 'tn-key-b';
+        bk.textContent = BLACK[name];
+        bk.dataset.note = `${BLACK[name]}${octave}`;
+        bk.setAttribute('aria-label', `Tuts ${BLACK[name]}${octave}`);
+        bk.style.left = `${((i + 1) / 7) * 100}%`;
+        piano.appendChild(bk);
+      }
+    });
+    piano.querySelectorAll('button').forEach((key) => {
+      const noteName = (key as HTMLElement).dataset.note as string;
+      const f = () => {
+        // frekuensi dari nama nada lewat pipeline tone (MIDI implisit)
+        const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+        const oct = Number(noteName.slice(-1));
+        const base = noteName.slice(0, -1);
+        const midi = (oct + 1) * 12 + names.indexOf(base);
+        return 440 * Math.pow(2, (midi - 69) / 12);
+      };
+      key.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        key.classList.add('is-on');
+        if (mode !== 'nada') setMode('nada');
+        setFreq(f());
+        const wasPlaying = playing;
+        if (!wasPlaying) start();
+        pianoStop = () => { if (!wasPlaying) stop(); };
+      });
+      const release = () => {
+        key.classList.remove('is-on');
+        if (pianoStop) { const s = pianoStop; pianoStop = null; s(); }
+      };
+      key.addEventListener('pointerup', release);
+      key.addEventListener('pointerleave', release);
+      key.addEventListener('pointercancel', release);
+    });
+    ($('[data-tn-oct-label]') as HTMLElement).textContent = `Piano: oktaf ${octave}`;
+  }
+  ($('[data-tn-oct-down]') as HTMLButtonElement).addEventListener('click', () => { octave = Math.max(1, octave - 1); buildPiano(); });
+  ($('[data-tn-oct-up]') as HTMLButtonElement).addEventListener('click', () => { octave = Math.min(7, octave + 1); buildPiano(); });
+  buildPiano();
+  paintFreq();
+
+  // --- Sweep & binaural: perubahan saat bermain direstart halus ---
+  $$('[data-tn-sweep-curve]').forEach((b) => b.addEventListener('click', () => {
+    sweepCurve = b.dataset.tnSweepCurve as 'log' | 'lin';
+    $$('[data-tn-sweep-curve]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    if (playing && mode === 'sweep') start();
+  }));
+  function paintBin(): void {
+    const base = Number(($('[data-tn-bin="base"]') as HTMLInputElement).value) || 200;
+    const beat = Number(($('[data-tn-bin="beat"]') as HTMLInputElement).value) || 10;
+    ($('[data-tn-bin-readout]') as HTMLElement).textContent = `Kiri ${base} Hz · Kanan ${base + beat} Hz · Denyut ${beat} Hz`;
+  }
+  $$('[data-tn-bin]').forEach((inp) => inp.addEventListener('input', () => { paintBin(); if (playing && mode === 'binaural') start(); }));
+  paintBin();
+
+  // --- Noise ---
+  $$('[data-tn-noise]').forEach((card) => card.addEventListener('click', () => {
+    noiseKind = card.dataset.tnNoise as NoiseKind;
+    $$('[data-tn-noise]').forEach((x) => x.setAttribute('aria-pressed', String(x === card)));
+    if (playing && mode === 'noise') start();
+  }));
+
+  // --- Volume ---
+  const volSlider = $('[data-tn-vol]') as HTMLInputElement;
+  volSlider.addEventListener('input', () => {
+    volume = Number(volSlider.value) / 100;
+    ($('[data-tn-vol-label]') as HTMLElement).textContent = `${volSlider.value}%`;
+    if (master && ctx) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02);
+  });
+
+  // --- Timer tidur ---
+  function setSleep(min: number): void {
+    sleepMinutes = min;
+    $$('[data-tn-sleep]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.tnSleep) === min)));
+    armSleep();
+  }
+  $$('[data-tn-sleep]').forEach((b) => b.addEventListener('click', () => setSleep(Number(b.dataset.tnSleep))));
+  ($('[data-tn-sleep-custom]') as HTMLInputElement).addEventListener('change', (ev) => {
+    const v = Number((ev.target as HTMLInputElement).value);
+    if (Number.isFinite(v) && v > 0) setSleep(Math.min(600, Math.round(v)));
+  });
+  updateSleepStatus();
+
+  // --- Ekspor WAV (OfflineAudioContext → encodeWav) ---
+  const exportBtn = $('[data-tn-export]') as HTMLButtonElement;
+  const exportMsg = $('[data-tn-export-msg]');
+  exportBtn.addEventListener('click', async () => {
+    const dur = Math.min(Number(($('[data-tn-export-dur]') as HTMLSelectElement).value) || 10, TONE_MAX_RENDER_SECONDS);
+    exportBtn.disabled = true;
+    exportMsg.textContent = `Merender ${formatClock(dur)}…`;
+    try {
+      const sr = 44100;
+      const offline = new OfflineAudioContext(2, Math.floor(sr * dur), sr);
+      const gain = offline.createGain();
+      gain.gain.value = volume;
+      gain.connect(offline.destination);
+      buildGraph(offline, gain, dur);
+      const rendered = await offline.startRendering();
+      const wav = encodeWav({
+        channels: [rendered.getChannelData(0).slice(), rendered.getChannelData(1).slice()],
+        sampleRate: sr,
+      });
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `generator-nada-${mode}-${dur}dtk.wav`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      exportMsg.textContent = `WAV terunduh: ${formatClock(dur)} · mode ${mode} · ${(wav.byteLength / 1024).toFixed(0)} KB.`;
+    } catch {
+      exportMsg.textContent = 'Render ekspor gagal di browser ini — coba durasi lebih pendek.';
+    } finally {
+      exportBtn.disabled = false;
+    }
+  });
+</script>

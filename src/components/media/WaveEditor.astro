@@ -1,0 +1,132 @@
+---
+// WaveEditor — host wavesurfer bersama (#143-#145). Script factory
+// createWaveEditor dipakai tool; wavesurfer dimuat LAZY saat file dimuat.
+//
+// Loop A/B (spec §2 #143: "putar segmen saja, berulang"): toggle Loop
+// menyala secara bawaan; saat menyala pemutaran segmen dimulai tanpa
+// batas akhir wavesurfer dan watcher timeupdate mengembalikan playhead
+// ke awal region setiap melewati akhir region (Region.play() wavesurfer
+// 8.1.2 hanya punya stopAtEnd, tanpa loop — dicek dari regions.d.ts).
+// Saat loop mati, segmen diputar sekali via ws.play(start, end).
+// Jumlah putaran loop dicatat di data-we-loop-count pada root.
+interface Props { id?: string; }
+const { id = 'we' } = Astro.props;
+---
+<div class="we-root" data-wave-editor={id} data-we-loop-count="0">
+  <div class="we-wave" data-we-wave style="min-height:128px"></div>
+  <div class="we-transport">
+    <button type="button" class="med-btn we-btn" data-we-play-seg>▶ Putar Segmen</button>
+    <button type="button" class="med-chip we-loop" data-we-loop aria-pressed="true" title="Ulangi segmen terus-menerus">Loop A/B</button>
+    <button type="button" class="med-btn we-btn" data-we-play-all>Putar Semua</button>
+    <button type="button" class="med-btn we-btn" data-we-zoom-out aria-label="Zoom keluar">Zoom −</button>
+    <button type="button" class="med-btn we-btn" data-we-zoom-in aria-label="Zoom masuk">Zoom +</button>
+    <span class="we-time" data-we-time>00:00.000 / 00:00.000</span>
+  </div>
+</div>
+<style>
+  .we-transport{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin-top:.6rem}
+  .we-btn{min-height:44px;min-width:44px}
+  .we-loop{min-height:44px;min-width:44px}
+  .we-time{font-family:var(--font-mono);font-size:13.5px;color:var(--text-muted)}
+  .we-wave{position:relative}
+  /* Pegangan region wavesurfer bawaan hanya 6px lebar (inline style di
+     regions.esm.js, part="region-handle") — di bawah kontrak sentuh
+     ≥44px (spec §2 #143). ::part menembus shadow DOM host wavesurfer;
+     !important diperlukan melawan inline style. Lebar 44px tumbuh ke
+     dalam region agar tidak terpotong tepi waveform; drag resize tetap
+     bekerja karena handler-nya menempel pada elemen yang sama. */
+  .we-wave :global(::part(region-handle)){width:44px !important;min-height:44px}
+</style>
+<script>
+  // Factory global-ish via window so tool scripts (separate bundles) can use it.
+  (window as any).__createWaveEditor = async function createWaveEditor(rootEl: HTMLElement, opts: { onRegionChange?: (r:{start:number,end:number})=>void } = {}) {
+    const WaveSurferMod: any = await import('wavesurfer.js');
+    const RegionsMod: any = await import('wavesurfer.js/dist/plugins/regions.esm.js');
+    const WaveSurfer = WaveSurferMod.default ?? WaveSurferMod;
+    const Regions = RegionsMod.default ?? RegionsMod;
+    const container = rootEl.querySelector('[data-we-wave]') as HTMLElement;
+    const timeEl = rootEl.querySelector('[data-we-time]') as HTMLElement;
+    const loopBtn = rootEl.querySelector('[data-we-loop]') as HTMLButtonElement;
+    const regions = Regions.create();
+    const ws = WaveSurfer.create({ container, height: 128, waveColor: '#a78bfa', progressColor: '#db2777', cursorColor: '#db2777', plugins: [regions] });
+    let region: any = null;
+    let duration = 0;
+    let loop = true;
+    let segmentPlaying = false;
+    let loopCount = 0;
+    const fmt = (s:number)=>{ const m=Math.floor(s/60); const sec=s-m*60; return `${String(m).padStart(2,'0')}:${sec.toFixed(3).padStart(6,'0')}`; };
+    function emit(){ if(region && opts.onRegionChange) opts.onRegionChange({start: region.start, end: region.end}); }
+    regions.on('region-updated', (r:any)=>{ region=r; emit(); });
+    ws.on('timeupdate', (t:number)=>{
+      timeEl.textContent = `${fmt(t)} / ${fmt(duration)}`;
+      // Loop A/B: playhead melewati akhir region → kembali ke awalnya.
+      if (segmentPlaying && loop && region && t >= region.end - 0.02) {
+        loopCount++;
+        rootEl.dataset.weLoopCount = String(loopCount);
+        ws.setTime(region.start);
+      }
+    });
+    // Region = seluruh berkas: 'finish' bisa tiba sebelum timeupdate
+    // terakhir melewati ambang watcher — mulai lagi dari awal region.
+    ws.on('finish', ()=>{
+      if (segmentPlaying && loop && region) {
+        loopCount++;
+        rootEl.dataset.weLoopCount = String(loopCount);
+        void ws.play(region.start);
+      } else segmentPlaying = false;
+    });
+    ws.on('ready', (d:number)=>{ duration=d; timeEl.textContent = `${fmt(0)} / ${fmt(d)}`; });
+    async function load(input: Blob | AudioBuffer){
+      if (input instanceof Blob) await ws.loadBlob(input);
+      else {
+        // Caller passes Blob normally.
+        await ws.loadBlob(new Blob([], {type:'audio/wav'}));
+      }
+      duration = ws.getDuration();
+      regions.clearRegions();
+      const end = Math.min(duration, Math.max(1, duration));
+      region = regions.addRegion({ start: 0, end, content: 'Segmen', color: 'rgba(219,39,119,0.18)', drag: true, resize: true, minLength: 0.1 });
+      emit();
+    }
+    function loadBuffer(peaks: any, dur: number){ ws.load('', peaks, dur); duration=dur; regions.clearRegions(); region = regions.addRegion({ start:0, end:dur, color:'rgba(219,39,119,0.18)', drag:true, resize:true, minLength:0.1 }); emit(); }
+    function playSegment(){
+      if (!region) return;
+      segmentPlaying = true;
+      // Loop: tanpa batas akhir (watcher yang mengembalikan playhead);
+      // sekali: wavesurfer berhenti tepat di akhir region.
+      return loop ? ws.play(region.start) : ws.play(region.start, region.end);
+    }
+    (rootEl.querySelector('[data-we-play-seg]') as HTMLButtonElement)?.addEventListener('click', ()=>{ void playSegment(); });
+    loopBtn?.addEventListener('click', ()=>{
+      loop = !loop;
+      loopBtn.setAttribute('aria-pressed', String(loop));
+      // Mematikan loop di tengah pemutaran segmen: biarkan watcher
+      // berhenti; wavesurfer lanjut sampai akhir berkas — jeda di
+      // akhir region ditangani timeupdate berikutnya di bawah.
+      if (!loop && segmentPlaying && region) {
+        const check = (t:number)=>{
+          if (region && t >= region.end - 0.02) { ws.pause(); ws.off('timeupdate', check); }
+        };
+        ws.on('timeupdate', check);
+      }
+    });
+    (rootEl.querySelector('[data-we-play-all]') as HTMLButtonElement)?.addEventListener('click', ()=>{ segmentPlaying = false; void ws.play(); });
+    let px = 20;
+    (rootEl.querySelector('[data-we-zoom-in]') as HTMLButtonElement)?.addEventListener('click', ()=>{ px=Math.min(300, px*1.5); ws.zoom(px); });
+    (rootEl.querySelector('[data-we-zoom-out]') as HTMLButtonElement)?.addEventListener('click', ()=>{ px=Math.max(5, px/1.5); ws.zoom(px); });
+    return {
+      ws, load, loadBuffer,
+      setRegion(start:number,end:number){ if(region){ region.setOptions({start,end}); } else { region = regions.addRegion({start,end,color:'rgba(219,39,119,0.18)',drag:true,resize:true,minLength:0.1}); } emit(); },
+      getRegion(){ return region ? {start: region.start, end: region.end} : {start:0,end:duration}; },
+      playSegment,
+      setLoop(v:boolean){ loop = v; loopBtn?.setAttribute('aria-pressed', String(v)); },
+      getLoop(){ return loop; },
+      getLoopCount(){ return loopCount; },
+      playAll(){ segmentPlaying = false; return ws.play(); },
+      zoom(v:number){ px=v; ws.zoom(v); },
+      isPlaying(){ return ws.isPlaying(); },
+      getCurrentTime(){ return ws.getCurrentTime(); },
+      destroy(){ ws.destroy(); },
+    };
+  };
+</script>

@@ -1,0 +1,461 @@
+---
+import MedCard from '../media/MedCard.astro';
+
+// Keputusan desain (MED-5): editor cue hidup dua panel (konsep §2
+// #149) — daftar cue dapat disunting di tempat (textarea per baris,
+// pilihan paling robust untuk teks multi-baris + tag <i> apa adanya),
+// pratinjau media lokal opsional dengan cue aktif tersorot saat
+// diputar dan klik cue = seek. Geser/drift diterapkan ke model
+// dengan riwayat satu langkah (Urungkan); cue negatif dijepit ke 0
+// dan dihitung di statistik (delta 11-17). Teks cue dirender hanya
+// lewat value/textContent — tidak pernah innerHTML (delta 11-20).
+const sampleSrt = `1
+00:00:00,500 --> 00:00:02,000
+Halo! Ini contoh subtitle.
+
+2
+00:00:02,500 --> 00:00:04,500
+Sunting teks dan waktu cue
+langsung di daftar di bawah.
+
+3
+00:00:05,000 --> 00:00:07,000
+Lalu geser waktunya atau unduh sebagai VTT.
+`;
+---
+
+<div data-file-tool="subtitle-converter-time-shifter">
+  <MedCard label="Masukan subtitle">
+    <div class="sub-dir" role="group" aria-label="Arah konversi">
+      <button type="button" class="med-seg-btn" data-sub-dir="srt-vtt" aria-pressed="true">SRT → VTT</button>
+      <button type="button" class="med-seg-btn" data-sub-dir="vtt-srt" aria-pressed="false">VTT → SRT</button>
+    </div>
+    <label class="med-field">
+      <span class="med-field-label">Tempel isi berkas .srt / .vtt (maks 5 MB, maks 10.000 cue — batas kebijakan editor), atau muat berkas di bawah. Arah konversi terdeteksi otomatis dari masukan.</span>
+      <textarea class="sub-textarea" data-sub-input rows="8" spellcheck="false" aria-label="Isi subtitle masukan">{sampleSrt}</textarea>
+    </label>
+    <label class="sub-drop" data-sub-drop>
+      <span class="med-field-label">Berkas subtitle (.srt / .vtt). Seret &amp; letakkan di sini atau pilih:</span>
+      <span class="med-field-box"><input class="med-field-input" data-sub-file type="file" accept=".srt,.vtt,text/plain" aria-label="Pilih berkas subtitle" /></span>
+    </label>
+    <p class="med-warn" data-sub-fallback-banner hidden>Berkas dibaca sebagai Windows-1252 (bukan UTF-8) — periksa karakter khusus; keluaran selalu UTF-8.</p>
+    <p class="med-msg" data-sub-msg role="status"></p>
+    <div class="sub-stats" aria-live="polite" aria-label="Statistik konversi">
+      <p>Total cue <strong data-sub-stat-total>0</strong></p>
+      <p>Dijepit ke 0 (operasi terakhir) <strong data-sub-stat-clamped>0</strong></p>
+      <p>Tumpang tindih <strong data-sub-stat-overlap>0</strong></p>
+      <p>Blok dilewati <strong data-sub-stat-skipped>0</strong></p>
+      <p>Encoding masukan <strong data-sub-stat-encoding>UTF-8</strong></p>
+      <p>Format terdeteksi <strong data-sub-stat-format>SRT</strong></p>
+    </div>
+    <p class="med-note">Styling/posisi khas SRT tidak dikonversi lossless — tag &lt;i&gt;/&lt;b&gt; dipertahankan apa adanya. 100% lokal dan zero-upload: berkas tidak pernah meninggalkan perangkatmu dan tool ini tidak menyimpan apa pun (tanpa localStorage).</p>
+  </MedCard>
+
+  <div class="sub-panels">
+    <MedCard label="Editor cue">
+      <p class="med-note">Sunting teks dan waktu (mm:ss.mmm atau hh:mm:ss.mmm) langsung di baris cue. Ketuk nomor cue untuk melompat ke waktunya di pemutar pratinjau.</p>
+      <div class="sub-cues" data-sub-cues role="list" aria-label="Daftar cue subtitle"></div>
+    </MedCard>
+
+    <MedCard label="Pratinjau media lokal">
+      <label class="med-field">
+        <span class="med-field-label">Video/audio dari perangkatmu (opsional, hanya untuk pratinjau sinkron — tidak diunggah)</span>
+        <span class="med-field-box"><input class="med-field-input" data-sub-media-file type="file" accept="video/*,audio/*" aria-label="Pilih berkas video atau audio pratinjau" /></span>
+      </label>
+      <video class="sub-video" data-sub-video controls playsinline preload="metadata" hidden aria-label="Pemutar pratinjau media lokal"></video>
+      <p class="med-note" data-sub-media-note>Belum ada media pratinjau. Muat video/audio untuk melihat cue aktif tersorot saat diputar.</p>
+    </MedCard>
+  </div>
+
+  <MedCard label="Geser waktu dan koreksi drift">
+    <span class="med-field-label">Geser semua cue (stepper langsung menerapkan; dapat diurungkan satu langkah)</span>
+    <div class="sub-steppers" role="group" aria-label="Stepper geser waktu">
+      <button type="button" class="med-btn sub-step" data-sub-step="-1000">−1 dtk</button>
+      <button type="button" class="med-btn sub-step" data-sub-step="-100">−100 ms</button>
+      <button type="button" class="med-btn sub-step" data-sub-step="100">+100 ms</button>
+      <button type="button" class="med-btn sub-step" data-sub-step="1000">+1 dtk</button>
+    </div>
+    <div class="sub-row">
+      <label class="med-field sub-grow"><span class="med-field-label">Offset bebas (ms, boleh negatif)</span>
+        <span class="med-field-box"><input class="med-field-input" data-sub-offset type="number" step="1" value="0" inputmode="numeric" aria-label="Offset geser dalam milidetik" /></span>
+      </label>
+      <button type="button" class="med-btn sub-apply" data-sub-apply-shift>Terapkan geser</button>
+      <button type="button" class="med-btn sub-apply" data-sub-undo disabled>Urungkan</button>
+    </div>
+    <p class="med-note">Cue yang bergeser ke waktu negatif dijepit ke 00:00:00.000 (tidak dibuang) dan jumlahnya tampil di statistik.</p>
+
+    <span class="med-field-label">Koreksi drift dua jangkar — subtitle makin meleset di akhir film? Isi dua titik: waktu cue sekarang (A) dan waktu yang seharusnya (B), format mm:ss.mmm.</span>
+    <div class="sub-drift">
+      <label class="med-field"><span class="med-field-label">A1 sekarang</span><span class="med-field-box"><input class="med-field-input" data-sub-a1 type="text" placeholder="01:00.000" inputmode="numeric" aria-label="Jangkar A1 waktu sekarang" /></span></label>
+      <label class="med-field"><span class="med-field-label">B1 seharusnya</span><span class="med-field-box"><input class="med-field-input" data-sub-b1 type="text" placeholder="01:01.500" inputmode="numeric" aria-label="Jangkar B1 waktu seharusnya" /></span></label>
+      <label class="med-field"><span class="med-field-label">A2 sekarang</span><span class="med-field-box"><input class="med-field-input" data-sub-a2 type="text" placeholder="60:00.000" inputmode="numeric" aria-label="Jangkar A2 waktu sekarang" /></span></label>
+      <label class="med-field"><span class="med-field-label">B2 seharusnya</span><span class="med-field-box"><input class="med-field-input" data-sub-b2 type="text" placeholder="60:03.000" inputmode="numeric" aria-label="Jangkar B2 waktu seharusnya" /></span></label>
+    </div>
+    <button type="button" class="med-btn sub-apply" data-sub-apply-drift>Terapkan koreksi drift</button>
+    <p class="med-msg" data-sub-shift-msg role="status"></p>
+  </MedCard>
+
+  <MedCard label="Keluaran">
+    <label class="med-field">
+      <span class="med-field-label" data-sub-output-label>Hasil konversi (VTT, selalu UTF-8)</span>
+      <textarea class="sub-textarea" data-sub-output rows="10" readonly spellcheck="false" aria-label="Hasil konversi subtitle"></textarea>
+    </label>
+    <a class="med-primary sub-download" data-sub-download href="#" download="subtitle.vtt">Unduh VTT</a>
+    <button type="button" class="med-btn" data-sub-copy>Salin hasil</button>
+    <p class="med-msg" data-sub-output-msg role="status"></p>
+  </MedCard>
+</div>
+
+<style>
+  .sub-dir{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+  .sub-textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--bg-elevated);color:var(--ink);font-family:var(--font-mono);font-size:13.5px;line-height:1.55;padding:.7rem .8rem;resize:vertical;min-height:44px}
+  .sub-textarea:focus{outline:2px solid color-mix(in srgb,#d946ef 45%,transparent);border-color:#d946ef}
+  .sub-drop{display:flex;flex-direction:column;gap:.35rem;border:1.5px dashed var(--line);border-radius:14px;padding:.9rem;min-width:0}
+  .sub-drop.is-over{border-color:#d946ef;background:color-mix(in srgb,#d946ef 6%,transparent)}
+  .sub-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem 1rem}
+  @media (min-width:720px){.sub-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  .sub-stats p{margin:0;font-size:13.5px;color:var(--text-ink-2);overflow-wrap:anywhere}
+  .sub-stats strong{font-family:var(--font-mono);color:var(--ink)}
+  .sub-panels{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+  @media (min-width:920px){.sub-panels{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1rem}.sub-panels .med-card{margin-bottom:1rem}}
+  .sub-video{width:100%;max-height:360px;border-radius:12px;background:#0f0a1a}
+  .sub-steppers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.45rem}
+  .sub-step{min-height:52px;font-family:var(--font-mono);font-size:15px}
+  @media (max-width:480px){.sub-steppers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .sub-row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end}
+  .sub-grow{flex:1 1 160px}
+  .sub-apply{min-height:52px}
+  .sub-drift{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  @media (min-width:820px){.sub-drift{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .sub-download{display:flex;align-items:center;justify-content:center;min-height:56px;text-decoration:none;text-align:center}
+</style>
+<style is:global>
+  /* Baris cue dibuat via JS (tanpa data-astro-cid) — gaya wajib global. */
+  .sub-cues{display:flex;flex-direction:column;gap:.5rem;max-height:560px;overflow-y:auto;padding-right:.15rem}
+  .sub-cue{display:grid;grid-template-columns:44px 128px minmax(0,1fr);gap:.5rem;align-items:stretch;border:1px solid var(--line);border-radius:12px;background:var(--bg-elevated);padding:.5rem;min-height:64px;content-visibility:auto;contain-intrinsic-size:auto 84px}
+  .sub-cue.is-active{border-color:#d946ef;background:color-mix(in srgb,#d946ef 10%,var(--bg-elevated));box-shadow:0 0 0 1px #d946ef inset}
+  .sub-cue-idx{min-width:44px;min-height:44px;border:none;border-radius:10px;background:linear-gradient(135deg,#d946ef,#a21caf);color:#fff;font-family:var(--font-mono);font-size:13px;font-weight:800;cursor:pointer;padding:.2rem}
+  .sub-cue-times{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+  .sub-cue-time{min-height:44px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--bg-surface);color:var(--ink);font-family:var(--font-mono);font-size:13px;padding:.3rem .45rem}
+  .sub-cue-time:focus{outline:2px solid color-mix(in srgb,#d946ef 45%,transparent);border-color:#d946ef}
+  .sub-cue-text{min-height:44px;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--bg-surface);color:var(--ink);font-size:14.5px;line-height:1.45;padding:.45rem .55rem;resize:vertical;font-family:inherit}
+  .sub-cue-text:focus{outline:2px solid color-mix(in srgb,#d946ef 45%,transparent);border-color:#d946ef}
+  @media (max-width:480px){.sub-cue{grid-template-columns:44px minmax(0,1fr);grid-template-areas:"idx times" "text text"}.sub-cue-idx{grid-area:idx}.sub-cue-times{grid-area:times;flex-direction:row}.sub-cue-text{grid-area:text}}
+</style>
+
+<script>
+  import {
+    parseSubtitles, serializeVTT, serializeSRT, shiftCues, driftCues,
+    decodeSubtitleBytes, parseCueTime, formatCueTime, checkSubtitleCaps,
+    type Cue,
+  } from '../../lib/media-pipeline/subtitle.ts';
+
+  const root = document.querySelector('[data-file-tool="subtitle-converter-time-shifter"]') as HTMLElement;
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
+  const input = $('[data-sub-input]') as HTMLTextAreaElement;
+  const output = $('[data-sub-output]') as HTMLTextAreaElement;
+  const msg = $('[data-sub-msg]');
+  const shiftMsg = $('[data-sub-shift-msg]');
+  const cuesEl = $('[data-sub-cues]');
+  const video = $('[data-sub-video]') as HTMLVideoElement;
+  const download = $('[data-sub-download]') as HTMLAnchorElement;
+  const undoBtn = $('[data-sub-undo]') as HTMLButtonElement;
+
+  type Direction = 'srt-vtt' | 'vtt-srt';
+  let cues: Cue[] = [];
+  let direction: Direction = 'srt-vtt';
+  let detectedFormat: 'srt' | 'vtt' = 'srt';
+  let encodingLabel = 'UTF-8';
+  let lastClamped = 0;
+  let skippedBlocks = 0;
+  let fileBase = 'subtitle';
+  let history: { cues: Cue[]; clamped: number } | null = null;
+  let activeIdx = -1;
+  let mediaUrl = '';
+  let downloadUrl = '';
+
+  // Tampilan waktu baris cue: mm:ss.mmm di bawah 1 jam (tidak terpotong
+  // di layar sempit), hh:mm:ss.mmm di atasnya; parser menerima keduanya.
+  const displayTime = (ms: number) => ms < 3600000 ? formatCueTime(ms, '.').slice(3) : formatCueTime(ms, '.');
+  const overlapCount = () => cues.reduce((n, c, i) => n + (i > 0 && c.startMs < cues[i - 1].endMs ? 1 : 0), 0);
+
+  function renderStats() {
+    ($('[data-sub-stat-total]') as HTMLElement).textContent = String(cues.length);
+    ($('[data-sub-stat-clamped]') as HTMLElement).textContent = String(lastClamped);
+    ($('[data-sub-stat-overlap]') as HTMLElement).textContent = String(overlapCount());
+    ($('[data-sub-stat-skipped]') as HTMLElement).textContent = String(skippedBlocks);
+    ($('[data-sub-stat-encoding]') as HTMLElement).textContent = encodingLabel;
+    ($('[data-sub-stat-format]') as HTMLElement).textContent = detectedFormat.toUpperCase();
+    root.dataset.subTotal = String(cues.length);
+    root.dataset.subClamped = String(lastClamped);
+    root.dataset.subOverlap = String(overlapCount());
+    root.dataset.subDirection = direction;
+  }
+
+  function renderOutput() {
+    const toVtt = direction === 'srt-vtt';
+    const text = toVtt ? serializeVTT(cues) : serializeSRT(cues);
+    output.value = text;
+    ($('[data-sub-output-label]') as HTMLElement).textContent =
+      `Hasil konversi (${toVtt ? 'VTT' : 'SRT'}, selalu UTF-8)`;
+    download.textContent = toVtt ? 'Unduh VTT' : 'Unduh SRT';
+    download.download = `${fileBase}.${toVtt ? 'vtt' : 'srt'}`;
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    downloadUrl = URL.createObjectURL(new Blob([text], { type: toVtt ? 'text/vtt;charset=utf-8' : 'text/plain;charset=utf-8' }));
+    download.href = downloadUrl;
+    root.dataset.subOutputBytes = String(new Blob([text]).size);
+  }
+
+  function refresh() { renderStats(); renderOutput(); }
+
+  function setDirection(next: Direction) {
+    direction = next;
+    root.querySelectorAll('[data-sub-dir]').forEach((b) => {
+      b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.subDir === next));
+    });
+    refresh();
+  }
+  root.querySelectorAll('[data-sub-dir]').forEach((b) => {
+    b.addEventListener('click', () => setDirection((b as HTMLElement).dataset.subDir as Direction));
+  });
+
+  // ── Daftar cue: dibangun via DOM, teks hanya lewat value ─────────
+  function renderCues() {
+    cuesEl.replaceChildren();
+    activeIdx = -1;
+    const frag = document.createDocumentFragment();
+    cues.forEach((cue, idx) => {
+      const row = document.createElement('div');
+      row.className = 'sub-cue';
+      row.setAttribute('role', 'listitem');
+      row.dataset.subCue = String(idx);
+
+      const idxBtn = document.createElement('button');
+      idxBtn.type = 'button';
+      idxBtn.className = 'sub-cue-idx';
+      idxBtn.textContent = String(idx + 1);
+      idxBtn.title = 'Lompat ke waktu cue ini di pemutar pratinjau';
+      idxBtn.setAttribute('aria-label', `Cue ${idx + 1}, lompat ke ${displayTime(cue.startMs)}`);
+      idxBtn.addEventListener('click', () => seekToCue(idx));
+
+      const times = document.createElement('div');
+      times.className = 'sub-cue-times';
+      const mkTime = (which: 'startMs' | 'endMs', label: string) => {
+        const el = document.createElement('input');
+        el.type = 'text';
+        el.className = 'sub-cue-time';
+        el.value = displayTime(cue[which]);
+        el.inputMode = 'numeric';
+        el.setAttribute('aria-label', `Cue ${idx + 1} waktu ${label}`);
+        el.dataset.subTime = which;
+        el.addEventListener('change', () => {
+          const parsed = parseCueTime(el.value);
+          if (parsed === null) {
+            el.value = displayTime(cues[idx][which]);
+            shiftMsg.textContent = `Waktu cue ${idx + 1} tidak terbaca — pakai format mm:ss.mmm atau hh:mm:ss.mmm. Nilai lama dipertahankan.`;
+            return;
+          }
+          cues[idx][which] = parsed;
+          el.value = displayTime(parsed);
+          shiftMsg.textContent = '';
+          refresh();
+        });
+        return el;
+      };
+      times.append(mkTime('startMs', 'mulai'), mkTime('endMs', 'selesai'));
+
+      const text = document.createElement('textarea');
+      text.className = 'sub-cue-text';
+      text.rows = Math.min(4, Math.max(2, cue.text.split('\n').length));
+      text.value = cue.text;
+      text.setAttribute('aria-label', `Cue ${idx + 1} teks`);
+      text.addEventListener('input', () => { cues[idx].text = text.value; refresh(); });
+
+      row.append(idxBtn, times, text);
+      frag.appendChild(row);
+    });
+    cuesEl.appendChild(frag);
+    if (cues.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'med-note';
+      empty.textContent = 'Belum ada cue terbaca. Tempel isi .srt/.vtt atau muat berkas di panel masukan.';
+      cuesEl.appendChild(empty);
+    }
+  }
+
+  // ── Masukan: tempelan + berkas ───────────────────────────────────
+  function loadText(text: string, source: { encoding: string; fallback: boolean; base: string }) {
+    const byteLength = new Blob([text]).size;
+    const byteCap = checkSubtitleCaps(byteLength, 0);
+    if (!byteCap.ok) { msg.textContent = byteCap.reason; return; }
+    const parsed = parseSubtitles(text);
+    const cueCap = checkSubtitleCaps(byteLength, parsed.cues.length);
+    if (!cueCap.ok) { msg.textContent = cueCap.reason; return; }
+    cues = parsed.cues;
+    skippedBlocks = parsed.stats.skippedBlocks;
+    lastClamped = 0;
+    history = null;
+    undoBtn.disabled = true;
+    encodingLabel = source.encoding;
+    fileBase = source.base || 'subtitle';
+    ($('[data-sub-fallback-banner]') as HTMLElement).hidden = !source.fallback;
+    root.dataset.subFallback = String(source.fallback);
+    root.dataset.subEncoding = source.encoding;
+    const formatChanged = parsed.format !== detectedFormat;
+    detectedFormat = parsed.format;
+    if (formatChanged) {
+      // Arah otomatis mengikuti format masukan saat formatnya berubah;
+      // pilihan manual pengguna tidak ditimpa suntingan tempelan.
+      direction = parsed.format === 'srt' ? 'srt-vtt' : 'vtt-srt';
+      root.querySelectorAll('[data-sub-dir]').forEach((b) => {
+        b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.subDir === direction));
+      });
+    }
+    msg.textContent = cues.length === 0 && text.trim() !== ''
+      ? `Tidak ada cue yang terbaca (${skippedBlocks} blok dilewati). Periksa format waktunya: SRT memakai koma (00:00:01,500), VTT memakai titik dan diawali WEBVTT.`
+      : skippedBlocks > 0
+        ? `${skippedBlocks} blok tidak terbaca dan dilewati; ${cues.length} cue valid dimuat.`
+        : '';
+    renderCues();
+    refresh();
+  }
+
+  let inputTimer = 0;
+  input.addEventListener('input', () => {
+    window.clearTimeout(inputTimer);
+    inputTimer = window.setTimeout(() => {
+      loadText(input.value, { encoding: 'UTF-8 (tempelan)', fallback: false, base: fileBase });
+    }, 250);
+  });
+
+  async function loadFile(f: File) {
+    const cap = checkSubtitleCaps(f.size, 0);
+    if (!cap.ok) { msg.textContent = cap.reason; return; }
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const decoded = decodeSubtitleBytes(bytes);
+    input.value = decoded.text;
+    loadText(decoded.text, {
+      encoding: decoded.fallbackUsed ? 'Windows-1252 (fallback)' : 'UTF-8',
+      fallback: decoded.fallbackUsed,
+      base: f.name.replace(/\.[^.]+$/, ''),
+    });
+  }
+  const fileInput = $('[data-sub-file]') as HTMLInputElement;
+  fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) void loadFile(f); });
+  const drop = $('[data-sub-drop]') as HTMLElement;
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('is-over');
+    const f = (e as DragEvent).dataTransfer?.files?.[0];
+    if (f) void loadFile(f);
+  });
+
+  // ── Geser + drift + urungkan (riwayat satu langkah) ──────────────
+  function applyTransform(next: { cues: Cue[]; clampedCount: number }, label: string) {
+    history = { cues: cues.map((c) => ({ ...c })), clamped: lastClamped };
+    undoBtn.disabled = false;
+    cues = next.cues;
+    lastClamped = next.clampedCount;
+    shiftMsg.textContent = lastClamped > 0
+      ? `${label} diterapkan. ${lastClamped} cue dijepit ke 00:00:00.000 karena bergeser ke waktu negatif.`
+      : `${label} diterapkan. Tidak ada cue yang dijepit.`;
+    renderCues();
+    refresh();
+  }
+  root.querySelectorAll('[data-sub-step]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const offset = Number((b as HTMLElement).dataset.subStep);
+      applyTransform(shiftCues(cues, offset), `Geser ${offset > 0 ? '+' : '−'}${Math.abs(offset)} ms`);
+    });
+  });
+  ($('[data-sub-apply-shift]') as HTMLButtonElement).addEventListener('click', () => {
+    const offset = Math.round(Number(($('[data-sub-offset]') as HTMLInputElement).value));
+    if (!Number.isFinite(offset) || offset === 0) {
+      shiftMsg.textContent = 'Isi offset bukan nol dalam milidetik (mis. -1500 untuk memajukan subtitle 1,5 detik).';
+      return;
+    }
+    applyTransform(shiftCues(cues, offset), `Geser ${offset > 0 ? '+' : '−'}${Math.abs(offset)} ms`);
+  });
+  ($('[data-sub-apply-drift]') as HTMLButtonElement).addEventListener('click', () => {
+    const read = (s: string) => parseCueTime(($(`[data-sub-${s}]`) as HTMLInputElement).value);
+    const [a1, a2, b1, b2] = [read('a1'), read('a2'), read('b1'), read('b2')];
+    if (a1 === null || a2 === null || b1 === null || b2 === null) {
+      shiftMsg.textContent = 'Keempat jangkar drift wajib terisi format mm:ss.mmm (mis. 01:00.000).';
+      return;
+    }
+    try {
+      applyTransform(driftCues(cues, a1, a2, b1, b2), 'Koreksi drift dua jangkar');
+    } catch (e) {
+      shiftMsg.textContent = (e as Error).message;
+    }
+  });
+  undoBtn.addEventListener('click', () => {
+    if (!history) return;
+    cues = history.cues;
+    lastClamped = history.clamped;
+    history = null;
+    undoBtn.disabled = true;
+    shiftMsg.textContent = 'Operasi terakhir diurungkan.';
+    renderCues();
+    refresh();
+  });
+
+  // ── Pratinjau media lokal + sorot cue aktif ──────────────────────
+  function seekToCue(idx: number) {
+    if (!mediaUrl) {
+      ($('[data-sub-media-note]') as HTMLElement).textContent =
+        'Muat video/audio pratinjau dulu, lalu ketuk nomor cue untuk melompat ke waktunya.';
+      return;
+    }
+    video.currentTime = cues[idx].startMs / 1000;
+    root.dataset.subSeek = String(cues[idx].startMs);
+  }
+  const mediaInput = $('[data-sub-media-file]') as HTMLInputElement;
+  mediaInput.addEventListener('change', () => {
+    const f = mediaInput.files?.[0];
+    if (!f) return;
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    mediaUrl = URL.createObjectURL(f);
+    video.src = mediaUrl;
+    video.hidden = false;
+    ($('[data-sub-media-note]') as HTMLElement).textContent =
+      `${f.name} — putar untuk melihat cue aktif tersorot; ketuk nomor cue untuk melompat. Media hanya di perangkatmu.`;
+    root.dataset.subMedia = 'loaded';
+  });
+  video.addEventListener('timeupdate', () => {
+    const tMs = video.currentTime * 1000;
+    const idx = cues.findIndex((c) => tMs >= c.startMs && tMs < c.endMs);
+    if (idx === activeIdx) return;
+    const prev = cuesEl.querySelector('.sub-cue.is-active');
+    if (prev) { prev.classList.remove('is-active'); prev.removeAttribute('aria-current'); }
+    activeIdx = idx;
+    root.dataset.subActive = String(idx);
+    if (idx >= 0) {
+      const row = cuesEl.querySelector(`[data-sub-cue="${idx}"]`);
+      if (row) {
+        row.classList.add('is-active');
+        row.setAttribute('aria-current', 'true');
+        if (!cuesEl.contains(document.activeElement)) {
+          row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+    }
+  });
+
+  ($('[data-sub-copy]') as HTMLButtonElement).addEventListener('click', async () => {
+    const outMsg = $('[data-sub-output-msg]');
+    try {
+      await navigator.clipboard.writeText(output.value);
+      outMsg.textContent = 'Hasil tersalin ke clipboard.';
+    } catch {
+      output.select();
+      outMsg.textContent = 'Clipboard tidak tersedia — hasil sudah dipilih, salin manual (Ctrl/Cmd+C).';
+    }
+  });
+
+  // Contoh bawaan dimuat agar editor langsung hidup; tempelan atau
+  // berkas pengguna menggantikannya.
+  loadText(input.value, { encoding: 'UTF-8 (contoh)', fallback: false, base: 'subtitle' });
+</script>

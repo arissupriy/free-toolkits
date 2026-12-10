@@ -1,0 +1,431 @@
+---
+import MedCard from '../media/MedCard.astro';
+
+// Keputusan desain (MED-6): pemutar utama tetap dapat diputar bebas;
+// strip pratonton + filmstrip menangkap lewat elemen <video> klon
+// tersembunyi dari sumber yang sama, jadi seek berurutan tidak
+// mengganggu playhead pengguna. Tangkap manual menggambar frame yang
+// sedang ditampilkan sesudah seeked (frame.ts). Durasi Infinity
+// (WebM MediaRecorder, termasuk hasil #146) diselesaikan
+// resolveDuration; gagal = pesan jujur, tangkap manual tetap jalan.
+// Langkah "frame" adalah langkah WAKTU 1/30 dtk berlabel jujur —
+// elemen video tidak mengekspos fps asli. Tanpa localStorage.
+---
+
+<div data-file-tool="video-frame-extractor">
+  <MedCard label="Video sumber">
+    <label class="vfe-drop" data-vfe-drop>
+      <span class="med-field-label">Berkas video (maks 500 MB — batas kebijakan tool). Seret &amp; letakkan di sini atau pilih:</span>
+      <span class="med-field-box"><input class="med-field-input" data-vfe-file type="file" accept="video/*" aria-label="Pilih berkas video" /></span>
+    </label>
+    <p class="med-msg" data-vfe-msg role="status"></p>
+    <div data-vfe-player-wrap hidden>
+      <video class="vfe-video" data-vfe-video controls playsinline preload="auto"></video>
+      <p class="med-note" data-vfe-meta aria-live="polite"></p>
+      <div class="vfe-strip-wrap">
+        <p class="med-field-label">Strip pratonton — ketuk thumbnail untuk melompat ke waktunya. <span data-vfe-strip-progress></span></p>
+        <div class="vfe-strip" data-vfe-strip role="group" aria-label="Strip pratonton frame"></div>
+      </div>
+      <div class="vfe-steppers" role="group" aria-label="Geser posisi">
+        <button type="button" class="med-btn" data-vfe-step="-1">−1 dtk</button>
+        <button type="button" class="med-btn" data-vfe-step="-0.0333">−1 langkah</button>
+        <span class="vfe-time" data-vfe-time>00:00.000</span>
+        <button type="button" class="med-btn" data-vfe-step="0.0333">+1 langkah</button>
+        <button type="button" class="med-btn" data-vfe-step="1">+1 dtk</button>
+      </div>
+      <p class="med-note">Langkah frame = langkah waktu 1/30 detik: elemen video tidak mengekspos fps asli berkas, jadi ini bukan klaim frame-exact.</p>
+      <div class="vfe-seek-row">
+        <label class="med-field vfe-seek-field">
+          <span class="med-field-label">Ke waktu (mm:ss.mmm)</span>
+          <span class="med-field-box"><input class="med-field-input" data-vfe-seek-input type="text" inputmode="decimal" placeholder="00:01.500" aria-label="Waktu tujuan mm:ss.mmm" /></span>
+        </label>
+        <button type="button" class="med-btn vfe-seek-btn" data-vfe-seek-btn>Ke waktu ini</button>
+      </div>
+    </div>
+    <p class="med-warn">Akurasi seek: browser menuju frame yang dapat ditampilkan terdekat — bukan jaminan frame-exact pada semua berkas. 100% lokal dan zero-upload: video tidak pernah meninggalkan perangkatmu dan tool ini tidak menyimpan apa pun.</p>
+  </MedCard>
+
+  <MedCard label="Tangkap frame">
+    <p class="med-field-label">Resolusi keluaran (tidak pernah melebihi asli)</p>
+    <div class="med-chips" role="group" aria-label="Resolusi keluaran">
+      <button type="button" class="med-chip" data-vfe-res="asli" aria-pressed="true">Asli</button>
+      <button type="button" class="med-chip" data-vfe-res="720" aria-pressed="false">720p</button>
+      <button type="button" class="med-chip" data-vfe-res="480" aria-pressed="false">480p</button>
+    </div>
+    <p class="med-field-label">Format</p>
+    <div class="med-chips" role="group" aria-label="Format gambar">
+      <button type="button" class="med-chip" data-vfe-fmt="image/png" aria-pressed="true">PNG</button>
+      <button type="button" class="med-chip" data-vfe-fmt="image/jpeg" aria-pressed="false">JPEG</button>
+      <button type="button" class="med-chip" data-vfe-fmt="image/webp" aria-pressed="false">WebP</button>
+    </div>
+    <label class="med-field" data-vfe-quality-wrap hidden>
+      <span class="med-field-label">Kualitas JPEG/WebP: <strong data-vfe-quality-val>90</strong>%</span>
+      <input class="med-range" data-vfe-quality type="range" min="10" max="100" step="1" value="90" aria-label="Kualitas JPEG atau WebP" />
+    </label>
+    <button type="button" class="med-primary med-btn-wide" data-vfe-capture disabled>Tangkap frame ini</button>
+    <div class="vfe-filmstrip">
+      <p class="med-field-label">Mode filmstrip — N frame merata sepanjang video (1–60)</p>
+      <div class="vfe-steppers" role="group" aria-label="Jumlah frame filmstrip">
+        <button type="button" class="med-btn" data-vfe-count-step="-1" aria-label="Kurangi jumlah frame">−</button>
+        <span class="med-field-box vfe-count-box"><input class="med-field-input" data-vfe-count type="number" min="1" max="60" step="1" value="12" aria-label="Jumlah frame filmstrip" /></span>
+        <button type="button" class="med-btn" data-vfe-count-step="1" aria-label="Tambah jumlah frame">+</button>
+        <button type="button" class="med-btn" data-vfe-filmstrip disabled>Buat filmstrip</button>
+        <button type="button" class="med-btn" data-vfe-filmstrip-cancel hidden>Batal</button>
+      </div>
+      <p class="med-note" data-vfe-filmstrip-progress aria-live="polite"></p>
+    </div>
+  </MedCard>
+
+  <MedCard label="Galeri frame">
+    <p class="med-note" data-vfe-gallery-empty>Belum ada frame. Putar video, berhenti di momen yang bagus, lalu tangkap — atau buat filmstrip.</p>
+    <div class="vfe-gallery" data-vfe-gallery></div>
+    <button type="button" class="med-primary med-btn-wide" data-vfe-zip disabled>Unduh semua (ZIP)</button>
+    <p class="med-note">Butuh sunting lanjutan? Frame hasil tangkapan bisa dipotong di <a href="/tools/image-cropper/">Image Cropper</a> atau dikecilkan di <a href="/tools/image-compressor/">Image Compressor</a> — tetap lokal di perangkatmu. Di iPhone/iPad unduhan mendarat di aplikasi Files.</p>
+  </MedCard>
+</div>
+
+<style>
+  .vfe-drop { display: flex; flex-direction: column; gap: 0.35rem; }
+  .vfe-drop[data-drag="true"] .med-field-box { border-color: #db2777; outline: 2px solid color-mix(in srgb, #db2777 40%, transparent); }
+  .vfe-video { width: 100%; max-height: 60vh; border-radius: 12px; background: #000; display: block; }
+  .vfe-strip-wrap { margin-top: 0.8rem; }
+  .vfe-steppers { display: flex; align-items: stretch; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.8rem; }
+  .vfe-steppers .med-btn { min-height: 48px; flex: 1 1 auto; }
+  .vfe-time { display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-size: 16px; font-weight: 700; padding: 0 0.4rem; min-width: 6.5rem; }
+  .vfe-seek-row { display: flex; gap: 0.45rem; align-items: flex-end; margin-top: 0.8rem; flex-wrap: wrap; }
+  .vfe-seek-field { flex: 1 1 10rem; }
+  .vfe-seek-btn { min-height: 52px; }
+  .vfe-filmstrip { border-top: 1px solid var(--line); padding-top: 0.8rem; }
+  .vfe-count-box { min-height: 48px; width: 6rem; }
+  .vfe-count-box .med-field-input { text-align: center; }
+</style>
+
+<style is:global>
+  /* Baris dinamis (strip + galeri dibuat JS) — scoped CSS Astro tidak
+     menempel padanya (jebakan MED-5), jadi global berprefiks vfe-. */
+  .vfe-strip { display: flex; gap: 0.45rem; overflow-x: auto; padding-bottom: 0.4rem; -webkit-overflow-scrolling: touch; }
+  .vfe-thumb { flex: 0 0 auto; width: 104px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--mist); color: var(--text-muted); cursor: pointer; padding: 0; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; }
+  .vfe-thumb img { width: 100%; height: 58px; object-fit: cover; display: block; background: #000; }
+  .vfe-thumb span { font-family: var(--font-mono); font-size: 11.5px; padding: 0.25rem 0.2rem; text-align: center; }
+  .vfe-thumb-pending { min-height: 84px; align-items: center; justify-content: center; font-size: 12px; }
+  .vfe-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.7rem; }
+  .vfe-frame { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg-elevated); display: flex; flex-direction: column; }
+  .vfe-frame img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; background: #000; }
+  .vfe-frame-meta { font-family: var(--font-mono); font-size: 12px; color: var(--text-ink-2); padding: 0.45rem 0.6rem 0; }
+  .vfe-frame-actions { display: flex; gap: 0.4rem; padding: 0.5rem 0.6rem 0.6rem; }
+  .vfe-frame-actions a, .vfe-frame-actions button { min-height: 44px; flex: 1; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-surface); color: var(--ink); font-size: 13.5px; font-weight: 700; text-decoration: none; cursor: pointer; padding: 0.3rem 0.5rem; }
+  .vfe-frame-actions a { background: #db2777; border-color: #db2777; color: #fff; }
+</style>
+
+<script>
+  import { filmstripTimes, scaledDimensions, resolveDuration, captureFrameAt, VIDEO_MAX_BYTES, FILMSTRIP_MAX } from '../../lib/media-pipeline/frame.ts';
+  import { formatClock, parseClock } from '../../lib/audio-pipeline/format.ts';
+
+  const root = document.querySelector('[data-file-tool="video-frame-extractor"]');
+  if (root) {
+    const $ = (s: string) => root.querySelector(s) as HTMLElement;
+    const video = $('[data-vfe-video]') as HTMLVideoElement;
+    const fileInput = $('[data-vfe-file]') as HTMLInputElement;
+    const msg = $('[data-vfe-msg]');
+    const meta = $('[data-vfe-meta]');
+    const strip = $('[data-vfe-strip]');
+    const stripProgress = $('[data-vfe-strip-progress]');
+    const timeLabel = $('[data-vfe-time]');
+    const captureBtn = $('[data-vfe-capture]') as HTMLButtonElement;
+    const filmstripBtn = $('[data-vfe-filmstrip]') as HTMLButtonElement;
+    const cancelBtn = $('[data-vfe-filmstrip-cancel]') as HTMLButtonElement;
+    const fsProgress = $('[data-vfe-filmstrip-progress]');
+    const gallery = $('[data-vfe-gallery]');
+    const galleryEmpty = $('[data-vfe-gallery-empty]');
+    const zipBtn = $('[data-vfe-zip]') as HTMLButtonElement;
+
+    let objectUrl: string | null = null;
+    let duration: number | null = null;
+    let fileName = '';
+    let fileSize = 0;
+    let opToken = 0; // membatalkan strip/filmstrip yang sedang jalan
+    let targetHeight: number | null = null;
+    let format = 'image/png';
+    interface Frame { id: number; blob: Blob; url: string; time: number; w: number; h: number; ext: string }
+    const frames: Frame[] = [];
+    let nextId = 1;
+
+    const extFor = (type: string) => (type === 'image/jpeg' ? 'jpg' : type === 'image/webp' ? 'webp' : 'png');
+    const quality = () => Number(($('[data-vfe-quality]') as HTMLInputElement).value) / 100;
+    const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+    function setMsg(t: string) { msg.textContent = t; }
+
+    function updateGalleryChrome() {
+      galleryEmpty.hidden = frames.length > 0;
+      zipBtn.disabled = frames.length === 0;
+      zipBtn.textContent = frames.length ? `Unduh semua (${frames.length} frame, ZIP)` : 'Unduh semua (ZIP)';
+    }
+
+    function addFrame(blob: Blob, time: number, w: number, h: number) {
+      const frame: Frame = { id: nextId++, blob, url: URL.createObjectURL(blob), time, w, h, ext: extFor(blob.type || format) };
+      frames.push(frame);
+      const card = document.createElement('div');
+      card.className = 'vfe-frame';
+      card.dataset.frameId = String(frame.id);
+      const img = document.createElement('img');
+      img.src = frame.url;
+      img.alt = `Frame pada ${formatClock(time)}`;
+      const metaEl = document.createElement('p');
+      metaEl.className = 'vfe-frame-meta';
+      metaEl.textContent = `${formatClock(time)} · ${w}×${h} · ${fmtSize(blob.size)}`;
+      const actions = document.createElement('div');
+      actions.className = 'vfe-frame-actions';
+      const dl = document.createElement('a');
+      dl.href = frame.url;
+      dl.download = frameFileName(frame, frames.length);
+      dl.textContent = 'Unduh';
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = 'Hapus';
+      rm.addEventListener('click', () => {
+        const i = frames.indexOf(frame);
+        if (i >= 0) frames.splice(i, 1);
+        URL.revokeObjectURL(frame.url);
+        card.remove();
+        updateGalleryChrome();
+      });
+      actions.append(dl, rm);
+      card.append(img, metaEl, actions);
+      gallery.append(card);
+      updateGalleryChrome();
+      return frame;
+    }
+
+    function frameFileName(frame: Frame, index: number) {
+      const stamp = formatClock(frame.time).replace(/[:.]/g, '-');
+      return `frame-${String(index).padStart(4, '0')}-${stamp}.${frame.ext}`;
+    }
+
+    function makeClone(): HTMLVideoElement {
+      const clone = document.createElement('video');
+      clone.muted = true;
+      clone.playsInline = true;
+      clone.preload = 'auto';
+      if (objectUrl) clone.src = objectUrl;
+      return clone;
+    }
+
+    async function buildStrip(token: number) {
+      strip.replaceChildren();
+      if (duration === null) {
+        stripProgress.textContent = 'Durasi tidak terbaca — strip tidak dapat dibuat, tangkap manual tetap bisa.';
+        return;
+      }
+      const times = filmstripTimes(duration, 10);
+      const slots = times.map((t) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'vfe-thumb vfe-thumb-pending';
+        b.textContent = formatClock(t);
+        b.setAttribute('aria-label', `Lompat ke ${formatClock(t)}`);
+        b.addEventListener('click', () => { video.currentTime = t; });
+        strip.append(b);
+        return b;
+      });
+      const clone = makeClone();
+      let done = 0;
+      for (let i = 0; i < times.length; i++) {
+        if (token !== opToken) return;
+        try {
+          const dims = scaledDimensions(video.videoWidth, video.videoHeight, 90);
+          const blob = await captureFrameAt(clone, times[i], { width: dims.w, height: dims.h, type: 'image/jpeg', quality: 0.7 });
+          if (token !== opToken) return;
+          const img = document.createElement('img');
+          img.src = URL.createObjectURL(blob);
+          img.alt = '';
+          const label = document.createElement('span');
+          label.textContent = formatClock(times[i]);
+          slots[i].replaceChildren(img, label);
+          slots[i].classList.remove('vfe-thumb-pending');
+        } catch { /* slot tetap placeholder berlabel waktu */ }
+        done++;
+        stripProgress.textContent = done < times.length ? `Memuat pratonton ${done}/${times.length}…` : '';
+      }
+      clone.removeAttribute('src');
+    }
+
+    async function loadFile(file: File) {
+      opToken++;
+      const token = opToken;
+      setMsg('');
+      if (file.size > VIDEO_MAX_BYTES) {
+        setMsg(`Berkas ${fmtSize(file.size)} melebihi batas kebijakan 500 MB tool ini — potong/kompres dulu di perangkatmu, lalu muat lagi.`);
+        return;
+      }
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      fileName = file.name;
+      fileSize = file.size;
+      duration = null;
+      video.src = objectUrl;
+      ($('[data-vfe-player-wrap]') as HTMLElement).hidden = false;
+      meta.textContent = 'Memuat metadata…';
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const onMeta = () => { cleanup(); resolve(); };
+          const onErr = () => { cleanup(); reject(new Error('format')); };
+          const cleanup = () => { video.removeEventListener('loadedmetadata', onMeta); video.removeEventListener('error', onErr); };
+          video.addEventListener('loadedmetadata', onMeta);
+          video.addEventListener('error', onErr);
+        });
+      } catch {
+        setMsg('Browser ini tidak dapat memutar berkas tersebut (codec/kontainer tidak didukung). Coba MP4 (H.264) atau WebM.');
+        meta.textContent = '';
+        return;
+      }
+      if (token !== opToken) return;
+      duration = await resolveDuration(video);
+      if (token !== opToken) return;
+      const durText = duration !== null
+        ? `durasi ${formatClock(duration)}`
+        : 'durasi tidak terbaca dari metadata (WebM hasil rekaman) — tangkap manual tetap bisa, filmstrip/strip butuh durasi';
+      meta.textContent = `${fileName} · ${video.videoWidth}×${video.videoHeight} · ${durText} · ${fmtSize(fileSize)}`;
+      captureBtn.disabled = false;
+      filmstripBtn.disabled = duration === null;
+      void buildStrip(token);
+    }
+
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files?.[0];
+      if (f) void loadFile(f);
+    });
+    const drop = $('[data-vfe-drop]');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.dataset.drag = 'true'; });
+    drop.addEventListener('dragleave', () => { delete drop.dataset.drag; });
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      delete drop.dataset.drag;
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) void loadFile(f);
+    });
+
+    const syncTime = () => { timeLabel.textContent = formatClock(video.currentTime || 0); };
+    video.addEventListener('timeupdate', syncTime);
+    video.addEventListener('seeked', syncTime);
+
+    root.querySelectorAll('[data-vfe-step]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const step = Number((b as HTMLElement).dataset.vfeStep);
+        const max = duration ?? Number.POSITIVE_INFINITY;
+        video.currentTime = Math.min(max, Math.max(0, video.currentTime + step));
+      });
+    });
+
+    const seekToInput = () => {
+      const input = $('[data-vfe-seek-input]') as HTMLInputElement;
+      const t = parseClock(input.value);
+      if (t === null) { setMsg('Format waktu tidak terbaca — pakai mm:ss.mmm, contoh 00:01.500.'); return; }
+      setMsg('');
+      const max = duration ?? Number.POSITIVE_INFINITY;
+      video.currentTime = Math.min(max, Math.max(0, t));
+    };
+    $('[data-vfe-seek-btn]').addEventListener('click', seekToInput);
+    ($('[data-vfe-seek-input]') as HTMLInputElement).addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Enter') seekToInput();
+    });
+
+    root.querySelectorAll('[data-vfe-res]').forEach((b) => {
+      b.addEventListener('click', () => {
+        root.querySelectorAll('[data-vfe-res]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', 'true');
+        const v = (b as HTMLElement).dataset.vfeRes;
+        targetHeight = v === 'asli' ? null : Number(v);
+      });
+    });
+    root.querySelectorAll('[data-vfe-fmt]').forEach((b) => {
+      b.addEventListener('click', () => {
+        root.querySelectorAll('[data-vfe-fmt]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', 'true');
+        format = (b as HTMLElement).dataset.vfeFmt || 'image/png';
+        ($('[data-vfe-quality-wrap]') as HTMLElement).hidden = format === 'image/png';
+      });
+    });
+    ($('[data-vfe-quality]') as HTMLInputElement).addEventListener('input', (e) => {
+      $('[data-vfe-quality-val]').textContent = (e.target as HTMLInputElement).value;
+    });
+
+    captureBtn.addEventListener('click', async () => {
+      if (!video.videoWidth) return;
+      captureBtn.disabled = true;
+      try {
+        const dims = scaledDimensions(video.videoWidth, video.videoHeight, targetHeight);
+        const t = video.currentTime;
+        const blob = await captureFrameAt(video, t, { width: dims.w, height: dims.h, type: format, quality: quality() });
+        addFrame(blob, t, dims.w, dims.h);
+        setMsg('');
+      } catch (err) {
+        setMsg(err instanceof Error ? err.message : 'Gagal menangkap frame.');
+      } finally {
+        captureBtn.disabled = false;
+      }
+    });
+
+    const countInput = $('[data-vfe-count]') as HTMLInputElement;
+    root.querySelectorAll('[data-vfe-count-step]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const next = Math.max(1, Math.min(FILMSTRIP_MAX, (Number(countInput.value) || 1) + Number((b as HTMLElement).dataset.vfeCountStep)));
+        countInput.value = String(next);
+      });
+    });
+
+    filmstripBtn.addEventListener('click', async () => {
+      if (duration === null || !video.videoWidth) return;
+      const count = Math.max(1, Math.min(FILMSTRIP_MAX, Math.floor(Number(countInput.value) || 1)));
+      countInput.value = String(count);
+      const token = ++opToken; // strip yang jalan dibatalkan demi filmstrip
+      filmstripBtn.disabled = true;
+      cancelBtn.hidden = false;
+      const clone = makeClone();
+      const times = filmstripTimes(duration, count);
+      const dims = scaledDimensions(video.videoWidth, video.videoHeight, targetHeight);
+      let done = 0;
+      try {
+        for (const t of times) {
+          if (token !== opToken) { fsProgress.textContent = `Filmstrip dibatalkan — ${done} frame sudah masuk galeri.`; return; }
+          const blob = await captureFrameAt(clone, t, { width: dims.w, height: dims.h, type: format, quality: quality() });
+          if (token !== opToken) { fsProgress.textContent = `Filmstrip dibatalkan — ${done} frame sudah masuk galeri.`; return; }
+          addFrame(blob, t, dims.w, dims.h);
+          done++;
+          fsProgress.textContent = `Filmstrip ${done}/${times.length}…`;
+        }
+        fsProgress.textContent = `Filmstrip selesai: ${done} frame masuk galeri.`;
+      } catch (err) {
+        fsProgress.textContent = err instanceof Error ? err.message : 'Filmstrip gagal di tengah jalan.';
+      } finally {
+        clone.removeAttribute('src');
+        filmstripBtn.disabled = duration === null;
+        cancelBtn.hidden = true;
+      }
+    });
+    cancelBtn.addEventListener('click', () => { opToken++; });
+
+    zipBtn.addEventListener('click', async () => {
+      if (!frames.length) return;
+      zipBtn.disabled = true;
+      try {
+        const { zipSync } = await import('fflate');
+        const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
+        for (let i = 0; i < frames.length; i++) {
+          entries[frameFileName(frames[i], i + 1)] = [new Uint8Array(await frames[i].blob.arrayBuffer()), { level: 0 }];
+        }
+        const zipped = zipSync(entries);
+        const url = URL.createObjectURL(new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'frame-video.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch {
+        setMsg('Gagal membuat ZIP di browser ini — unduh frame satu per satu dari galeri.');
+      } finally {
+        zipBtn.disabled = frames.length === 0;
+      }
+    });
+  }
+</script>

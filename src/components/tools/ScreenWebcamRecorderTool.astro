@@ -1,0 +1,583 @@
+---
+import MedCard from '../media/MedCard.astro';
+
+// Keputusan desain (MED-7, spec §2 #146): izin perangkat HANYA dari
+// klik tombol rekam (preseden #97, §1.B.7) — halaman dimuat tanpa
+// getUserMedia/getDisplayMedia sama sekali. Mode video dua langkah:
+// klik pertama meminta izin + menampilkan self-view (pratinjau diri
+// sebelum merekam), klik kedua mulai merekam; mode audio langsung
+// merekam. Mime diprobe isTypeSupported lalu dibaca kembali dari
+// recorder.mimeType AKTUAL untuk nama/tipe Blob (Jebakan 4); tanpa
+// transcode pasca-rekam (§7.6) — WebM dinyatakan apa adanya. Kartu
+// Layar nonaktif jujur di mobile (F12). Cap 60 menit + peringatan
+// 30 menit (delta 11-13). Tanpa localStorage.
+---
+
+<div data-file-tool="screen-webcam-recorder">
+  <MedCard label="Sumber rekaman">
+    <div class="swr-cards" role="group" aria-label="Pilih sumber rekaman">
+      <button type="button" class="swr-card" data-swr-mode="layar" aria-pressed="true">
+        <span class="swr-card-title">Layar</span>
+        <span class="swr-card-sub">Rekam layar, jendela, atau tab (desktop)</span>
+      </button>
+      <button type="button" class="swr-card" data-swr-mode="webcam" aria-pressed="false">
+        <span class="swr-card-title">Webcam</span>
+        <span class="swr-card-sub">Rekam kamera perangkatmu</span>
+      </button>
+      <button type="button" class="swr-card" data-swr-mode="audio" aria-pressed="false">
+        <span class="swr-card-title">Audio saja</span>
+        <span class="swr-card-sub">Memo suara dari mikrofon</span>
+      </button>
+    </div>
+    <p class="med-warn" data-swr-layar-note hidden>
+      Perekaman layar tidak didukung browser di perangkat ini — ini batas platform, bukan batas tool.
+      Gunakan perekam layar bawaan perangkatmu, lalu buka hasilnya di <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a> atau <a href="/tools/video-metadata-inspector/">Inspektur Metadata</a>.
+      Mode Webcam dan Audio saja tetap berfungsi penuh di sini.
+    </p>
+
+    <div class="swr-options">
+      <button type="button" class="med-btn" data-swr-mic aria-pressed="true">Sertakan mikrofon</button>
+      <button type="button" class="med-btn" data-swr-pip aria-pressed="false" hidden>Webcam PiP di pojok layar</button>
+    </div>
+
+    <p class="med-field-label" data-swr-bitrate-label>Bitrate video</p>
+    <div class="med-chips" role="group" aria-label="Bitrate video" data-swr-video-bitrates>
+      <button type="button" class="med-chip" data-swr-vbitrate="2500000" aria-pressed="false">2,5 Mbps</button>
+      <button type="button" class="med-chip" data-swr-vbitrate="5000000" aria-pressed="true">5 Mbps</button>
+      <button type="button" class="med-chip" data-swr-vbitrate="8000000" aria-pressed="false">8 Mbps</button>
+    </div>
+    <div class="med-chips" role="group" aria-label="Bitrate audio" data-swr-audio-bitrates hidden>
+      <button type="button" class="med-chip" data-swr-abitrate="64000" aria-pressed="false">64 kbps</button>
+      <button type="button" class="med-chip" data-swr-abitrate="128000" aria-pressed="true">128 kbps</button>
+      <button type="button" class="med-chip" data-swr-abitrate="192000" aria-pressed="false">192 kbps</button>
+    </div>
+    <p class="med-note">Format hasil mengikuti browser-mu apa adanya (mis. WebM di Chromium, MP4 di Safari) — tool ini tidak mentranskode. Batas kebijakan tool: rekaman berhenti otomatis pada 60 menit, dengan peringatan pada 30 menit, karena hasil ditahan di memori perangkat.</p>
+  </MedCard>
+
+  <MedCard label="Rekam">
+    <div class="swr-preview-wrap" data-swr-preview-wrap hidden>
+      <video class="swr-preview" data-swr-preview muted playsinline autoplay></video>
+      <video class="swr-pip-view" data-swr-pip-view muted playsinline autoplay hidden></video>
+    </div>
+    <p class="swr-status" data-swr-status aria-live="polite">
+      <span class="swr-dot" data-swr-dot hidden></span>
+      <span data-swr-status-text>Siap. Izin kamera/mikrofon/layar baru diminta saat kamu menekan tombol rekam.</span>
+      <span class="swr-timer" data-swr-timer hidden>00:00</span>
+      <span class="swr-est" data-swr-est hidden></span>
+    </p>
+    <p class="med-warn" data-swr-warn30 hidden>Sudah 30 menit merekam. Hasil ditahan di memori perangkat — pertimbangkan berhenti dan mengunduh, rekaman berhenti otomatis pada 60 menit.</p>
+    <p class="med-msg" data-swr-msg role="status"></p>
+    <button type="button" class="swr-record" data-swr-record>● Rekam</button>
+    <div class="swr-controls" data-swr-controls hidden>
+      <button type="button" class="med-btn swr-control" data-swr-pause hidden>Jeda</button>
+      <button type="button" class="med-btn swr-control" data-swr-stop>■ Berhenti</button>
+      <button type="button" class="med-btn swr-control" data-swr-cancel hidden>Batal</button>
+    </div>
+    <p class="med-note">Semua rekaman lokal — tidak ada yang diunggah. Berkas hidup di memori halaman dan hilang saat tab ditutup; unduh hasilmu sebelum pergi.</p>
+  </MedCard>
+
+  <MedCard label="Hasil rekaman">
+    <p class="med-note" data-swr-result-empty>Belum ada hasil. Rekaman yang selesai berhenti akan tampil di sini lengkap dengan pemutar dan tombol unduh.</p>
+    <div data-swr-result hidden>
+      <div data-swr-player></div>
+      <p class="med-note swr-readout" data-swr-readout aria-live="polite"></p>
+      <p class="med-warn" data-swr-webm-note hidden>Berkas WebM hasil rekaman browser tidak membawa metadata durasi — sebagian pemutar tidak menampilkan seek bar. Ini format apa adanya dari browser-mu; tool ini tidak mentranskode.</p>
+      <a class="med-primary swr-download" data-swr-download href="#" download>Unduh rekaman</a>
+      <button type="button" class="med-btn med-btn-wide" data-swr-again>Rekam lagi</button>
+      <p class="med-note">Di iPhone/iPad unduhan mendarat di aplikasi Files. Butuh thumbnail dari rekaman ini? Buka di <a href="/tools/video-frame-extractor/">Ekstraktor Frame &amp; Thumbnail Video</a>.</p>
+    </div>
+  </MedCard>
+</div>
+
+<style>
+  .swr-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+  @media (max-width: 560px) { .swr-cards { grid-template-columns: minmax(0, 1fr); } }
+  .swr-card { min-height: 88px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-elevated); color: var(--ink); padding: 0.8rem; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.25rem; text-align: left; }
+  .swr-card[aria-pressed="true"] { border-color: #db2777; outline: 2px solid color-mix(in srgb, #db2777 45%, transparent); background: color-mix(in srgb, #db2777 7%, var(--bg-elevated)); }
+  .swr-card:disabled { opacity: 0.5; cursor: not-allowed; }
+  .swr-card-title { font-size: 18px; font-weight: 800; }
+  .swr-card-sub { font-size: 13px; color: var(--text-ink-2); line-height: 1.45; }
+  .swr-options { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+  .swr-preview-wrap { position: relative; }
+  .swr-preview { width: 100%; max-height: 60vh; border-radius: 12px; background: #000; display: block; }
+  .swr-pip-view { position: absolute; right: 0.6rem; bottom: 0.6rem; width: 28%; max-width: 220px; border-radius: 10px; border: 2px solid #fff; background: #000; display: block; }
+  .swr-status { margin: 0; display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; font-size: 14.5px; color: var(--text-ink-2); line-height: 1.5; }
+  .swr-dot { width: 14px; height: 14px; border-radius: 50%; background: #dc2626; flex-shrink: 0; animation: swr-blink 1.1s ease-in-out infinite; }
+  @keyframes swr-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { .swr-dot { animation: none; } }
+  .swr-timer { font-family: var(--font-mono); font-size: 20px; font-weight: 800; color: var(--ink); }
+  .swr-est { font-family: var(--font-mono); font-size: 13.5px; color: var(--text-muted); }
+  .swr-record { width: 100%; min-height: 72px; border: none; border-radius: 16px; background: linear-gradient(135deg, #f43f5e, #be123c); color: #fff; font-size: 20px; font-weight: 800; cursor: pointer; padding: 0.7rem 1.2rem; }
+  .swr-record:active { transform: scale(0.99); }
+  .swr-record:disabled { opacity: 0.45; cursor: not-allowed; }
+  @media (prefers-reduced-motion: reduce) { .swr-record:active { transform: none; } }
+  .swr-controls { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+  .swr-control { flex: 1 1 8rem; min-height: 52px; font-size: 15.5px; }
+  .swr-download { display: flex; align-items: center; justify-content: center; min-height: 56px; text-decoration: none; margin-bottom: 0.6rem; }
+  .swr-readout { font-family: var(--font-mono); font-size: 13px; word-break: break-all; }
+</style>
+
+<style is:global>
+  /* Pemutar hasil dibuat JS — scoped CSS Astro tidak menempel
+     padanya (jebakan MED-5), jadi global berprefiks swr-. */
+  .swr-result-media { width: 100%; max-height: 60vh; border-radius: 12px; background: #000; display: block; margin-bottom: 0.6rem; }
+  audio.swr-result-media { background: transparent; min-height: 54px; }
+</style>
+
+<script>
+  import {
+    VIDEO_MIME_PREFERENCES,
+    AUDIO_MIME_PREFERENCES,
+    RECORDER_MAX_SECONDS,
+    RECORDER_WARN_SECONDS,
+    pickMimeType,
+    extensionForMime,
+    isMobileUA,
+    estimateBytes,
+  } from '../../lib/media-pipeline/recorder.ts';
+  import { formatClock } from '../../lib/audio-pipeline/format.ts';
+
+  const root = document.querySelector('[data-file-tool="screen-webcam-recorder"]');
+  if (root) {
+    const $ = (s: string) => root.querySelector(s) as HTMLElement;
+    type Mode = 'layar' | 'webcam' | 'audio';
+    type Phase = 'idle' | 'acquiring' | 'preview' | 'recording' | 'paused';
+
+    const layarCard = $('[data-swr-mode="layar"]') as HTMLButtonElement;
+    const layarNote = $('[data-swr-layar-note]');
+    const micBtn = $('[data-swr-mic]') as HTMLButtonElement;
+    const pipBtn = $('[data-swr-pip]') as HTMLButtonElement;
+    const bitrateLabel = $('[data-swr-bitrate-label]');
+    const videoBitrates = $('[data-swr-video-bitrates]');
+    const audioBitrates = $('[data-swr-audio-bitrates]');
+    const previewWrap = $('[data-swr-preview-wrap]');
+    const preview = $('[data-swr-preview]') as HTMLVideoElement;
+    const pipView = $('[data-swr-pip-view]') as HTMLVideoElement;
+    const dot = $('[data-swr-dot]');
+    const statusText = $('[data-swr-status-text]');
+    const timerEl = $('[data-swr-timer]');
+    const estEl = $('[data-swr-est]');
+    const warn30 = $('[data-swr-warn30]');
+    const msg = $('[data-swr-msg]');
+    const recordBtn = $('[data-swr-record]') as HTMLButtonElement;
+    const controls = $('[data-swr-controls]');
+    const pauseBtn = $('[data-swr-pause]') as HTMLButtonElement;
+    const stopBtn = $('[data-swr-stop]') as HTMLButtonElement;
+    const cancelBtn = $('[data-swr-cancel]') as HTMLButtonElement;
+    const resultEmpty = $('[data-swr-result-empty]');
+    const result = $('[data-swr-result]');
+    const playerBox = $('[data-swr-player]');
+    const readout = $('[data-swr-readout]');
+    const webmNote = $('[data-swr-webm-note]');
+    const download = $('[data-swr-download]') as HTMLAnchorElement;
+    const againBtn = $('[data-swr-again]') as HTMLButtonElement;
+
+    const layarSupported =
+      !isMobileUA(navigator.userAgent) &&
+      typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+    const pauseSupported =
+      typeof MediaRecorder !== 'undefined' &&
+      typeof MediaRecorder.prototype.pause === 'function';
+
+    let mode: Mode = layarSupported ? 'layar' : 'webcam';
+    let phase: Phase = 'idle';
+    let includeMic = true;
+    let includePip = false;
+    let videoBitrate = 5_000_000;
+    let audioBitrate = 128_000;
+
+    let streams: MediaStream[] = []; // semua stream perangkat (untuk cleanup)
+    let recordStream: MediaStream | null = null;
+    let recorder: MediaRecorder | null = null;
+    let chunks: Blob[] = [];
+    let rafId = 0;
+    let tickId = 0;
+    let startedAt = 0; // timestamp mulai segmen berjalan
+    let accumulatedMs = 0; // durasi sebelum jeda terakhir
+    let warned30 = false;
+    let capMessage = false;
+    let resultUrl: string | null = null;
+
+    const fmtSize = (b: number) =>
+      b >= 1024 * 1024 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+    const elapsedSec = () =>
+      (accumulatedMs + (phase === 'recording' ? Date.now() - startedAt : 0)) / 1000;
+    const totalBitrate = () =>
+      mode === 'audio' ? audioBitrate : videoBitrate + (includeMic ? 128_000 : 0);
+
+    function setMsg(t: string) { msg.textContent = t; }
+    function setStatus(t: string) { statusText.textContent = t; }
+
+    function syncModeUI() {
+      root!.querySelectorAll('[data-swr-mode]').forEach((b) => {
+        (b as HTMLElement).setAttribute('aria-pressed', String((b as HTMLElement).dataset.swrMode === mode));
+      });
+      micBtn.hidden = mode === 'audio';
+      pipBtn.hidden = mode !== 'layar';
+      videoBitrates.hidden = mode === 'audio';
+      audioBitrates.hidden = mode !== 'audio';
+      bitrateLabel.textContent = mode === 'audio' ? 'Bitrate audio' : 'Bitrate video';
+      recordBtn.textContent =
+        mode === 'audio' ? '● Rekam audio' : mode === 'webcam' ? '● Nyalakan kamera & rekam' : '● Pilih layar & rekam';
+    }
+
+    function setBusyUI() {
+      const busy = phase !== 'idle';
+      root!.querySelectorAll('[data-swr-mode]').forEach((b) => {
+        const btn = b as HTMLButtonElement;
+        btn.disabled = busy || (btn.dataset.swrMode === 'layar' && !layarSupported);
+      });
+      micBtn.disabled = busy;
+      pipBtn.disabled = busy;
+      root!.querySelectorAll('[data-swr-vbitrate], [data-swr-abitrate]').forEach((b) => {
+        (b as HTMLButtonElement).disabled = busy;
+      });
+    }
+
+    // --- inisialisasi: TANPA permintaan izin apa pun (§1.B.7) ---
+    if (!layarSupported) {
+      layarCard.disabled = true;
+      layarNote.hidden = false;
+    }
+    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      recordBtn.disabled = true;
+      setMsg('Browser ini tidak menyediakan MediaRecorder/getUserMedia, jadi perekaman lokal tidak dapat berjalan di sini. Coba browser modern lain di perangkat ini.');
+    }
+    syncModeUI();
+    setBusyUI();
+
+    root.querySelectorAll('[data-swr-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (phase !== 'idle') return;
+        mode = ((b as HTMLElement).dataset.swrMode || 'webcam') as Mode;
+        setMsg('');
+        syncModeUI();
+      });
+    });
+    micBtn.addEventListener('click', () => {
+      includeMic = !includeMic;
+      micBtn.setAttribute('aria-pressed', String(includeMic));
+    });
+    pipBtn.addEventListener('click', () => {
+      includePip = !includePip;
+      pipBtn.setAttribute('aria-pressed', String(includePip));
+    });
+    root.querySelectorAll('[data-swr-vbitrate]').forEach((b) => {
+      b.addEventListener('click', () => {
+        root!.querySelectorAll('[data-swr-vbitrate]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', 'true');
+        videoBitrate = Number((b as HTMLElement).dataset.swrVbitrate) || videoBitrate;
+      });
+    });
+    root.querySelectorAll('[data-swr-abitrate]').forEach((b) => {
+      b.addEventListener('click', () => {
+        root!.querySelectorAll('[data-swr-abitrate]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', 'true');
+        audioBitrate = Number((b as HTMLElement).dataset.swrAbitrate) || audioBitrate;
+      });
+    });
+
+    function stopAllTracks() {
+      for (const s of streams) s.getTracks().forEach((t) => t.stop());
+      streams = [];
+      recordStream?.getTracks().forEach((t) => t.stop());
+      recordStream = null;
+      cancelAnimationFrame(rafId);
+      preview.srcObject = null;
+      pipView.srcObject = null;
+      previewWrap.hidden = true;
+      pipView.hidden = true;
+    }
+
+    function resetToIdle(status: string) {
+      phase = 'idle';
+      recorder = null;
+      chunks = [];
+      accumulatedMs = 0;
+      warned30 = false;
+      warn30.hidden = true;
+      dot.hidden = true;
+      timerEl.hidden = true;
+      estEl.hidden = true;
+      controls.hidden = true;
+      recordBtn.hidden = false;
+      recordBtn.disabled = false;
+      setStatus(status);
+      syncModeUI();
+      setBusyUI();
+    }
+
+    async function acquire(): Promise<boolean> {
+      // HANYA dipanggil dari klik tombol rekam.
+      streams = [];
+      try {
+        if (mode === 'audio') {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+          streams.push(s);
+          recordStream = s;
+        } else if (mode === 'webcam') {
+          const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: includeMic });
+          streams.push(s);
+          recordStream = s;
+          preview.srcObject = s;
+          previewWrap.hidden = false;
+        } else {
+          const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          streams.push(display);
+          let camStream: MediaStream | null = null;
+          if (includePip || includeMic) {
+            camStream = await navigator.mediaDevices.getUserMedia({
+              video: includePip,
+              audio: includeMic,
+            });
+            streams.push(camStream);
+          }
+          preview.srcObject = display;
+          previewWrap.hidden = false;
+          if (includePip && camStream) {
+            pipView.srcObject = camStream;
+            pipView.hidden = false;
+            recordStream = buildPipStream(display, camStream);
+          } else {
+            recordStream = new MediaStream([
+              ...display.getVideoTracks(),
+              ...(camStream ? camStream.getAudioTracks() : []),
+            ]);
+          }
+        }
+      } catch (err) {
+        stopAllTracks();
+        const name = err instanceof DOMException ? err.name : '';
+        setMsg(
+          name === 'NotAllowedError'
+            ? 'Izin ditolak atau pilihan dibatalkan — tidak ada yang direkam. Tekan tombol rekam lagi bila ingin mencoba, lalu izinkan aksesnya.'
+            : name === 'NotFoundError'
+              ? 'Perangkat yang diminta tidak ditemukan (kamera/mikrofon tidak terdeteksi). Periksa perangkatmu lalu coba lagi.'
+              : 'Gagal mengakses perangkat. Periksa izin kamera/mikrofon/layar di browser-mu lalu coba lagi.',
+        );
+        return false;
+      }
+      // Pengguna menghentikan berbagi layar dari UI browser → berhenti anggun.
+      for (const s of streams) {
+        s.getVideoTracks().forEach((t) => {
+          t.addEventListener('ended', () => {
+            if (phase === 'recording' || phase === 'paused') stopRecording();
+            else if (phase === 'preview') { stopAllTracks(); resetToIdle('Berbagi layar dihentikan. Siap merekam lagi.'); }
+          });
+        });
+      }
+      return true;
+    }
+
+    function buildPipStream(display: MediaStream, cam: MediaStream): MediaStream {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d')!;
+      const draw = () => {
+        const w = preview.videoWidth || 1280;
+        const h = preview.videoHeight || 720;
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        ctx.drawImage(preview, 0, 0, w, h);
+        if (pipView.videoWidth) {
+          const pw = Math.round(w * 0.24);
+          const ph = Math.round((pw * pipView.videoHeight) / pipView.videoWidth);
+          ctx.drawImage(pipView, w - pw - 16, h - ph - 16, pw, ph);
+        }
+        rafId = requestAnimationFrame(draw);
+      };
+      draw();
+      const composed = canvas.captureStream(30);
+      cam.getAudioTracks().forEach((t) => composed.addTrack(t));
+      return composed;
+    }
+
+    function startRecording() {
+      if (!recordStream) return;
+      const prefs = mode === 'audio' ? AUDIO_MIME_PREFERENCES : VIDEO_MIME_PREFERENCES;
+      const mime = pickMimeType(prefs, (m) => MediaRecorder.isTypeSupported(m));
+      if (!mime) {
+        setMsg('Browser ini tidak mendukung format rekaman mana pun yang dikenal tool ini (MP4/WebM/Ogg) — perekaman tidak dapat dimulai di sini.');
+        stopAllTracks();
+        resetToIdle('Siap. Izin baru diminta saat kamu menekan tombol rekam.');
+        return;
+      }
+      try {
+        recorder = new MediaRecorder(recordStream, {
+          mimeType: mime,
+          ...(mode === 'audio'
+            ? { audioBitsPerSecond: audioBitrate }
+            : { videoBitsPerSecond: videoBitrate, audioBitsPerSecond: 128_000 }),
+        });
+      } catch {
+        setMsg('MediaRecorder gagal dimulai di browser ini dengan format terpilih. Coba bitrate lain atau browser lain.');
+        stopAllTracks();
+        resetToIdle('Siap. Izin baru diminta saat kamu menekan tombol rekam.');
+        return;
+      }
+      chunks = [];
+      capMessage = false;
+      recorder.addEventListener('dataavailable', (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      });
+      recorder.addEventListener('stop', onRecorderStop);
+      recorder.start(1000);
+      phase = 'recording';
+      startedAt = Date.now();
+      accumulatedMs = 0;
+      warned30 = false;
+      dot.hidden = false;
+      timerEl.hidden = false;
+      estEl.hidden = false;
+      recordBtn.hidden = true;
+      controls.hidden = false;
+      cancelBtn.hidden = true;
+      stopBtn.hidden = false;
+      pauseBtn.hidden = !pauseSupported;
+      pauseBtn.textContent = 'Jeda';
+      setStatus('Merekam');
+      setMsg('');
+      setBusyUI();
+      tickId = window.setInterval(tick, 250);
+      tick();
+    }
+
+    function tick() {
+      const sec = elapsedSec();
+      timerEl.textContent = formatClock(sec).slice(0, 5);
+      estEl.textContent = `≈ ${fmtSize(estimateBytes(totalBitrate(), sec))}`;
+      if (sec >= RECORDER_WARN_SECONDS && !warned30) {
+        warned30 = true;
+        warn30.hidden = false;
+      }
+      if (sec >= RECORDER_MAX_SECONDS) {
+        capMessage = true;
+        stopRecording();
+      }
+    }
+
+    function stopRecording() {
+      if (!recorder || recorder.state === 'inactive') return;
+      if (phase === 'recording') accumulatedMs += Date.now() - startedAt;
+      phase = 'paused'; // bekukan timer selama stop diproses
+      recorder.stop();
+    }
+
+    function onRecorderStop() {
+      window.clearInterval(tickId);
+      const actualMime = recorder?.mimeType || '';
+      const durationSec = accumulatedMs / 1000;
+      const blob = new Blob(chunks, { type: actualMime });
+      stopAllTracks();
+      showResult(blob, actualMime, durationSec);
+      resetToIdle(
+        capMessage
+          ? 'Rekaman berhenti otomatis pada batas 60 menit (kebijakan tool). Hasilmu ada di bawah — unduh sebelum merekam lagi.'
+          : 'Rekaman selesai. Hasilmu ada di bawah.',
+      );
+    }
+
+    function showResult(blob: Blob, actualMime: string, durationSec: number) {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultUrl = URL.createObjectURL(blob);
+      const kind = mode === 'audio' ? 'audio' : 'video';
+      const ext = extensionForMime(actualMime, kind);
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const fileName = `rekaman-${stamp}.${ext}`;
+
+      playerBox.replaceChildren();
+      const player = document.createElement(kind) as HTMLMediaElement;
+      player.className = 'swr-result-media';
+      player.controls = true;
+      player.src = resultUrl;
+      if (kind === 'video') (player as HTMLVideoElement).playsInline = true;
+      playerBox.append(player);
+
+      readout.textContent =
+        `${fileName} · format aktual: ${actualMime || '(tidak dilaporkan browser)'} · ` +
+        `ekstensi: .${ext} · ukuran: ${fmtSize(blob.size)} · durasi rekam: ${formatClock(durationSec).slice(0, 5)}`;
+      webmNote.hidden = ext !== 'webm';
+      download.href = resultUrl;
+      download.download = fileName;
+      download.textContent = `Unduh ${fileName} (${fmtSize(blob.size)})`;
+      resultEmpty.hidden = true;
+      result.hidden = false;
+    }
+
+    recordBtn.addEventListener('click', async () => {
+      if (phase === 'preview') {
+        startRecording();
+        return;
+      }
+      if (phase !== 'idle') return;
+      setMsg('');
+      phase = 'acquiring';
+      recordBtn.disabled = true;
+      setStatus('Meminta izin perangkat…');
+      setBusyUI();
+      const ok = await acquire();
+      if (!ok) {
+        resetToIdle('Siap. Izin baru diminta saat kamu menekan tombol rekam.');
+        return;
+      }
+      if (mode === 'audio') {
+        startRecording();
+      } else {
+        phase = 'preview';
+        recordBtn.disabled = false;
+        recordBtn.textContent = '● Mulai merekam';
+        controls.hidden = false;
+        stopBtn.hidden = true;
+        pauseBtn.hidden = true;
+        cancelBtn.hidden = false;
+        setStatus('Pratinjau diri tampil. Tekan “Mulai merekam” saat siap — belum ada yang direkam.');
+        setBusyUI();
+      }
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      if (!recorder || !pauseSupported) return;
+      if (phase === 'recording' && recorder.state === 'recording') {
+        recorder.pause();
+        accumulatedMs += Date.now() - startedAt;
+        phase = 'paused';
+        pauseBtn.textContent = 'Lanjut';
+        setStatus('Jeda — tidak merekam');
+        dot.hidden = true;
+        tick();
+      } else if (phase === 'paused' && recorder.state === 'paused') {
+        recorder.resume();
+        startedAt = Date.now();
+        phase = 'recording';
+        pauseBtn.textContent = 'Jeda';
+        setStatus('Merekam');
+        dot.hidden = false;
+      }
+    });
+
+    stopBtn.addEventListener('click', stopRecording);
+    cancelBtn.addEventListener('click', () => {
+      stopAllTracks();
+      resetToIdle('Dibatalkan — perangkat dilepas, tidak ada yang direkam.');
+    });
+    againBtn.addEventListener('click', () => {
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultUrl = null;
+      playerBox.replaceChildren();
+      result.hidden = true;
+      resultEmpty.hidden = false;
+      download.removeAttribute('href');
+      resetToIdle('Siap. Izin baru diminta saat kamu menekan tombol rekam.');
+      recordBtn.scrollIntoView({ block: 'center' });
+    });
+
+    // Lampu indikator perangkat harus mati saat halaman ditinggalkan.
+    window.addEventListener('pagehide', () => {
+      window.clearInterval(tickId);
+      if (recorder && recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch { /* halaman pergi */ }
+      }
+      stopAllTracks();
+    });
+  }
+</script>

@@ -1,0 +1,497 @@
+---
+import MedCard from '../media/MedCard.astro';
+
+// Keputusan desain (MED-4): waveform adalah canvas statis dari
+// computePeaks (pola #144), bukan WaveEditor — yang dibutuhkan di
+// sini adalah konteks berkas + penanda wilayah pratinjau 10 detik,
+// bukan editor region; wavesurfer tidak dimuat di halaman ini.
+// Mode terkait = resample (playbackRate): pitch ikut speed adalah
+// fisika, dan UI menampilkannya sebagai indikator semitone yang
+// bergerak bersama slider speed. Mode independen = soundtouchjs
+// lewat stretch.ts yang diimpor DINAMIS hanya saat mode itu dipakai,
+// sehingga soundtouchjs tidak masuk chunk tool lain (stretch.ts
+// sengaja di luar barrel audio-pipeline).
+const pianoOffsets = Array.from({ length: 25 }, (_, i) => i - 12);
+---
+
+<div data-file-tool="audio-speed-pitch-changer">
+  <MedCard label="Muat audio">
+    <label class="sp-drop" data-sp-drop>
+      <span class="med-field-label">Berkas audio (maks 100 MB, maks 20 menit — diperiksa sebelum decode). Seret &amp; letakkan berkas di sini atau pilih:</span>
+      <span class="med-field-box"><input class="med-field-input" data-sp-file type="file" accept="audio/*" aria-label="Pilih berkas audio" /></span>
+    </label>
+    <p class="med-msg" data-sp-msg role="status"></p>
+    <p class="med-note" data-sp-meta></p>
+    <p class="med-note">100% lokal dan zero-upload: berkas tidak pernah meninggalkan perangkatmu dan tool ini tidak menyimpan apa pun (tanpa localStorage).</p>
+  </MedCard>
+
+  <div data-sp-wrap hidden>
+    <MedCard label="Waveform dan ringkasan hasil">
+      <canvas class="sp-wave" data-sp-wave height="96" aria-label="Waveform audio; wilayah terang adalah 10 detik pertama untuk pratinjau"></canvas>
+      <p class="med-note">Wilayah terang = 10 detik pertama yang dipakai pratinjau.</p>
+      <div class="sp-summary" aria-live="polite">
+        <p>Durasi asli <strong data-sp-dur-in>—</strong></p>
+        <p>Durasi hasil <strong data-sp-dur-out>—</strong></p>
+        <p>Geseran pitch efektif <strong data-sp-pitch-eff>+0,0 st</strong></p>
+        <p>Mode <strong data-sp-mode-label>Terkait (resample)</strong></p>
+      </div>
+    </MedCard>
+
+    <MedCard label="Mode dan kecepatan pitch">
+      <button type="button" class="med-btn sp-mode-switch" data-sp-linked aria-pressed="true">
+        Kaitkan speed &amp; pitch: <strong data-sp-linked-state>AKTIF</strong>
+        <span class="sp-mode-desc" data-sp-linked-desc>Mode terkait (resample): mengubah speed ikut mengubah pitch — 2× speed = pitch naik +12 semitone. Itu fisika resample, bukan bug.</span>
+      </button>
+
+      <div class="sp-row">
+        <label class="med-field sp-slider"><span class="med-field-label">Kecepatan (speed, skala log)</span>
+          <input class="med-range" data-sp-speed-range type="range" min="-2" max="2" step="0.01" value="0" aria-label="Kecepatan dalam skala logaritmik" />
+        </label>
+        <label class="med-field sp-num"><span class="med-field-label">Speed (×)</span>
+          <span class="med-field-box"><input class="med-field-input" data-sp-speed-num type="number" min="0.25" max="4" step="0.01" value="1" inputmode="decimal" aria-label="Kecepatan angka" /></span>
+        </label>
+      </div>
+      <div class="med-chips" role="group" aria-label="Preset kecepatan">
+        <button type="button" class="med-chip" data-sp-preset="0.5">0,5×</button>
+        <button type="button" class="med-chip" data-sp-preset="1.25">1,25×</button>
+        <button type="button" class="med-chip" data-sp-preset="1.5">1,5×</button>
+        <button type="button" class="med-chip" data-sp-preset="2">2×</button>
+      </div>
+
+      <div class="sp-indicator" aria-hidden="true">
+        <div class="sp-ind-track">
+          <span class="sp-ind-zero"></span>
+          <span class="sp-ind-marker" data-sp-ind-marker></span>
+        </div>
+        <div class="sp-ind-scale"><span>−24 st</span><span>−12</span><span>0</span><span>+12</span><span>+24 st</span></div>
+      </div>
+      <p class="med-note" data-sp-pitch-readout>Pitch hasil: +0,0 semitone (mengikuti speed).</p>
+
+      <div data-sp-pitch-panel hidden>
+        <div class="sp-row">
+          <label class="med-field sp-slider"><span class="med-field-label">Pitch independen (semitone)</span>
+            <input class="med-range" data-sp-pitch-range type="range" min="-12" max="12" step="0.1" value="0" aria-label="Pitch dalam semitone" />
+          </label>
+          <label class="med-field sp-num"><span class="med-field-label">Pitch (st)</span>
+            <span class="med-field-box"><input class="med-field-input" data-sp-pitch-num type="number" min="-12" max="12" step="0.1" value="0" inputmode="decimal" aria-label="Pitch angka dalam semitone" /></span>
+          </label>
+        </div>
+        <p class="med-warn">Kualitas time-stretch JavaScript ini di bawah DAW profesional — dengarkan pratinjau sebelum ekspor.</p>
+      </div>
+
+      <div>
+        <span class="med-field-label">Piano mini — target pitch (semitone dari nada asli)</span>
+        <div class="sp-piano" role="group" aria-label="Piano mini target pitch semitone">
+          {pianoOffsets.map((st) => (
+            <button type="button" class="sp-key" data-sp-key={st} aria-pressed="false" aria-label={`Pitch ${st > 0 ? '+' : ''}${st} semitone`}>
+              {st > 0 ? `+${st}` : `${st}`}
+            </button>
+          ))}
+        </div>
+        <p class="med-note">Mengetuk tombol piano mengatur pitch pada mode independen; pada mode terkait tombol yang sama mengatur speed = 2<sup>st/12</sup> (mis. +12 st → speed 2×).</p>
+      </div>
+
+      <p class="med-note">Rentang 0,25×–4× dan ±12 semitone adalah kebijakan tool ini — di luar rentang ini artefak time-stretch JavaScript mendominasi hasil.</p>
+
+      <button type="button" class="med-btn sp-preview" data-sp-preview aria-pressed="false">▶ Pratinjau 10 detik pertama</button>
+      <p class="med-note" data-sp-preview-msg role="status"></p>
+    </MedCard>
+
+    <MedCard label="Ekspor">
+      <div role="radiogroup" aria-label="Format ekspor" data-sp-formats style="display:flex;flex-wrap:wrap;gap:.45rem">
+        <label class="med-chip sp-fmt"><input type="radio" name="sp-format" value="wav" checked /> WAV</label>
+        <label class="med-chip sp-fmt"><input type="radio" name="sp-format" value="mp3" /> MP3</label>
+        <span data-sp-wc></span>
+      </div>
+      <label class="med-field"><span class="med-field-label">Bitrate MP3</span><span class="med-field-box"><select class="med-field-input" data-sp-bitrate><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="320">320 kbps</option></select></span></label>
+      <p class="med-note">Mengekspor MP3 ke WAV tidak meningkatkan kualitas — WAV hanya menyimpan PCM apa adanya.</p>
+      <p class="med-note" data-sp-wc-note></p>
+      <button type="button" class="med-primary med-btn-wide" data-sp-export style="min-height:52px">Ekspor Hasil</button>
+      <p class="med-msg" data-sp-export-msg role="status"></p>
+      <div data-sp-result hidden>
+        <p class="med-note" data-sp-result-meta></p>
+        <audio controls data-sp-player style="width:100%;min-height:44px"></audio>
+        <a class="med-primary sp-download" data-sp-download href="#" download style="display:flex;align-items:center;justify-content:center;min-height:52px;text-decoration:none;margin-top:.6rem">Unduh Hasil</a>
+      </div>
+    </MedCard>
+  </div>
+</div>
+<style>
+  .sp-drop{display:flex;flex-direction:column;gap:.35rem;border:1.5px dashed var(--line);border-radius:14px;padding:.9rem;min-width:0}
+  .sp-drop.is-over{border-color:#9333ea;background:color-mix(in srgb,#9333ea 6%,transparent)}
+  .sp-wave{display:block;width:100%;height:96px;border:1px solid var(--line);border-radius:12px;background:#0f0a1a}
+  .sp-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem 1rem}
+  .sp-summary p{margin:0;font-size:13.5px;color:var(--text-ink-2);overflow-wrap:anywhere}
+  .sp-summary strong{font-family:var(--font-mono);color:var(--ink)}
+  .sp-mode-switch{min-height:56px;width:100%;text-align:left;white-space:normal;line-height:1.45;border-radius:14px}
+  .sp-mode-desc{display:block;font-size:13px;font-weight:500;margin-top:.25rem}
+  .sp-row{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:1rem;align-items:end}
+  @media (max-width:560px){.sp-row{grid-template-columns:minmax(0,1fr) 112px}}
+  .sp-indicator{margin-top:.2rem}
+  .sp-ind-track{position:relative;height:18px;border:1px solid var(--line);border-radius:999px;background:linear-gradient(90deg,#312e81,#7c3aed 50%,#db2777)}
+  .sp-ind-zero{position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(248,250,252,.8);transform:translateX(-50%)}
+  .sp-ind-marker{position:absolute;top:50%;left:50%;width:22px;height:22px;border-radius:50%;background:#f8fafc;border:3px solid #9333ea;transform:translate(-50%,-50%);transition:left .12s ease}
+  @media (prefers-reduced-motion: reduce){.sp-ind-marker{transition:none}}
+  .sp-ind-scale{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);margin-top:.25rem}
+  .sp-piano{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:.35rem;margin-top:.4rem}
+  .sp-key{min-height:48px;min-width:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg-elevated);color:var(--ink);font-family:var(--font-mono);font-size:13px;font-weight:700;cursor:pointer;padding:.3rem .1rem}
+  .sp-key[aria-pressed="true"]{background:#9333ea;border-color:#9333ea;color:#fff}
+  .sp-preview{min-height:56px;width:100%;font-size:16px}
+  .sp-fmt{min-height:44px;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer}
+</style>
+<script>
+  import { decodeFile } from '../../lib/audio-pipeline/decode.ts';
+  import { computePeaks } from '../../lib/audio-pipeline/levels.ts';
+  import { renderResample, RenderToken, speedToSemitones, semitonesToSpeed, SPEED_MIN, SPEED_MAX, PITCH_MIN_SEMITONES, PITCH_MAX_SEMITONES } from '../../lib/audio-pipeline/render.ts';
+  import { bufferToWavBlob, encodeMp3, probeWebCodecsExport, encodeWebCodecs, type WebCodecsOption } from '../../lib/audio-pipeline/export.ts';
+  import { formatClock } from '../../lib/audio-pipeline/format.ts';
+  import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob } from '../../lib/jobs/store.ts';
+
+  const root = document.querySelector('[data-file-tool="audio-speed-pitch-changer"]') as HTMLElement;
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
+  const fileInput = $('[data-sp-file]') as HTMLInputElement;
+  const msg = $('[data-sp-msg]'); const meta = $('[data-sp-meta]');
+  const wrap = $('[data-sp-wrap]') as HTMLElement;
+  const speedRange = $('[data-sp-speed-range]') as HTMLInputElement;
+  const speedNum = $('[data-sp-speed-num]') as HTMLInputElement;
+  const pitchRange = $('[data-sp-pitch-range]') as HTMLInputElement;
+  const pitchNum = $('[data-sp-pitch-num]') as HTMLInputElement;
+  const linkedBtn = $('[data-sp-linked]') as HTMLButtonElement;
+
+  let buffer: AudioBuffer | null = null;
+  let channels: Float32Array[] = [];
+  let fileName = 'audio'; let fileSize = 0;
+  let linked = true;
+  let speed = 1;
+  let pitchSt = 0;
+  let peaks: { min: Float32Array; max: Float32Array } | null = null;
+  let wcOptions: WebCodecsOption[] = [];
+  const token = new RenderToken();
+  let resultUrl = '';
+
+  const fmtSt = (st: number) => `${st >= 0 ? '+' : '−'}${Math.abs(st).toFixed(1).replace('.', ',')} st`;
+  const fmtSpeed = (s: number) => `${s.toFixed(2).replace('.', ',')}×`;
+  const clampSpeed = (s: number) => Math.max(SPEED_MIN, Math.min(SPEED_MAX, s));
+  const clampPitch = (st: number) => Math.max(PITCH_MIN_SEMITONES, Math.min(PITCH_MAX_SEMITONES, st));
+  const effectivePitch = () => (linked ? speedToSemitones(speed) : pitchSt);
+
+  // ── Waveform statis + wilayah pratinjau ──────────────────────────
+  function drawWave(playheadSec = -1) {
+    const canvas = $('[data-sp-wave]') as HTMLCanvasElement;
+    if (!peaks || !buffer) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = canvas.clientWidth; const h = 96;
+    if (w === 0) return;
+    if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    const ctx = canvas.getContext('2d')!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const previewW = Math.min(w, (Math.min(10, buffer.duration) / buffer.duration) * w);
+    ctx.fillStyle = 'rgba(167,139,250,0.16)';
+    ctx.fillRect(0, 0, previewW, h);
+    const mid = h / 2;
+    const ampScale = h / 2 - 4;
+    const cols = peaks.min.length;
+    for (let x = 0; x < w; x++) {
+      const i = Math.min(cols - 1, Math.floor((x / w) * cols));
+      const hi = Math.max(-1, Math.min(1, peaks.max[i]));
+      const lo = Math.max(-1, Math.min(1, peaks.min[i]));
+      const y1 = mid - hi * ampScale;
+      const y2 = Math.max(y1 + 1, mid - lo * ampScale);
+      ctx.fillStyle = x < previewW ? '#c4b5fd' : '#7c6aa8';
+      ctx.fillRect(x, y1, 1, y2 - y1);
+    }
+    if (playheadSec >= 0 && buffer.duration > 0) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(Math.min(w - 2, (playheadSec / buffer.duration) * w), 0, 2, h);
+    }
+  }
+
+  // ── Keadaan: ringkasan + indikator + piano ───────────────────────
+  function updateState() {
+    const eff = effectivePitch();
+    ($('[data-sp-pitch-eff]') as HTMLElement).textContent = fmtSt(eff);
+    ($('[data-sp-mode-label]') as HTMLElement).textContent = linked ? 'Terkait (resample)' : 'Independen (time-stretch)';
+    if (buffer) {
+      ($('[data-sp-dur-in]') as HTMLElement).textContent = formatClock(buffer.duration);
+      ($('[data-sp-dur-out]') as HTMLElement).textContent = formatClock(buffer.duration / speed);
+    }
+    // Indikator pitch: skala −24..+24 st (rentang penuh mode terkait).
+    const pct = Math.max(0, Math.min(100, ((eff + 24) / 48) * 100));
+    ($('[data-sp-ind-marker]') as HTMLElement).style.left = `${pct}%`;
+    ($('[data-sp-pitch-readout]') as HTMLElement).textContent = linked
+      ? `Pitch hasil: ${fmtSt(eff)} (mengikuti speed ${fmtSpeed(speed)} — fisika resample).`
+      : `Pitch hasil: ${fmtSt(eff)} (independen dari speed ${fmtSpeed(speed)}).`;
+    root.querySelectorAll('[data-sp-key]').forEach((k) => {
+      const st = Number((k as HTMLElement).dataset.spKey);
+      k.setAttribute('aria-pressed', String(Math.abs(st - eff) < 0.05));
+    });
+    root.dataset.spMode = linked ? 'terkait' : 'independen';
+    root.dataset.spSpeed = speed.toFixed(4);
+    root.dataset.spPitch = eff.toFixed(3);
+    root.dataset.spOutSeconds = buffer ? (buffer.duration / speed).toFixed(3) : '';
+  }
+  function setSpeed(s: number, from: 'range' | 'num' | 'preset' | 'piano') {
+    speed = clampSpeed(Math.round(s * 1000) / 1000);
+    if (from !== 'range') speedRange.value = String(Math.log2(speed));
+    if (from !== 'num') speedNum.value = String(Math.round(speed * 100) / 100);
+    updateState();
+  }
+  function setPitch(st: number, from: 'range' | 'num' | 'piano') {
+    pitchSt = clampPitch(Math.round(st * 10) / 10);
+    if (from !== 'range') pitchRange.value = String(pitchSt);
+    if (from !== 'num') pitchNum.value = String(pitchSt);
+    updateState();
+  }
+  function setLinked(next: boolean) {
+    if (next === linked) return;
+    if (!next) {
+      // Melepas kaitan mempertahankan bunyi saat ini sejauh rentang
+      // independen mengizinkan: pitch efektif menjadi pitch independen
+      // (dijepit ±12), speed tetap.
+      pitchSt = clampPitch(Math.round(speedToSemitones(speed) * 10) / 10);
+      pitchRange.value = String(pitchSt);
+      pitchNum.value = String(pitchSt);
+    }
+    linked = next;
+    linkedBtn.setAttribute('aria-pressed', String(linked));
+    ($('[data-sp-linked-state]') as HTMLElement).textContent = linked ? 'AKTIF' : 'NONAKTIF';
+    ($('[data-sp-linked-desc]') as HTMLElement).textContent = linked
+      ? 'Mode terkait (resample): mengubah speed ikut mengubah pitch — 2× speed = pitch naik +12 semitone. Itu fisika resample, bukan bug.'
+      : 'Mode independen (time-stretch): speed dan pitch diatur terpisah — ubah tempo tanpa mengubah nada, atau sebaliknya.';
+    ($('[data-sp-pitch-panel]') as HTMLElement).hidden = linked;
+    stopPreview();
+    updateState();
+  }
+  linkedBtn.addEventListener('click', () => setLinked(!linked));
+  speedRange.addEventListener('input', () => setSpeed(Math.pow(2, Number(speedRange.value)), 'range'));
+  speedNum.addEventListener('input', () => { const v = Number(speedNum.value); if (speedNum.value !== '' && Number.isFinite(v)) setSpeed(v, 'num'); });
+  speedNum.addEventListener('change', () => { speedNum.value = String(Math.round(speed * 100) / 100); });
+  pitchRange.addEventListener('input', () => setPitch(Number(pitchRange.value), 'range'));
+  pitchNum.addEventListener('input', () => { const v = Number(pitchNum.value); if (pitchNum.value !== '' && Number.isFinite(v)) setPitch(v, 'num'); });
+  pitchNum.addEventListener('change', () => { pitchNum.value = String(pitchSt); });
+  root.querySelectorAll('[data-sp-preset]').forEach((b) => {
+    b.addEventListener('click', () => setSpeed(Number((b as HTMLElement).dataset.spPreset), 'preset'));
+  });
+  root.querySelectorAll('[data-sp-key]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const st = Number((b as HTMLElement).dataset.spKey);
+      if (linked) setSpeed(semitonesToSpeed(st), 'piano');
+      else setPitch(st, 'piano');
+    });
+  });
+
+  // ── Pratinjau 10 detik pertama ───────────────────────────────────
+  let actx: AudioContext | null = null;
+  let previewSource: AudioBufferSourceNode | null = null;
+  let previewGen = 0;
+  let previewRaf = 0;
+  const previewBtn = $('[data-sp-preview]') as HTMLButtonElement;
+  const previewMsg = $('[data-sp-preview-msg]');
+
+  function ensureCtx(): AudioContext {
+    if (!actx) actx = new AudioContext();
+    root.dataset.spCtx = actx.state;
+    return actx;
+  }
+  function stopPreview() {
+    previewGen++;
+    cancelAnimationFrame(previewRaf);
+    if (previewSource) {
+      try { previewSource.onended = null; previewSource.stop(); } catch { /* sudah berhenti */ }
+      previewSource.disconnect();
+      previewSource = null;
+    }
+    previewBtn.setAttribute('aria-pressed', 'false');
+    previewBtn.textContent = '▶ Pratinjau 10 detik pertama';
+    root.dataset.spPreviewState = 'jeda';
+    drawWave();
+  }
+  async function togglePreview() {
+    if (!buffer) return;
+    if (previewSource) { stopPreview(); previewMsg.textContent = ''; return; }
+    const ctx = ensureCtx();
+    await ctx.resume();
+    root.dataset.spCtx = ctx.state;
+    const gen = ++previewGen;
+    const previewSec = Math.min(10, buffer.duration);
+    let playBuffer: AudioBuffer = buffer;
+    let rate = speed;
+    if (!linked) {
+      previewMsg.textContent = 'Menyiapkan pratinjau (time-stretch 10 detik pertama)…';
+      root.dataset.spPreviewState = 'menyiapkan';
+      // Beri UI kesempatan menggambar keadaan menyiapkan sebelum
+      // pekerjaan CPU sinkron stretch dimulai.
+      await new Promise((r) => setTimeout(r, 30));
+      if (gen !== previewGen) return;
+      try {
+        const { stretchBuffer } = await import('../../lib/audio-pipeline/stretch.ts');
+        const frames = Math.round(previewSec * buffer.sampleRate);
+        const slice = channels.map((ch) => ch.slice(0, frames));
+        const out = stretchBuffer({ channels: slice, sampleRate: buffer.sampleRate }, { tempo: speed, pitchSemitones: pitchSt });
+        playBuffer = ctx.createBuffer(out.channels.length, out.channels[0].length, out.sampleRate);
+        for (let c = 0; c < out.channels.length; c++) playBuffer.getChannelData(c).set(out.channels[c]);
+        rate = 1;
+      } catch (e) {
+        previewMsg.textContent = 'Pratinjau gagal: ' + (e as Error).message;
+        root.dataset.spPreviewState = 'gagal';
+        return;
+      }
+      if (gen !== previewGen) return;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = playBuffer;
+    src.playbackRate.value = rate;
+    src.connect(ctx.destination);
+    previewSource = src;
+    const startedAt = ctx.currentTime;
+    const sourceSec = previewSec;
+    src.onended = () => {
+      if (gen !== previewGen) return;
+      previewSource = null;
+      previewBtn.setAttribute('aria-pressed', 'false');
+      previewBtn.textContent = '▶ Pratinjau 10 detik pertama';
+      previewMsg.textContent = '';
+      root.dataset.spPreviewState = 'selesai';
+      drawWave();
+    };
+    if (linked) src.start(0, 0, previewSec);
+    else src.start();
+    previewBtn.setAttribute('aria-pressed', 'true');
+    previewBtn.textContent = '⏸ Hentikan pratinjau';
+    previewMsg.textContent = linked
+      ? `Memutar ${formatClock(sourceSec)} pertama pada ${fmtSpeed(speed)} (pitch ${fmtSt(effectivePitch())}).`
+      : `Memutar pratinjau independen: speed ${fmtSpeed(speed)}, pitch ${fmtSt(pitchSt)}.`;
+    root.dataset.spPreviewState = 'berputar';
+    root.dataset.spCtx = ctx.state;
+    const tick = () => {
+      if (gen !== previewGen || !previewSource) return;
+      const elapsed = ctx.currentTime - startedAt;
+      const posInSource = linked ? elapsed * speed : elapsed * speed;
+      drawWave(Math.min(sourceSec, posInSource));
+      previewRaf = requestAnimationFrame(tick);
+    };
+    previewRaf = requestAnimationFrame(tick);
+  }
+  previewBtn.addEventListener('click', () => { void togglePreview(); });
+
+  // ── Muat berkas ──────────────────────────────────────────────────
+  async function loadFile(f: File) {
+    msg.textContent = 'Mendecode audio…';
+    fileName = f.name.replace(/\.[^.]+$/, '');
+    fileSize = f.size;
+    let decoded: AudioBuffer;
+    try {
+      decoded = await decodeFile(f);
+    } catch (e) {
+      msg.textContent = (e as Error).message;
+      wrap.hidden = true;
+      return;
+    }
+    stopPreview();
+    buffer = decoded;
+    channels = [];
+    for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+    peaks = computePeaks(channels, 900);
+    msg.textContent = '';
+    meta.textContent = `${f.name} · ${formatClock(buffer.duration)} · ${buffer.sampleRate} Hz · ${buffer.numberOfChannels} kanal · ${(f.size / 1024).toFixed(0)} KB`;
+    wrap.hidden = false;
+    updateState();
+    drawWave();
+    wcOptions = await probeWebCodecsExport({ sampleRate: buffer.sampleRate, numberOfChannels: buffer.numberOfChannels });
+    const wcSpan = $('[data-sp-wc]');
+    wcSpan.innerHTML = '';
+    const note = $('[data-sp-wc-note]');
+    if (wcOptions.length === 0) note.textContent = 'Browser ini tidak menyediakan encoder Opus/AAC (WebCodecs) — WAV & MP3 tetap tersedia.';
+    else {
+      note.textContent = '';
+      for (const o of wcOptions) {
+        const lab = document.createElement('label');
+        lab.className = 'med-chip sp-fmt';
+        lab.innerHTML = `<input type="radio" name="sp-format" value="${o.id}" /> ${o.label}`;
+        wcSpan.appendChild(lab);
+      }
+    }
+  }
+  fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) void loadFile(f); });
+  const drop = $('[data-sp-drop]') as HTMLElement;
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('is-over');
+    const f = (e as DragEvent).dataTransfer?.files?.[0];
+    if (f) void loadFile(f);
+  });
+
+  // ── Ekspor (tumpukan MED-2; render panjang/independen = bg-job) ──
+  ($('[data-sp-export]') as HTMLButtonElement).addEventListener('click', async () => {
+    if (!buffer) return;
+    stopPreview();
+    const fmt = (root.querySelector('input[name="sp-format"]:checked') as HTMLInputElement)?.value ?? 'wav';
+    const exportMsg = $('[data-sp-export-msg]');
+    exportMsg.textContent = linked ? 'Merender resample…' : 'Merender time-stretch…';
+    const myToken = token.begin();
+    // Stretch berkas panjang adalah kerja CPU sinkron: selalu bg-job
+    // pada mode independen; batal membuang hasil via token (delta
+    // 11-15) — stretch yang sedang berjalan tidak dapat dihentikan di
+    // tengah, hasilnya dibuang saat selesai.
+    const needsJob = !linked || buffer.duration > 30 || fmt !== 'wav';
+    let job: any = null;
+    if (needsJob) {
+      job = registerJob('audio-speed-pitch-changer', 'Pengubah Kecepatan & Pitch Audio');
+      setAbort(job.id, () => { token.invalidate(); if (job) removeJob(job.id); exportMsg.textContent = 'Dibatalkan (hasil render dibuang).'; });
+      setProgress(job.id, 10, linked ? 'Merender resample…' : 'Merender time-stretch…');
+    }
+    try {
+      let rendered: any;
+      if (linked) {
+        rendered = await renderResample(buffer, speed);
+      } else {
+        // Beri JobDock kesempatan tampil sebelum CPU sinkron stretch.
+        await new Promise((r) => setTimeout(r, 30));
+        const { stretchBuffer } = await import('../../lib/audio-pipeline/stretch.ts');
+        const out = stretchBuffer(
+          { channels: channels.slice(0, 2), sampleRate: buffer.sampleRate },
+          { tempo: speed, pitchSemitones: pitchSt },
+        );
+        rendered = {
+          channels: out.channels,
+          sampleRate: out.sampleRate,
+          duration: out.channels[0].length / out.sampleRate,
+          numberOfChannels: out.channels.length,
+          length: out.channels[0].length,
+          getChannelData(c: number) { return out.channels[c]; },
+        };
+      }
+      if (!token.isCurrent(myToken)) return;
+      if (job) setProgress(job.id, 60, 'Mengenkode…');
+      let blob: Blob; let ext = 'wav'; let mime = 'audio/wav';
+      if (fmt === 'wav') blob = bufferToWavBlob(rendered);
+      else if (fmt === 'mp3') { blob = await encodeMp3(rendered, { bitrateKbps: Number(($('[data-sp-bitrate]') as HTMLSelectElement).value) || 192 }); ext = 'mp3'; mime = 'audio/mpeg'; }
+      else { const opt = wcOptions.find((o) => o.id === fmt); if (!opt) throw new Error('Format WebCodecs tidak tersedia.'); blob = await encodeWebCodecs(rendered, opt); ext = opt.extension; mime = blob.type; }
+      if (!token.isCurrent(myToken)) { if (job) removeJob(job.id); return; }
+      const ab = await blob.arrayBuffer();
+      const suffix = linked ? `speed-${speed}` : `speed-${speed}-pitch-${pitchSt}`;
+      if (job) completeJob(job.id, [{ filename: `${fileName}-${suffix}.${ext}`, buffer: ab, mimeType: mime }]);
+      if (resultUrl) URL.revokeObjectURL(resultUrl);
+      resultUrl = URL.createObjectURL(blob);
+      ($('[data-sp-result]') as HTMLElement).hidden = false;
+      ($('[data-sp-player]') as HTMLAudioElement).src = resultUrl;
+      const dl = $('[data-sp-download]') as HTMLAnchorElement;
+      dl.href = resultUrl;
+      dl.download = `${fileName}-${suffix}.${ext}`;
+      root.dataset.spResultDur = rendered.duration.toFixed(3);
+      ($('[data-sp-result-meta]') as HTMLElement).textContent =
+        `Hasil ${linked ? 'terkait (resample)' : 'independen (time-stretch)'}: speed ${fmtSpeed(speed)} · pitch ${fmtSt(effectivePitch())} · ` +
+        `durasi ${formatClock(buffer.duration)} → ${formatClock(rendered.duration)} · ${(blob.size / 1024).toFixed(0)} KB (${ext.toUpperCase()})`;
+      exportMsg.textContent = 'Selesai.';
+    } catch (err) {
+      if (!token.isCurrent(myToken)) return;
+      if (job) failJob(job.id, (err as Error).message);
+      exportMsg.textContent = 'Gagal: ' + (err as Error).message;
+    }
+  });
+
+  updateState();
+</script>

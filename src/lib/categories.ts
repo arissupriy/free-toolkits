@@ -23,6 +23,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Jaringan, Sistem & DevOps': ['#06b6d4', '#1d4ed8'], // cyan-500 -> blue-700 (delta 08-03; BUKAN kunci konsep lama 'Jaringan & DevOps')
   'Matematika, Statistik & Konversi': ['#4f46e5', '#d946ef'], // indigo-600 -> fuchsia-500 (delta 09-03; BUKAN kunci konsep lama 'Matematika' yang berduplikat dengan exif-viewer)
   'Keuangan, Bisnis & Produktivitas': ['#059669', '#0f766e'], // emerald-600 -> teal-700 (delta 10-03; BUKAN pasangan kunci konsep lama 'Keuangan' #14b8a6 -> #059669)
+  'Audio, Video & Media Lokal': ['#8b5cf6', '#db2777'], // violet-500 -> pink-600 (delta 11-03; BUKAN kunci konsep lama 'Audio & Media' #8b5cf6 -> #9333ea)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -213,6 +214,14 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'barcode-generator': ['#5eead4', '#0f766e'], // teal-300 -> teal-700 (delta 10-22)
   'pomodoro-timer': ['#ef4444', '#dc2626'], // red-500 -> red-600 (delta 10-22)
   'scratchpad-notes': ['#84cc16', '#4d7c0f'], // lime-500 -> lime-700 (delta 10-22)
+  'audio-trimmer': ['#a855f7', '#db2777'],
+  'audio-volume-normalizer': ['#8b5cf6', '#c026d3'], // violet-500 -> fuchsia-600 (delta 11-22)
+  'audio-speed-pitch-changer': ['#a78bfa', '#9333ea'], // violet-400 -> purple-600 (delta 11-22)
+  'subtitle-converter-time-shifter': ['#d946ef', '#a21caf'], // fuchsia-500 -> fuchsia-700 (delta 11-22)
+  'video-frame-extractor': ['#ec4899', '#be185d'], // pink-500 -> pink-700 (delta 11-22)
+  'screen-webcam-recorder': ['#f43f5e', '#be123c'], // rose-500 -> rose-700 (delta 11-22)
+  'video-metadata-inspector': ['#9333ea', '#db2777'], // purple-600 -> pink-600 (delta 11-22)
+  'tone-noise-generator': ['#f472b6', '#db2777'], // pink-400 -> pink-600 (delta 11-22)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -287,6 +296,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Keuangan, Bisnis & Produktivitas': [
     'Delapan tool gratis untuk keuangan, bisnis, dan produktivitas yang berjalan langsung di browser: buat invoice dan kwitansi siap cetak ke PDF dengan preset PPN berlabel sumber (PMK 131/2024) dan terbilang otomatis; proyeksikan bunga majemuk dan iuran berkala dengan nominal vs efektif selalu berdampingan; hitung cicilan KPR/pinjaman dengan perbandingan bunga flat vs anuitas dan jadwal amortisasi integer rupiah yang menutup persis; pisahkan margin dari markup, tumpuk diskon dengan benar, dan temukan titik impas; turunkan tarif freelance dari target pendapatanmu sendiri — tanpa tarif pajak yang ditanam; hasilkan barcode EAN-13, UPC, Code 128, dan ITF dengan check digit GS1 yang benar; jalankan timer Pomodoro yang tetap akurat di tab latar dengan log sesi lokal; dan tangkap catatan Markdown secepat membuka halamannya.',
     'Semua tool di kategori ini dihitung sepenuhnya lokal di perangkatmu dengan JavaScript — tanpa modul WebAssembly baru dan tanpa akun: isi invoice, angka pinjaman, tarif, dan catatanmu tidak pernah diunggah ke server mana pun. Tool yang menyimpan di perangkat (log Pomodoro dan scratchpad) menyatakannya terang-terangan, menyediakan ekspor, dan dapat dihapus satu klik; sisanya tidak menyimpan apa pun secara default.',
+  ],
+  'Audio, Video & Media Lokal': [
+    'Delapan tool gratis untuk audio, video, dan media yang berjalan langsung di browser: potong audio pada waveform dengan fade dan pratinjau loop; naikkan dan normalkan volume dengan pengukuran peak, RMS, dan loudness yang dibedakan dengan jujur; ubah kecepatan dan pitch — terkait lewat resample atau independen lewat time-stretch; rekam layar, webcam, atau audio saja tanpa server; ekstrak frame video sebagai gambar atau filmstrip; periksa metadata dan codec media sedalam MediaInfo; konversi subtitle SRT↔VTT dengan koreksi drift dua jangkar; dan hasilkan nada murni, sweep, nada binaural, serta noise white, pink, dan brown.',
+    'Semua tool di kategori ini diproses sepenuhnya lokal di perangkatmu dengan JavaScript dan API media browser — tanpa ffmpeg dan tanpa unggahan: berkas audio, video, dan rekamanmu tidak pernah meninggalkan perangkat. Satu-satunya WebAssembly di kategori ini adalah MediaInfo pada tool inspektur metadata, yang berjalan di Web Worker dan hanya dimuat di halaman tool itu. Format hasil selalu dinyatakan apa adanya sesuai kemampuan browser-mu — opsi yang tidak didukung browser tidak ditampilkan — dan setiap tool menegakkan batas ukuran/durasi berlabel sebelum pekerjaan berat dimulai.',
   ],
 };
 
