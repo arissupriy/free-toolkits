@@ -161,6 +161,7 @@ const MUTATE = `(() => {
     if (f.name === 'cellWidth') next = 32;
     if (f.name === 'padding') next = 12;
     if (f.name === 'gap') next = 24;
+    if (f.name === 'dpi') next = 150;
     el.value = String(next);
   } else if (f.type === 'select') {
     const opts = [...el.options].map((o) => o.value).filter((v) => v !== el.value);
@@ -233,7 +234,13 @@ for (const slug of slugs) {
       }
     }
     if (!previewChanged) throw new Error('pratinjau tidak berubah sesudah field diubah (' + mutated + ')');
-    await evalJs(`document.querySelector('.imgtool .run').click()`);
+    const AUTO_RUN = ['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64'];
+    if (AUTO_RUN.includes(slug)) {
+      const hasRun = await evalJs(`!!document.querySelector('.imgtool .run')`);
+      if (hasRun) throw new Error('tool auto-run masih punya tombol Proses');
+    } else {
+      await evalJs(`document.querySelector('.imgtool .run').click()`);
+    }
     await waitFor(`document.querySelector('.imgtool .status').textContent.startsWith('Selesai')`, 90000, 'proses selesai');
     const dl = await evalJs(`(async () => {
       const a = document.querySelector('.imgtool .outputs a[download]');
@@ -277,9 +284,9 @@ if (!ONLY) {
     // image-format-converter: chip ukuran + klik chip mengganti format
     await goto('/tools/image-format-converter/');
     await evalJs(`${MAKE_FILES}('image-format-converter')`);
-    await waitFor(`document.querySelectorAll('.format-chips .dsg-chip').length === 3`, 45000, 'chip format');
-    const chips = await evalJs(`[...document.querySelectorAll('.format-chips .dsg-chip')].map((b) => b.textContent)`);
-    await evalJs(`[...document.querySelectorAll('.format-chips .dsg-chip')].find((b) => b.textContent.startsWith('WEBP')).click()`);
+    await waitFor(`document.querySelectorAll('.format-chips .format-chip').length === 4`, 45000, 'chip format');
+    const chips = await evalJs(`[...document.querySelectorAll('.format-chips .format-chip')].map((b) => b.textContent)`);
+    await evalJs(`[...document.querySelectorAll('.format-chips .format-chip')].find((b) => b.textContent.startsWith('WEBP')).click()`);
     await waitFor(`document.querySelector('.fields [name="format"]').value === 'image/webp' && document.querySelector('.preview').dataset.state === 'ready'`, 45000, 'klik chip webp');
     extras.push('converter chip ukuran [' + chips.join(' · ') + '] + klik WEBP OK');
   } catch (e) { extras.push('FAIL converter: ' + e.message); }

@@ -4,6 +4,8 @@
 // Semua pemrosesan lokal lewat SATU dedicated worker (pdf-core.wasm).
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
 import PdfPageGrid from './PdfPageGrid.astro';
+import PresetChips from '../design/PresetChips.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
 interface Props { config: Record<string, any>; slug?: string; title?: string }
 const { config, slug = '', title = '' } = Astro.props;
 const uid = 'pdf-' + Math.random().toString(36).slice(2, 9);
@@ -40,24 +42,28 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
   {action === 'optimize' && (
     <fieldset class="fields">
       <legend>Mode Kompresi</legend>
-      <label class="field radio">
-        <span><input type="radio" name="compress-mode" value="standar" checked /> Standar (lossless)</span>
-        <small>Optimasi struktural pdfcpu — teks tetap tajam & bisa diseleksi.</small>
-      </label>
-      <label class="field radio">
-        <span><input type="radio" name="compress-mode" value="kuat" /> Kuat (rasterisasi)</span>
-        <small>Ukuran jauh lebih kecil untuk PDF berisi foto besar.</small>
-      </label>
-      <label class="field" data-dpi-row hidden>
-        <span>Kualitas raster (DPI)</span>
-        <select name="compress-dpi">
-          <option value="96">96 DPI — terkecil</option>
-          <option value="144" selected>144 DPI — seimbang</option>
-          <option value="150">150 DPI — tertajam</option>
-        </select>
-      </label>
-      <p class="warn" data-kuat-warn hidden>⚠ Mode Kuat mengubah setiap halaman menjadi gambar JPEG: teks tidak lagi bisa diseleksi/dicari dan ketajaman teks menurun. Gunakan hanya bila Mode Standar belum cukup kecil.</p>
+      <div class="field col">
+        <span>Mode</span>
+        <div data-preset="compress-mode" data-initial="standar">
+          <PresetChips label="Mode kompresi" items={[
+            { label: 'Standar — lossless, teks tajam', value: 'standar' },
+            { label: 'Kuat — rasterisasi, jauh lebih kecil', value: 'kuat' },
+          ]} />
+        </div>
+      </div>
+      <div data-dpi-row hidden>
+        <ThumbSlider label="Kualitas raster" name="compress-dpi" min={72} max={200} step={4} value={144} unit="DPI" />
+        <div class="dpi-scale" aria-hidden="true"><span>72 · terkecil, buram</span><span>200 · tertajam</span></div>
+      </div>
+      <p class="warn" data-kuat-warn hidden>⚠ Mode Kuat mengubah setiap halaman menjadi gambar JPEG: teks tidak lagi bisa diseleksi/dicari dan ketajaman menurun. Geser DPI dan lihat pratinjau halaman 1 — keburaman yang kamu lihat adalah hasil akhirnya.</p>
+      <p class="hint" data-standar-note>Mode Standar mengoptimasi struktur PDF tanpa mengubah isi: teks tetap vektor, tajam, dan bisa diseleksi. Penghematan biasanya moderat.</p>
     </fieldset>
+  )}
+  {action === 'optimize' && (
+    <figure class="pdf-stage" data-stage hidden>
+      <div class="stage-page"><canvas data-stage-canvas aria-label="Pratinjau halaman 1 pada kualitas terpilih"></canvas></div>
+      <figcaption><span class="stage-title" data-stage-title>Pratinjau halaman 1</span><span class="stage-stats" data-stage-stats></span></figcaption>
+    </figure>
   )}
 
   {action === 'images-to-pdf' && (
@@ -110,129 +116,168 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
   {action === 'extract-images' && (
     <fieldset class="fields">
       <legend>Ekstraksi Gambar</legend>
-      <p class="hint">Semua gambar tertanam diekstrak dalam format aslinya (JPG/PNG/dll.) dan dikemas ke satu file ZIP. Gambar hasil render halaman tidak termasuk — hanya gambar yang benar-benar tertanam di dalam PDF.</p>
+      <p class="hint">Semua gambar tertanam diekstrak dalam format aslinya (JPG/PNG/dll.) lalu ditampilkan sebagai galeri — unduh per gambar, atau semuanya sekaligus sebagai ZIP. Gambar hasil render halaman tidak termasuk — hanya gambar yang benar-benar tertanam di dalam PDF.</p>
     </fieldset>
   )}
 
   {action === 'watermark' && (
     <fieldset class="fields">
       <legend>Pengaturan Watermark</legend>
-      <label class="field">
+      <div class="field col">
         <span>Jenis watermark</span>
-        <select name="wm-kind">
-          <option value="text" selected>Teks</option>
-          <option value="image">Logo / gambar</option>
-        </select>
-      </label>
+        <div data-preset="wm-kind" data-initial="text">
+          <PresetChips label="Jenis watermark" items={[
+            { label: 'Teks', value: 'text' },
+            { label: 'Logo / gambar', value: 'image' },
+          ]} />
+        </div>
+      </div>
       <label class="field" data-wm-text-row>
         <span>Teks watermark</span>
         <input type="text" name="wm-text" value="RAHASIA" maxlength="80" />
       </label>
-      <label class="field" data-wm-text-row>
-        <span>Ukuran teks (pt)</span>
-        <input type="number" name="wm-size" value="48" min="8" max="200" step="1" />
-      </label>
-      <label class="field" data-wm-text-row>
+      <div data-wm-text-row>
+        <ThumbSlider label="Ukuran teks" name="wm-size" min={12} max={120} step={2} value={48} unit="pt" />
+      </div>
+      <div class="field col" data-wm-text-row>
         <span>Warna teks</span>
-        <select name="wm-color">
-          <option value="#808080" selected>Abu-abu</option>
-          <option value="#dc2626">Merah</option>
-          <option value="#2563eb">Biru</option>
-          <option value="#059669">Hijau</option>
-          <option value="#7c3aed">Ungu</option>
-          <option value="#111111">Hitam</option>
-        </select>
-      </label>
-      <label class="field" data-wm-text-row>
-        <span>Sudut (derajat, diagonal = -45)</span>
-        <input type="number" name="wm-angle" value="-45" min="-180" max="180" step="5" />
-      </label>
+        <div data-preset="wm-color" data-initial="#808080">
+          <PresetChips label="Warna watermark" items={[
+            { label: 'Abu-abu', value: '#808080', swatch: '#808080' },
+            { label: 'Merah', value: '#dc2626', swatch: '#dc2626' },
+            { label: 'Biru', value: '#2563eb', swatch: '#2563eb' },
+            { label: 'Hijau', value: '#059669', swatch: '#059669' },
+            { label: 'Ungu', value: '#7c3aed', swatch: '#7c3aed' },
+            { label: 'Hitam', value: '#111111', swatch: '#111111' },
+          ]} />
+        </div>
+      </div>
+      <div data-wm-text-row>
+        <ThumbSlider label="Sudut" name="wm-angle" min={-90} max={90} step={5} value={-45} unit="°" />
+      </div>
       <label class="field" data-wm-img-row hidden>
         <span>File logo (PNG/JPG)</span>
         <input type="file" name="wm-logo" accept="image/png,image/jpeg" />
       </label>
-      <label class="field" data-wm-img-row hidden>
-        <span>Lebar logo (% lebar halaman)</span>
-        <input type="number" name="wm-scale" value="40" min="5" max="100" step="5" />
-      </label>
-      <label class="field">
-        <span>Opasitas <output name="wm-opacity-out">0.35</output></span>
-        <input type="range" name="wm-opacity" min="0.05" max="1" step="0.05" value="0.35" />
-      </label>
-      <label class="field">
+      <div data-wm-img-row hidden>
+        <ThumbSlider label="Lebar logo" name="wm-scale" min={5} max={100} step={5} value={40} unit="% lebar halaman" />
+      </div>
+      <ThumbSlider label="Opasitas" name="wm-opacity" min={0.05} max={1} step={0.05} value={0.35} />
+      <div class="field col">
         <span>Terapkan pada</span>
-        <select name="wm-scope">
-          <option value="all" selected>Semua halaman</option>
-          <option value="first">Halaman pertama saja</option>
-        </select>
-      </label>
-      <p class="hint">Pratinjau halaman 1 akan tampil bersama hasil setelah diproses.</p>
+        <div data-preset="wm-scope" data-initial="all">
+          <PresetChips label="Cakupan watermark" items={[
+            { label: 'Semua halaman', value: 'all' },
+            { label: 'Halaman pertama saja', value: 'first' },
+          ]} />
+        </div>
+      </div>
+      <p class="hint">Cap di tengah halaman — geser slider dan lihat pratinjau halaman 1 berubah langsung.</p>
     </fieldset>
+  )}
+  {action === 'watermark' && (
+    <figure class="pdf-stage" data-stage hidden>
+      <div class="stage-page">
+        <canvas data-stage-canvas aria-label="Pratinjau halaman 1 dengan watermark"></canvas>
+        <div class="wm-overlay" data-wm-overlay aria-hidden="true"><span data-wm-overlay-text>RAHASIA</span><img data-wm-overlay-img alt="" hidden /></div>
+      </div>
+      <figcaption><span class="stage-title">Pratinjau halaman 1 — hidup</span><span class="stage-stats" data-stage-stats></span></figcaption>
+    </figure>
   )}
 
   {action === 'page-numbers' && (
     <fieldset class="fields">
       <legend>Pengaturan Nomor Halaman</legend>
-      <label class="field">
-        <span>Format</span>
-        <select name="pn-format">
-          <option value="n">1</option>
-          <option value="n-of-N" selected>1 / 3</option>
-          <option value="halaman">Halaman 1 dari 3</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Posisi</span>
-        <select name="pn-position">
-          <option value="bl">Bawah kiri</option>
-          <option value="bc" selected>Bawah tengah</option>
-          <option value="br">Bawah kanan</option>
-          <option value="tl">Atas kiri</option>
-          <option value="tc">Atas tengah</option>
-          <option value="tr">Atas kanan</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>Ukuran font (pt)</span>
-        <input type="number" name="pn-size" value="10" min="6" max="36" step="1" />
-      </label>
-      <label class="field">
-        <span>Margin dari tepi (pt)</span>
-        <input type="number" name="pn-margin" value="36" min="0" max="144" step="1" />
-      </label>
+      <div class="field col">
+        <span>Format cap</span>
+        <div data-preset="pn-format" data-initial="n-of-N">
+          <PresetChips label="Format nomor halaman" items={[
+            { label: '1', value: 'n' },
+            { label: '1 / 3', value: 'n-of-N' },
+            { label: 'Halaman 1 dari 3', value: 'halaman' },
+          ]} />
+        </div>
+      </div>
+      <div class="field col">
+        <span>Posisi cap — ketuk sel pada mini-halaman</span>
+        <div class="pn-grid" data-pdf-chips="pn-position" role="group" aria-label="Posisi nomor halaman">
+          <button type="button" class="pn-cell" data-value="tl" aria-pressed="false" aria-label="Atas kiri"><i class="pn-dot tl"></i></button>
+          <button type="button" class="pn-cell" data-value="tc" aria-pressed="false" aria-label="Atas tengah"><i class="pn-dot tc"></i></button>
+          <button type="button" class="pn-cell" data-value="tr" aria-pressed="false" aria-label="Atas kanan"><i class="pn-dot tr"></i></button>
+          <button type="button" class="pn-cell" data-value="bl" aria-pressed="false" aria-label="Bawah kiri"><i class="pn-dot bl"></i></button>
+          <button type="button" class="pn-cell" data-value="bc" aria-pressed="true" aria-label="Bawah tengah"><i class="pn-dot bc"></i></button>
+          <button type="button" class="pn-cell" data-value="br" aria-pressed="false" aria-label="Bawah kanan"><i class="pn-dot br"></i></button>
+        </div>
+      </div>
+      <ThumbSlider label="Ukuran font" name="pn-size" min={6} max={36} step={1} value={10} unit="pt" />
+      <ThumbSlider label="Margin dari tepi" name="pn-margin" min={0} max={144} step={2} value={36} unit="pt" />
       <label class="field">
         <span>Mulai dari angka</span>
         <input type="number" name="pn-start" value="1" min="0" step="1" />
       </label>
-      <label class="field">
+      <label class="field check">
         <span><input type="checkbox" name="pn-skip" /> Lewati halaman pertama</span>
         <small>Halaman pertama tidak diberi nomor dan tidak dihitung.</small>
       </label>
     </fieldset>
   )}
+  {action === 'page-numbers' && (
+    <figure class="pdf-stage" data-stage hidden>
+      <div class="stage-page">
+        <canvas data-stage-canvas aria-label="Pratinjau halaman 1 dengan cap nomor"></canvas>
+        <div class="pn-stamp" data-pn-stamp aria-hidden="true">1 / 3</div>
+      </div>
+      <figcaption><span class="stage-title">Pratinjau cap — hidup</span><span class="stage-stats" data-stage-stats></span></figcaption>
+    </figure>
+  )}
 
   {action === 'encrypt' && (
-    <fieldset class="fields">
+    <fieldset class="fields lock-fields">
       <legend>Proteksi Sandi (AES-256)</legend>
-      <label class="field">
+      <div class="lock-head" aria-hidden="true">
+        <span class="lock-glyph" data-lock-glyph>🔓</span>
+        <span class="lock-state" data-lock-state>Belum terkunci — isi sandi untuk memasang kunci</span>
+      </div>
+      <label class="field col">
         <span>Sandi buka dokumen (UserPW)</span>
-        <input type="password" name="enc-user" placeholder="Sandi untuk membuka PDF" autocomplete="new-password" />
+        <span class="pw-wrap grow">
+          <input type="password" name="enc-user" placeholder="Sandi untuk membuka PDF" autocomplete="new-password" aria-describedby="enc-meter-label" />
+          <button type="button" class="pw-toggle" data-pw-toggle aria-pressed="false" aria-label="Tampilkan sandi buka">Tampil</button>
+        </span>
       </label>
-      <label class="field">
+      <div class="pw-meter" role="img" aria-label="Kekuatan sandi" data-pw-meter>
+        <span class="pw-seg"></span><span class="pw-seg"></span><span class="pw-seg"></span><span class="pw-seg"></span>
+        <span class="pw-meter-label" id="enc-meter-label" data-pw-meter-label>Meter kekuatan sandi (perkiraan)</span>
+      </div>
+      <label class="field col">
         <span>Sandi pemilik / izin (OwnerPW, opsional)</span>
-        <input type="password" name="enc-owner" placeholder="Kosongkan untuk menyamakan dengan sandi buka" autocomplete="new-password" />
+        <span class="pw-wrap grow">
+          <input type="password" name="enc-owner" placeholder="Kosongkan untuk menyamakan dengan sandi buka" autocomplete="new-password" />
+          <button type="button" class="pw-toggle" data-pw-toggle aria-pressed="false" aria-label="Tampilkan sandi pemilik">Tampil</button>
+        </span>
       </label>
-      <p class="hint">pdfcpu mewajibkan sandi pemilik tidak kosong. Bila kamu mengosongkannya, sandi pemilik akan <strong>disamakan dengan sandi buka dokumen</strong> — dokumen tetap terenkripsi AES-256.</p>
-      <label class="field">
+      <p class="match-note" data-match-note aria-live="polite"></p>
+      <div class="field col">
+        <span>Preset izin pembaca</span>
+        <div data-preset="enc-preset" data-initial="standar">
+          <PresetChips label="Preset izin" items={[
+            { label: 'Hanya baca', value: 'hanya-baca' },
+            { label: 'Cetak saja', value: 'cetak' },
+            { label: 'Standar', value: 'standar' },
+            { label: 'Bebas', value: 'bebas' },
+          ]} />
+        </div>
+      </div>
+      <label class="field check">
         <span><input type="checkbox" name="enc-print" checked /> Izinkan mencetak</span>
       </label>
-      <label class="field">
+      <label class="field check">
         <span><input type="checkbox" name="enc-copy" checked /> Izinkan menyalin teks & gambar</span>
       </label>
-      <label class="field">
+      <label class="field check">
         <span><input type="checkbox" name="enc-modify" /> Izinkan mengubah isi dokumen</span>
       </label>
-      <p class="hint">Sandi tidak pernah dikirim ke server — enkripsi berjalan lokal di browser kamu. Simpan sandinya baik-baik: tanpa sandi, file tidak dapat dibuka kembali oleh siapa pun.</p>
+      <p class="hint">Sandi hanya hidup di memori halaman ini — tidak pernah disimpan atau dikirim ke server; enkripsi AES-256 berjalan lokal. Simpan sandinya baik-baik: tanpa sandi, file tidak dapat dibuka kembali oleh siapa pun.</p>
     </fieldset>
   )}
 
@@ -252,33 +297,36 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
   )}
 
   {action === 'metadata' && (
+    <figure class="pdf-stage" data-stage hidden>
+      <div class="stage-page"><canvas data-stage-canvas aria-label="Sampul halaman 1 dokumen"></canvas></div>
+      <figcaption><span class="stage-title" data-stage-title>Sampul dokumen</span><span class="stage-stats" data-stage-stats></span></figcaption>
+    </figure>
+  )}
+  {action === 'metadata' && (
     <fieldset class="fields meta-fields" hidden>
-      <legend>Metadata Dokumen</legend>
-      <label class="field">
+      <legend>Kartu Identitas Dokumen</legend>
+      <div class="meta-cards" data-meta-cards></div>
+      <label class="field col">
         <span>Judul</span>
         <input type="text" name="meta-title" />
       </label>
-      <label class="field">
+      <label class="field col">
         <span>Penulis</span>
         <input type="text" name="meta-author" />
       </label>
-      <label class="field">
+      <label class="field col">
         <span>Subjek</span>
         <input type="text" name="meta-subject" />
       </label>
-      <label class="field">
+      <label class="field col">
         <span>Kata kunci (pisahkan koma)</span>
         <input type="text" name="meta-keywords" />
       </label>
-      <label class="field">
+      <label class="field col">
         <span>Aplikasi pembuat (Creator)</span>
         <input type="text" name="meta-creator" />
       </label>
-      <p class="hint meta-info"></p>
-      <div class="actions">
-        <button type="button" class="run meta-save" hidden>Simpan Metadata</button>
-      </div>
-      <p class="hint">Field kosong membersihkan nilai metadata tersebut. Tanggal modifikasi diperbarui otomatis saat menyimpan.</p>
+      <p class="hint">Metadata terbaca otomatis saat berkas dipilih. Sunting lalu ketuk <strong>Simpan Metadata</strong> di bar bawah — field kosong membersihkan nilai tersebut, tanggal modifikasi diperbarui otomatis.</p>
     </fieldset>
   )}
 
@@ -298,13 +346,19 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
   {action === 'extract-text' && (
     <div class="textpane" hidden>
       <div class="tp-head">
-        <span class="tp-title">Teks Hasil Ekstraksi</span>
+        <span class="tp-title">Dokumen Terbaca</span>
         <span class="tp-actions">
-          <button type="button" class="tp-copy">Salin teks</button>
+          <button type="button" class="tp-copy">Salin semua teks</button>
           <button type="button" class="tp-dl">Unduh .txt</button>
         </span>
       </div>
-      <textarea class="tp-text" readonly rows="16" placeholder="Teks akan muncul di sini setelah diproses."></textarea>
+      <label class="tp-search">
+        <span class="sr-only">Cari di dalam teks</span>
+        <input type="search" name="tp-query" placeholder="Cari kata di semua halaman…" autocomplete="off" />
+        <span class="tp-hitcount" data-tp-hitcount aria-live="polite"></span>
+      </label>
+      <div class="tp-chips" data-tp-chips role="group" aria-label="Lompat ke halaman"></div>
+      <div class="tp-panes" data-tp-panes></div>
       <p class="hint tp-note" hidden></p>
     </div>
   )}
@@ -328,6 +382,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
   <div class="pdf-bar">
     <span class="pdf-bar-summary" data-bar-summary aria-live="polite"></span>
     <div class="actions">
+      {action === 'metadata' && <button type="button" class="run meta-save" hidden>Simpan Metadata</button>}
       <button type="button" class="run">Proses</button>
       <button type="button" class="cancel" hidden>Batalkan</button>
     </div>
@@ -418,6 +473,118 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
     .pdftool[data-action='extract-text'] > *:not(.textpane) { grid-column: 1; }
     .pdftool[data-action='extract-text'] > .textpane { grid-column: 2; grid-row: 1 / span 10; }
   }
+
+  /* ===== RETRO-8: workspace per-tool (7 tool) ===== */
+  .field.col { flex-direction: column; align-items: stretch; gap: .45rem; min-width: 0; }
+  .field.col > * { min-width: 0; }
+  .field.check { justify-content: flex-start; }
+  .field.check input[type='checkbox'] { width: 22px; height: 22px; accent-color: var(--accent); vertical-align: -5px; }
+  .field.check small { color: var(--faint); flex-basis: 100%; }
+  .pw-wrap.grow { display: flex; flex-wrap: nowrap; min-width: 0; }
+  .lock-fields > * { min-width: 0; }
+  .pw-wrap.grow input { flex: 1 1 0; min-width: 0; width: 100%; }
+  .dpi-scale { display: flex; justify-content: space-between; font-size: .75rem; color: var(--faint); margin-top: -.35rem; }
+  /* Panggung pratinjau halaman: media mengisi bingkai, bingkai memeluk media. */
+  .pdf-stage { margin: 0; display: grid; gap: .55rem; align-content: start; }
+  .pdf-stage[hidden] { display: none; }
+  .stage-page { position: relative; container-type: inline-size; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 8px 28px rgba(0,0,0,.13); line-height: 0; }
+  .stage-page canvas { width: 100%; height: auto; display: block; }
+  .pdf-stage figcaption { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: baseline; }
+  .stage-title { font-weight: 600; font-size: .92rem; }
+  .stage-stats { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
+  .pdftool :global(.stage-stat) { font-size: .78rem; font-weight: 600; color: var(--ink-2); background: var(--bg-surface); border: 1px solid var(--line); border-radius: 999px; padding: .28rem .65rem; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  /* Cap nomor halaman: meluncur antarposisi. */
+  .pn-stamp { position: absolute; line-height: 1.2; font-family: Helvetica, Arial, sans-serif; color: rgb(64,64,64); font-weight: 500; white-space: nowrap; transition: top .35s cubic-bezier(.32,.72,0,1), bottom .35s cubic-bezier(.32,.72,0,1), left .35s cubic-bezier(.32,.72,0,1), right .35s cubic-bezier(.32,.72,0,1), font-size .2s; pointer-events: none; }
+  .pn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; max-width: 340px; }
+  .pn-cell { position: relative; min-height: 52px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg-surface); cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+  .pn-cell:hover { border-color: var(--accent); }
+  .pn-cell[aria-pressed='true'] { border-color: var(--btn); box-shadow: 0 0 0 3px var(--focus-ring); transform: scale(1.03); }
+  .pn-dot { position: absolute; width: 26px; height: 7px; border-radius: 99px; background: var(--faint); }
+  .pn-cell[aria-pressed='true'] .pn-dot { background: var(--btn); }
+  .pn-dot.tl { top: 8px; left: 8px; } .pn-dot.tc { top: 8px; left: 50%; transform: translateX(-50%); } .pn-dot.tr { top: 8px; right: 8px; }
+  .pn-dot.bl { bottom: 8px; left: 8px; } .pn-dot.bc { bottom: 8px; left: 50%; transform: translateX(-50%); } .pn-dot.br { bottom: 8px; right: 8px; }
+  /* Watermark overlay hidup di tengah halaman. */
+  .wm-overlay { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; overflow: hidden; }
+  .wm-overlay span { font-family: Helvetica, Arial, sans-serif; font-weight: 700; white-space: nowrap; line-height: 1.1; transition: transform .25s ease, opacity .2s ease, color .2s ease, font-size .2s ease; }
+  .wm-overlay img { transition: width .25s ease, opacity .2s ease; }
+  /* Kunci protect-pdf. */
+  .lock-head { display: flex; align-items: center; gap: .7rem; padding: .2rem 0 .3rem; }
+  .lock-glyph { font-size: 1.9rem; line-height: 1; transition: transform .3s cubic-bezier(.32,.72,0,1); display: inline-block; }
+  .lock-glyph.locked { transform: scale(1.12) rotate(-6deg); }
+  .lock-state { font-weight: 600; font-size: .95rem; color: var(--ink-2); }
+  .pw-meter { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+  .pw-seg { width: 52px; height: 10px; border-radius: 99px; background: var(--line); transition: background .25s ease, transform .25s ease; }
+  .pw-seg.on-1 { background: #dc2626; } .pw-seg.on-2 { background: #d97706; }
+  .pw-seg.on-3 { background: #65a30d; } .pw-seg.on-4 { background: #059669; }
+  .pw-meter-label { font-size: .82rem; color: var(--faint); margin-left: .3rem; }
+  .match-note { font-size: .875rem; margin: 0; min-height: 1.2rem; color: var(--ink-2); }
+  .match-note:empty { display: none; }
+  /* Kartu identitas metadata. */
+  .meta-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .55rem; }
+  .pdftool :global(.meta-card) { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: .6rem .75rem; display: grid; gap: .1rem; min-width: 0; }
+  .pdftool :global(.meta-card b) { font-size: .95rem; overflow-wrap: anywhere; line-height: 1.3; }
+  .pdftool :global(.meta-card span) { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); font-weight: 600; }
+  /* Galeri extract-images + unduhan primer (7 tool RETRO-8). */
+  .pdftool[data-action='extract-images'] :global(.gallery) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: .8rem; }
+  .pdftool :global(.gal-card) { margin: 0; min-width: 0; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 16px; padding: .6rem; display: grid; gap: .5rem; align-content: start; animation: gal-in .35s ease both; }
+  @keyframes gal-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+  .pdftool :global(.gal-card .gal-media) { aspect-ratio: 4/3; display: grid; place-items: center; background: repeating-conic-gradient(rgba(127,127,127,.14) 0 25%, transparent 0 50%) 0 0/18px 18px; border-radius: 10px; overflow: hidden; }
+  .pdftool :global(.gal-card img) { width: 100%; height: 100%; min-width: 0; object-fit: contain; display: block; }
+  .pdftool :global(.gal-card > *) { min-width: 0; }
+  .pdftool :global(.gal-card .gal-name) { max-width: 100%; font-size: .8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pdftool :global(.gal-card .gal-meta) { font-size: .75rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .pdftool :global(.gal-dl) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid var(--line); border-radius: 999px; padding: .45rem .9rem; font-size: .85rem; font-weight: 600; color: var(--ink); text-decoration: none; background: var(--bg-surface); }
+  .pdftool :global(.gal-dl:hover) { border-color: var(--accent); color: var(--accent); }
+  .pdftool[data-action='extract-images'] :global(.outputs .gal-card figcaption a.gal-dl) { background: var(--bg-surface); color: var(--ink); border: 1px solid var(--line); min-height: 48px; padding: .45rem .8rem; font-size: .85rem; white-space: nowrap; }
+  .pdftool[data-action='extract-images'] :global(.outputs .gal-card figcaption a.gal-dl:hover) { border-color: var(--accent); color: var(--accent); }
+  .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='extract-images'],[data-action='encrypt'],[data-action='watermark'],[data-action='metadata']) :global(.outputs figure) { background: var(--bg-surface); border: 1px solid var(--line); border-radius: 20px; padding: .9rem; margin: 0; }
+  .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='extract-images'],[data-action='encrypt'],[data-action='watermark'],[data-action='metadata']) :global(.outputs figcaption a) { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 52px; padding: .7rem 1.5rem; border-radius: 999px; background: var(--btn); color: #fff; font-weight: 600; font-size: .95rem; text-decoration: none; }
+  .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='extract-images'],[data-action='encrypt'],[data-action='watermark'],[data-action='metadata']) :global(.outputs figcaption a:hover) { background: var(--btn-hover); }
+  .pdftool :global(.outputs figure img) { max-width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; margin-top: .5rem; }
+  /* Delta hasil sebagai kartu ringkasan (bukan baris label polos). */
+  .pdftool:is([data-action='optimize'],[data-action='extract-images'],[data-action='encrypt']) .delta { background: var(--bg-surface); border: 1px solid var(--line); border-left: 5px solid var(--btn); border-radius: 14px; padding: .8rem 1rem; }
+  /* Extract-text: pane per halaman. */
+  .tp-search { display: flex; align-items: center; gap: .6rem; }
+  .tp-search { min-width: 0; }
+  .tp-search input { flex: 1 1 0; min-width: 0; min-height: 48px; border: 1px solid var(--line); border-radius: 999px; padding: .55rem 1.05rem; background: var(--bg-surface); color: var(--ink); font-size: .95rem; }
+  .tp-hitcount { font-size: .85rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tp-chips { display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .3rem; scroll-snap-type: x proximity; }
+  .pdftool :global(.tp-chip) { flex: 0 0 auto; scroll-snap-align: start; min-height: 44px; min-width: 44px; padding: .45rem .95rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-surface); color: var(--ink-2); font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .pdftool :global(.tp-chip[aria-pressed='true']) { border-color: var(--btn); color: var(--ink); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .tp-panes { display: grid; gap: .8rem; max-height: 68vh; overflow: auto; padding-right: .15rem; scroll-behavior: smooth; }
+  .pdftool :global(.tp-pane) { background: var(--bg-surface); border: 1px solid var(--line); border-radius: 16px; padding: .85rem 1rem; display: grid; gap: .45rem; }
+  .pdftool :global(.tp-pane.active) { border-color: var(--btn); box-shadow: 0 0 0 3px var(--focus-ring); }
+  .pdftool :global(.tp-pane-head) { display: flex; justify-content: space-between; gap: .6rem; align-items: center; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+  .pdftool :global(.tp-pane pre) { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
+  .pdftool :global(.tp-pane mark) { background: #fde68a; color: #78350f; border-radius: 3px; padding: 0 1px; }
+  .pdftool :global(.tp-empty) { font-size: .875rem; color: var(--faint); font-style: italic; margin: 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .pn-stamp, .wm-overlay span, .wm-overlay img, .lock-glyph, .pw-seg, .pn-cell { transition: none; }
+    .pdftool :global(.gal-card) { animation: none; }
+    .tp-panes { scroll-behavior: auto; }
+  }
+  /* Mobile: panggung kecil lengket di atas kontrol — cap/blur terlihat
+     sambil ibu jari menggeser slider di bawahnya. */
+  @media (max-width: 959px) {
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > :first-child { order: -2; }
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > .pdf-stage {
+      order: -1; position: sticky; top: .5rem; z-index: 15;
+      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px);
+      border-radius: 18px; padding: .5rem;
+    }
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) .stage-page { max-width: 248px; margin-inline: auto; width: 100%; }
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) .pdf-stage figcaption { justify-content: center; text-align: center; }
+  }
+  /* Desktop dua kolom: kontrol kiri, panggung kanan lengket. */
+  @media (min-width: 960px) {
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) { grid-template-columns: minmax(320px, 1fr) 1.1fr; align-items: start; }
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > *:not(.pdf-stage) { grid-column: 1; }
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > .pdf-stage { grid-column: 2; grid-row: 1 / span 12; position: sticky; top: 1rem; }
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > .outputs,
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > .delta,
+    .pdftool:is([data-action='optimize'],[data-action='page-numbers'],[data-action='watermark'],[data-action='metadata']) > .pdf-bar { grid-column: 1 / -1; }
+  }
 </style>
 
 <script>
@@ -428,6 +595,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
   import { attachDrag } from '../design/drag';
   import { pickRestoreInput, restoreDecision } from '../../lib/image-pipeline/preview';
   import { partsFromCuts, partsFromSpan, validateRanges, rangesSpecFromParts, partLabel, cutsFromParts, type Span } from '../../lib/pdf-pipeline/split-plan';
+  import { passwordStrength, matchState, PERMISSION_PRESETS, presetForPermissions, stampStyle, highlightSegments, countHits, compressEstimateBytes } from '../../lib/pdf-pipeline/retro8-model';
 
   function initPdfTool(root: HTMLElement) {
     if (root.dataset.bound) return;
@@ -438,7 +606,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
     const toolTitle = root.dataset.title || slug;
     const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
     const drop = root.querySelector<HTMLElement>('[data-dropzone]');
-    const runBtn = root.querySelector<HTMLButtonElement>('.run')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('.pdf-bar .run:not(.meta-save)')!;
     const cancelBtn = root.querySelector<HTMLButtonElement>('.cancel')!;
     const queueEl = root.querySelector<HTMLUListElement>('.queue')!;
     const statusEl = root.querySelector<HTMLElement>('.status')!;
@@ -713,6 +881,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
       if (action === 'merge') updateMergeSummary();
       renderStrip();
       void refreshGrid();
+      afterFilesChanged();
     }
 
     async function updateMergeSummary() {
@@ -786,7 +955,494 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
         btn.setAttribute('aria-pressed', 'true');
         chipValues[key] = btn.dataset.value ?? '';
         updateGridCount();
+        onOptionChange(key);
       });
+    });
+
+    // ===== RETRO-8: workspace hidup 7 tool PDF =====
+    // PresetChips -> chipValues (satu jalur dengan chip pdf-to-images).
+    root.querySelectorAll<HTMLElement>('[data-preset]').forEach((wrap) => {
+      const key = wrap.dataset.preset!;
+      const initial = wrap.dataset.initial ?? '';
+      chipValues[key] = initial;
+      wrap.querySelectorAll<HTMLButtonElement>('[data-chip]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.value === initial));
+      });
+      wrap.addEventListener('chip-select', (ev) => {
+        chipValues[key] = (ev as CustomEvent).detail.value;
+        onOptionChange(key);
+      });
+    });
+
+    const stageEl = root.querySelector<HTMLElement>('[data-stage]');
+    const stageCanvas = root.querySelector<HTMLCanvasElement>('[data-stage-canvas]');
+    const stageStats = root.querySelector<HTMLElement>('[data-stage-stats]');
+    let stageDoc: { file: File; opened: import('../../lib/pdf-pipeline/pdfjs-renderer').OpenedPdf; pages: number; pageW: number; pageH: number } | null = null;
+    let stageToken = 0;
+    let stageDocToken = 0;
+    let stageTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function setStageStats(items: string[]) {
+      if (!stageStats) return;
+      stageStats.innerHTML = '';
+      items.forEach((t) => {
+        const chip = document.createElement('span');
+        chip.className = 'stage-stat';
+        chip.textContent = t;
+        stageStats.append(chip);
+      });
+    }
+
+    async function ensureStageDoc(): Promise<typeof stageDoc> {
+      if (!files.length || !(await isPdfFile(files[0]))) return null;
+      if (stageDoc && stageDoc.file === files[0]) return stageDoc;
+      const token = ++stageDocToken;
+      if (stageDoc) { void stageDoc.opened.destroy().catch(() => undefined); stageDoc = null; }
+      const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer');
+      const opened = await openPdf(await files[0].arrayBuffer());
+      if (token !== stageDocToken) { void opened.destroy().catch(() => undefined); return null; }
+      const page = await opened.doc.getPage(1);
+      const vp = page.getViewport({ scale: 1 });
+      page.cleanup();
+      stageDoc = { file: files[0], opened, pages: opened.doc.numPages, pageW: vp.width, pageH: vp.height };
+      encNote.hidden = true;
+      return stageDoc;
+    }
+
+    /** Render halaman 1 ke kanvas panggung pada DPI tertentu. Kanvas
+     * ditampilkan selebar kolom: DPI rendah = buram terlihat (compress). */
+    async function drawStage(dpi: number): Promise<boolean> {
+      if (!stageEl || !stageCanvas) return false;
+      const token = ++stageToken;
+      let doc: typeof stageDoc;
+      try {
+        doc = await ensureStageDoc();
+      } catch (e) {
+        if (token !== stageToken) return false;
+        stageEl.hidden = true;
+        const err = e as Error & { name?: string };
+        if (err.name === 'PasswordException') {
+          encNote.hidden = false;
+          statusEl.textContent = 'PDF terenkripsi — pratinjau tidak dapat ditampilkan.';
+        } else {
+          statusEl.textContent = 'Pratinjau gagal: ' + err.message;
+        }
+        return false;
+      }
+      if (!doc || token !== stageToken) { if (!files.length && stageEl) stageEl.hidden = true; return false; }
+      const page = await doc.opened.doc.getPage(1);
+      try {
+        const scale = Math.min(dpi / 72, 1600 / doc.pageW);
+        const viewport = page.getViewport({ scale });
+        stageCanvas.width = Math.ceil(viewport.width);
+        stageCanvas.height = Math.ceil(viewport.height);
+        const ctx = stageCanvas.getContext('2d')!;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, stageCanvas.width, stageCanvas.height);
+        await page.render({ canvas: stageCanvas, canvasContext: ctx, viewport }).promise;
+      } finally {
+        page.cleanup();
+      }
+      if (token !== stageToken) return false;
+      stageEl.hidden = false;
+      return true;
+    }
+
+    function scheduleStage(fn: () => void, ms = 220) {
+      if (stageTimer) clearTimeout(stageTimer);
+      stageTimer = setTimeout(fn, ms);
+    }
+
+    // --- compress-pdf: dial kualitas yang terlihat ---
+    async function refreshCompressStage() {
+      if (action !== 'optimize' || !files.length) return;
+      const kuat = chipValues['compress-mode'] === 'kuat';
+      const dpi = Number(root.querySelector<HTMLInputElement>('input[name=compress-dpi]')?.value ?? 144);
+      root.querySelector<HTMLElement>('[data-dpi-row]')!.hidden = !kuat;
+      root.querySelector<HTMLElement>('[data-kuat-warn]')!.hidden = !kuat;
+      root.querySelector<HTMLElement>('[data-standar-note]')!.hidden = kuat;
+      if (!(await drawStage(kuat ? dpi : 150))) return;
+      const title = root.querySelector<HTMLElement>('[data-stage-title]');
+      if (kuat && stageCanvas) {
+        const blob = await new Promise<Blob | null>((res) => stageCanvas.toBlob(res, 'image/jpeg', 0.82));
+        const est = compressEstimateBytes(blob?.size ?? 0, stageDoc?.pages ?? 1);
+        if (title) title.textContent = `Halaman 1 pada ${dpi} DPI — persis seketajaman ini`;
+        setStageStats([
+          `${stageCanvas.width}×${stageCanvas.height}px`,
+          `${stageDoc?.pages ?? 1} halaman`,
+          `perkiraan kasar ±${formatBytes(est)}`,
+          `asli ${formatBytes(files[0].size)}`,
+        ]);
+        barSummary.textContent = `Mode Kuat ${dpi} DPI · perkiraan ±${formatBytes(est)}`;
+      } else {
+        if (title) title.textContent = 'Halaman 1 — teks tetap vektor & tajam';
+        setStageStats([`${stageDoc?.pages ?? 1} halaman`, `asli ${formatBytes(files[0].size)}`, 'lossless']);
+        barSummary.textContent = 'Mode Standar · lossless';
+      }
+    }
+
+    // --- pdf-page-numbers: cap meluncur di halaman asli ---
+    function pnLabel(): { text: string; skipped: boolean } {
+      const format = chipValues['pn-format'] || 'n-of-N';
+      const start = Number(root.querySelector<HTMLInputElement>('input[name=pn-start]')?.value ?? 1);
+      const skip = root.querySelector<HTMLInputElement>('input[name=pn-skip]')?.checked ?? false;
+      const total = stageDoc?.pages ?? 3;
+      const display = skip ? start : start;
+      const text = format === 'n' ? `${display}` : format === 'halaman' ? `Halaman ${display} dari ${total}` : `${display} / ${total}`;
+      return { text, skipped: skip };
+    }
+    function refreshPnStamp() {
+      if (action !== 'page-numbers') return;
+      const stamp = root.querySelector<HTMLElement>('[data-pn-stamp]');
+      if (!stamp || !stageDoc) return;
+      const pos = (chipValues['pn-position'] || 'bc') as 'bl' | 'bc' | 'br' | 'tl' | 'tc' | 'tr';
+      const size = Number(root.querySelector<HTMLInputElement>('input[name=pn-size]')?.value ?? 10);
+      const margin = Number(root.querySelector<HTMLInputElement>('input[name=pn-margin]')?.value ?? 36);
+      const st = stampStyle(pos, margin, stageDoc.pageW, stageDoc.pageH, size);
+      stamp.style.left = st.left ?? 'auto';
+      stamp.style.right = st.right ?? 'auto';
+      stamp.style.top = st.top ?? 'auto';
+      stamp.style.bottom = st.bottom ?? 'auto';
+      stamp.style.transform = st.transform ?? 'none';
+      stamp.style.fontSize = `${(size / stageDoc.pageW) * 100}cqw`;
+      const { text, skipped } = pnLabel();
+      stamp.textContent = text;
+      stamp.style.opacity = skipped ? '0.25' : '1';
+      setStageStats([
+        `${stageDoc.pages} halaman`,
+        skipped ? 'halaman 1 dilewati — cap mulai halaman 2' : `cap "${text}" di halaman 1`,
+      ]);
+      barSummary.textContent = `${stageDoc.pages} halaman · cap ${text}`;
+    }
+    async function refreshPnStage() {
+      if (action !== 'page-numbers' || !files.length) return;
+      if (await drawStage(150)) refreshPnStamp();
+    }
+
+    // --- pdf-watermark: cap hidup di tengah halaman ---
+    let wmLogoUrl = '';
+    function refreshWmOverlay() {
+      if (action !== 'watermark' || !stageDoc) return;
+      const kind = chipValues['wm-kind'] || 'text';
+      const opacity = Number(root.querySelector<HTMLInputElement>('input[name=wm-opacity]')?.value ?? 0.35);
+      const overlayText = root.querySelector<HTMLElement>('[data-wm-overlay-text]');
+      const overlayImg = root.querySelector<HTMLImageElement>('[data-wm-overlay-img]');
+      root.querySelectorAll<HTMLElement>('[data-wm-text-row]').forEach((el) => { el.hidden = kind !== 'text'; });
+      root.querySelectorAll<HTMLElement>('[data-wm-img-row]').forEach((el) => { el.hidden = kind === 'text'; });
+      if (kind === 'text' && overlayText && overlayImg) {
+        const size = Number(root.querySelector<HTMLInputElement>('input[name=wm-size]')?.value ?? 48);
+        const angle = Number(root.querySelector<HTMLInputElement>('input[name=wm-angle]')?.value ?? -45);
+        overlayText.hidden = false;
+        overlayImg.hidden = true;
+        overlayText.textContent = root.querySelector<HTMLInputElement>('input[name=wm-text]')?.value || 'RAHASIA';
+        overlayText.style.fontSize = `${(size / stageDoc.pageW) * 100}cqw`;
+        overlayText.style.color = chipValues['wm-color'] || '#808080';
+        overlayText.style.opacity = String(opacity);
+        overlayText.style.transform = `rotate(${-angle}deg)`;
+        setStageStats([`${stageDoc.pages} halaman`, `opasitas ${opacity.toFixed(2)}`, `sudut ${angle}°`]);
+      } else if (overlayText && overlayImg) {
+        const scale = Number(root.querySelector<HTMLInputElement>('input[name=wm-scale]')?.value ?? 40);
+        overlayText.hidden = true;
+        overlayImg.hidden = !wmLogoUrl;
+        if (wmLogoUrl) overlayImg.src = wmLogoUrl;
+        overlayImg.style.width = `${scale}%`;
+        overlayImg.style.opacity = String(opacity);
+        setStageStats([`${stageDoc.pages} halaman`, `logo ${scale}% lebar`, `opasitas ${opacity.toFixed(2)}`]);
+      }
+      barSummary.textContent = `${stageDoc.pages} halaman · watermark ${kind === 'text' ? 'teks' : 'logo'}`;
+    }
+    async function refreshWmStage() {
+      if (action !== 'watermark' || !files.length) return;
+      if (await drawStage(150)) refreshWmOverlay();
+    }
+
+    // --- protect-pdf: kunci yang dipasang (sandi hanya di memori) ---
+    function refreshProtect() {
+      if (action !== 'encrypt') return;
+      const user = root.querySelector<HTMLInputElement>('input[name=enc-user]')?.value ?? '';
+      const owner = root.querySelector<HTMLInputElement>('input[name=enc-owner]')?.value ?? '';
+      const st = passwordStrength(user || owner);
+      root.querySelectorAll<HTMLElement>('.pw-seg').forEach((seg, i) => {
+        seg.className = 'pw-seg' + (i < st.score ? ` on-${st.score}` : '');
+      });
+      const label = root.querySelector<HTMLElement>('[data-pw-meter-label]');
+      if (label) label.textContent = st.score === 0
+        ? 'Meter kekuatan sandi (perkiraan)'
+        : `Kekuatan: ${st.label} · ±${st.bits} bit (perkiraan)`;
+      const match = matchState(user, owner);
+      const note = root.querySelector<HTMLElement>('[data-match-note]');
+      if (note) {
+        note.textContent = match === 'samakan'
+          ? '✓ Sandi pemilik kosong — akan disamakan dengan sandi buka dokumen.'
+          : match === 'sama'
+            ? '✓ Sandi pemilik sama dengan sandi buka.'
+            : match === 'berbeda'
+              ? '✓ Sandi pemilik berbeda — izin pembaca diatur sandi pemilik.'
+              : '';
+      }
+      const glyph = root.querySelector<HTMLElement>('[data-lock-glyph]');
+      const state = root.querySelector<HTMLElement>('[data-lock-state]');
+      const ready = Boolean(user || owner);
+      if (glyph) { glyph.textContent = ready ? '🔒' : '🔓'; glyph.classList.toggle('locked', ready); }
+      const perms = {
+        print: root.querySelector<HTMLInputElement>('input[name=enc-print]')?.checked ?? true,
+        copy: root.querySelector<HTMLInputElement>('input[name=enc-copy]')?.checked ?? true,
+        modify: root.querySelector<HTMLInputElement>('input[name=enc-modify]')?.checked ?? false,
+      };
+      const allowed = [perms.print && 'cetak', perms.copy && 'salin', perms.modify && 'ubah'].filter(Boolean);
+      if (state) state.textContent = ready
+        ? `Siap mengunci · AES-256 · pembaca boleh: ${allowed.length ? allowed.join(', ') : 'hanya membaca'}`
+        : 'Belum terkunci — isi sandi untuk memasang kunci';
+      barSummary.textContent = ready ? 'Siap mengunci · AES-256' : '';
+    }
+    if (action === 'encrypt') {
+      ['enc-user', 'enc-owner'].forEach((name) => {
+        root.querySelector<HTMLInputElement>(`input[name=${name}]`)?.addEventListener('input', refreshProtect);
+      });
+      ['enc-print', 'enc-copy', 'enc-modify'].forEach((name) => {
+        root.querySelector<HTMLInputElement>(`input[name=${name}]`)?.addEventListener('change', () => {
+          const perms = {
+            print: root.querySelector<HTMLInputElement>('input[name=enc-print]')!.checked,
+            copy: root.querySelector<HTMLInputElement>('input[name=enc-copy]')!.checked,
+            modify: root.querySelector<HTMLInputElement>('input[name=enc-modify]')!.checked,
+          };
+          const preset = presetForPermissions(perms);
+          chipValues['enc-preset'] = preset ?? '';
+          root.querySelectorAll<HTMLButtonElement>('[data-preset="enc-preset"] [data-chip]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(b.value === preset));
+          });
+          refreshProtect();
+        });
+      });
+      refreshProtect();
+    }
+
+    // --- pdf-metadata: kartu identitas, baca otomatis, simpan di bar ---
+    let metaToken = 0;
+    async function refreshMetadata() {
+      if (action !== 'metadata' || !files.length) return;
+      const token = ++metaToken;
+      void drawStage(150);
+      try {
+        const { readPdfMetadata } = await import('../../lib/pdf-pipeline/pdflib-engine');
+        const meta = await readPdfMetadata(await files[0].arrayBuffer());
+        if (token !== metaToken) return;
+        const setVal = (name: string, v?: string) => {
+          const el = root.querySelector<HTMLInputElement>(`input[name=${name}]`);
+          if (el) el.value = v ?? '';
+        };
+        setVal('meta-title', meta.title);
+        setVal('meta-author', meta.author);
+        setVal('meta-subject', meta.subject);
+        setVal('meta-keywords', meta.keywords);
+        setVal('meta-creator', meta.creator);
+        const fmtDate = (iso?: string) => iso
+          ? new Date(iso).toLocaleDateString('id-ID', { dateStyle: 'medium' })
+          : '—';
+        const cards = root.querySelector<HTMLElement>('[data-meta-cards]');
+        if (cards) {
+          cards.innerHTML = '';
+          const rows: [string, string][] = [
+            ['Halaman', String(meta.pages)],
+            ['Produser', meta.producer ?? '—'],
+            ['Dibuat', fmtDate(meta.creationDate)],
+            ['Diubah', fmtDate(meta.modificationDate)],
+          ];
+          rows.forEach(([k, v]) => {
+            const card = document.createElement('div');
+            card.className = 'meta-card';
+            const b = document.createElement('b'); b.textContent = v; b.title = v;
+            const sp = document.createElement('span'); sp.textContent = k;
+            card.append(b, sp);
+            cards.append(card);
+          });
+        }
+        root.querySelector<HTMLElement>('.meta-fields')!.hidden = false;
+        root.querySelector<HTMLButtonElement>('.meta-save')!.hidden = false;
+        const title = root.querySelector<HTMLElement>('[data-stage-title]');
+        if (title) title.textContent = meta.title ? `“${meta.title}”` : 'Sampul dokumen (tanpa judul)';
+        setStageStats([`${meta.pages} halaman`, formatBytes(files[0].size)]);
+        barSummary.textContent = `${meta.pages} halaman · siap disunting`;
+        statusEl.textContent = 'Metadata terbaca. Sunting lalu ketuk Simpan Metadata di bar bawah.';
+        encNote.hidden = true;
+      } catch (e) {
+        if (token !== metaToken) return;
+        const err = e as Error & { code?: string };
+        statusEl.textContent = 'Gagal membaca metadata: ' + err.message;
+        if (err.code === 'PASSWORD_REQUIRED') encNote.hidden = false;
+      }
+    }
+    if (action === 'metadata') runBtn.hidden = true;
+
+    function onOptionChange(key: string) {
+      if (action === 'optimize' && key === 'compress-mode') void refreshCompressStage();
+      if (action === 'page-numbers') refreshPnStamp();
+      if (action === 'watermark') refreshWmOverlay();
+      if (action === 'encrypt' && key === 'enc-preset') {
+        const preset = PERMISSION_PRESETS[chipValues['enc-preset']];
+        if (preset) {
+          root.querySelector<HTMLInputElement>('input[name=enc-print]')!.checked = preset.print;
+          root.querySelector<HTMLInputElement>('input[name=enc-copy]')!.checked = preset.copy;
+          root.querySelector<HTMLInputElement>('input[name=enc-modify]')!.checked = preset.modify;
+        }
+        refreshProtect();
+      }
+    }
+
+    // Slider/teks hidup per tool (debounce render berat, overlay seketika).
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (action === 'optimize' && t.name === 'compress-dpi') scheduleStage(() => void refreshCompressStage());
+      if (action === 'page-numbers' && ['pn-size', 'pn-margin', 'pn-start'].includes(t.name)) refreshPnStamp();
+      if (action === 'watermark' && ['wm-size', 'wm-angle', 'wm-opacity', 'wm-scale', 'wm-text'].includes(t.name)) refreshWmOverlay();
+    });
+    root.querySelector<HTMLInputElement>('input[name=pn-skip]')?.addEventListener('change', refreshPnStamp);
+    root.querySelector<HTMLInputElement>('input[name=wm-logo]')?.addEventListener('change', (ev) => {
+      const f = (ev.target as HTMLInputElement).files?.[0];
+      if (wmLogoUrl) URL.revokeObjectURL(wmLogoUrl);
+      wmLogoUrl = f ? URL.createObjectURL(f) : '';
+      refreshWmOverlay();
+    });
+
+    function afterFilesChanged() {
+      if (!files.length) {
+        if (stageEl) stageEl.hidden = true;
+        if (action === 'metadata') {
+          root.querySelector<HTMLElement>('.meta-fields')!.hidden = true;
+          root.querySelector<HTMLButtonElement>('.meta-save')!.hidden = true;
+        }
+        return;
+      }
+      if (action === 'optimize') void refreshCompressStage();
+      else if (action === 'page-numbers') void refreshPnStage();
+      else if (action === 'watermark') void refreshWmStage();
+      else if (action === 'metadata') void refreshMetadata();
+      else if (action === 'encrypt') refreshProtect();
+    }
+
+    // --- pdf-extract-images: galeri dari ZIP hasil (presentasi saja) ---
+    const IMG_MIME: Record<string, string> = {
+      jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif',
+      webp: 'image/webp', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff',
+    };
+    async function buildGallery(zipBuffer: ArrayBuffer): Promise<number> {
+      const { unzipSync } = await import('fflate');
+      const entries = unzipSync(new Uint8Array(zipBuffer.slice(0)));
+      const names = Object.keys(entries).filter((n) => !n.endsWith('/'));
+      if (!names.length) return 0;
+      const gallery = document.createElement('div');
+      gallery.className = 'gallery';
+      gallery.setAttribute('aria-label', 'Galeri gambar terekstrak');
+      const CAP = 60;
+      names.slice(0, CAP).forEach((name, i) => {
+        const data = entries[name];
+        const ext = name.split('.').pop()?.toLowerCase() ?? '';
+        const mime = IMG_MIME[ext] ?? 'application/octet-stream';
+        const blob = new Blob([data.slice().buffer as ArrayBuffer], { type: mime });
+        const url = URL.createObjectURL(blob);
+        outputs.push({ name, blob, url });
+        const card = document.createElement('figure');
+        card.className = 'gal-card';
+        card.style.animationDelay = `${Math.min(i, 12) * 40}ms`;
+        const media = document.createElement('div');
+        media.className = 'gal-media';
+        if (mime.startsWith('image/') && ext !== 'tif' && ext !== 'tiff') {
+          const img = document.createElement('img');
+          img.src = url;
+          img.alt = name;
+          img.loading = 'lazy';
+          media.append(img);
+        } else {
+          media.textContent = ext.toUpperCase() || 'FILE';
+        }
+        const cap = document.createElement('figcaption');
+        const nm = document.createElement('div'); nm.className = 'gal-name'; nm.textContent = name; nm.title = name;
+        const meta = document.createElement('div'); meta.className = 'gal-meta';
+        meta.textContent = `${ext.toUpperCase()} · ${formatBytes(blob.size)}`;
+        const dl = document.createElement('a');
+        dl.className = 'gal-dl';
+        dl.href = url;
+        dl.download = name.split('/').pop() ?? name;
+        dl.textContent = 'Unduh gambar';
+        cap.append(nm, meta, dl);
+        card.append(media, cap);
+        gallery.append(card);
+      });
+      outputsEl.prepend(gallery);
+      if (names.length > CAP) {
+        const note = document.createElement('p');
+        note.className = 'hint';
+        note.textContent = `Menampilkan ${CAP} dari ${names.length} gambar — sisanya ada di dalam ZIP.`;
+        gallery.after(note);
+      }
+      return names.length;
+    }
+
+    // --- pdf-extract-text: pane per halaman + cari ---
+    let tpPages: { page: number; text: string; hasText: boolean }[] = [];
+    let tpCombined = '';
+    function renderTpPanes() {
+      const panesEl = root.querySelector<HTMLElement>('[data-tp-panes]');
+      const chipsEl = root.querySelector<HTMLElement>('[data-tp-chips]');
+      if (!panesEl || !chipsEl) return;
+      const query = root.querySelector<HTMLInputElement>('input[name=tp-query]')?.value ?? '';
+      panesEl.innerHTML = '';
+      chipsEl.innerHTML = '';
+      let totalHits = 0;
+      tpPages.forEach((p, idx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'tp-chip';
+        chip.textContent = `Hal ${p.page}`;
+        chip.setAttribute('aria-pressed', String(idx === 0));
+        chip.addEventListener('click', () => {
+          chipsEl.querySelectorAll('.tp-chip').forEach((c) => c.setAttribute('aria-pressed', 'false'));
+          chip.setAttribute('aria-pressed', 'true');
+          panesEl.querySelectorAll('.tp-pane').forEach((el) => el.classList.remove('active'));
+          const pane = panesEl.children[idx] as HTMLElement;
+          pane.classList.add('active');
+          pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        chipsEl.append(chip);
+        const pane = document.createElement('article');
+        pane.className = 'tp-pane' + (idx === 0 ? ' active' : '');
+        const head = document.createElement('div');
+        head.className = 'tp-pane-head';
+        const hits = countHits(p.text, query);
+        totalHits += hits;
+        head.innerHTML = '';
+        const h1 = document.createElement('span'); h1.textContent = `Halaman ${p.page}`;
+        const h2 = document.createElement('span');
+        h2.textContent = p.hasText
+          ? `${p.text.length.toLocaleString('id-ID')} karakter${query.trim() ? ` · ${hits} cocok` : ''}`
+          : 'tanpa lapisan teks';
+        head.append(h1, h2);
+        pane.append(head);
+        if (p.hasText) {
+          const pre = document.createElement('pre');
+          highlightSegments(p.text, query).forEach((seg) => {
+            if (seg.hit) {
+              const mark = document.createElement('mark');
+              mark.textContent = seg.text;
+              pre.append(mark);
+            } else {
+              pre.append(document.createTextNode(seg.text));
+            }
+          });
+          pane.append(pre);
+        } else {
+          const empty = document.createElement('p');
+          empty.className = 'tp-empty';
+          empty.textContent = 'Tidak ada lapisan teks (kemungkinan hasil pindai/gambar) — tool ini tidak melakukan OCR.';
+          pane.append(empty);
+        }
+        panesEl.append(pane);
+      });
+      const hc = root.querySelector<HTMLElement>('[data-tp-hitcount]');
+      if (hc) hc.textContent = query.trim() ? `${totalHits} kecocokan` : '';
+    }
+    root.querySelector<HTMLInputElement>('input[name=tp-query]')?.addEventListener('input', () => {
+      scheduleStage(renderTpPanes, 160);
     });
 
     // Toggle tampil sandi (unlock + prompt bersama). Sandi hanya di
@@ -806,49 +1462,31 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
       const err = root.querySelector<HTMLElement>('[data-dec-error]');
       if (err) err.hidden = true;
     });
-    root.querySelectorAll<HTMLInputElement>('input[name=compress-mode]').forEach((r) => {
-      r.addEventListener('change', () => {
-        const kuat = root.querySelector<HTMLInputElement>('input[name=compress-mode]:checked')?.value === 'kuat';
-        root.querySelector<HTMLElement>('[data-dpi-row]')!.hidden = !kuat;
-        root.querySelector<HTMLElement>('[data-kuat-warn]')!.hidden = !kuat;
-      });
-    });
     const pageSizeSel = root.querySelector<HTMLSelectElement>('select[name=page-size]');
     pageSizeSel?.addEventListener('change', () => {
       root.querySelector<HTMLElement>('[data-orient-row]')!.hidden = pageSizeSel.value === 'fit';
       renderStrip();
     });
     root.querySelector<HTMLSelectElement>('select[name=orientation]')?.addEventListener('change', renderStrip);
-    // Watermark: baris teks vs logo mengikuti jenis yang dipilih.
-    const wmKind = root.querySelector<HTMLSelectElement>('select[name=wm-kind]');
-    wmKind?.addEventListener('change', () => {
-      const isText = wmKind.value === 'text';
-      root.querySelectorAll<HTMLElement>('[data-wm-text-row]').forEach((el) => { el.hidden = !isText; });
-      root.querySelectorAll<HTMLElement>('[data-wm-img-row]').forEach((el) => { el.hidden = isText; });
-    });
-    const wmOpacity = root.querySelector<HTMLInputElement>('input[name=wm-opacity]');
-    wmOpacity?.addEventListener('input', () => {
-      const out = root.querySelector<HTMLOutputElement>('output[name=wm-opacity-out]');
-      if (out) out.value = Number(wmOpacity.value).toFixed(2);
-    });
 
-    // Panel teks (#33): salin + unduh .txt dari isi panel.
+    // Panel teks (#33 RETRO-8): salin + unduh .txt dari teks gabungan.
     root.querySelector<HTMLButtonElement>('.tp-copy')?.addEventListener('click', async () => {
-      const area = root.querySelector<HTMLTextAreaElement>('.tp-text')!;
-      if (!area.value) return;
+      if (!tpCombined) return;
       try {
-        await navigator.clipboard.writeText(area.value);
-        statusEl.textContent = 'Teks tersalin ke clipboard.';
+        await navigator.clipboard.writeText(tpCombined);
       } catch {
-        area.select();
+        const ta = document.createElement('textarea');
+        ta.value = tpCombined;
+        document.body.append(ta);
+        ta.select();
         document.execCommand('copy');
-        statusEl.textContent = 'Teks tersalin ke clipboard.';
+        ta.remove();
       }
+      statusEl.textContent = 'Teks tersalin ke clipboard.';
     });
     root.querySelector<HTMLButtonElement>('.tp-dl')?.addEventListener('click', () => {
-      const area = root.querySelector<HTMLTextAreaElement>('.tp-text')!;
-      if (!area.value) return;
-      const blob = new Blob([area.value], { type: 'text/plain;charset=utf-8' });
+      if (!tpCombined) return;
+      const blob = new Blob([tpCombined], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -904,6 +1542,9 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
     }
 
     function renderStoredOutput(out: StoredOutput) {
+      if (action === 'extract-images' && out.name.endsWith('.zip')) {
+        void out.blob.arrayBuffer().then((buf) => buildGallery(buf)).catch(() => 0);
+      }
       const url = URL.createObjectURL(out.blob);
       outputs.push({ name: out.name, blob: out.blob, url });
       const fig = document.createElement('figure');
@@ -984,7 +1625,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
         return { outs: [{ filename: `${base}-split.zip`, mimeType: 'application/zip', buffer: zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength) as ArrayBuffer }] };
       }
       if (action === 'optimize') {
-        const kuat = root.querySelector<HTMLInputElement>('input[name=compress-mode]:checked')?.value === 'kuat';
+        const kuat = chipValues['compress-mode'] === 'kuat';
         const before = files[0].size;
         if (!kuat) {
           const res = await runPdfJob({ action: 'optimize', files: inputs, password, signal, onProgress });
@@ -992,7 +1633,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
           const pct = before > 0 ? Math.max(0, Math.round((1 - after / before) * 100)) : 0;
           return { outs: res.outputs, delta: `Ukuran: ${formatBytes(before)} → ${formatBytes(after)} (hemat ${pct}%)` };
         }
-        const dpi = Number(root.querySelector<HTMLSelectElement>('select[name=compress-dpi]')?.value ?? 144);
+        const dpi = Number(root.querySelector<HTMLInputElement>('input[name=compress-dpi]')?.value ?? 144);
         const { renderPdfToJpegs } = await import('../../lib/pdf-pipeline/pdfjs-renderer');
         const data = await files[0].arrayBuffer();
         const pages = await renderPdfToJpegs(data, dpi, (p, t) => onProgress(Math.round((p / t) * 60), `Merender halaman ${p}/${t}…`));
@@ -1057,11 +1698,10 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
         const data = await files[0].arrayBuffer();
         const pages = await extractPdfText(data, (p, t) => onProgress(Math.round((p / t) * 90), `Membaca teks halaman ${p}/${t}…`));
         if (signal.aborted) throw new PdfJobError('CANCELLED', 'Operasi dibatalkan.');
-        const combined = pages.map((p) => `--- Halaman ${p.page} ---\n${p.hasText ? p.text : '(tidak ada lapisan teks pada halaman ini)'}`).join('\n\n');
-        const pane = root.querySelector<HTMLElement>('.textpane')!;
-        const area = root.querySelector<HTMLTextAreaElement>('.tp-text')!;
-        area.value = combined;
-        pane.hidden = false;
+        tpPages = pages;
+        tpCombined = pages.map((p) => `--- Halaman ${p.page} ---\n${p.hasText ? p.text : '(tidak ada lapisan teks pada halaman ini)'}`).join('\n\n');
+        root.querySelector<HTMLElement>('.textpane')!.hidden = false;
+        renderTpPanes();
         const emptyPages = pages.filter((p) => !p.hasText).map((p) => p.page);
         const noteEl = root.querySelector<HTMLElement>('.tp-note')!;
         if (emptyPages.length) {
@@ -1071,6 +1711,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
           noteEl.hidden = true;
         }
         const totalChars = pages.reduce((a, p) => a + p.text.length, 0);
+        barSummary.textContent = `${pages.length} halaman · ${totalChars.toLocaleString('id-ID')} karakter`;
         return { outs: [], note: `Selesai — ${totalChars.toLocaleString('id-ID')} karakter teks dari ${pages.length} halaman. Semua diproses lokal di browser kamu.` };
       }
       if (action === 'extract-images') {
@@ -1079,12 +1720,13 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
         if (count === 0) {
           return { outs: [], note: 'Tidak ada gambar tertanam yang dapat diekstrak dari PDF ini. (Gambar yang merupakan hasil render satu halaman penuh tidak selalu tersimpan sebagai gambar tertanam.)' };
         }
-        return { outs: res.outputs, delta: `${count} gambar diekstrak dalam format aslinya ke dalam ZIP.` };
+        const shown = res.outputs[0] ? await buildGallery(res.outputs[0].buffer).catch(() => 0) : 0;
+        return { outs: res.outputs, delta: `${count} gambar diekstrak dalam format aslinya${shown ? ' — unduh per gambar dari galeri, atau semuanya sebagai ZIP' : ' ke dalam ZIP'}.` };
       }
       if (action === 'watermark') {
-        const kind = (root.querySelector<HTMLSelectElement>('select[name=wm-kind]')?.value ?? 'text') as 'text' | 'image';
+        const kind = (chipValues['wm-kind'] || 'text') as 'text' | 'image';
         const opacity = Number(root.querySelector<HTMLInputElement>('input[name=wm-opacity]')?.value ?? 0.35);
-        const scope = (root.querySelector<HTMLSelectElement>('select[name=wm-scope]')?.value ?? 'all') as 'all' | 'first';
+        const scope = (chipValues['wm-scope'] || 'all') as 'all' | 'first';
         onProgress(30, 'Memasang watermark…');
         const { watermarkPdf } = await lib();
         let res;
@@ -1093,7 +1735,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
             kind, opacity, scope,
             text: root.querySelector<HTMLInputElement>('input[name=wm-text]')?.value ?? '',
             fontSize: Number(root.querySelector<HTMLInputElement>('input[name=wm-size]')?.value ?? 48),
-            colorHex: root.querySelector<HTMLSelectElement>('select[name=wm-color]')?.value ?? '#808080',
+            colorHex: chipValues['wm-color'] || '#808080',
             rotationDeg: Number(root.querySelector<HTMLInputElement>('input[name=wm-angle]')?.value ?? -45),
           });
         } else {
@@ -1132,8 +1774,8 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
         onProgress(30, 'Menomori halaman…');
         const { addPageNumbers } = await lib();
         const res = await addPageNumbers(inputs[0], {
-          format: (root.querySelector<HTMLSelectElement>('select[name=pn-format]')?.value ?? 'n-of-N') as 'n' | 'n-of-N' | 'halaman',
-          position: (root.querySelector<HTMLSelectElement>('select[name=pn-position]')?.value ?? 'bc') as 'bl' | 'bc' | 'br' | 'tl' | 'tc' | 'tr',
+          format: (chipValues['pn-format'] || 'n-of-N') as 'n' | 'n-of-N' | 'halaman',
+          position: (chipValues['pn-position'] || 'bc') as 'bl' | 'bc' | 'br' | 'tl' | 'tc' | 'tr',
           fontSize: Number(root.querySelector<HTMLInputElement>('input[name=pn-size]')?.value ?? 10),
           margin: Number(root.querySelector<HTMLInputElement>('input[name=pn-margin]')?.value ?? 36),
           startAt: Number(root.querySelector<HTMLInputElement>('input[name=pn-start]')?.value ?? 1),
@@ -1162,30 +1804,9 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
       }
       if (action === 'metadata') {
         onProgress(40, 'Membaca metadata…');
-        const { readPdfMetadata } = await lib();
-        const meta = await readPdfMetadata(inputs[0].buffer.slice(0));
+        await refreshMetadata();
         if (signal.aborted) throw new PdfJobError('CANCELLED', 'Operasi dibatalkan.');
-        const setVal = (name: string, v?: string) => {
-          const el = root.querySelector<HTMLInputElement>(`input[name=${name}]`);
-          if (el) el.value = v ?? '';
-        };
-        setVal('meta-title', meta.title);
-        setVal('meta-author', meta.author);
-        setVal('meta-subject', meta.subject);
-        setVal('meta-keywords', meta.keywords);
-        setVal('meta-creator', meta.creator);
-        const fmtDate = (iso?: string) => iso
-          ? new Date(iso).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-          : '—';
-        const info = root.querySelector<HTMLElement>('.meta-info')!;
-        info.textContent =
-          `Halaman: ${meta.pages}\n` +
-          `Produser: ${meta.producer ?? '—'}\n` +
-          `Dibuat: ${fmtDate(meta.creationDate)}\n` +
-          `Diubah: ${fmtDate(meta.modificationDate)}`;
-        root.querySelector<HTMLElement>('.meta-fields')!.hidden = false;
-        root.querySelector<HTMLButtonElement>('.meta-save')!.hidden = false;
-        return { outs: [], note: 'Metadata terbaca. Sunting field di atas lalu klik "Simpan Metadata" untuk mengunduh salinan barunya.' };
+        return { outs: [], note: 'Metadata terbaca. Sunting field lalu klik "Simpan Metadata" di bar bawah.' };
       }
       throw new PdfJobError('INTERNAL_ERROR', `Aksi tidak dikenal: ${action}`);
     }
@@ -1228,7 +1849,7 @@ const gridMode = action === 'rotate-reorder' ? 'reorder' : action === 'delete-pa
         if (!u && !o) { statusEl.textContent = 'Isi sandi buka dokumen (atau sandi pemilik) terlebih dahulu.'; return; }
       }
       if (action === 'watermark') {
-        const kind = root.querySelector<HTMLSelectElement>('select[name=wm-kind]')?.value ?? 'text';
+        const kind = chipValues['wm-kind'] || 'text';
         if (kind === 'text' && !(root.querySelector<HTMLInputElement>('input[name=wm-text]')?.value.trim())) {
           statusEl.textContent = 'Isi teks watermark terlebih dahulu.';
           return;

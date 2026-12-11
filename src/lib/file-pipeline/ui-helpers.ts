@@ -69,6 +69,18 @@ export class FileQueueManager {
     this.onChange?.();
   }
 
+  /** Pindahkan item ke indeks baru (kolase/sprite); urutan antrean = urutan proses. */
+  move(id: number, toIndex: number): void {
+    const from = this.items.findIndex((i) => i.id === id);
+    if (from < 0) return;
+    const to = Math.max(0, Math.min(this.items.length - 1, toIndex));
+    if (from === to) return;
+    const [item] = this.items.splice(from, 1);
+    this.items.splice(to, 0, item);
+    this.render();
+    this.onChange?.();
+  }
+
   get files(): QueueItem[] {
     return this.items;
   }
@@ -488,11 +500,36 @@ export function renderSummary(
   const dl = document.createElement('dl');
   dl.className = 'summary-stats';
   for (const [k, v] of stats) {
+    const item = document.createElement('div');
+    item.className = 'summary-stat';
     const dt = document.createElement('dt');
     dt.textContent = k;
     const dd = document.createElement('dd');
     dd.textContent = v;
-    dl.append(dt, dd);
+    dd.dataset.finalValue = v;
+    item.append(dt, dd);
+    dl.append(item);
+    // Angka besar count-up saat hasil masuk; nilai akhir selalu persis string
+    // asal (termasuk satuan/desimal Indonesia). Reduced-motion = langsung.
+    const match = v.match(/^(-?\d+(?:[.,]\d+)?)(.*)$/);
+    if (match && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const target = Number(match[1].replace(',', '.'));
+      const decimals = match[1].includes(',') || match[1].includes('.')
+        ? match[1].split(/[.,]/)[1].length
+        : 0;
+      const suffix = match[2];
+      const started = performance.now();
+      const tick = (now: number) => {
+        if (!dd.isConnected || dd.dataset.finalValue !== v) return;
+        const t = Math.min(1, (now - started) / 650);
+        const eased = 1 - Math.pow(1 - t, 3);
+        dd.textContent = t >= 1
+          ? v
+          : `${(target * eased).toFixed(decimals).replace('.', ',')}${suffix}`;
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
   }
   statsBox.appendChild(dl);
   const notesBox = card.querySelector<HTMLElement>('[data-summary-notes]')!;

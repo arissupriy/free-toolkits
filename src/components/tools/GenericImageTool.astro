@@ -13,13 +13,61 @@ import { WATERMARK_POSITIONS } from '../../lib/image-pipeline/preview';
 interface Props { config: Record<string, any>; slug?: string; title?: string }
 const { config, slug = '', title = '' } = Astro.props;
 const uid = 'img-' + Math.random().toString(36).slice(2, 9);
-const FLAGSHIPS = new Set(['image-compressor', 'image-filters', 'image-format-converter', 'png-compressor', 'batch-watermark']);
-const isFlagship = FLAGSHIPS.has(slug);
+// RETRO-7 (R-14): empat tool berjalan otomatis saat berkas dipilih —
+// tanpa tombol Proses; hasilnya panel visual, bukan dump <pre>.
+const AUTO_RUN = new Set(['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64']);
+const isAutoRun = AUTO_RUN.has(slug);
 // Field angka batch-watermark menjadi ThumbSlider (nilai opsi sama persis).
 const sliderOverride = (f: any) =>
   slug === 'batch-watermark' && f.name === 'opacity' ? { min: 0, max: 1, step: 0.05, unit: '' }
   : slug === 'batch-watermark' && f.name === 'size' ? { min: 1, max: 20, step: 0.5, unit: '%' }
   : null;
+// Sprint desain 2026-12-11: konsep presentasi per tool. Mekanisme bersama
+// tetap sama; panggung kosong, label pilihan, dan panel ekstra berbeda
+// mengikuti pekerjaan tool-nya (bukan template generik).
+const STAGE_COPY: Record<string, [string, string]> = {
+  'image-compressor': ['Lihat hematnya sebelum mengunduh', 'Pilih gambar, geser kualitas, lalu bandingkan sebelum/sesudah langsung di atas gambar.'],
+  'png-compressor': ['Palet menyusut, gambar tetap terbaca', 'Geser jumlah warna untuk melihat kuantisasi dan perkiraan ukuran secara hidup.'],
+  'image-format-converter': ['Bandingkan format sebelum memilih', 'Ukuran PNG, JPG, WebP, dan AVIF dihitung dari pratinjau yang sama.'],
+  'bulk-image-resizer': ['Target ukuran terlihat di atas gambar', 'Atur lebar/tinggi atau preset; kotak target dan dimensi batch diperbarui hidup.'],
+  'image-filters': ['Preset dari fotomu sendiri', 'Thumbnail preset memakai gambar yang kamu pilih; slider menggerakkan pratinjau real-time.'],
+  'batch-watermark': ['Watermark tepat di posisinya', 'Ketuk grid posisi, atur teks dan opasitas, lalu lihat hasilnya sebelum batch diproses.'],
+  'image-rotator': ['Putar dan balik dengan satu ketuk', 'Tombol ikon besar menggerakkan orientasi; dimensi baru terbaca sebelum diunduh.'],
+  'png-transparency-bg': ['Transparansi terlihat, bukan ditebak', 'Bandingkan papan catur dengan warna latar pilihan dan lihat porsi area transparan.'],
+  'image-splitter': ['Garis potong sebelum gambar dipotong', 'Baris dan kolom menggambar grid bernomor langsung di atas sumber.'],
+  'sprite-slicer': ['Sel sprite terpetakan sebelum diiris', 'Ukuran sel, jumlah sprite, dan sisa tepi yang tidak habis dibagi ditandai jelas.'],
+  'sprite-sheet-generator': ['Susun atlas seperti menyusun kartu', 'Urutkan sprite, atur padding, dan periksa peta posisi sebelum mengunduh.'],
+  'image-collage': ['Kolase tersusun saat kamu memilih', 'Layout, jarak, latar, dan urutan gambar membentuk komposisi hidup.'],
+  'favicon-generator': ['Ikon diuji di tab dan layar utama', 'Semua ukuran favicon dan mockup pemakaiannya tampil sebelum paket diunduh.'],
+  'png-to-ico': ['Tangga ukuran ICO yang sebenarnya', 'Pratinjau 16 sampai 256 piksel menunjukkan keterbacaan ikon di tiap ukuran.'],
+  'ico-to-png': ['Isi ICO dibongkar jadi galeri', 'Setiap layer ukuran tampil berlabel dan dapat diunduh sendiri.'],
+  'bmp-converter': ['Arah konversi tanpa salah baca', 'Dua kartu arah dan estimasi ukuran BMP yang jujur sebelum proses.'],
+  'color-palette-extractor': ['Warna dominan yang bisa langsung dipakai', 'Geser jumlah warna, ketuk swatch untuk menyalin HEX, lalu ekspor paletnya.'],
+  'ascii-art-generator': ['Foto menjadi karakter secara hidup', 'Lebar karakter dan invert menggerakkan panel ASCII; zoom dan salin dari panggung.'],
+  'exif-viewer': ['Metadata terbaca sebagai laporan', 'Kamera, eksposur, GPS, dan linimasa dikelompokkan sebagai kartu manusiawi.'],
+  'exif-stripper': ['Bukti bersih, bukan sekadar janji', 'Metadata yang dihapus dicoret satu per satu dan hasil akhir menunjukkan nol tersisa.'],
+  'dpi-inspector': ['Vonis cetak terbaca sekilas', 'DPI, dimensi, dan kecukupan untuk ukuran cetak umum tampil sebagai indikator.'],
+  'dpi-setter': ['DPI berubah, piksel tidak', 'Preset dan kalkulator kertas menunjukkan dampak metadata secara jujur.'],
+  'image-to-base64': ['Overhead Base64 terlihat', 'Panjang string, ekspansi +33%, dan cuplikan siap pakai dihitung hidup.'],
+  'base64-to-image': ['Tempel string, gambar muncul', 'Base64 valid langsung ter-decode; format dan dimensi terdeteksi sebagai chip.'],
+};
+const stageCopy = STAGE_COPY[slug] ?? ['Panggung pratinjau', 'Pilih berkas untuk melihat hasil hidup di sini.'];
+const OPTION_LABELS: Record<string, string> = {
+  'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/avif': 'AVIF',
+  horizontal: 'Horizontal', vertical: 'Vertikal', grid: 'Grid',
+  grayscale: 'Grayscale', sepia: 'Sepia', invert: 'Invert', '': 'Normal',
+  bmp: 'Ke BMP', png: 'Ke PNG',
+  '90': 'Putar 90°', '180': 'Putar 180°', '270': 'Putar 270°', '-90': 'Putar −90°',
+};
+const optionLabel = (value: string) => OPTION_LABELS[value] ?? value;
+const NUMBER_PRESETS: Record<string, number[]> = {
+  'bulk-image-resizer:width': [800, 1024, 1920],
+  'image-splitter:rows': [2, 3, 4], 'image-splitter:cols': [2, 3, 4],
+  'sprite-slicer:cellWidth': [32, 64, 128], 'sprite-slicer:cellHeight': [32, 64, 128],
+  'sprite-sheet-generator:padding': [0, 4, 8, 16],
+  'image-collage:gap': [0, 8, 16, 32],
+};
+const COLOR_PRESETS = ['#ffffff', '#000000', '#f5f5f7', '#2563eb', '#059669', '#f59e0b'];
 const FILTER_PRESETS = [
   { label: 'Normal', values: { brightness: 0, contrast: 0, saturation: 0, blur: 0, sharpen: 0, mode: '' } },
   { label: 'Vivid', values: { brightness: 5, contrast: 20, saturation: 45, blur: 0, sharpen: 0.5, mode: '' } },
@@ -29,124 +77,270 @@ const FILTER_PRESETS = [
 ];
 ---
 <section class="imgtool" data-config={JSON.stringify(config)} data-slug={slug} data-title={title}>
-  <FileQueue prefix={uid} accept={config.accept ?? 'image/*'} />
-  <div class="restored-chip" hidden></div>
-  {config.fields?.length > 0 && (
-    <fieldset class="fields">
-      <legend>Pengaturan</legend>
-      {config.fields.map((f: any) => {
-        const ov = sliderOverride(f);
-        if (slug === 'batch-watermark' && f.name === 'position') return (
-          <div class="field-block">
-            <span class="field-block-label">{f.label}</span>
-            <input type="hidden" name="position" value={f.def ?? 'bottom-right'} />
-            <div class="pos-grid" role="group" aria-label="Posisi watermark">
-              {WATERMARK_POSITIONS.map((p) => (
-                <button type="button" class="dsg-chip pos-chip" data-pos={p.value} aria-label={p.label} aria-pressed={String((f.def ?? 'bottom-right') === p.value)}>{p.label}</button>
-              ))}
+  <div class="img-workspace">
+    <div class="img-rail">
+      <div class="img-controls">
+        <FileQueue prefix={uid} accept={config.accept ?? 'image/*'} />
+        <div class="restored-chip" hidden></div>
+        {slug === 'base64-to-image' && (
+          <div class="tool-panel b64-paste-panel">
+            <div class="panel-head">
+              <h3>Tempel Base64</h3>
+              <button type="button" class="dsg-chip b64-clipboard">Tempel dari clipboard</button>
             </div>
+            <textarea class="b64-input" rows="7" spellcheck="false" placeholder="data:image/png;base64,iVBORw0KGgo… atau string Base64 mentah"></textarea>
+            <p class="b64-status" role="status">String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.</p>
           </div>
-        );
-        if (ov) return (
-          <div class="field-block">
-            <ThumbSlider label={f.label} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
+        )}
+        {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
+          <div class="tool-panel reorder-panel" hidden>
+            <div class="panel-head">
+              <h3>{slug === 'image-collage' ? 'Urutan kolase' : 'Urutan sprite'}</h3>
+              <span class="panel-hint">Seret atau pakai panah</span>
+            </div>
+            <ol class="reorder-list"></ol>
           </div>
-        );
-        if (isFlagship && f.type === 'range') return (
-          <div class="field-block">
-            <ThumbSlider label={f.label} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : ''} />
-          </div>
-        );
-        return (
-          <label class="field">
-            <span>{f.label}</span>
-            {f.type === 'select' ? (
-              <select name={f.name}>{(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{o === '' ? '(tanpa mode)' : o}</option>)}</select>
-            ) : f.type === 'checkbox' ? (
-              <span class="check-wrap"><input type="checkbox" name={f.name} checked={f.def === true} /></span>
-            ) : f.type === 'range' ? (
-              <span class="range-wrap"><input type="range" class="dsg-range" name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} /><output>{f.def}</output></span>
-            ) : f.type === 'color' ? (
-              <input type="color" name={f.name} value={f.def ?? '#ffffff'} />
-            ) : (
-              <input type={f.type === 'number' ? 'number' : 'text'} name={f.name} value={f.def ?? ''} min={f.min} max={f.max} step={f.step} />
+        )}
+        {config.fields?.length > 0 && (
+          <div class="fields" role="group" aria-labelledby={uid + '-settings'}>
+            <h3 class="fields-title" id={uid + '-settings'}>Pengaturan</h3>
+            {slug === 'image-filters' && (
+              <div class="field-block">
+                <div class="panel-head"><span class="field-block-label">Preset dari fotomu</span><span class="panel-hint">Ketuk untuk menerapkan</span></div>
+                <div class="filter-presets" role="group" aria-label="Preset filter">
+                  {FILTER_PRESETS.map((p) => (
+                    <button type="button" class="filter-preset" data-preset={JSON.stringify(p.values)} data-preset-label={p.label} aria-pressed={String(p.label === 'Normal')}>
+                      <span class="filter-thumb"><img alt="" hidden /></span>
+                      <span>{p.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <p class="field-note">Selama slider digerakkan pratinjau memakai aproksimasi CSS; hasil Wasm diterapkan saat slider dilepas. Sharpen hanya terlihat pada hasil Wasm.</p>
+              </div>
             )}
-          </label>
-        );
-      })}
-      {slug === 'image-filters' && (
-        <div class="field-block">
-          <span class="field-block-label">Preset</span>
-          <div class="preset-row" role="group" aria-label="Preset filter">
-            {FILTER_PRESETS.map((p) => (
-              <button type="button" class="dsg-chip" data-preset={JSON.stringify(p.values)}>{p.label}</button>
-            ))}
+            {config.fields.map((f: any) => {
+              const ov = sliderOverride(f);
+              if (slug === 'batch-watermark' && f.name === 'position') return (
+                <div class="field-block">
+                  <span class="field-block-label">{f.label}</span>
+                  <input type="hidden" name="position" value={f.def ?? 'bottom-right'} />
+                  <div class="pos-grid" role="group" aria-label="Posisi watermark">
+                    {WATERMARK_POSITIONS.map((p) => (
+                      <button type="button" class="dsg-chip pos-chip" data-pos={p.value} aria-label={p.label} aria-pressed={String((f.def ?? 'bottom-right') === p.value)}><span aria-hidden="true"></span>{p.label}</button>
+                    ))}
+                  </div>
+                </div>
+              );
+              if (ov) return (
+                <div class="field-block">
+                  <ThumbSlider label={f.label} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
+                </div>
+              );
+              if (slug === 'dpi-setter' && f.name === 'dpi') return (
+                <div class="field-block">
+                  <span class="field-block-label">{f.label}</span>
+                  <div class="preset-row" role="group" aria-label="Preset DPI">
+                    {[72, 150, 300, 600].map((d) => (
+                      <button type="button" class="dsg-chip" data-dpi-chip={d} aria-pressed={String(Number(f.def) === d)}>{d} DPI</button>
+                    ))}
+                  </div>
+                  <label class="field field-stack">
+                    <span>DPI kustom</span>
+                    <input type="number" name="dpi" min="1" max="10000" step="1" value={f.def} inputmode="numeric" />
+                  </label>
+                  <div class="dpi-paper-wrap" hidden>
+                    <div class="dpi-paper" aria-hidden="true"></div>
+                  </div>
+                  <p class="dpi-calc" role="status">Pilih gambar untuk melihat ukuran cetak pada DPI ini.</p>
+                  <p class="field-note">Hanya metadata DPI yang berubah; jumlah piksel gambar tetap sama.</p>
+                </div>
+              );
+              if (f.type === 'range') return (
+                <div class="field-block">
+                  <ThumbSlider label={f.label} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : ''} />
+                </div>
+              );
+              if (f.type === 'select') return (
+                <div class="field-block">
+                  <span class="field-block-label">{f.label}</span>
+                  <select class="choice-source" name={f.name} tabindex="-1" aria-hidden="true" hidden>
+                    {(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{optionLabel(o)}</option>)}
+                  </select>
+                  <div class:list={['choice-grid', slug === 'bmp-converter' && 'choice-cards', slug === 'image-collage' && f.name === 'layout' && 'layout-choices']} role="group" aria-label={f.label}>
+                    {(f.options ?? []).map((o: string) => (
+                      <button type="button" class="choice-chip" data-choice-for={f.name} data-choice-value={o} aria-pressed={String(String(f.def) === o)}>
+                        {slug === 'image-collage' && f.name === 'layout' && <span class:list={['layout-glyph', `layout-${o}`]} aria-hidden="true"><i></i><i></i><i></i><i></i></span>}
+                        {slug === 'bmp-converter' && <span class="direction-glyph" aria-hidden="true">{o === 'bmp' ? 'PNG/JPG → BMP' : 'BMP → PNG'}</span>}
+                        {slug === 'image-rotator' && f.name === 'angle' && <svg class="choice-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>}
+                        <span>{optionLabel(o)}</span>
+                        {slug === 'bmp-converter' && <small>{o === 'bmp' ? 'PNG/JPG menjadi BMP tanpa kompresi' : 'BMP menjadi PNG yang ringkas'}</small>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+              if (f.type === 'checkbox') return (
+                <label class="toggle-field">
+                  <span class="toggle-copy"><strong>{f.label}</strong><small>{f.def === true ? 'Aktif secara bawaan' : 'Ketuk untuk mengaktifkan'}</small></span>
+                  <span class="switch"><input type="checkbox" name={f.name} checked={f.def === true} /><i aria-hidden="true"></i></span>
+                </label>
+              );
+              if (f.type === 'number') return (
+                <div class="field-block">
+                  <label class="field-block-label" for={uid + '-' + f.name}>{f.label}</label>
+                  <div class="stepper">
+                    <button type="button" data-step-for={f.name} data-step-dir="-1" aria-label={`Kurangi ${f.label}`}>−</button>
+                    <input id={uid + '-' + f.name} type="number" name={f.name} value={f.def ?? ''} min={f.min} max={f.max} step={f.step ?? 1} inputmode="numeric" />
+                    <button type="button" data-step-for={f.name} data-step-dir="1" aria-label={`Tambah ${f.label}`}>+</button>
+                  </div>
+                  {NUMBER_PRESETS[`${slug}:${f.name}`] && (
+                    <div class="preset-row" role="group" aria-label={`Preset ${f.label}`}>
+                      {NUMBER_PRESETS[`${slug}:${f.name}`].map((v) => (
+                        <button type="button" class="dsg-chip" data-number-preset={f.name} data-number-value={v} aria-pressed={String(Number(f.def) === v)}>{v}{slug === 'bulk-image-resizer' ? ' px' : ''}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+              if (f.type === 'color') return (
+                <div class="field-block">
+                  <span class="field-block-label">{f.label}</span>
+                  <div class="color-field">
+                    <label class="color-well">
+                      <input type="color" name={f.name} value={f.def ?? '#ffffff'} aria-label={f.label} />
+                      <span data-color-value>{String(f.def ?? '#ffffff').toUpperCase()}</span>
+                    </label>
+                    <div class="color-presets" role="group" aria-label="Warna preset">
+                      {COLOR_PRESETS.map((c) => (
+                        <button type="button" class="color-preset" data-color-for={f.name} data-color-value={c} style={`--swatch:${c}`} aria-label={`Pakai warna ${c}`} aria-pressed={String(String(f.def).toLowerCase() === c)}></button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+              return (
+                <label class="field field-stack">
+                  <span>{f.label}</span>
+                  <input type="text" name={f.name} value={f.def ?? ''} />
+                </label>
+              );
+            })}
+            {slug === 'image-format-converter' && (
+              <div class="field-block format-chips-block" hidden>
+                <span class="field-block-label">Ukuran per format (pratinjau diperkecil)</span>
+                <div class="format-chips" role="group" aria-label="Ukuran per format"></div>
+              </div>
+            )}
+            {slug === 'bulk-image-resizer' && (
+              <p class="field-note">Isi lebar atau tinggi saja untuk menjaga rasio; isi keduanya untuk target persis. Kotak biru di panggung menunjukkan proporsi target.</p>
+            )}
+            {slug === 'bmp-converter' && (
+              <p class="field-note">BMP tidak terkompresi: berkasnya bisa jauh lebih besar daripada PNG/JPG. Estimasi tampil di panggung setelah gambar dipilih.</p>
+            )}
           </div>
-          <p class="field-note">Selama slider digerakkan pratinjau memakai aproksimasi CSS; hasil Wasm diterapkan saat slider dilepas. Sharpen hanya terlihat pada hasil Wasm.</p>
+        )}
+      </div>
+      <div class="actionbar">
+        <div class="actions">
+          {!isAutoRun && (
+            <button type="button" class="run">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              <span>Proses</span>
+            </button>
+          )}
+          <button type="button" class="zipall" hidden>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            <span>Unduh semua (.zip)</span>
+          </button>
         </div>
-      )}
-      {slug === 'image-format-converter' && (
-        <div class="field-block format-chips-block" hidden>
-          <span class="field-block-label">Ukuran per format (pratinjau diperkecil)</span>
-          <div class="preset-row format-chips" role="group" aria-label="Ukuran per format"></div>
-        </div>
-      )}
-    </fieldset>
-  )}
-  <div class="preview" hidden>
-    <div class="preview-head">
-      <span class="preview-title">Pratinjau hidup</span>
-      <span class="preview-readout" role="status"></span>
+        <ProgressCancel prefix={uid} label="Progres pemrosesan gambar" />
+        <p class="status" role="status"></p>
+      </div>
     </div>
-    <img class="preview-img" alt="Pratinjau hasil" hidden />
-    <pre class="preview-text" hidden></pre>
-    <div class="preview-meta"></div>
-    <p class="preview-note"></p>
+    <div class="img-stage">
+      <div class="stage-empty">
+        <div class="stage-empty-art" aria-hidden="true">
+          <span class="stage-frame"><i></i><i></i><i></i></span>
+          <span class="stage-orbit"></span>
+        </div>
+        <h3>{stageCopy[0]}</h3>
+        <p>{stageCopy[1]}</p>
+        <ol class="stage-steps">
+          <li><strong>1</strong><span>{slug === 'base64-to-image' ? 'Tempel atau pilih berkas' : 'Pilih gambar'}</span></li>
+          <li><strong>2</strong><span>Atur & lihat hidup</span></li>
+          <li><strong>3</strong><span>{isAutoRun ? 'Periksa & unduh' : 'Proses & unduh'}</span></li>
+        </ol>
+      </div>
+      <div class="preview" hidden>
+        <div class="preview-head">
+          <span class="preview-title">Pratinjau hidup</span>
+          <span class="preview-readout" role="status"></span>
+        </div>
+        <div class="preview-frame">
+          <img class="preview-img" alt="Pratinjau hasil" hidden />
+          <BeforeAfterSlider id={uid + '-ba'} />
+          <div class="preview-overlay" aria-hidden="true" hidden></div>
+        </div>
+        {slug === 'ascii-art-generator' && (
+          <div class="ascii-tools" role="group" aria-label="Kontrol pratinjau ASCII">
+            <button type="button" class="dsg-chip" data-ascii-zoom="-1" aria-label="Perkecil teks ASCII">A−</button>
+            <button type="button" class="dsg-chip" data-ascii-zoom="1" aria-label="Perbesar teks ASCII">A+</button>
+            <button type="button" class="dsg-chip ascii-copy">Salin teks ASCII</button>
+          </div>
+        )}
+        <pre class="preview-text" hidden></pre>
+        <div class="preview-insight" hidden></div>
+        <div class="preview-meta"></div>
+        <p class="preview-note"></p>
+      </div>
+      <div class="ba-placeholder" hidden></div>
+      <ResultSummary prefix={uid} title="Ringkasan hasil" />
+      <div class="meta"></div>
+      <div class="outputs"></div>
+    </div>
   </div>
-  <BeforeAfterSlider id={uid + '-ba'} />
-  <div class="ba-placeholder" hidden></div>
-  <div class="actions">
-    <button type="button" class="run">Proses</button>
-    <button type="button" class="zipall" hidden>Unduh Semua (.zip)</button>
-  </div>
-  <ProgressCancel prefix={uid} label="Progres pemrosesan gambar" />
-  <p class="status" role="status"></p>
-  <ResultSummary prefix={uid} title="Ringkasan hasil" />
-  <div class="meta"></div>
-  <div class="outputs"></div>
 </section>
 
 <style>
-  .imgtool { display: grid; gap: 1rem; }
-  .imgtool > * { min-width: 0; }
+  .imgtool { min-width: 0; }
+  .img-workspace { display: grid; gap: 1rem; align-items: start; min-width: 0; }
+  .img-rail, .img-controls, .img-stage { display: grid; gap: 1rem; min-width: 0; align-content: start; }
+  @media (min-width: 1024px) {
+    .img-workspace { grid-template-columns: minmax(340px, 430px) minmax(0, 1fr); gap: 1.25rem; }
+    .img-stage { position: sticky; top: 8.25rem; max-height: calc(100vh - 9rem); overflow-y: auto; overscroll-behavior: contain; padding-right: .15rem; scrollbar-width: thin; }
+  }
+  @media (max-width: 1023px) {
+    .img-rail { display: contents; }
+    .img-controls { order: 1; }
+    .img-stage { order: 2; }
+    .actionbar { order: 3; position: sticky; bottom: calc(4.75rem + env(safe-area-inset-bottom)); z-index: 25; }
+  }
   .fields { border: 1px solid var(--line); border-radius: 20px; background: var(--bg-surface); padding: 1.1rem 1.25rem; display: grid; gap: .65rem; }
-  .fields legend { font-weight: 600; padding: 0 .4rem; }
+  .fields-title { margin: 0; font-size: 1rem; font-weight: 750; letter-spacing: -.01em; line-height: 1.25; }
   .field { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .925rem; flex-wrap: wrap; min-height: 44px; }
   .field > span:first-child { min-width: 0; }
   .field select, .field input[type='number'], .field input[type='text'] { border: 1px solid var(--line); border-radius: 10px; padding: .4rem .65rem; background: var(--bg-surface); color: var(--ink); min-width: 0; max-width: 100%; min-height: 44px; }
   .field input[type='color'] { min-width: 44px; min-height: 44px; cursor: pointer; }
-  .check-wrap { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
-  .check-wrap input { width: 24px; height: 24px; accent-color: var(--btn); cursor: pointer; }
-  .range-wrap { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; flex: 1 1 180px; }
-  .range-wrap input[type='range'] { min-width: 0; flex: 1; }
   .field-block { display: grid; gap: .45rem; min-width: 0; }
   .field-block-label { font-size: 13px; font-weight: 600; color: var(--text-ink-2, var(--ink-2)); }
   .field-note { margin: 0; font-size: .8rem; color: var(--faint); }
   .pos-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
   .pos-chip { justify-content: center; padding: .45rem .35rem; font-size: 12.5px; text-align: center; }
   .preset-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .preset-row .dsg-chip { min-width: 56px; border-radius: 14px; justify-content: center; }
   .actions { display: flex; gap: .5rem; flex-wrap: wrap; }
   .actions button { border-radius: 999px; padding: .6rem 1.4rem; font-weight: 500; font-size: .95rem; cursor: pointer; border: 1px solid transparent; transition: background .2s; min-height: 44px; }
   .actions .run { min-height: 52px; flex: 1 1 160px; } .actions button:disabled { opacity: .45; cursor: default; }
   .run { background: var(--btn); color: #fff; } .run:hover:not(:disabled) { background: var(--btn-hover); }
   .zipall { background: var(--ink); color: #fff; }
   .status { color: var(--faint); min-height: 1.25rem; font-size: .925rem; margin: 0; }
+  .status:empty { display: none; }
   .preview { border: 1px solid var(--line); border-radius: 20px; background: var(--bg-surface); padding: .9rem; display: grid; gap: .6rem; }
   .preview[hidden] { display: none; }
   .preview-head { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; align-items: baseline; }
   .preview-title { font-weight: 600; font-size: .925rem; }
   .preview-readout { font-size: .85rem; color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 0; }
-  .preview-img { max-width: 100%; max-height: 480px; object-fit: contain; border-radius: 12px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; transition: filter .08s linear; }
+  .preview-img { display: block; width: auto; height: auto; max-width: 100%; max-height: min(68vh, 720px); object-fit: contain; border-radius: 18px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; transition: filter .08s linear, transform .35s cubic-bezier(.22,1,.36,1); }
   .preview-text { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .9rem; font-size: .8rem; max-height: 320px; overflow: auto; margin: 0; }
   .preview-note { margin: 0; font-size: .8rem; color: var(--faint); }
   .restored-chip, .ba-placeholder { border: 1px dashed var(--line); border-radius: 14px; padding: .7rem .9rem; font-size: .875rem; color: var(--ink-2); background: var(--bg-surface); }
@@ -158,13 +352,247 @@ const FILTER_PRESETS = [
   :global(.imgtool .fq-name) { max-width: 100%; }
   :global(.imgtool .outputs figure) { margin: 0; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 20px; padding: .9rem; display: grid; gap: .6rem; min-width: 0; }
   :global(.imgtool .outputs figcaption a) { color: var(--accent); font-weight: 500; font-size: .925rem; display: inline-flex; align-items: center; min-height: 44px; }
-  :global(.imgtool .outputs img) { max-width: 100%; border-radius: 12px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
+  :global(.imgtool .outputs img) { display: block; width: auto; height: auto; max-width: 100%; max-height: min(68vh, 720px); object-fit: contain; margin-inline: auto; border-radius: 16px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/16px 16px; }
   :global(.imgtool .outputs pre) { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .9rem; font-size: .8rem; max-height: 320px; overflow: auto; margin: 0; }
   :global(.imgtool .swatches) { display: flex; gap: .5rem; flex-wrap: wrap; }
   :global(.imgtool .swatch) { width: 64px; text-align: center; font-size: .7rem; }
   :global(.imgtool .swatch i) { display: block; height: 40px; border-radius: 10px; border: 1px solid var(--line); }
   :global(.imgtool .meta pre), :global(.imgtool .preview-meta pre) { white-space: pre-wrap; word-break: break-word; background: var(--bg-surface); border: 1px solid var(--line); border-radius: 12px; padding: .9rem; font-size: .8rem; overflow: auto; max-height: 300px; margin: 0; min-width: 0; }
   .preview > *, .meta, .preview-meta { min-width: 0; }
+
+  /* Sprint desain: chrome bersama + presentasi per tool. */
+  .tool-panel { border: 1px solid var(--line); border-radius: 20px; background: var(--bg-surface); padding: 1rem; display: grid; gap: .75rem; min-width: 0; }
+  .tool-panel[hidden] { display: none; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+  .panel-head h3 { margin: 0; font-size: .95rem; font-weight: 750; }
+  .panel-hint { font-size: 12px; color: var(--faint); }
+  .b64-input { width: 100%; box-sizing: border-box; min-height: 150px; resize: vertical; border: 1px solid var(--line); border-radius: 14px; padding: .8rem; background: var(--bg-elevated); color: var(--ink); font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; line-height: 1.5; }
+  .b64-status { margin: 0; font-size: .85rem; color: var(--ink-2); }
+  .b64-status[data-kind='error'] { color: var(--danger, #dc2626); font-weight: 600; }
+  .b64-status[data-kind='ok'] { color: var(--privacy, #059669); font-weight: 650; }
+  .reorder-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+  :global(.imgtool .reorder-item) { display: grid; grid-template-columns: 44px 52px minmax(0,1fr) 44px 44px; align-items: center; gap: .45rem; border: 1px solid var(--line); border-radius: 14px; padding: .4rem; background: var(--bg-elevated); min-width: 0; transition: transform .18s ease, border-color .18s ease, opacity .18s ease; }
+  :global(.imgtool .reorder-item.dragging) { opacity: .55; transform: scale(.985); border-color: var(--btn); }
+  :global(.imgtool .reorder-item img) { width: 52px; height: 44px; object-fit: cover; border-radius: 9px; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/10px 10px; }
+  :global(.imgtool .reorder-name) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; font-weight: 600; }
+  :global(.imgtool .reorder-btn) { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg-surface); color: var(--ink); cursor: pointer; display: grid; place-items: center; font-size: 1rem; }
+  :global(.imgtool .reorder-btn:disabled) { opacity: .35; cursor: default; }
+  :global(.imgtool .reorder-grip) { cursor: grab; touch-action: none; }
+  .choice-source[hidden] { display: none; }
+  .choice-grid { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .choice-chip { min-height: 48px; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border: 1px solid var(--line); border-radius: 14px; padding: .55rem .85rem; background: var(--bg-elevated); color: var(--ink); font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; transition: transform .16s ease, border-color .16s ease, background .16s ease, color .16s ease; }
+  .choice-chip:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--btn) 45%, var(--line)); }
+  .choice-chip[aria-pressed='true'] { background: var(--btn); border-color: var(--btn); color: #fff; box-shadow: 0 6px 18px color-mix(in srgb, var(--btn) 28%, transparent); }
+  .choice-cards { display: grid; grid-template-columns: 1fr 1fr; }
+  .choice-cards .choice-chip { min-height: 96px; flex-direction: column; align-items: flex-start; text-align: left; padding: .9rem; }
+  .choice-cards small { font-weight: 500; opacity: .78; line-height: 1.35; }
+  .direction-glyph { display: inline-flex; align-items: center; gap: .4rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 1.05rem; font-weight: 800; }
+  .layout-choices .choice-chip { flex-direction: column; min-height: 76px; }
+  .layout-glyph { display: grid; gap: 3px; width: 42px; height: 30px; }
+  .layout-glyph i { display: block; border-radius: 4px; background: currentColor; opacity: .72; }
+  .layout-horizontal { grid-template-columns: repeat(4, 1fr); }
+  .layout-vertical { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); }
+  .layout-grid { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .toggle-field { min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--line); border-radius: 16px; padding: .65rem .8rem; background: var(--bg-elevated); cursor: pointer; }
+  .toggle-copy { display: grid; gap: .1rem; min-width: 0; }
+  .toggle-copy strong { font-size: .9rem; }
+  .toggle-copy small { color: var(--faint); font-size: 12px; }
+  .switch { position: relative; flex: 0 0 auto; width: 56px; height: 44px; display: grid; place-items: center; }
+  .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .switch i { width: 52px; height: 32px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 18%, transparent); transition: background .18s ease; position: relative; pointer-events: none; }
+  .switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / .25); transition: transform .18s cubic-bezier(.22,1,.36,1); }
+  .toggle-field:has(input:checked) .switch i { background: var(--btn); }
+  .toggle-field:has(input:checked) .switch i::after { transform: translateX(20px); }
+  .toggle-field:has(input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+  .stepper { display: grid; grid-template-columns: 52px minmax(0,1fr) 52px; gap: .45rem; }
+  .stepper button { min-height: 52px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-elevated); color: var(--ink); font-size: 1.35rem; font-weight: 700; cursor: pointer; }
+  .stepper input, .field-stack input { width: 100%; box-sizing: border-box; min-height: 52px; border: 1px solid var(--line); border-radius: 14px; padding: .65rem .8rem; background: var(--bg-surface); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+  .field-stack { display: grid; gap: .45rem; align-items: stretch; }
+  .field-stack > span { font-size: 13px; font-weight: 650; color: var(--ink-2); }
+  .color-field { display: grid; gap: .6rem; }
+  .color-well { min-height: 56px; display: flex; align-items: center; gap: .75rem; border: 1px solid var(--line); border-radius: 16px; padding: .45rem .7rem; background: var(--bg-elevated); cursor: pointer; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 700; }
+  .color-well input { width: 52px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .color-presets { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .color-preset { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--line); background: var(--swatch); cursor: pointer; box-shadow: inset 0 0 0 3px var(--bg-surface); }
+  .color-preset[aria-pressed='true'] { border-color: var(--btn); outline: 3px solid color-mix(in srgb, var(--btn) 28%, transparent); }
+  .pos-chip { min-height: 52px; flex-direction: column; gap: .25rem; }
+  .pos-chip span { width: 18px; height: 12px; border: 1.5px solid currentColor; border-radius: 3px; position: relative; }
+  .pos-chip span::after { content: ''; position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; right: 1px; bottom: 1px; }
+  .filter-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .45rem; }
+  .filter-preset { min-height: 88px; min-width: 0; border: 1px solid var(--line); border-radius: 16px; padding: .45rem; background: var(--bg-elevated); color: var(--ink); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; display: grid; gap: .4rem; }
+  .filter-preset[aria-pressed='true'] { border-color: var(--btn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn) 24%, transparent); }
+  .filter-thumb { display: block; height: 46px; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, color-mix(in srgb, var(--btn) 35%, #fff), color-mix(in srgb, var(--privacy, #059669) 35%, #fff)); }
+  .filter-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .format-chips { display: grid; gap: .5rem; }
+  :global(.imgtool .format-chip) { min-height: 56px; width: 100%; display: grid; grid-template-columns: 64px minmax(0,1fr) auto; align-items: center; gap: .7rem; text-align: left; border: 1px solid var(--line); border-radius: 14px; padding: .55rem .75rem; background: var(--bg-elevated); color: var(--ink); font: inherit; cursor: pointer; }
+  :global(.imgtool .format-chip[aria-pressed='true']) { border-color: var(--btn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn) 22%, transparent); }
+  :global(.imgtool .format-chip:disabled) { opacity: .55; cursor: default; }
+  :global(.imgtool .format-bar) { height: 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+  :global(.imgtool .format-bar i) { display: block; height: 100%; border-radius: inherit; background: var(--btn); transition: width .35s cubic-bezier(.22,1,.36,1); }
+  .actionbar { display: grid; gap: .55rem; border: 1px solid var(--line); border-radius: 20px; background: color-mix(in srgb, var(--bg-surface) 94%, transparent); padding: .75rem; box-shadow: 0 12px 34px rgb(15 23 42 / .10); backdrop-filter: blur(14px) saturate(1.4); }
+  .actions button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+  .actions .run { min-height: 56px; font-size: 1rem; font-weight: 750; }
+  .actions .zipall { min-height: 52px; flex: 1 1 190px; background: var(--bg-elevated); color: var(--ink); border-color: var(--line); font-weight: 700; }
+  .stage-empty { border: 1.5px dashed color-mix(in srgb, var(--btn) 38%, var(--line)); border-radius: 24px; background: radial-gradient(circle at 85% 10%, color-mix(in srgb, var(--btn) 12%, transparent), transparent 34%), var(--bg-surface); padding: clamp(1.2rem, 4vw, 2.4rem); display: grid; justify-items: center; text-align: center; gap: .75rem; min-height: 420px; align-content: center; overflow: hidden; }
+  .stage-empty[hidden] { display: none; }
+  .stage-empty h3 { margin: .35rem 0 0; font-size: clamp(1.35rem, 3vw, 2rem); letter-spacing: -.03em; line-height: 1.12; max-width: 560px; }
+  .stage-empty p { margin: 0; color: var(--ink-2); max-width: 560px; line-height: 1.55; }
+  .stage-empty-art { position: relative; width: 150px; height: 112px; }
+  .stage-frame { position: absolute; inset: 12px 18px; border: 2px solid color-mix(in srgb, var(--btn) 55%, var(--line)); border-radius: 18px; background: linear-gradient(145deg, color-mix(in srgb, var(--btn) 14%, #fff), color-mix(in srgb, var(--privacy, #059669) 13%, #fff)); transform: rotate(-3deg); animation: stage-float 4.5s ease-in-out infinite; }
+  .stage-frame i { position: absolute; display: block; border-radius: 50%; background: var(--btn); }
+  .stage-frame i:nth-child(1) { width: 28px; height: 28px; left: 18px; top: 16px; opacity: .75; }
+  .stage-frame i:nth-child(2) { width: 74px; height: 38px; left: 14px; bottom: 12px; border-radius: 999px 999px 12px 12px; background: color-mix(in srgb, var(--privacy, #059669) 68%, #fff); }
+  .stage-frame i:nth-child(3) { width: 48px; height: 30px; right: 10px; bottom: 12px; border-radius: 999px 999px 12px 12px; background: color-mix(in srgb, var(--btn) 58%, #fff); }
+  .stage-orbit { position: absolute; inset: 0; border: 1.5px dashed color-mix(in srgb, var(--btn) 35%, transparent); border-radius: 50%; transform: rotate(-10deg); }
+  @keyframes stage-float { 0%,100% { transform: rotate(-3deg) translateY(0); } 50% { transform: rotate(-1deg) translateY(-6px); } }
+  .stage-steps { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem; margin: .65rem 0 0; padding: 0; }
+  .stage-steps li { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); background: var(--bg-elevated); border-radius: 999px; padding: .35rem .7rem .35rem .4rem; font-size: .85rem; font-weight: 650; }
+  .stage-steps strong { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--btn); color: #fff; }
+  .preview { border-radius: 24px; padding: clamp(.85rem, 2vw, 1.25rem); }
+  .preview-frame { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; min-width: 0; }
+  .preview-frame:has(.preview-text) { width: 100%; }
+  .imgtool[data-slug='favicon-generator'] .preview-img,
+  .imgtool[data-slug='png-to-ico'] .preview-img,
+  .imgtool[data-slug='ico-to-png'] .preview-img,
+  .imgtool[data-slug='color-palette-extractor'] .preview-img { max-height: min(42vh, 430px); }
+  @media (max-width: 1023px) {
+    .imgtool.has-result .actionbar { position: static; }
+  }
+  .preview-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 5; border-radius: 18px; overflow: hidden; }
+  .preview-overlay[hidden] { display: none; }
+  :global(.imgtool .overlay-grid) { position: absolute; inset: 0; display: grid; }
+  :global(.imgtool .overlay-cell) { border-right: 1.5px solid rgb(255 255 255 / .88); border-bottom: 1.5px solid rgb(255 255 255 / .88); box-shadow: inset 0 0 0 1px rgb(15 23 42 / .18); position: relative; min-width: 0; min-height: 0; }
+  :global(.imgtool .overlay-cell b) { position: absolute; top: .35rem; left: .35rem; min-width: 28px; height: 28px; padding: 0 .35rem; border-radius: 999px; display: grid; place-items: center; background: rgb(10 14 24 / .76); color: #fff; font-size: 12px; }
+  :global(.imgtool .overlay-remainder) { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgb(220 38 38 / .28) 0 8px, rgb(220 38 38 / .08) 8px 16px); border-left: 2px solid #dc2626; }
+  :global(.imgtool .overlay-remainder-y) { left: 0; right: 0; top: auto; border-left: 0; border-top: 2px solid #dc2626; }
+  :global(.imgtool .overlay-target) { position: absolute; inset: 7%; border: 3px solid var(--btn); border-radius: 14px; box-shadow: 0 0 0 999px rgb(10 14 24 / .28), inset 0 0 0 1px #fff; transition: inset .25s cubic-bezier(.22,1,.36,1); }
+  :global(.imgtool .overlay-target span) { position: absolute; bottom: .5rem; left: .5rem; background: var(--btn); color: #fff; border-radius: 999px; padding: .35rem .6rem; font-size: 12px; font-weight: 750; }
+  .preview-insight { display: grid; gap: .75rem; min-width: 0; }
+  .preview-insight[hidden] { display: none; }
+  :global(.imgtool .insight-card) { border: 1px solid var(--line); border-radius: 18px; background: var(--bg-elevated); padding: .9rem; display: grid; gap: .65rem; min-width: 0; animation: r7-in .35s ease both; }
+  :global(.imgtool .insight-title) { margin: 0; font-size: .92rem; font-weight: 750; }
+  :global(.imgtool .insight-note) { margin: 0; font-size: .85rem; color: var(--ink-2); line-height: 1.45; }
+  :global(.imgtool .insight-chips) { display: flex; flex-wrap: wrap; gap: .45rem; }
+  :global(.imgtool .insight-chip) { display: inline-flex; align-items: center; min-height: 36px; border: 1px solid var(--line); background: var(--bg-surface); border-radius: 999px; padding: .35rem .65rem; font-size: .82rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  :global(.imgtool .size-meter) { display: grid; gap: .45rem; }
+  :global(.imgtool .size-row) { display: grid; grid-template-columns: 112px minmax(0,1fr) auto; gap: .6rem; align-items: center; font-size: .85rem; font-variant-numeric: tabular-nums; }
+  :global(.imgtool .size-track) { height: 12px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+  :global(.imgtool .size-fill) { display: block; height: 100%; border-radius: inherit; background: var(--btn); transition: width .4s cubic-bezier(.22,1,.36,1); }
+  :global(.imgtool .size-fill.original) { background: color-mix(in srgb, var(--ink) 42%, transparent); }
+  :global(.imgtool .size-fill.good) { background: var(--privacy, #059669); }
+  :global(.imgtool .batch-dims) { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+  :global(.imgtool .batch-dims li) { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding: .35rem 0; font-size: .88rem; min-width: 0; }
+  :global(.imgtool .batch-dims span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(.imgtool .size-gallery) { display: flex; align-items: end; gap: .65rem; overflow-x: auto; padding: .25rem .1rem .5rem; scrollbar-width: thin; }
+  :global(.imgtool .size-tile) { flex: 0 0 auto; display: grid; justify-items: center; gap: .4rem; border: 1px solid var(--line); background: var(--bg-surface); border-radius: 14px; padding: .55rem; min-width: 72px; color: var(--ink); font: inherit; }
+  :global(.imgtool button.size-tile) { cursor: pointer; min-height: 88px; }
+  :global(.imgtool .size-tile img) { object-fit: contain; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/10px 10px; border-radius: 6px; }
+  :global(.imgtool .size-tile small) { font-weight: 700; color: var(--ink-2); }
+  :global(.imgtool .mockups) { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; }
+  :global(.imgtool .browser-mock) { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg-surface); }
+  :global(.imgtool .browser-tab) { display: flex; align-items: center; gap: .5rem; min-height: 48px; padding: .45rem .7rem; background: var(--bg-elevated); font-size: .88rem; font-weight: 650; }
+  :global(.imgtool .browser-tab img) { width: 20px; height: 20px; object-fit: contain; }
+  :global(.imgtool .browser-url) { padding: .55rem .7rem; font-size: .8rem; color: var(--faint); border-top: 1px solid var(--line); }
+  :global(.imgtool .phone-mock) { border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(160deg, color-mix(in srgb, var(--btn) 18%, var(--bg-surface)), var(--bg-surface)); padding: 1rem; display: grid; justify-items: center; gap: .45rem; text-align: center; }
+  :global(.imgtool .phone-mock img) { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; box-shadow: 0 8px 22px rgb(15 23 42 / .18); }
+  :global(.imgtool .code-snippet) { white-space: pre-wrap; word-break: break-word; background: var(--ink); color: #f5f5f7; border-radius: 12px; padding: .8rem; font-size: .78rem; line-height: 1.5; margin: 0; max-height: 180px; overflow: auto; }
+  :global(.imgtool .palette-actions), :global(.imgtool .insight-actions) { display: flex; flex-wrap: wrap; gap: .5rem; }
+  :global(.imgtool .meta-cards) { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 240px)); gap: .6rem; }
+  :global(.imgtool .meta-card) { border: 1px solid var(--line); border-radius: 16px; background: var(--bg-surface); padding: .75rem .85rem; min-width: 0; }
+  :global(.imgtool .meta-card dt) { margin: 0; font-size: 12px; font-weight: 650; color: var(--faint); }
+  :global(.imgtool .meta-card dd) { margin: .2rem 0 0; font-size: 1rem; font-weight: 720; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  :global(.imgtool .swatches) { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: .6rem; }
+  :global(.imgtool .swatch) { width: auto; min-height: 104px; border: 1px solid var(--line); border-radius: 16px; padding: .5rem; background: var(--bg-surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; display: grid; gap: .35rem; align-content: start; transition: transform .16s ease, box-shadow .16s ease; }
+  :global(.imgtool .swatch:hover), :global(.imgtool .swatch:focus-visible) { transform: translateY(-2px); box-shadow: 0 10px 24px rgb(15 23 42 / .13); }
+  :global(.imgtool .swatch i) { height: 48px; border-radius: 11px; }
+  :global(.imgtool .swatch strong) { font-family: var(--font-mono, ui-monospace, monospace); font-size: .9rem; }
+  :global(.imgtool .swatch small) { color: var(--faint); line-height: 1.35; }
+  :global(.imgtool .output-badge) { justify-self: start; display: inline-flex; align-items: center; min-height: 32px; border-radius: 999px; padding: .25rem .6rem; background: color-mix(in srgb, var(--btn) 12%, var(--bg-surface)); color: var(--btn); font-size: 12px; font-weight: 800; }
+  :global(.imgtool .output-stats) { display: flex; flex-wrap: wrap; gap: .45rem; }
+  :global(.imgtool .outputs.output-gallery) { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+  :global(.imgtool .outputs.output-gallery figure) { align-content: start; }
+  :global(.imgtool .outputs.output-gallery img) { width: 100%; height: 190px; max-height: 190px; object-fit: contain; }
+  :global(.imgtool .r7-dl) { width: 100%; box-sizing: border-box; gap: .65rem; text-align: left; }
+  :global(.imgtool .r7-dl svg) { flex: 0 0 auto; }
+  :global(.imgtool .r7-dl-copy) { display: grid; gap: .05rem; min-width: 0; flex: 1; }
+  :global(.imgtool .r7-dl-copy strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(.imgtool .r7-dl-copy small) { font-weight: 600; opacity: .82; }
+  :global(.imgtool .proof-banner) { display: flex; align-items: center; gap: .7rem; border: 1px solid color-mix(in srgb, var(--privacy, #059669) 45%, var(--line)); background: color-mix(in srgb, var(--privacy, #059669) 10%, var(--bg-surface)); border-radius: 16px; padding: .8rem .9rem; font-weight: 750; }
+  :global(.imgtool .proof-banner span) { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--privacy, #059669); color: #fff; flex: 0 0 auto; }
+  :global(.imgtool .dpi-verdict) { display: grid; gap: .65rem; }
+  :global(.imgtool .dpi-meter) { height: 16px; border-radius: 999px; background: linear-gradient(90deg, #dc2626 0 24%, #f59e0b 24% 50%, var(--privacy, #059669) 50% 100%); position: relative; }
+  :global(.imgtool .dpi-needle) { position: absolute; top: -5px; width: 4px; height: 26px; border-radius: 999px; background: var(--ink); box-shadow: 0 0 0 2px var(--bg-surface); transition: left .45s cubic-bezier(.22,1,.36,1); }
+  :global(.imgtool .print-table) { display: grid; gap: .35rem; }
+  :global(.imgtool .print-row) { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding: .4rem 0; font-size: .9rem; }
+  @media (max-width: 640px) {
+    .stage-empty { min-height: 340px; }
+    .choice-cards { grid-template-columns: 1fr; }
+    .choice-cards .choice-chip { min-height: 76px; }
+    :global(.imgtool .reorder-item) { grid-template-columns: 44px 44px minmax(0,1fr) 44px 44px; }
+    :global(.imgtool .reorder-item img) { width: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stage-frame, :global(.imgtool .insight-card) { animation: none; }
+    .choice-chip, .filter-preset, :global(.imgtool .swatch), :global(.imgtool .size-fill), :global(.imgtool .format-bar i) { transition: none; }
+  }
+  /* RETRO-7 */
+  .dpi-calc { margin: 0; font-size: .925rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .ascii-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .preview-text.ascii { white-space: pre; word-break: normal; line-height: 1.05; font-size: 8px; max-height: 420px; }
+  :global(.imgtool .r7-cards) { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .6rem; margin: 0; }
+  :global(.imgtool .r7-dpi .r7-cards) { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); }
+  :global(.imgtool .r7-card) { border: 1px solid var(--line); border-radius: 14px; padding: .65rem .8rem; background: var(--bg-surface); min-width: 0; }
+  :global(.imgtool .r7-card dt) { font-size: 12px; color: var(--faint); margin: 0; }
+  :global(.imgtool .r7-card dd) { margin: .15rem 0 0; font-weight: 600; font-size: 1.02rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  :global(.imgtool .r7-group) { display: grid; gap: .35rem; min-width: 0; }
+  :global(.imgtool .r7-group h4) { margin: .35rem 0 0; font-size: .9rem; }
+  :global(.imgtool .r7-rows) { margin: 0; display: grid; gap: .2rem; }
+  :global(.imgtool .r7-row) { display: flex; justify-content: space-between; gap: 1rem; font-size: .9rem; padding: .3rem 0; border-bottom: 1px solid var(--line); min-width: 0; }
+  :global(.imgtool .r7-row dt) { color: var(--ink-2); margin: 0; }
+  :global(.imgtool .r7-row dd) { margin: 0; font-weight: 550; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  :global(.imgtool .r7-removed) { text-decoration: line-through; opacity: .75; }
+  :global(.imgtool .r7-note) { margin: 0; font-size: .85rem; color: var(--faint); }
+  :global(.imgtool .r7-actions) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  :global(.imgtool .r7-thumb) { max-width: 160px; max-height: 120px; object-fit: contain; }
+  :global(.imgtool details.r7-raw) { min-width: 0; }
+  :global(.imgtool details.r7-raw summary) { cursor: pointer; font-weight: 550; font-size: .9rem; display: flex; align-items: center; min-height: 44px; }
+  /* Unduhan = aksi primer, bukan tautan teks polos. */
+  :global(.imgtool .r7-dl) { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: .65rem 1.5rem; border-radius: 999px; background: var(--btn); color: #fff !important; font-weight: 600; text-decoration: none; flex: 1 1 200px; }
+  :global(.imgtool .r7-dl:hover) { background: var(--btn-hover); }
+  /* Panel hasil masuk beranimasi halus; hormati reduced-motion. */
+  @keyframes r7-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  :global(.imgtool .outputs figure) { animation: r7-in .35s ease both; }
+  :global(.imgtool .r7-group) { animation: r7-in .4s ease both; }
+  :global(.imgtool .r7-group:nth-of-type(2)) { animation-delay: .06s; }
+  :global(.imgtool .r7-group:nth-of-type(3)) { animation-delay: .12s; }
+  :global(.imgtool .r7-group:nth-of-type(4)) { animation-delay: .18s; }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.imgtool .outputs figure), :global(.imgtool .r7-group) { animation: none; }
+    .preview-text.ascii { transition: none; }
+  }
+  .preview-text.ascii { transition: font-size .15s ease; }
+  /* EXIF: hero foto + kartu ringkas berdampingan di desktop. */
+  :global(.imgtool .r7-hero) { display: grid; gap: .8rem; }
+  :global(.imgtool .r7-hero img) { width: 100%; max-height: 320px; object-fit: cover; }
+  @media (min-width: 900px) {
+    :global(.imgtool .r7-hero) { grid-template-columns: minmax(240px, 1fr) 1.4fr; align-items: start; }
+    :global(.imgtool .r7-groups) { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1.6rem; align-items: start; }
+  }
+  /* Stripper: pasangan sebelum/sesudah berlabel. */
+  :global(.imgtool .r7-pair) { display: grid; grid-template-columns: 1fr auto 1fr; gap: .6rem; align-items: center; }
+  :global(.imgtool .r7-pair figure) { margin: 0; padding: 0; border: 0; background: none; display: grid; gap: .35rem; }
+  :global(.imgtool .r7-pair img) { width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+  :global(.imgtool .r7-pair figcaption) { font-size: 12.5px; font-weight: 600; color: var(--ink-2); text-align: center; }
+  :global(.imgtool .r7-arrow) { font-size: 1.4rem; color: var(--faint); }
+  /* DPI: proporsi kertas cetak. */
+  :global(.imgtool .r7-paper-wrap), .dpi-paper-wrap { display: grid; justify-items: center; gap: .4rem; padding: .8rem; border: 1px dashed var(--line); border-radius: 14px; }
+  :global(.imgtool .r7-paper), .dpi-paper { background: var(--bg-surface); border: 1.5px solid var(--btn); border-radius: 4px; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-2); transition: width .25s ease, height .25s ease; text-align: center; padding: .3rem; box-sizing: border-box; }
+  /* Base64: anatomi ukuran (asli vs overhead encoding). */
+  :global(.imgtool .r7-anatomy) { display: flex; height: 26px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  :global(.imgtool .r7-anatomy i) { display: block; height: 100%; transition: width .4s ease; }
+  :global(.imgtool .r7-anatomy .a-orig) { background: var(--btn); }
+  :global(.imgtool .r7-anatomy .a-over) { background: repeating-linear-gradient(45deg, var(--faint) 0 6px, transparent 6px 12px); }
+  :global(.imgtool .r7-legend) { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 12.5px; color: var(--ink-2); }
 </style>
 
 <script>
@@ -172,6 +600,10 @@ const FILTER_PRESETS = [
   import { previewSize, scaleOptionsForPreview, estimateFullBytes, cssFilterFor, PreviewScheduler, pickRestoreInput, restoreDecision } from '../../lib/image-pipeline/preview';
   import { FileQueueManager, ProgressController, renderSummary } from '../../lib/file-pipeline/ui-helpers';
   import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob, dismissJob, getByTool, markSeen, subscribe, type StoredOutput } from '../../lib/jobs/store';
+  import { groupExifFields, gpsPoint, gpsFromBytes, exifLabel, formatExifValue, printSizeCm, base64Stats, stripDiff } from '../../lib/image-pipeline/retro7';
+
+  // RETRO-7: auto-run tanpa tombol Proses (inspector + stripper + base64).
+  const AUTO_RUN_SLUGS = new Set(['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64']);
 
   const MAGIC: Record<string, number[][]> = {
     'image/jpeg': [[0xff, 0xd8, 0xff]],
@@ -205,7 +637,7 @@ const FILTER_PRESETS = [
     if (root.dataset.bound) return;
     root.dataset.bound = '1';
     const config = JSON.parse(root.dataset.config || '{}');
-    const runBtn = root.querySelector<HTMLButtonElement>('.run')!;
+    const runBtn = root.querySelector<HTMLButtonElement>('.run'); // null pada tool auto-run RETRO-7
     const zipBtn = root.querySelector<HTMLButtonElement>('.zipall')!;
     const statusEl = root.querySelector<HTMLElement>('.status')!;
     const outputsEl = root.querySelector<HTMLElement>('.outputs')!;
@@ -219,6 +651,13 @@ const FILTER_PRESETS = [
     const previewNote = root.querySelector<HTMLElement>('.preview-note')!;
     const restoredChip = root.querySelector<HTMLElement>('.restored-chip')!;
     const baPlaceholder = root.querySelector<HTMLElement>('.ba-placeholder')!;
+    const stageEmpty = root.querySelector<HTMLElement>('.stage-empty')!;
+    const insightEl = root.querySelector<HTMLElement>('.preview-insight')!;
+    const overlayEl = root.querySelector<HTMLElement>('.preview-overlay')!;
+    const reorderPanel = root.querySelector<HTMLElement>('.reorder-panel');
+    const reorderList = root.querySelector<HTMLElement>('.reorder-list');
+    const b64Input = root.querySelector<HTMLTextAreaElement>('.b64-input');
+    const b64Status = root.querySelector<HTMLElement>('.b64-status');
     const slug = root.dataset.slug || '';
     const toolTitle = root.dataset.title || config.tool || slug;
     const prefix = root.querySelector<HTMLElement>('[data-file-queue]')!.dataset.fileQueue!;
@@ -236,12 +675,182 @@ const FILTER_PRESETS = [
     let baBeforeUrl: string | null = null;
     let previewGen = 0;
     let previewCanvas: OffscreenCanvas | null = null;
+    // RETRO-7 state
+    const isAutoRun = AUTO_RUN_SLUGS.has(slug);
+    let autoTimer: ReturnType<typeof setTimeout> | null = null;
+    let autoPending = false;
+    let asciiText = '';
+    let asciiFontPx = 8;
+    let asciiUserZoom = false;
+    let dpiDims: { w: number; h: number } | null = null;
+    interface RunCtx { dims?: { w: number; h: number }; beforeFields?: Record<string, string> | null; thumbUrl?: string; dataUri?: boolean; gps?: { lat: number; lon: number; altitude?: string } | null }
+    let runCtx: RunCtx[] = [];
+    let currentCtx: RunCtx | undefined;
+    // Sprint desain: konteks presentasi per tool (bukan kontrak engine).
+    let sourceDims: { w: number; h: number } | null = null;
+    let fileDims = new Map<string, { w: number; h: number }>();
+    let alphaPct: number | null = null;
+    let transparencyMode: 'checker' | 'color' = 'checker';
+    let icoEntries: Array<{ size: number; bytes: number; png: boolean; url?: string }> = [];
+    let reorderUrls: string[] = [];
+
+    function updateStageEmpty() {
+      stageEmpty.hidden = !previewEl.hidden || outputsEl.children.length > 0 || !restoredChip.hidden || !baPlaceholder.hidden;
+    }
+    function syncChoiceChips() {
+      root.querySelectorAll<HTMLButtonElement>('[data-choice-for]').forEach((btn) => {
+        const source = root.querySelector<HTMLInputElement | HTMLSelectElement>(`.fields [name="${btn.dataset.choiceFor}"]`);
+        btn.setAttribute('aria-pressed', String(source?.value === btn.dataset.choiceValue));
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-number-preset]').forEach((btn) => {
+        const source = root.querySelector<HTMLInputElement>(`.fields [name="${btn.dataset.numberPreset}"]`);
+        btn.setAttribute('aria-pressed', String(Number(source?.value) === Number(btn.dataset.numberValue)));
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-color-for]').forEach((btn) => {
+        const source = root.querySelector<HTMLInputElement>(`.fields [name="${btn.dataset.colorFor}"]`);
+        btn.setAttribute('aria-pressed', String(source?.value.toLowerCase() === btn.dataset.colorValue?.toLowerCase()));
+      });
+      root.querySelectorAll<HTMLInputElement>('.fields input[type="color"]').forEach((input) => {
+        const label = input.closest('.color-well')?.querySelector('[data-color-value]');
+        if (label) label.textContent = input.value.toUpperCase();
+      });
+    }
+    function insightCard(title: string): HTMLElement {
+      const card = el('section', 'insight-card');
+      card.append(el('h4', 'insight-title', title));
+      return card;
+    }
+    function chipRow(values: string[]): HTMLElement {
+      const row = el('div', 'insight-chips');
+      values.forEach((v) => row.append(el('span', 'insight-chip', v)));
+      return row;
+    }
+    function sizeMeter(original: number, result: number, resultLabel = 'Hasil'): HTMLElement {
+      const wrap = el('div', 'size-meter');
+      const max = Math.max(original, result, 1);
+      const row = (label: string, bytes: number, cls: string) => {
+        const r = el('div', 'size-row');
+        const track = el('span', 'size-track');
+        const fill = el('i', `size-fill ${cls}`);
+        fill.style.width = `${Math.max(2, (bytes / max) * 100)}%`;
+        track.append(fill);
+        r.append(el('span', '', label), track, el('strong', '', kb(bytes)));
+        return r;
+      };
+      wrap.append(row('Asli', original, 'original'), row(resultLabel, result, result <= original ? 'good' : ''));
+      if (original > 0) {
+        const pct = Math.round((1 - result / original) * 100);
+        wrap.append(el('p', 'insight-note', pct >= 0 ? `Perkiraan hemat ${pct}% dari ukuran asli.` : `Hasil ${Math.abs(pct)}% lebih besar dari asli — format/kualitas ini memang lebih berat.`));
+      }
+      return wrap;
+    }
+    function clearInsight() {
+      insightEl.replaceChildren();
+      insightEl.hidden = true;
+      overlayEl.replaceChildren();
+      overlayEl.hidden = true;
+    }
+    function showInsight(...nodes: HTMLElement[]) {
+      insightEl.replaceChildren(...nodes);
+      insightEl.hidden = nodes.length === 0;
+    }
+    async function captureFileDims(list: File[]) {
+      const entries = await Promise.all(list.map(async (f) => {
+        if (!f.type.startsWith('image/')) return null;
+        const bmp = await createImageBitmap(f).catch(() => null);
+        if (!bmp) return null;
+        const dims = { w: bmp.width, h: bmp.height };
+        bmp.close();
+        return [f.name + ':' + f.size, dims] as const;
+      }));
+      fileDims = new Map(entries.filter(Boolean) as Array<readonly [string, { w: number; h: number }]>);
+      sourceDims = list[0] ? fileDims.get(list[0].name + ':' + list[0].size) ?? null : null;
+      if (slug === 'bulk-image-resizer' || slug === 'bmp-converter') renderToolInsight();
+      updateOverlay();
+    }
+    function targetDims(opts: Record<string, unknown>): { w: number; h: number } | null {
+      if (!sourceDims) return null;
+      const width = Number(opts.width) || 0;
+      const height = Number(opts.height) || 0;
+      if (width > 0 && height > 0) return { w: width, h: height };
+      if (width > 0) return { w: width, h: Math.max(1, Math.round(sourceDims.h * width / sourceDims.w)) };
+      if (height > 0) return { w: Math.max(1, Math.round(sourceDims.w * height / sourceDims.h)), h: height };
+      return { ...sourceDims };
+    }
+    function updateOverlay() {
+      overlayEl.replaceChildren();
+      overlayEl.hidden = true;
+      if (!files.length || (previewImg.hidden && (!ba || ba.hidden))) return;
+      const opts = readOptions();
+      if (slug === 'image-splitter') {
+        const rows = Math.min(12, Math.max(1, Number(opts.rows) || 1));
+        const cols = Math.min(12, Math.max(1, Number(opts.cols) || 1));
+        const grid = el('div', 'overlay-grid');
+        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        for (let i = 0; i < rows * cols; i++) {
+          const cell = el('span', 'overlay-cell');
+          const badge = el('b', '', String(i + 1));
+          if (rows * cols > 72) { badge.style.minWidth = '20px'; badge.style.height = '20px'; badge.style.fontSize = '9px'; }
+          else if (rows * cols > 36) { badge.style.minWidth = '24px'; badge.style.height = '24px'; badge.style.fontSize = '10px'; }
+          cell.append(badge);
+          grid.append(cell);
+        }
+        overlayEl.append(grid);
+        overlayEl.hidden = false;
+      } else if (slug === 'sprite-slicer' && sourceDims) {
+        const cw = Math.max(1, Number(opts.cellWidth) || 64);
+        const ch = Math.max(1, Number(opts.cellHeight) || 64);
+        const cols = Math.min(24, Math.max(1, Math.floor(sourceDims.w / cw)));
+        const rows = Math.min(24, Math.max(1, Math.floor(sourceDims.h / ch)));
+        const grid = el('div', 'overlay-grid');
+        grid.style.width = `${(cols * cw / sourceDims.w) * 100}%`;
+        grid.style.height = `${(rows * ch / sourceDims.h) * 100}%`;
+        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+        for (let i = 0; i < rows * cols; i++) {
+          const cell = el('span', 'overlay-cell');
+          if (i < 999) {
+            const badge = el('b', '', String(i + 1));
+            if (rows * cols > 72) { badge.style.minWidth = '20px'; badge.style.height = '20px'; badge.style.fontSize = '9px'; badge.style.top = '.15rem'; badge.style.left = '.15rem'; }
+            else if (rows * cols > 36) { badge.style.minWidth = '24px'; badge.style.height = '24px'; badge.style.fontSize = '10px'; }
+            cell.append(badge);
+          }
+          grid.append(cell);
+        }
+        overlayEl.append(grid);
+        const remX = sourceDims.w % cw;
+        const remY = sourceDims.h % ch;
+        if (remX) {
+          const rem = el('span', 'overlay-remainder');
+          rem.style.left = `${((sourceDims.w - remX) / sourceDims.w) * 100}%`;
+          rem.style.width = `${(remX / sourceDims.w) * 100}%`;
+          overlayEl.append(rem);
+        }
+        if (remY) {
+          const rem = el('span', 'overlay-remainder overlay-remainder-y');
+          rem.style.height = `${(remY / sourceDims.h) * 100}%`;
+          overlayEl.append(rem);
+        }
+        overlayEl.hidden = false;
+      } else if (slug === 'bulk-image-resizer') {
+        const target = targetDims(opts);
+        if (!target || !sourceDims) return;
+        const box = el('div', 'overlay-target');
+        const scale = Math.min(1, target.w / sourceDims.w, target.h / sourceDims.h);
+        const insetX = Math.max(4, (1 - Math.min(1, (target.w / sourceDims.w) / Math.max(scale, .01))) * 50);
+        const insetY = Math.max(4, (1 - Math.min(1, (target.h / sourceDims.h) / Math.max(scale, .01))) * 50);
+        box.style.inset = `${insetY}% ${insetX}%`;
+        box.append(el('span', '', `${target.w} × ${target.h} px`));
+        overlayEl.append(box);
+        overlayEl.hidden = false;
+      }
+    }
 
     // BA slider: ikat sekali; setupBA hanya mengganti sumber + caption.
     if (ba) {
       const slider = ba.querySelector<HTMLInputElement>('input[type=range]')!;
-      const wrap = ba.querySelector<HTMLElement>('.ba-after-wrap')!;
-      slider.addEventListener('input', () => { wrap.style.width = slider.value + '%'; });
+      slider.addEventListener('input', () => { ba.style.setProperty('--ba-pos', slider.value + '%'); });
     }
     function setupBA(before: File | { name: string; size: number; blob: Blob }, afterUrl: string, caption: string) {
       if (!ba) return;
@@ -253,7 +862,9 @@ const FILTER_PRESETS = [
       beforeImg.src = baBeforeUrl;
       afterImg.style.filter = '';
       afterImg.src = afterUrl;
-      afterImg.onload = () => { afterImg.style.width = beforeImg.clientWidth + 'px'; };
+      ba.style.setProperty('--ba-pos', '50%');
+      const slider = ba.querySelector<HTMLInputElement>('input[type=range]');
+      if (slider) slider.value = '50';
       captionEl.textContent = caption;
       ba.hidden = false;
       baPlaceholder.hidden = true;
@@ -271,28 +882,67 @@ const FILTER_PRESETS = [
       return opts;
     }
 
-    function renderMeta(el: HTMLElement, meta: any) {
-      el.replaceChildren();
-      if (!meta) return;
+    function renderMeta(target: HTMLElement, meta: any) {
+      target.replaceChildren();
+      if (!meta || typeof meta !== 'object') return;
       if (Array.isArray(meta.colors)) {
         const box = document.createElement('div');
         box.className = 'swatches';
         for (const c of meta.colors) {
-          const s = document.createElement('span');
-          s.className = 'swatch';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'swatch';
+          btn.setAttribute('aria-label', `Salin warna ${c.hex}`);
           const i = document.createElement('i');
           i.style.background = c.hex;
-          s.append(i, document.createTextNode(c.hex), document.createElement('br'), document.createTextNode(`${(c.share * 100).toFixed(0)}%`));
-          box.append(s);
+          const rgb = Array.isArray(c.rgb) ? `RGB ${c.rgb.join(', ')}` : String(c.rgb ?? '');
+          btn.append(i, el('strong', '', String(c.hex).toUpperCase()), el('small', '', `${rgb} · ${(Number(c.share || 0) * 100).toFixed(0)}% area · ketuk untuk salin`));
+          btn.addEventListener('click', () => void copyText(String(c.hex).toUpperCase(), btn as unknown as HTMLButtonElement));
+          box.append(btn);
         }
-        el.append(box);
-      } else {
-        const pre = document.createElement('pre');
-        pre.textContent = JSON.stringify(meta, null, 2);
-        el.append(pre);
+        target.append(box);
+        const actions = el('div', 'palette-actions');
+        const css = meta.colors.map((c: any, i: number) => `  --warna-${i + 1}: ${String(c.hex).toUpperCase()};`).join('\n');
+        actions.append(
+          copyBtn('Salin CSS variables', () => `:root {\n${css}\n}`),
+          copyBtn('Salin JSON palet', () => JSON.stringify(meta.colors, null, 2)),
+        );
+        target.append(actions);
+        return;
       }
+      const labels: Record<string, string> = {
+        width: 'Lebar', height: 'Tinggi', originalWidth: 'Lebar asli', originalHeight: 'Tinggi asli',
+        colors: 'Jumlah warna', originalBytes: 'Ukuran asli', outputBytes: 'Ukuran hasil',
+        files: 'Berkas dalam paket', bytes: 'Ukuran', layers: 'Layer ukuran', names: 'Nama layer',
+        dpi: 'DPI terpasang', format: 'Format', cols: 'Kolom karakter', rows: 'Baris karakter',
+        mime: 'Tipe gambar', base64Length: 'Panjang Base64', removed: 'Segmen dihapus',
+        cleanBytes: 'Ukuran bersih', hasDensity: 'Info densitas', xDpi: 'DPI horizontal', yDpi: 'DPI vertikal',
+      };
+      const formatValue = (key: string, value: any): string => {
+        if (Array.isArray(value)) return value.map((v) => typeof v === 'object' ? Object.entries(v).map(([k, v2]) => `${labels[k] ?? k}: ${v2}`).join(', ') : String(v)).join(' · ');
+        if (value && typeof value === 'object') return Object.entries(value).map(([k, v]) => `${labels[k] ?? k}: ${formatValue(k, v)}`).join(' · ');
+        if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+        if (/bytes/i.test(key) && typeof value === 'number') return kb(value);
+        if ((key === 'width' || key === 'height' || key.endsWith('Width') || key.endsWith('Height')) && typeof value === 'number') return `${value.toLocaleString('id-ID')} px`;
+        if (typeof value === 'number') return value.toLocaleString('id-ID');
+        return String(value);
+      };
+      const entries = Object.entries(meta).filter(([, v]) => v !== null && v !== undefined && v !== '');
+      if (!entries.length) return;
+      const dl = el('dl', 'meta-cards');
+      if (typeof meta.width === 'number' && typeof meta.height === 'number') {
+        const card = el('div', 'meta-card');
+        card.append(el('dt', '', 'Dimensi'), el('dd', '', `${meta.width.toLocaleString('id-ID')} × ${meta.height.toLocaleString('id-ID')} px`));
+        dl.append(card);
+      }
+      for (const [key, value] of entries) {
+        if (key === 'width' || key === 'height') continue;
+        const card = el('div', 'meta-card');
+        card.append(el('dt', '', labels[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2')), el('dd', '', formatValue(key, value)));
+        dl.append(card);
+      }
+      target.append(dl);
     }
-
     async function normalizeOutput(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }) {
       if (out.mimeType !== 'application/x-rgba') return out;
       const wpx = out.meta?.width, hpx = out.meta?.height;
@@ -398,11 +1048,323 @@ const FILTER_PRESETS = [
       }
     }
 
+
+    function sizeGallery(sizes: number[], title: string, downloadable = false): HTMLElement {
+      const card = insightCard(title);
+      const gallery = el('div', 'size-gallery');
+      for (const size of sizes) {
+        const tile = document.createElement(downloadable && thumbUrl ? 'a' : 'div') as HTMLElement;
+        tile.className = 'size-tile';
+        if (downloadable && thumbUrl) {
+          (tile as HTMLAnchorElement).href = thumbUrl;
+          (tile as HTMLAnchorElement).download = `icon-${size}.png`;
+          tile.setAttribute('aria-label', `Unduh pratinjau ikon ${size} piksel`);
+        }
+        if (thumbUrl) {
+          const img = document.createElement('img');
+          img.src = thumbUrl;
+          img.alt = '';
+          const shown = Math.min(96, Math.max(16, size));
+          img.style.width = shown + 'px';
+          img.style.height = shown + 'px';
+          tile.append(img);
+        }
+        tile.append(el('small', '', `${size} × ${size}`));
+        gallery.append(tile);
+      }
+      card.append(gallery);
+      return card;
+    }
+    async function appendSampledPalette(card: HTMLElement) {
+      if (!previewUrl) return;
+      const img = new Image();
+      img.src = previewUrl;
+      await img.decode().catch(() => undefined);
+      if (!img.naturalWidth) return;
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 96 / img.naturalWidth);
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const buckets = new Map<string, number>();
+      for (let i = 0; i < data.length; i += 16) {
+        if (data[i + 3] < 24) continue;
+        const hex = '#' + [data[i], data[i + 1], data[i + 2]].map((v) => Math.round(v / 17) * 17).map((v) => v.toString(16).padStart(2, '0')).join('');
+        buckets.set(hex, (buckets.get(hex) ?? 0) + 1);
+      }
+      const top = [...buckets.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+      if (!top.length || !card.isConnected) return;
+      const strip = el('div', 'insight-chips');
+      top.forEach(([hex]) => {
+        const chip = el('span', 'insight-chip');
+        const dot = el('i', '');
+        dot.style.cssText = `display:inline-block;width:18px;height:18px;border-radius:50%;background:${hex};border:1px solid var(--line);margin-right:.4rem`;
+        chip.append(dot, document.createTextNode(hex.toUpperCase()));
+        strip.append(chip);
+      });
+      card.append(el('p', 'insight-note', 'Contoh warna dominan pada pratinjau terkuantisasi:'), strip);
+    }
+    function renderToolInsight(out?: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, blob?: Blob, factor = 1) {
+      if (!files.length) { clearInsight(); return; }
+      const opts = readOptions();
+      const cards: HTMLElement[] = [];
+      const sourceChips = [
+        files.length > 1 ? `${files.length} berkas` : files[0].name,
+        kb(files.reduce((a, f) => a + f.size, 0)),
+        ...(sourceDims ? [`${sourceDims.w} × ${sourceDims.h} px`] : []),
+      ];
+      if (slug === 'image-compressor' && blob) {
+        const card = insightCard('Ukuran sebelum → sesudah');
+        card.append(sizeMeter(files[0].size, estimateFullBytes(blob.size, factor), 'Perkiraan hasil'));
+        card.append(chipRow([`Kualitas ${opts.quality}%`, String(opts.format).replace('image/', '').toUpperCase(), 'Geser handle di gambar untuk membandingkan']));
+        cards.push(card);
+      } else if (slug === 'png-compressor' && blob) {
+        const card = insightCard('Kuantisasi warna PNG');
+        card.append(sizeMeter(files[0].size, estimateFullBytes(blob.size, factor), 'Perkiraan hasil'));
+        card.append(chipRow([`Maks ${opts.colors} warna`, 'Palet lebih kecil = berkas lebih ringan']));
+        cards.push(card);
+        void appendSampledPalette(card);
+      } else if (slug === 'image-format-converter' && blob) {
+        const card = insightCard('Format terpilih');
+        card.append(sizeMeter(files[0].size, estimateFullBytes(blob.size, factor), String(opts.format).replace('image/', '').toUpperCase()));
+        card.append(el('p', 'insight-note', 'Bandingkan semua format pada kartu ukuran di panel pengaturan; ketuk format untuk menerapkannya.'));
+        cards.push(card);
+      } else if (slug === 'bulk-image-resizer') {
+        const target = targetDims(opts);
+        const card = insightCard('Target resize batch');
+        if (target) card.append(chipRow([`Target ${target.w} × ${target.h} px`, Number(opts.width) && Number(opts.height) ? 'Rasio persis' : 'Rasio asli dijaga']));
+        const list = el('ul', 'batch-dims');
+        files.forEach((f) => {
+          const dims = fileDims.get(f.name + ':' + f.size);
+          const li = el('li', '');
+          li.append(el('span', '', f.name), el('strong', '', dims && target ? `${dims.w}×${dims.h} → ${target.w}×${target.h}` : 'menghitung…'));
+          list.append(li);
+        });
+        card.append(list);
+        cards.push(card);
+      } else if (slug === 'image-filters') {
+        const card = insightCard('Kontrol filter aktif');
+        card.append(chipRow([
+          `Brightness ${opts.brightness}`, `Contrast ${opts.contrast}`, `Saturation ${opts.saturation}`,
+          `Blur ${opts.blur}`, `Sharpen ${opts.sharpen}`, opts.mode ? String(opts.mode) : 'Mode normal',
+        ]));
+        const reset = copyBtn('Reset semua filter', () => '');
+        reset.textContent = 'Reset semua filter';
+        reset.onclick = () => root.querySelector<HTMLButtonElement>('[data-preset-label="Normal"]')?.click();
+        const actions = el('div', 'insight-actions'); actions.append(reset); card.append(actions);
+        cards.push(card);
+      } else if (slug === 'batch-watermark') {
+        const card = insightCard('Watermark batch');
+        card.append(chipRow([
+          `${files.length} gambar`, `Posisi ${String(opts.position).replace('-', ' ')}`,
+          `Opasitas ${Math.round(Number(opts.opacity || 0) * 100)}%`, `Ukuran ${opts.size}% lebar`,
+          opts.tile ? 'Mode ubin aktif' : 'Satu watermark per gambar',
+        ]));
+        card.append(el('p', 'insight-note', 'Pratinjau menampilkan berkas pertama; pengaturan yang sama diterapkan ke seluruh batch saat Proses.'));
+        cards.push(card);
+      } else if (slug === 'image-rotator') {
+        const card = insightCard('Orientasi baru');
+        const angle = Math.abs(Number(opts.angle) || 0);
+        const dims = sourceDims ? (angle === 90 || angle === 270 ? `${sourceDims.h} × ${sourceDims.w} px` : `${sourceDims.w} × ${sourceDims.h} px`) : 'menghitung dimensi…';
+        card.append(chipRow([`Putar ${opts.angle}°`, opts.flipH ? 'Balik horizontal' : 'Tanpa balik horizontal', opts.flipV ? 'Balik vertikal' : 'Tanpa balik vertikal', `Hasil ${dims}`]));
+        cards.push(card);
+      } else if (slug === 'png-transparency-bg') {
+        if (previewCanvas && alphaPct === null) {
+          const ctx = previewCanvas.getContext('2d');
+          if (ctx) {
+            const data = ctx.getImageData(0, 0, previewCanvas.width, previewCanvas.height).data;
+            let transparent = 0;
+            for (let i = 3; i < data.length; i += 4) if (data[i] < 250) transparent++;
+            alphaPct = Math.round((transparent / (data.length / 4)) * 1000) / 10;
+          }
+        }
+        const card = insightCard('Area transparan & latar');
+        card.append(chipRow([
+          alphaPct === null ? 'Menghitung area transparan…' : `${alphaPct}% piksel transparan`,
+          `Latar ${String(opts.background).toUpperCase()}`,
+        ]));
+        const actions = el('div', 'insight-actions');
+        const checkerBtn = document.createElement('button');
+        checkerBtn.type = 'button'; checkerBtn.className = 'dsg-chip'; checkerBtn.textContent = 'Lihat papan catur';
+        checkerBtn.setAttribute('aria-pressed', String(transparencyMode === 'checker'));
+        const colorBtn = document.createElement('button');
+        colorBtn.type = 'button'; colorBtn.className = 'dsg-chip'; colorBtn.textContent = 'Lihat warna latar';
+        colorBtn.setAttribute('aria-pressed', String(transparencyMode === 'color'));
+        checkerBtn.onclick = () => { transparencyMode = 'checker'; previewImg.style.background = ''; ba?.querySelector<HTMLElement>('.ba-after')?.style.setProperty('background', ''); renderToolInsight(out, blob, factor); };
+        colorBtn.onclick = () => { transparencyMode = 'color'; previewImg.style.background = String(opts.background); ba?.querySelector<HTMLElement>('.ba-after')?.style.setProperty('background', String(opts.background)); renderToolInsight(out, blob, factor); };
+        actions.append(checkerBtn, colorBtn);
+        card.append(actions);
+        cards.push(card);
+      } else if (slug === 'image-splitter') {
+        const rows = Math.max(1, Number(opts.rows) || 1);
+        const cols = Math.max(1, Number(opts.cols) || 1);
+        const card = insightCard('Peta potongan');
+        card.append(chipRow([
+          `${rows} baris × ${cols} kolom`, `${rows * cols} tile`,
+          ...(sourceDims ? [`Tile ±${Math.floor(sourceDims.w / cols)} × ${Math.floor(sourceDims.h / rows)} px`] : []),
+        ]));
+        card.append(el('p', 'insight-note', 'Nomor pada grid adalah urutan tile hasil; unduh satu per satu atau semuanya sebagai ZIP.'));
+        cards.push(card);
+      } else if (slug === 'sprite-slicer') {
+        const cw = Math.max(1, Number(opts.cellWidth) || 64);
+        const ch = Math.max(1, Number(opts.cellHeight) || 64);
+        const cols = sourceDims ? Math.floor(sourceDims.w / cw) : 0;
+        const rows = sourceDims ? Math.floor(sourceDims.h / ch) : 0;
+        const card = insightCard('Peta sprite');
+        card.append(chipRow([
+          `Sel ${cw} × ${ch} px`, `${cols * rows} sprite utuh`,
+          ...(sourceDims ? [`Sisa tepi ${sourceDims.w % cw} px horizontal`, `Sisa tepi ${sourceDims.h % ch} px vertikal`] : []),
+        ]));
+        if (sourceDims && (sourceDims.w % cw || sourceDims.h % ch)) {
+          card.append(el('p', 'insight-note', 'Area bergaris merah adalah sisa yang tidak habis dibagi ukuran sel dan tidak menjadi sprite utuh.'));
+        }
+        cards.push(card);
+      } else if (slug === 'sprite-sheet-generator') {
+        const card = insightCard('Atlas sprite');
+        card.append(chipRow([
+          `${files.length} sprite`, `Padding ${opts.padding} px`,
+          ...(out?.meta?.width ? [`Sheet ${out.meta.width} × ${out.meta.height} px`] : []),
+          'atlas.json berisi peta posisi',
+        ]));
+        card.append(el('p', 'insight-note', 'Urutkan sprite di panel kiri; sheet dan peta posisi diperbarui mengikuti urutan itu.'));
+        cards.push(card);
+      } else if (slug === 'image-collage') {
+        const card = insightCard('Komposisi kolase');
+        card.append(chipRow([
+          `${files.length} gambar`, `Layout ${opts.layout}`, `Jarak ${opts.gap} px`,
+          ...(out?.meta?.width ? [`Hasil ${out.meta.width} × ${out.meta.height} px`] : []),
+        ]));
+        card.append(el('p', 'insight-note', 'Seret urutan di panel kiri atau gunakan panah; komposisi hidup mengikuti urutan slot.'));
+        cards.push(card);
+      } else if (slug === 'favicon-generator') {
+        const appName = String(opts.name || 'My App');
+        const card = insightCard('Mockup pemakaian favicon');
+        const mocks = el('div', 'mockups');
+        const browser = el('div', 'browser-mock');
+        const tab = el('div', 'browser-tab');
+        if (thumbUrl) { const img = document.createElement('img'); img.src = thumbUrl; img.alt = ''; tab.append(img); }
+        tab.append(el('span', '', appName), el('span', '', '×'));
+        browser.append(tab, el('div', 'browser-url', 'arc.ai.id'));
+        const phone = el('div', 'phone-mock');
+        if (thumbUrl) { const img = document.createElement('img'); img.src = thumbUrl; img.alt = ''; phone.append(img); }
+        phone.append(el('strong', '', appName), el('small', '', 'Layar utama'));
+        mocks.append(browser, phone);
+        card.append(mocks);
+        const snippet = `<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">\n<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">\n<link rel="manifest" href="/site.webmanifest">`;
+        const pre = el('pre', 'code-snippet', snippet);
+        const actions = el('div', 'insight-actions');
+        actions.append(copyBtn('Salin HTML favicon', () => snippet));
+        card.append(pre, actions);
+        cards.push(card, sizeGallery([16, 32, 48, 180, 192, 512], 'Semua ukuran dalam paket'));
+      } else if (slug === 'png-to-ico') {
+        cards.push(sizeGallery([16, 24, 32, 48, 64, 128, 256], 'Tangga ukuran ICO'));
+        const card = insightCard('Keterbacaan ikon kecil');
+        card.append(el('p', 'insight-note', 'Periksa ukuran 16–32 px: detail halus biasanya hilang di sana. Berkas .ico hasil berisi ketujuh layer ini.'));
+        cards.push(card);
+      } else if (slug === 'ico-to-png') {
+        const card = insightCard('Layer di dalam ICO');
+        if (icoEntries.length) {
+          const gallery = el('div', 'size-gallery');
+          icoEntries.forEach((entry) => {
+            const tile = document.createElement(entry.url ? 'a' : 'div') as HTMLElement;
+            tile.className = 'size-tile';
+            if (entry.url) {
+              (tile as HTMLAnchorElement).href = entry.url;
+              (tile as HTMLAnchorElement).download = `icon-${entry.size}.png`;
+            }
+            if (entry.url) {
+              const img = document.createElement('img');
+              img.src = entry.url; img.alt = '';
+              const shown = Math.min(96, Math.max(16, entry.size));
+              img.style.width = shown + 'px'; img.style.height = shown + 'px';
+              tile.append(img);
+            }
+            tile.append(el('small', '', `${entry.size} × ${entry.size}`), el('small', '', entry.png ? `${kb(entry.bytes)} · ketuk unduh` : `${kb(entry.bytes)} · BMP di dalam ZIP`));
+            gallery.append(tile);
+          });
+          card.append(gallery);
+        } else {
+          card.append(el('p', 'insight-note', 'Membaca direktori ICO…'));
+        }
+        cards.push(card);
+      } else if (slug === 'bmp-converter') {
+        const card = insightCard(opts.to === 'bmp' ? 'Estimasi BMP tanpa kompresi' : 'BMP menjadi PNG');
+        if (sourceDims && opts.to === 'bmp') {
+          const estimate = 54 + sourceDims.w * sourceDims.h * 3;
+          card.append(sizeMeter(files[0].size, estimate, 'Perkiraan BMP'));
+        }
+        card.append(chipRow(sourceChips));
+        card.append(el('p', 'insight-note', opts.to === 'bmp'
+          ? 'BMP menyimpan piksel nyaris mentah. Angka di atas estimasi dari dimensi; hasil akhir dapat berbeda beberapa byte.'
+          : 'PNG mengompresi data BMP tanpa kehilangan piksel; ukuran hasil biasanya turun tajam.'));
+        cards.push(card);
+      } else if (slug === 'color-palette-extractor') {
+        const card = insightCard('Palet siap pakai');
+        card.append(chipRow([`${opts.count} warna`, 'Ketuk swatch untuk menyalin HEX', 'Ekspor CSS/JSON di bawah swatch']));
+        cards.push(card);
+      } else if (slug === 'ascii-art-generator') {
+        const card = insightCard('Sumber → ASCII');
+        if (thumbUrl) {
+          const img = document.createElement('img');
+          img.src = thumbUrl; img.alt = 'Gambar sumber ASCII'; img.className = 'r7-thumb';
+          card.append(img);
+        }
+        card.append(chipRow([`${opts.cols} kolom`, opts.invert ? 'Invert aktif' : 'Invert mati', 'Salin teks dari tombol di atas pane']));
+        cards.push(card);
+      } else if (slug === 'base64-to-image') {
+        const card = insightCard('Gambar terdeteksi');
+        card.append(chipRow([
+          out?.mimeType ?? 'Menunggu string valid',
+          ...(out?.meta?.width ? [`${out.meta.width} × ${out.meta.height} px`] : []),
+          ...(blob ? [kb(blob.size)] : []),
+        ]));
+        cards.push(card);
+      } else if (slug === 'dpi-setter') {
+        const card = insightCard('Metadata saja, piksel utuh');
+        card.append(chipRow(sourceChips));
+        card.append(el('p', 'insight-note', 'Setelah Proses, kartu hasil membaca kembali DPI dari berkas keluaran sebagai konfirmasi.'));
+        cards.push(card);
+      } else if (!isAutoRun) {
+        const card = insightCard('Berkas siap');
+        card.append(chipRow(sourceChips));
+        cards.push(card);
+      }
+      showInsight(...cards);
+      updateOverlay();
+    }
+    async function parseIcoEntries(file: File) {
+      icoEntries.forEach((e) => { if (e.url) URL.revokeObjectURL(e.url); });
+      icoEntries = [];
+      if (slug !== 'ico-to-png') return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length < 6) return;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const count = view.getUint16(4, true);
+      for (let i = 0; i < count; i++) {
+        const off = 6 + i * 16;
+        if (off + 16 > bytes.length) break;
+        const size = bytes[off] === 0 ? 256 : bytes[off];
+        const bytesInRes = view.getUint32(off + 8, true);
+        const imageOffset = view.getUint32(off + 12, true);
+        const slice = bytes.slice(imageOffset, imageOffset + bytesInRes);
+        const png = slice.length >= 8 && slice[0] === 0x89 && slice[1] === 0x50 && slice[2] === 0x4e && slice[3] === 0x47;
+        icoEntries.push({
+          size, bytes: bytesInRes, png,
+          url: png ? URL.createObjectURL(new Blob([slice], { type: 'image/png' })) : undefined,
+        });
+      }
+      icoEntries.sort((a, b) => a.size - b.size);
+      renderToolInsight();
+    }
     function renderPreview(out: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, factor: number, opts: Record<string, unknown>) {
       const blob = new Blob([out.buffer], { type: out.mimeType });
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(blob);
       previewEl.hidden = false;
+      stageEmpty.hidden = true;
       previewEl.dataset.state = 'ready';
       previewEl.dataset.previewBytes = String(blob.size);
       let readout = `${out.filename} · ${kb(blob.size)} pratinjau`;
@@ -412,19 +1374,31 @@ const FILTER_PRESETS = [
       } else if (slug === 'png-compressor') {
         readout += ` · maks ${opts.colors} warna · perkiraan penuh ±${kb(estimateFullBytes(blob.size, factor))} (asli ${kb(files[0].size)})`;
       }
+      if (slug === 'ascii-art-generator' && out.meta?.cols) {
+        readout = `${out.meta.cols} × ${out.meta.rows} karakter ASCII`;
+      }
       readoutEl.textContent = readout;
-      const metaNote = slug === 'exif-stripper'
-        ? ' Pratinjau dari salinan diperkecil: metadata berkas asli tidak ikut; hasil akhir dihitung dari berkas asli.'
-        : (slug === 'exif-viewer' || slug === 'dpi-inspector')
-          ? ' Pratinjau membaca metadata berkas asli.'
-          : '';
-      previewNote.textContent = (factor < 1
-        ? 'Pratinjau dari salinan diperkecil — tekan Proses untuk hasil resolusi penuh.'
-        : 'Pratinjau — tekan Proses untuk hasil akhir.') + metaNote;
+      previewNote.textContent = slug === 'ascii-art-generator'
+        ? 'Pratinjau ASCII hidup — gerakkan slider lebar atau balik untuk memperbarui; tekan Proses untuk berkas teks resolusi penuh.'
+        : factor < 1
+          ? 'Pratinjau dari salinan diperkecil — tekan Proses untuk hasil resolusi penuh.'
+          : 'Pratinjau — tekan Proses untuk hasil akhir.';
       // Meta dimensi saja adalah derau di panel pratinjau; warna/info lain tampil.
-      const metaKeys = out.meta ? Object.keys(out.meta).filter((k) => k !== 'width' && k !== 'height') : [];
-      renderMeta(previewMeta, metaKeys.length ? out.meta : null);
-      if (out.mimeType.startsWith('image/')) {
+      const previewMetaKeys = out.meta ? Object.keys(out.meta).filter((k) => k !== 'width' && k !== 'height') : [];
+      renderMeta(previewMeta, slug === 'ascii-art-generator' || slug === 'bulk-image-resizer' || !previewMetaKeys.length ? null : out.meta);
+      if (['image-splitter', 'sprite-slicer', 'favicon-generator', 'png-to-ico', 'ico-to-png', 'color-palette-extractor'].includes(slug)) {
+        previewText.hidden = true;
+        if (ba) ba.hidden = true;
+        const sourceUrl = slug === 'ico-to-png'
+          ? [...icoEntries].reverse().find((e) => e.url)?.url
+          : thumbUrl;
+        if (sourceUrl) {
+          previewImg.style.filter = '';
+          previewImg.style.background = '';
+          previewImg.src = sourceUrl;
+          previewImg.hidden = false;
+        } else previewImg.hidden = true;
+      } else if (out.mimeType.startsWith('image/')) {
         previewText.hidden = true;
         if (config.showBeforeAfter && ba && files[0]) {
           previewImg.hidden = true;
@@ -437,11 +1411,36 @@ const FILTER_PRESETS = [
       } else if (out.mimeType.startsWith('text/') || out.mimeType === 'application/json') {
         previewImg.hidden = true;
         previewText.hidden = false;
-        blob.text().then((t) => { previewText.textContent = t.slice(0, 4000); });
+        if (slug === 'ascii-art-generator') {
+          // Pane monospace dapat-zoom: teks penuh, tidak dipotong.
+          previewText.classList.add('ascii');
+          if (!asciiUserZoom && out.meta?.cols) {
+            // Auto-fit: pane terisi penuh, bukan ruang mati di kanan.
+            const paneW = previewText.clientWidth || previewEl.clientWidth - 32;
+            asciiFontPx = Math.min(16, Math.max(4, Math.floor(paneW / (out.meta.cols * 0.62))));
+          }
+          previewText.style.fontSize = asciiFontPx + 'px';
+          previewText.dataset.fontPx = String(asciiFontPx);
+          blob.text().then((t) => {
+            asciiText = t; previewText.textContent = t;
+            if (!asciiUserZoom && previewText.scrollWidth > 0) {
+              const inner = previewText.clientWidth - 29;
+              const ratio = inner / (previewText.scrollWidth - 29);
+              if (ratio > 0 && Math.abs(ratio - 1) > 0.08) {
+                asciiFontPx = Math.min(16, Math.max(4, Math.floor(asciiFontPx * ratio * 10) / 10));
+                previewText.style.fontSize = asciiFontPx + 'px';
+                previewText.dataset.fontPx = String(asciiFontPx);
+              }
+            }
+          });
+        } else {
+          blob.text().then((t) => { previewText.textContent = t.slice(0, 4000); });
+        }
       } else {
         previewImg.hidden = true;
         previewText.hidden = true;
       }
+      renderToolInsight(out, blob, factor);
       if (slug === 'image-format-converter') void renderFormatChips(opts);
     }
 
@@ -453,17 +1452,26 @@ const FILTER_PRESETS = [
       const quality = typeof opts.quality === 'number' ? (opts.quality as number) / 100 : 0.8;
       box.replaceChildren();
       block.hidden = false;
-      for (const fmt of ['image/png', 'image/webp', 'image/avif']) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'dsg-chip';
-        btn.setAttribute('aria-pressed', String(opts.format === fmt));
-        const label = fmt.split('/')[1].toUpperCase();
+      const results: Array<{ fmt: string; blob: Blob | null }> = [];
+      for (const fmt of ['image/jpeg', 'image/png', 'image/webp', 'image/avif']) {
         try {
           const blob = await previewCanvas.convertToBlob({ type: fmt, quality });
-          if (blob.type !== fmt) { btn.textContent = `${label} · tidak didukung browser ini`; btn.disabled = true; }
-          else btn.textContent = `${label} · ${kb(blob.size)}`;
-        } catch { btn.textContent = `${label} · tidak didukung browser ini`; btn.disabled = true; }
+          results.push({ fmt, blob: blob.type === fmt ? blob : null });
+        } catch { results.push({ fmt, blob: null }); }
+      }
+      const max = Math.max(...results.map((r) => r.blob?.size ?? 0), 1);
+      for (const { fmt, blob } of results) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'format-chip';
+        btn.setAttribute('aria-pressed', String(opts.format === fmt));
+        const label = fmt === 'image/jpeg' ? 'JPG' : fmt.split('/')[1].toUpperCase();
+        const bar = el('span', 'format-bar');
+        const fill = el('i', '');
+        fill.style.width = blob ? `${Math.max(3, (blob.size / max) * 100)}%` : '0%';
+        bar.append(fill);
+        btn.append(el('strong', '', label), bar, el('span', '', blob ? kb(blob.size) : 'tidak didukung'));
+        btn.disabled = !blob;
         btn.addEventListener('click', () => {
           const sel = root.querySelector<HTMLSelectElement>('.fields [name="format"]');
           if (sel) { sel.value = fmt; sel.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -481,6 +1489,131 @@ const FILTER_PRESETS = [
       target.style.filter = f === 'none' ? '' : f;
     }
 
+
+    function renderReorder() {
+      if (!reorderPanel || !reorderList) return;
+      reorderUrls.forEach((u) => URL.revokeObjectURL(u));
+      reorderUrls = [];
+      reorderPanel.hidden = queue.files.length < 2;
+      reorderList.replaceChildren();
+      queue.files.forEach((item, index) => {
+        const li = el('li', 'reorder-item');
+        li.dataset.id = String(item.id);
+        const grip = document.createElement('button');
+        grip.type = 'button';
+        grip.className = 'reorder-btn reorder-grip';
+        grip.textContent = '⠿';
+        grip.setAttribute('aria-label', `Seret ${item.file.name} untuk mengubah urutan`);
+        grip.draggable = true;
+        grip.addEventListener('dragstart', (e) => {
+          li.classList.add('dragging');
+          e.dataTransfer?.setData('text/plain', String(item.id));
+          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        });
+        grip.addEventListener('dragend', () => li.classList.remove('dragging'));
+        li.addEventListener('dragover', (e) => e.preventDefault());
+        li.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const id = Number(e.dataTransfer?.getData('text/plain'));
+          if (id) queue.move(id, index);
+        });
+        const url = URL.createObjectURL(item.file);
+        reorderUrls.push(url);
+        const img = document.createElement('img');
+        img.src = url; img.alt = '';
+        const up = document.createElement('button');
+        up.type = 'button'; up.className = 'reorder-btn'; up.textContent = '↑';
+        up.disabled = index === 0;
+        up.setAttribute('aria-label', `Pindahkan ${item.file.name} ke atas`);
+        up.onclick = () => queue.move(item.id, index - 1);
+        const down = document.createElement('button');
+        down.type = 'button'; down.className = 'reorder-btn'; down.textContent = '↓';
+        down.disabled = index === queue.files.length - 1;
+        down.setAttribute('aria-label', `Pindahkan ${item.file.name} ke bawah`);
+        down.onclick = () => queue.move(item.id, index + 1);
+        li.append(grip, img, el('span', 'reorder-name', `${index + 1}. ${item.file.name}`), up, down);
+        reorderList.append(li);
+      });
+    }
+    function updateFilterThumbs() {
+      if (slug !== 'image-filters') return;
+      const filters: Record<string, string> = {
+        Normal: 'none',
+        Vivid: 'brightness(1.05) contrast(1.2) saturate(1.45)',
+        Mono: 'grayscale(1) contrast(1.15)',
+        Sepia: 'sepia(.75) brightness(1.05) saturate(.8)',
+        Lembut: 'brightness(1.1) contrast(.85) saturate(.9) blur(.4px)',
+      };
+      root.querySelectorAll<HTMLButtonElement>('.filter-preset').forEach((btn) => {
+        const img = btn.querySelector<HTMLImageElement>('img');
+        if (!img) return;
+        if (thumbUrl) {
+          img.src = thumbUrl;
+          img.hidden = false;
+          img.style.filter = filters[btn.dataset.presetLabel || 'Normal'] ?? 'none';
+        } else img.hidden = true;
+      });
+    }
+    let b64Timer: ReturnType<typeof setTimeout> | null = null;
+    function decodeBase64Input() {
+      if (!b64Input || !b64Status) return;
+      const raw = b64Input.value.trim();
+      if (!raw) {
+        b64Status.textContent = 'String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.';
+        b64Status.removeAttribute('data-kind');
+        return;
+      }
+      const match = raw.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/i);
+      const payload = (match ? match[3] : raw).replace(/\s+/g, '');
+      if (!/^[A-Za-z0-9+/=_-]+$/.test(payload) || payload.length < 16) {
+        b64Status.textContent = 'Belum valid: string mengandung karakter di luar alfabet Base64 atau terlalu pendek.';
+        b64Status.dataset.kind = 'error';
+        return;
+      }
+      try {
+        const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+        const binary = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
+        const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+        const signatures: Array<[string, string, number[]]> = [
+          ['image/png', 'png', [0x89, 0x50, 0x4e, 0x47]],
+          ['image/jpeg', 'jpg', [0xff, 0xd8, 0xff]],
+          ['image/gif', 'gif', [0x47, 0x49, 0x46]],
+          ['image/bmp', 'bmp', [0x42, 0x4d]],
+        ];
+        const found = signatures.find(([, , sig]) => sig.every((b, i) => bytes[i] === b))
+          ?? (bytes[0] === 0x52 && bytes[8] === 0x57 ? ['image/webp', 'webp', []] as [string, string, number[]] : null);
+        if (!found) {
+          b64Status.textContent = 'Base64 ter-decode, tetapi byte awalnya bukan PNG/JPG/GIF/WebP/BMP. Periksa apakah string terpotong atau bukan gambar.';
+          b64Status.dataset.kind = 'error';
+          return;
+        }
+        const text = match ? raw : `data:${found[0]};base64,${payload}`;
+        const file = new File([text], `tempelan.${found[1]}.b64`, { type: 'text/plain' });
+        b64Status.textContent = `Valid: ${found[0].replace('image/', '').toUpperCase()} ${kb(bytes.length)} terdeteksi. Pratinjau diperbarui.`;
+        b64Status.dataset.kind = 'ok';
+        queue.clear();
+        queue.addFiles([file]);
+      } catch {
+        b64Status.textContent = 'Belum valid: padding Base64 tidak lengkap atau string terpotong di tengah.';
+        b64Status.dataset.kind = 'error';
+      }
+    }
+    b64Input?.addEventListener('input', () => {
+      if (b64Timer) clearTimeout(b64Timer);
+      b64Timer = setTimeout(decodeBase64Input, 350);
+    });
+    root.querySelector<HTMLButtonElement>('.b64-clipboard')?.addEventListener('click', async () => {
+      if (!b64Input || !b64Status) return;
+      try {
+        b64Input.value = await navigator.clipboard.readText();
+        decodeBase64Input();
+      } catch {
+        b64Status.textContent = 'Browser menolak akses clipboard. Tempel manual dengan Ctrl+V / tekan lama lalu Tempel.';
+        b64Status.dataset.kind = 'error';
+        b64Input.focus();
+      }
+    });
+
     function onQueueChange() {
       if (config.multiple === false && queue.files.length > 1) {
         // Tool satu berkas: yang terakhir dipilih yang berlaku.
@@ -494,16 +1627,32 @@ const FILTER_PRESETS = [
         if (ba) ba.hidden = true;
         statusEl.textContent = '';
         scheduler.cancel();
+        if (autoTimer) clearTimeout(autoTimer);
+        dpiDims = null;
+        sourceDims = null;
+        fileDims.clear();
+        alphaPct = null;
+        clearInsight();
+        renderReorder();
+        updateFilterThumbs();
+        updateDpiCalc();
+        updateStageEmpty();
         return;
       }
-      statusEl.textContent = `${files.length} file siap diproses.`;
+      statusEl.textContent = isAutoRun
+        ? `${files.length} file dipilih — memproses otomatis…`
+        : `${files.length} file siap diproses.`;
       // Thumbnail input segera saat berkas dipilih.
       previewEl.hidden = false;
       previewEl.dataset.state = 'loading';
       previewText.hidden = true;
       renderMeta(previewMeta, null);
       readoutEl.textContent = `${files[0].name} · ${kb(files[0].size)}`;
-      previewNote.textContent = 'Memuat pratinjau…';
+      previewNote.textContent = isAutoRun
+        ? 'Hasil otomatis di bawah — tidak perlu menekan Proses.'
+        : slug === 'dpi-setter'
+          ? 'Atur DPI, periksa ukuran cetak, lalu tekan Proses untuk menerapkan.'
+          : 'Memuat pratinjau…';
       if (thumbUrl) URL.revokeObjectURL(thumbUrl);
       thumbUrl = null;
       if (files[0].type.startsWith('image/')) {
@@ -515,9 +1664,104 @@ const FILTER_PRESETS = [
       } else {
         previewImg.hidden = true;
       }
-      schedulePreview();
+      stageEmpty.hidden = true;
+      alphaPct = null;
+      clearInsight();
+      renderReorder();
+      updateFilterThumbs();
+      void captureFileDims(files);
+      if (slug === 'ico-to-png') void parseIcoEntries(files[0]);
+      else renderToolInsight();
+      if (isAutoRun) {
+        previewEl.dataset.state = 'loading';
+        scheduleAutoRun();
+      } else if (slug === 'dpi-setter') {
+        // Kalkulator hidup dari dimensi berkas pertama; tanpa job pratinjau
+        // (salinan diperkecil tidak membawa DPI yang bermakna).
+        previewEl.dataset.state = 'ready';
+        void captureDpiDims(files[0]);
+      } else {
+        schedulePreview();
+      }
     }
     queue.onChange = onQueueChange;
+
+    // ---------- RETRO-7: auto-run, kalkulator DPI, salin ----------
+    function scheduleAutoRun() {
+      if (autoTimer) clearTimeout(autoTimer);
+      autoTimer = setTimeout(() => {
+        autoTimer = null;
+        if (running) { autoPending = true; return; }
+        if (files.length) void doRun(true);
+      }, 350);
+    }
+    async function captureDpiDims(file: File) {
+      const bmp = await createImageBitmap(file).catch(() => null);
+      dpiDims = bmp ? { w: bmp.width, h: bmp.height } : null;
+      if (bmp) bmp.close();
+      updateDpiCalc();
+    }
+    function updateDpiCalc() {
+      const el = root.querySelector<HTMLElement>('.dpi-calc');
+      if (!el) return;
+      const input = root.querySelector<HTMLInputElement>('.fields [name="dpi"]');
+      const dpi = Number(input?.value);
+      root.querySelectorAll<HTMLButtonElement>('[data-dpi-chip]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(Number(b.dataset.dpiChip) === dpi)));
+      if (!dpiDims) {
+        el.textContent = 'Pilih gambar untuk melihat ukuran cetak pada DPI ini.';
+        const wrap0 = root.querySelector<HTMLElement>('.dpi-paper-wrap');
+        if (wrap0) wrap0.hidden = true;
+        return;
+      }
+      const size = printSizeCm(dpiDims.w, dpiDims.h, dpi);
+      el.textContent = size
+        ? `${dpiDims.w} × ${dpiDims.h} px pada ${dpi} DPI → cetak ${size.widthCm} × ${size.heightCm} cm`
+        : 'DPI harus antara 1 dan 10000.';
+      el.dataset.calc = size ? `${size.widthCm}x${size.heightCm}` : '';
+      const wrap = root.querySelector<HTMLElement>('.dpi-paper-wrap');
+      const paper = root.querySelector<HTMLElement>('.dpi-paper');
+      if (wrap && paper) {
+        wrap.hidden = !size;
+        if (size) {
+          // Skala visual: sisi terpanjang maks 220px, proporsi cm asli.
+          const scale = 220 / Math.max(size.widthCm, size.heightCm);
+          paper.style.width = Math.max(64, Math.round(size.widthCm * scale)) + 'px';
+          paper.style.height = Math.max(48, Math.round(size.heightCm * scale)) + 'px';
+          paper.textContent = `${size.widthCm} × ${size.heightCm} cm`;
+        }
+      }
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-dpi-chip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = root.querySelector<HTMLInputElement>('.fields [name="dpi"]');
+        if (!input) return;
+        input.value = btn.dataset.dpiChip!;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+    async function copyText(text: string, btn: HTMLButtonElement) {
+      try { await navigator.clipboard.writeText(text); }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.append(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+      }
+      const old = btn.textContent;
+      btn.textContent = 'Tersalin';
+      setTimeout(() => { btn.textContent = old; }, 1400);
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-ascii-zoom]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        asciiUserZoom = true;
+        asciiFontPx = Math.min(24, Math.max(4, asciiFontPx + Number(btn.dataset.asciiZoom) * 2));
+        previewText.style.fontSize = asciiFontPx + 'px';
+        previewText.dataset.fontPx = String(asciiFontPx);
+      });
+    });
+    root.querySelector<HTMLButtonElement>('.ascii-copy')?.addEventListener('click', (e) => {
+      if (asciiText) void copyText(asciiText, e.currentTarget as HTMLButtonElement);
+    });
 
     function setFiles(list: FileList | File[]) {
       if (config.multiple === false) queue.clear();
@@ -529,6 +1773,7 @@ const FILTER_PRESETS = [
     // Perubahan field apa pun menjadwalkan pratinjau ulang (debounce).
     const fieldsEl = root.querySelector<HTMLElement>('.fields');
     fieldsEl?.addEventListener('input', (e) => {
+      syncChoiceChips();
       const t = e.target as HTMLElement;
       if (t.hasAttribute('data-num')) return; // ThumbSlider: nilai final via event change range
       const range = t as HTMLInputElement;
@@ -537,10 +1782,69 @@ const FILTER_PRESETS = [
         if (out) out.textContent = range.value;
       }
       if (slug === 'image-filters') applyCssApprox();
-      schedulePreview();
+      if (slug === 'image-rotator' && !previewImg.hidden) {
+        previewImg.style.transform = 'scale(.965) rotate(-1.2deg)';
+        setTimeout(() => { previewImg.style.transform = ''; }, 180);
+      }
+      if (slug === 'png-transparency-bg' && transparencyMode === 'color') {
+        previewImg.style.background = String(readOptions().background);
+      }
+      renderToolInsight();
+      if (isAutoRun) scheduleAutoRun();
+      else if (slug === 'dpi-setter') updateDpiCalc();
+      else schedulePreview();
     });
-    fieldsEl?.addEventListener('change', () => schedulePreview());
+    fieldsEl?.addEventListener('change', () => {
+      syncChoiceChips();
+      renderToolInsight();
+      if (isAutoRun) scheduleAutoRun();
+      else if (slug === 'dpi-setter') updateDpiCalc();
+      else schedulePreview();
+    });
 
+
+    // Pilihan visual, stepper, preset angka/warna: semua menulis ke field
+    // bernama yang sama sehingga readOptions dan matriks tidak berubah.
+    root.querySelectorAll<HTMLButtonElement>('[data-choice-for]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const source = root.querySelector<HTMLInputElement | HTMLSelectElement>(`.fields [name="${btn.dataset.choiceFor}"]`);
+        if (!source) return;
+        source.value = btn.dataset.choiceValue ?? '';
+        source.dispatchEvent(new Event('input', { bubbles: true }));
+        source.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-step-for]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = root.querySelector<HTMLInputElement>(`.fields [name="${btn.dataset.stepFor}"]`);
+        if (!input) return;
+        const step = Number(input.step) || 1;
+        const min = input.min === '' ? -Infinity : Number(input.min);
+        const max = input.max === '' ? Infinity : Number(input.max);
+        input.value = String(Math.max(min, Math.min(max, (Number(input.value) || 0) + Number(btn.dataset.stepDir) * step)));
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-number-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = root.querySelector<HTMLInputElement>(`.fields [name="${btn.dataset.numberPreset}"]`);
+        if (!input) return;
+        input.value = btn.dataset.numberValue ?? '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-color-for]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = root.querySelector<HTMLInputElement>(`.fields [name="${btn.dataset.colorFor}"]`);
+        if (!input) return;
+        input.value = btn.dataset.colorValue ?? '#ffffff';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+    syncChoiceChips();
     // Grid posisi 3x3 batch-watermark.
     root.querySelectorAll<HTMLButtonElement>('[data-pos]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -561,23 +1865,317 @@ const FILTER_PRESETS = [
           el.value = String(value);
           el.dispatchEvent(new Event('input', { bubbles: true }));
         }
+        root.querySelectorAll('[data-preset]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        syncChoiceChips();
         schedulePreview();
       });
     });
 
-    function figureFor(name: string, mimeType: string, blob: Blob, url: string): HTMLElement {
+    // ---------- RETRO-7: panel hasil visual per tool ----------
+    function el(tag: string, cls: string, text?: string): HTMLElement {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    }
+    function cardGrid(cards: Array<[string, string]>): HTMLElement {
+      const dl = el('dl', 'r7-cards');
+      for (const [k, v] of cards) {
+        const card = el('div', 'r7-card');
+        card.append(el('dt', '', k), el('dd', '', v));
+        dl.append(card);
+      }
+      return dl;
+    }
+    function copyBtn(label: string, getText: () => string | Promise<string>): HTMLButtonElement {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dsg-chip'; b.textContent = label;
+      b.addEventListener('click', async () => copyText(await getText(), b));
+      return b;
+    }
+    function downloadCap(name: string, blob: Blob, url: string, extra?: HTMLElement): HTMLElement {
+      const cap = document.createElement('figcaption');
+      cap.className = 'r7-actions';
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.className = 'r7-dl';
+      a.setAttribute('aria-label', `Unduh ${name}, ${kb(blob.size)}`);
+      a.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
+      const copy = el('span', 'r7-dl-copy');
+      copy.append(el('strong', '', `Unduh ${name}`), el('small', '', `${kb(blob.size)} · tersimpan lokal dari browser`));
+      a.append(copy);
+      cap.append(a);
+      if (extra) cap.append(extra);
+      return cap;
+    }
+    function retro7Figure(name: string, mimeType: string, blob: Blob, url: string, meta: any, ctx?: RunCtx): HTMLElement | null {
+      if (slug === 'exif-viewer' && meta?.fields) {
+        const fig = el('figure', 'r7-exif');
+        const gps = ctx?.gps ?? gpsPoint(meta.fields);
+        const hero = el('div', 'r7-hero');
+        if (ctx?.thumbUrl) {
+          const img = document.createElement('img');
+          img.src = ctx.thumbUrl; img.alt = 'Foto yang diperiksa';
+          hero.append(img);
+        }
+        const heroCards = el('div', '');
+        if (gps) {
+          heroCards.append(cardGrid([
+            ['Koordinat GPS', `${gps.lat}, ${gps.lon}`],
+            ...(gps.altitude ? [['Ketinggian', gps.altitude] as [string, string]] : []),
+            ['Format', String(meta.format ?? '-')],
+            ['Field metadata', String(Object.keys(meta.fields).length)],
+          ]));
+        } else {
+          heroCards.append(cardGrid([
+            ['Format', String(meta.format ?? '-')],
+            ['Field metadata', String(Object.keys(meta.fields).length)],
+            ['GPS', 'tidak ada'],
+          ]));
+        }
+        hero.append(heroCards);
+        fig.append(hero);
+        const groupsWrap = el('div', 'r7-groups');
+        const displayFields = { ...meta.fields };
+        if (gps) {
+          displayFields.GPSLatitude = String(gps.lat);
+          displayFields.GPSLongitude = String(gps.lon);
+          delete displayFields.GPSLatitudeRef;
+          delete displayFields.GPSLongitudeRef;
+        }
+        for (const g of groupExifFields(displayFields)) {
+          const sec = el('section', 'r7-group');
+          sec.dataset.group = g.id;
+          sec.append(el('h4', '', g.title));
+          const dl = el('dl', 'r7-rows');
+          for (const r of g.rows) {
+            const row = el('div', 'r7-row');
+            row.append(el('dt', '', r.label), el('dd', '', r.value));
+            dl.append(row);
+          }
+          sec.append(dl);
+          groupsWrap.append(sec);
+        }
+        fig.append(groupsWrap);
+        const actions = el('div', 'insight-actions');
+        if (gps) actions.append(copyBtn('Salin koordinat', () => `${gps.lat}, ${gps.lon}`));
+        actions.append(copyBtn('Salin JSON metadata', () => blob.text()));
+        fig.append(downloadCap(name, blob, url, actions));
+        return fig;
+      }
+      if (slug === 'dpi-inspector' && meta) {
+        const fig = el('figure', 'r7-dpi');
+        const has = meta.hasDensity === true;
+        const cards: Array<[string, string]> = [
+          ['DPI horizontal (X)', has ? String(Math.round(meta.xDpi * 10) / 10) : 'tidak ada'],
+          ['DPI vertikal (Y)', has ? String(Math.round(meta.yDpi * 10) / 10) : 'tidak ada'],
+          ['Format', String(meta.format ?? '-')],
+        ];
+        if (ctx?.dims) {
+          cards.push(['Dimensi piksel', `${ctx.dims.w} × ${ctx.dims.h} px`]);
+          const dpi = has ? meta.xDpi : 96;
+          const size = printSizeCm(ctx.dims.w, ctx.dims.h, dpi);
+          if (size) cards.push([`Ukuran cetak @${Math.round(dpi)} DPI`, `${size.widthCm} × ${size.heightCm} cm`]);
+        }
+        fig.append(cardGrid(cards));
+        const verdictDpi = has ? Number(meta.xDpi) : 96;
+        const verdict = el('section', 'insight-card dpi-verdict');
+        verdict.append(el('h4', 'insight-title', has
+          ? verdictDpi >= 300 ? 'Siap cetak tajam' : verdictDpi >= 150 ? 'Cukup untuk cetak rumahan' : 'Lebih cocok untuk layar'
+          : 'DPI tidak tertanam — asumsi layar 96 DPI'));
+        const meter = el('div', 'dpi-meter');
+        const needleEl = el('i', 'dpi-needle');
+        needleEl.style.left = `${Math.max(0, Math.min(100, (verdictDpi / 600) * 100))}%`;
+        meter.append(needleEl);
+        verdict.append(meter, chipRow(['72 layar', '150 cetak rumahan', '300 cetak tajam', '600 arsip']));
+        if (ctx?.dims) {
+          const table = el('div', 'print-table');
+          const sizes: Array<[string, number, number]> = [['4R', 10.2, 15.2], ['A5', 14.8, 21], ['A4', 21, 29.7]];
+          for (const [label, wCm, hCm] of sizes) {
+            const neededW = Math.round(wCm / 2.54 * 300);
+            const neededH = Math.round(hCm / 2.54 * 300);
+            const enough = ctx.dims.w >= neededW && ctx.dims.h >= neededH;
+            const row = el('div', 'print-row');
+            row.append(el('span', '', `${label} @300 DPI`), el('strong', '', enough ? 'Cukup piksel' : `Butuh ±${neededW} × ${neededH} px`));
+            table.append(row);
+          }
+          verdict.append(table);
+        }
+        fig.append(verdict);
+        if (ctx?.dims) {
+          const dpi = has ? meta.xDpi : 96;
+          const size = printSizeCm(ctx.dims.w, ctx.dims.h, dpi);
+          if (size) {
+            const wrap = el('div', 'r7-paper-wrap');
+            const paper = el('div', 'r7-paper', `${size.widthCm} × ${size.heightCm} cm`);
+            const scale = 220 / Math.max(size.widthCm, size.heightCm);
+            paper.style.width = Math.max(64, Math.round(size.widthCm * scale)) + 'px';
+            paper.style.height = Math.max(48, Math.round(size.heightCm * scale)) + 'px';
+            wrap.append(paper, el('span', 'r7-note', `Proporsi kertas pada ${Math.round(dpi)} DPI`));
+            fig.append(wrap);
+          }
+        }
+        if (!has) fig.append(el('p', 'r7-note', meta.note ?? 'Tidak ada info densitas; browser mengasumsikan 96 DPI.'));
+        fig.append(downloadCap(name, blob, url));
+        return fig;
+      }
+      if (slug === 'exif-stripper' && meta) {
+        const fig = el('figure', 'r7-strip');
+        const pair = el('div', 'r7-pair');
+        const mkSide = (src: string, label: string) => {
+          const f = document.createElement('figure');
+          const im = document.createElement('img'); im.src = src; im.alt = label;
+          const cap = document.createElement('figcaption'); cap.textContent = label;
+          f.append(im, cap);
+          return f;
+        };
+        if (ctx?.thumbUrl) pair.append(mkSide(ctx.thumbUrl, 'Sebelum — bermetadata'));
+        pair.append(el('span', 'r7-arrow', '→'));
+        pair.append(mkSide(url, 'Sesudah — bersih'));
+        fig.append(pair);
+        const proof = el('div', 'proof-banner');
+        proof.append(el('span', '', '✓'), el('strong', '', '0 metadata tersisa pada berkas bersih'));
+        fig.append(proof);
+        const d = stripDiff(meta, ctx?.beforeFields);
+        fig.append(cardGrid([
+          ['Segmen dihapus', String(d.removedCount)],
+          ...(d.beforeFieldCount !== null ? [['Field metadata sebelum', String(d.beforeFieldCount)] as [string, string]] : []),
+          ['Field metadata sesudah', '0'],
+          ['Ukuran', `${kb(d.originalBytes)} → ${kb(d.cleanBytes)}`],
+          ['Hemat', `${kb(d.savedBytes)} (${d.savedPct}%)`],
+        ]));
+        const sec = el('section', 'r7-group');
+        sec.append(el('h4', '', 'Diff metadata (sebelum → sesudah)'));
+        const dl = el('dl', 'r7-rows');
+        if (ctx?.beforeFields && Object.keys(ctx.beforeFields).length) {
+          for (const [k, v] of Object.entries(ctx.beforeFields)) {
+            const row = el('div', 'r7-row');
+            const dd = el('dd', 'r7-removed', `${formatExifValue(k, v)} → terhapus`);
+row.append(el('dt', '', exifLabel(k)), dd);
+            dl.append(row);
+          }
+        }
+        for (const seg of d.removedSegments) {
+          const row = el('div', 'r7-row');
+          row.append(el('dt', '', seg), el('dd', 'r7-removed', 'ada → terhapus'));
+          dl.append(row);
+        }
+        if (!dl.children.length) {
+          sec.append(el('p', 'r7-note', 'Tidak ada metadata EXIF/XMP/komentar pada berkas ini — tidak ada yang perlu dihapus.'));
+        } else sec.append(dl);
+        fig.append(sec);
+        fig.append(downloadCap(name, blob, url));
+        return fig;
+      }
+      if (slug === 'image-to-base64' && meta) {
+        const fig = el('figure', 'r7-b64');
+        if (ctx?.thumbUrl) {
+          const img = document.createElement('img');
+          img.src = ctx.thumbUrl; img.alt = 'Thumbnail gambar sumber'; img.className = 'r7-thumb';
+          fig.append(img);
+        }
+        const dataUri = ctx?.dataUri ?? readOptions().dataUri === true;
+        const s = base64Stats(meta, dataUri);
+        fig.append(cardGrid([
+          ['Format', s.mime],
+          ['Ukuran asli', kb(s.originalBytes)],
+          ['Panjang Base64', `${s.base64Length.toLocaleString('id-ID')} karakter`],
+          ['Ekspansi', `+${s.expansionPct}%`],
+          ['Total keluaran', `${s.totalLength.toLocaleString('id-ID')} karakter${s.dataUri ? ' (data URI)' : ''}`],
+        ]));
+        if (s.base64Length > 0) {
+          const origPct = Math.round((s.originalBytes / s.base64Length) * 1000) / 10;
+          const bar = el('div', 'r7-anatomy');
+          const a = el('i', 'a-orig'); a.style.width = origPct + '%';
+          const b = el('i', 'a-over'); b.style.width = (100 - origPct) + '%';
+          bar.append(a, b);
+          const legend = el('div', 'r7-legend');
+          legend.append(
+            el('span', '', `■ Data gambar asli ${kb(s.originalBytes)}`),
+            el('span', '', `▨ Overhead Base64 +${s.expansionPct}%`),
+          );
+          fig.append(bar, legend);
+        }
+        const pane = el('div', 'dev-pane dsg-code');
+        const bar = el('div', 'dev-pane-bar');
+        bar.append(el('span', 'dev-pane-label', s.dataUri ? 'Data URI' : 'Base64'));
+        bar.append(copyBtn('Salin', () => blob.text()));
+        const pre = el('pre', 'dsg-code-pre');
+        blob.text().then((t) => {
+          pre.textContent = t.length > 4000
+            ? t.slice(0, 4000) + `\n… (tampilan dipotong; salin/unduh berisi ${t.length.toLocaleString('id-ID')} karakter penuh)`
+            : t;
+        });
+        pane.append(bar, pre);
+        const snippetActions = el('div', 'insight-actions');
+        snippetActions.append(
+          copyBtn('Salin <img>', async () => `<img src="${await blob.text()}" alt="">`),
+          copyBtn('Salin CSS background', async () => `background-image: url("${await blob.text()}");`),
+        );
+        fig.append(pane, snippetActions, downloadCap(name, blob, url));
+        return fig;
+      }
+      return null;
+    }
+
+    function figureFor(name: string, mimeType: string, blob: Blob, url: string, meta?: any, ctx?: RunCtx, index = 0): HTMLElement {
+      const custom = retro7Figure(name, mimeType, blob, url, meta, ctx);
+      if (custom) return custom;
       const fig = document.createElement('figure');
+      if (index > 0 || ['image-splitter', 'sprite-slicer'].includes(slug)) {
+        fig.append(el('span', 'output-badge', `${slug === 'sprite-slicer' ? 'Sprite' : slug === 'image-splitter' ? 'Tile' : 'Hasil'} ${index + 1}`));
+      }
+      const ext = name.includes('.') ? name.split('.').pop()!.toUpperCase() : mimeType;
+      const stats = [ext, kb(blob.size)];
+      if (meta?.width && meta?.height) stats.push(`${meta.width} × ${meta.height} px`);
+      if (meta?.layers) stats.push(`${meta.layers} layer`);
+      if (meta?.files) stats.push(`${meta.files} berkas`);
       if (mimeType.startsWith('image/')) {
         const img = document.createElement('img'); img.src = url; img.alt = name; fig.append(img);
       } else if (mimeType.startsWith('text/') || mimeType === 'application/json') {
         const pre = document.createElement('pre');
-        blob.text().then((t) => { pre.textContent = t.slice(0, 4000); });
+        blob.text().then((t) => {
+          pre.textContent = t.length > 4000
+            ? t.slice(0, 4000) + `\n… (tampilan dipotong; salin/unduh berisi ${t.length.toLocaleString('id-ID')} karakter penuh)`
+            : t;
+          if (name === 'atlas.json') {
+            try {
+              const atlas = JSON.parse(t) as Record<string, { x: number; y: number; w: number; h: number }>;
+              const card = insightCard('Peta posisi sprite');
+              const table = el('div', 'print-table');
+              Object.entries(atlas).forEach(([sprite, pos]) => {
+                const row = el('div', 'print-row');
+                row.append(el('span', '', sprite), el('strong', '', `x ${pos.x} · y ${pos.y} · ${pos.w} × ${pos.h}`));
+                table.append(row);
+              });
+              const css = Object.entries(atlas).map(([sprite, pos]) => `.${sprite} { width: ${pos.w}px; height: ${pos.h}px; background-position: -${pos.x}px -${pos.y}px; }`).join('\n');
+              const actions = el('div', 'insight-actions');
+              actions.append(copyBtn('Salin CSS sprite', () => css), copyBtn('Salin atlas JSON', () => t));
+              card.append(table, actions);
+              fig.insertBefore(card, fig.querySelector('figcaption'));
+            } catch { /* atlas tidak valid: pane teks tetap jujur */ }
+          }
+        });
         fig.append(pre);
+      } else if (mimeType.includes('zip') || name.endsWith('.zip')) {
+        const card = insightCard('Isi paket unduhan');
+        const contents = Array.isArray(meta?.names)
+          ? meta.names
+          : slug === 'favicon-generator'
+            ? ['favicon.ico', 'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'favicon-180.png', 'favicon-192.png', 'favicon-512.png', 'site.webmanifest']
+            : [`${meta?.files ?? 'Beberapa'} berkas hasil`];
+        card.append(chipRow(contents.map(String)));
+        fig.append(card);
       }
-      const cap = document.createElement('figcaption');
-      const a = document.createElement('a');
-      a.href = url; a.download = name; a.textContent = `Unduh ${name} (${kb(blob.size)})`;
-      cap.append(a); fig.append(cap);
+      fig.append(chipRow(stats));
+      const actions = el('div', 'insight-actions');
+      if (mimeType.startsWith('text/') || mimeType === 'application/json') {
+        actions.append(copyBtn(slug === 'ascii-art-generator' ? 'Salin teks ASCII' : 'Salin isi berkas', () => blob.text()));
+      }
+      if (slug === 'favicon-generator') {
+        const snippet = '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n<link rel="manifest" href="/site.webmanifest">';
+        actions.append(copyBtn('Salin HTML favicon', () => snippet));
+      }
+      fig.append(downloadCap(name, blob, url, actions.children.length ? actions : undefined));
       return fig;
     }
 
@@ -586,8 +2184,11 @@ const FILTER_PRESETS = [
       const url = URL.createObjectURL(blob);
       outputs.push({ name: out.filename, blob, url, own: true });
       if (collect && runCollected) runCollected.push(out);
-      outputsEl.append(figureFor(out.filename, out.mimeType, blob, url));
-      if (out.meta) renderMeta(metaEl, out.meta);
+      outputsEl.append(figureFor(out.filename, out.mimeType, blob, url, out.meta, currentCtx, outputs.length - 1));
+      outputsEl.classList.toggle('output-gallery', outputs.length > 1 && !isAutoRun);
+      root.classList.add('has-result');
+      stageEmpty.hidden = true;
+      if (out.meta && !isAutoRun) renderMeta(metaEl, out.meta);
       zipBtn.hidden = outputs.length < 2;
       return url;
     }
@@ -595,8 +2196,11 @@ const FILTER_PRESETS = [
     function renderStoredOutput(out: StoredOutput) {
       const url = URL.createObjectURL(out.blob);
       outputs.push({ name: out.name, blob: out.blob, url, own: true });
-      outputsEl.append(figureFor(out.name, out.mimeType, out.blob, url));
-      if (out.meta) renderMeta(metaEl, out.meta);
+      outputsEl.append(figureFor(out.name, out.mimeType, out.blob, url, out.meta, undefined, outputs.length - 1));
+      outputsEl.classList.toggle('output-gallery', outputs.length > 1 && !isAutoRun);
+      root.classList.add('has-result');
+      stageEmpty.hidden = true;
+      if (out.meta && !isAutoRun) renderMeta(metaEl, out.meta);
       zipBtn.hidden = outputs.length < 2;
       return url;
     }
@@ -613,30 +2217,37 @@ const FILTER_PRESETS = [
       } catch (e) { statusEl.textContent = 'Gagal membuat ZIP: ' + (e as Error).message; }
     });
 
-    runBtn.addEventListener('click', async () => {
+    runBtn?.addEventListener('click', () => { void doRun(false); });
+
+    async function doRun(auto: boolean) {
+      if (running) { if (auto) autoPending = true; return; }
       if (!files.length) { statusEl.textContent = 'Pilih file dulu.'; return; }
       for (const f of files) {
         const head = new Uint8Array(await f.slice(0, 12).arrayBuffer());
         if (!magicOk(f, head)) { statusEl.textContent = `${f.name}: magic bytes tidak cocok dengan tipe file (ditolak demi keamanan).`; return; }
         if (f.type.startsWith('image/')) {
           const bmp = await createImageBitmap(f).catch(() => null);
-          if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (mp > 100 && !confirm(`${f.name} berukuran ${mp.toFixed(0)} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?`)) return; }
+          if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (!auto && mp > 100 && !confirm(`${f.name} berukuran ${mp.toFixed(0)} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?`)) return; }
         }
       }
       scheduler.cancel();
       if (slug) { const prev = getByTool(slug); if (prev && prev.status !== 'running') dismissJob(prev.id); }
       outputs.forEach((o) => { if (o.own) URL.revokeObjectURL(o.url); });
-      outputs = []; outputsEl.innerHTML = ''; renderMeta(metaEl, null);
+      outputs = []; outputsEl.innerHTML = ''; outputsEl.classList.remove('output-gallery'); root.classList.remove('has-result'); renderMeta(metaEl, null);
       attachedJobId = null;
       controller = new AbortController();
       running = true;
-      runBtn.disabled = true;
+      if (runBtn) runBtn.disabled = true;
       progress.show('Memproses…');
       const opts = readOptions();
       const items = queue.files;
       const job = slug ? registerJob(slug, toolTitle, pickRestoreInput(files.map((f) => ({ name: f.name, size: f.size, blob: f })))) : null;
-      if (job) { ownJobId = job.id; const ctrl = controller; setAbort(job.id, () => ctrl.abort()); }
+      if (job) { ownJobId = job.id; attachedJobId = null; const ctrl = controller; setAbort(job.id, () => ctrl.abort()); }
       runCollected = [];
+      runCtx = files.map((f) => ({
+        thumbUrl: f.type.startsWith('image/') ? URL.createObjectURL(f) : undefined,
+        dataUri: opts.dataUri === true,
+      }));
       try {
         if (config.mode === 'all') {
           const payloads = await Promise.all(files.map(fileBytes));
@@ -657,6 +2268,22 @@ const FILTER_PRESETS = [
             } else {
               payloads = [await fileBytes(files[i])];
             }
+            currentCtx = runCtx[i];
+            if (isAutoRun && files[i].type.startsWith('image/')) {
+              const bmp = await createImageBitmap(files[i]).catch(() => null);
+              if (bmp) { currentCtx.dims = { w: bmp.width, h: bmp.height }; bmp.close(); }
+            }
+            if (slug === 'exif-viewer') {
+              // Koordinat penuh dari byte asli (meta engine derajat saja).
+              currentCtx.gps = gpsFromBytes(payloads[0]);
+            }
+            if (slug === 'exif-stripper') {
+              // Diff jujur: baca field metadata asli sebelum dibuang (engine sama).
+              try {
+                const before = await runImageJob({ tool: 'exif-view', engine: config.engine, module: config.module, payloads: [payloads[0]], options: {}, signal: controller.signal });
+                currentCtx.beforeFields = before[0]?.meta?.fields ?? null;
+              } catch { currentCtx.beforeFields = null; }
+            }
             const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { progress.set((i + p / 100) / files.length, `${files[i].name}: ${s} — ${p}%`); if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
             const res = await Promise.all(raw.map(normalizeOutput));
             const urls = res.map((o) => addOutput(o));
@@ -665,11 +2292,15 @@ const FILTER_PRESETS = [
           }
         }
         if (job) completeJob(job.id, runCollected ?? []);
+        if (isAutoRun) { previewEl.dataset.state = 'ready'; previewEl.hidden = true; }
         statusEl.textContent = 'Selesai. Semua diproses lokal di browser kamu.';
+        const inputBytes = files.reduce((a, f) => a + f.size, 0);
+        const outputBytes = outputs.reduce((a, o) => a + o.blob.size, 0);
         renderSummary(root, prefix, [
           ['Berkas diproses', String(files.length)],
           ['Hasil', String(outputs.length)],
-          ['Ukuran hasil', kb(outputs.reduce((a, o) => a + o.blob.size, 0))],
+          ['Ukuran hasil', kb(outputBytes)],
+          ...(inputBytes > 0 && !['exif-viewer','dpi-inspector','image-to-base64','color-palette-extractor','ascii-art-generator','base64-to-image'].includes(slug) ? [[outputBytes <= inputBytes ? 'Hemat' : 'Bertambah', `${Math.abs(Math.round((1 - outputBytes / inputBytes) * 100))}%`] as [string, string]] : []),
         ], []);
       } catch (e) {
         if ((e as Error).name === 'AbortError') {
@@ -681,11 +2312,13 @@ const FILTER_PRESETS = [
         }
       } finally {
         runCollected = null;
+        currentCtx = undefined;
         running = false;
         progress.hide();
-        runBtn.disabled = false; controller = null;
+        if (runBtn) runBtn.disabled = false; controller = null;
+        if (autoPending) { autoPending = false; scheduleAutoRun(); }
       }
-    });
+    }
 
     // Pasang ulang state dari registry (bg-jobs) + restore BA (R-20).
     const unsub = subscribe(syncFromStore);
@@ -696,22 +2329,24 @@ const FILTER_PRESETS = [
       if (!job) {
         if (attachedJobId) {
           attachedJobId = null;
-          progress.hide(); runBtn.disabled = false;
-          statusEl.textContent = 'Dibatalkan.';
+          progress.hide(); if (runBtn) runBtn.disabled = false;
+          if (!statusEl.textContent.startsWith('Selesai') && !statusEl.textContent.startsWith('Gagal')) {
+            statusEl.textContent = 'Dibatalkan.';
+          }
         }
         return;
       }
       if (job.id === ownJobId) return;
       if (job.status === 'running') {
         attachedJobId = job.id;
-        runBtn.disabled = true;
+        if (runBtn) runBtn.disabled = true;
         progress.show(`Memproses di latar — ${job.stage} — ${job.percent}%`);
         progress.set(job.percent / 100, `Memproses di latar — ${job.stage} — ${job.percent}%`);
       } else {
         if (attachedJobId === job.id) return;
         attachedJobId = job.id;
         const urls = job.outputs.map(renderStoredOutput);
-        progress.hide(); runBtn.disabled = false;
+        progress.hide(); if (runBtn) runBtn.disabled = false;
         statusEl.textContent = job.status === 'done'
           ? 'Selesai. Semua diproses lokal di browser kamu.'
           : 'Gagal: ' + (job.error ?? 'kesalahan tidak dikenal');
