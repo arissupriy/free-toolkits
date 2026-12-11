@@ -10,6 +10,13 @@ import {
   severityCounts, visibleFindings, expandedByDefault, filterNotice, headerCoverage,
 } from './findings-model.ts';
 import type { HeaderStatus } from './findings-model.ts';
+import {
+  harFacets, harFilterEntries, harFindingsForEntry, harParty, harIsHttp, harStatusClass,
+  HAR_FILTER_EMPTY, sbomFlags, sbomFilter, sbomDupKeys, sbomFindingsFor, SBOM_FLAG_LABEL,
+  lockIssues, lockFilter, lockDupNames, lockFindingsFor, LOCK_ISSUE_LABEL,
+  samlPipeline, samlVerdicts, samlLiveProbe, samlFindingLine, maskSamlSnippet,
+} from './retro12-model.ts';
+import type { HarEntry, HarFilter, SbomComponent, LockPackage, SamlStep } from './retro12-model.ts';
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -91,7 +98,12 @@ export function renderScoreCard(container: HTMLElement, report: SecAuditReport):
 export function renderFindings(
   container: HTMLElement,
   report: SecAuditReport,
-  opts?: { onFindingClick?: (f: SecurityFinding) => void },
+  opts?: {
+    onFindingClick?: (f: SecurityFinding) => void;
+    // RETRO-12 (SAML): label tombol lompat kustom; null = tanpa tombol.
+    // Tanpa jumpLabel, perilaku lama: tombol "Baris N" bila location.line.
+    jumpLabel?: (f: SecurityFinding) => string | null;
+  },
 ): void {
   container.replaceChildren();
   const total = report.findings.length;
@@ -165,6 +177,7 @@ export function renderFindings(
         expanded: expanded.get(idx) ?? expandedByDefault(f.severity),
         onToggle: (open) => expanded.set(idx, open),
         onFindingClick: opts?.onFindingClick,
+        jumpLabel: opts?.jumpLabel,
       }));
     }
   }
@@ -177,9 +190,13 @@ function renderFinding(
     expanded: boolean;
     onToggle: (open: boolean) => void;
     onFindingClick?: (f: SecurityFinding) => void;
+    jumpLabel?: (f: SecurityFinding) => string | null;
   },
 ): HTMLElement {
   const art = h('article', `sec-finding sec-finding-${f.severity}`);
+  // RETRO-12: penanda agar baris tabel (lockfile) dapat menyorot temuan.
+  art.dataset.findingId = f.id;
+  if (f.location?.field) art.dataset.findingLocation = f.location.field;
   const head = h('div', 'sec-finding-head');
   const toggle = h('button', 'sec-finding-toggle');
   toggle.type = 'button';
@@ -189,10 +206,15 @@ function renderFinding(
   if (f.standardRef) toggle.appendChild(h('span', 'sec-finding-ref', f.standardRef));
   toggle.appendChild(h('span', 'sec-finding-chevron', '▾'));
   head.appendChild(toggle);
-  if (opts.onFindingClick && f.location?.line) {
-    const jump = h('button', 'btn btn-sm sec-finding-jump', `Baris ${f.location.line} ↗`);
+  const jumpText = opts.jumpLabel
+    ? opts.jumpLabel(f)
+    : (f.location?.line ? `Baris ${f.location.line} ↗` : null);
+  if (opts.onFindingClick && jumpText) {
+    const jump = h('button', 'btn btn-sm sec-finding-jump', jumpText);
     jump.type = 'button';
-    jump.title = `Lompat ke baris ${f.location.line} di input`;
+    jump.title = f.location?.line
+      ? `Lompat ke baris ${f.location.line} di input`
+      : 'Sorot baris terkait';
     jump.addEventListener('click', () => opts.onFindingClick!(f));
     head.appendChild(jump);
   }
@@ -494,58 +516,145 @@ export function renderTraceFrames(
   container.appendChild(table);
 }
 
-// ---------- SEC-3 ----------
+// ---------- SEC-3 + RETRO-12 (AppSec B) ----------
+// Filter chip, baris ketuk, dan sheet detail adalah presentasi saja:
+// laporan + ekspor tetap utuh, nilai termasking tak pernah dibuka (R-06).
 
-// renderHarTable: tabel entri #153 dari metadata.entriesList + ringkasan.
-export function renderHarTable(container: HTMLElement, report: SecAuditReport): void {
-  container.replaceChildren();
-  const meta = report.metadata ?? {};
-  const chips = h('div', 'sec-chips');
-  const total = typeof meta.entries === 'number' ? meta.entries : 0;
-  chips.appendChild(h('span', 'sec-chip sec-chip-info', `Entri: ${total}`));
-  chips.appendChild(h('span', 'sec-chip sec-chip-info', `Pihak pertama: ${String(meta.firstParty ?? '—')}`));
-  const third = Array.isArray(meta.thirdParty) ? (meta.thirdParty as string[]) : [];
-  chips.appendChild(h('span', `sec-chip ${third.length > 0 ? 'sec-chip-medium' : 'sec-chip-pass'}`, `Pihak ketiga: ${third.length}`));
-  chips.appendChild(h('span', `sec-chip ${(typeof meta.httpCount === 'number' && meta.httpCount > 0) ? 'sec-chip-medium' : 'sec-chip-pass'}`, `HTTP: ${String(meta.httpCount ?? 0)}`));
-  const skipped = typeof meta.bodySkippedBytes === 'number' ? meta.bodySkippedBytes : 0;
-  chips.appendChild(h('span', 'sec-chip sec-chip-info', `Isi respons dilewati: ${formatSkippedBytes(skipped)}`));
-  container.appendChild(chips);
-  if (meta.bodyInspected !== true) {
-    const note = h('p', 'sec-empty', 'Isi respons (response.content.text) sengaja TIDAK dibaca — audit hanya memeriksa header, cookie, dan URL agar HAR besar tidak membebani memori. Aktifkan "Periksa isi respons (≤512 KB/entri)" bila ingin memindai body juga.');
-    container.appendChild(note);
+function filterChip(
+  label: string,
+  on: boolean,
+  onClick: () => void,
+  datasetKey?: string,
+): HTMLButtonElement {
+  const btn = h('button', 'sec-filter-chip', label);
+  btn.type = 'button';
+  btn.setAttribute('aria-pressed', String(on));
+  btn.classList.toggle('sec-filter-chip-on', on);
+  if (datasetKey) btn.dataset.filterChip = datasetKey;
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+function chipGroup(label: string): HTMLElement {
+  const wrap = h('div', 'r12-filter-group');
+  wrap.appendChild(h('span', 'r12-filter-label', label));
+  const chips = h('div', 'sec-filter-chips r12-filter-chips');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', `Filter ${label.toLowerCase()}`);
+  wrap.appendChild(chips);
+  return wrap;
+}
+
+function chipsOf(group: HTMLElement): HTMLElement {
+  return group.querySelector<HTMLElement>('.sec-filter-chips')!;
+}
+
+// Sheet detail dinamis (pola BottomSheet design/: statis desktop,
+// meluncur dari bawah ≤860px). Satu markup, konten diisi per baris.
+interface SecSheet {
+  open: (title: string, build: (body: HTMLElement) => void, trigger?: HTMLElement) => void;
+}
+
+function createSecSheet(container: HTMLElement): SecSheet {
+  const wrap = h('div', 'dsg-sheet-wrap r12-sheet-wrap');
+  wrap.hidden = true;
+  const panel = h('section', 'dsg-sheet r12-sheet');
+  panel.setAttribute('aria-label', 'Detail');
+  const head = h('div', 'dsg-sheet-head');
+  const title = h('h3', 'dsg-sheet-title');
+  const close = h('button', 'dsg-sheet-close r12-sheet-close', '✕');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Tutup detail');
+  head.appendChild(title);
+  head.appendChild(close);
+  const body = h('div', 'dsg-sheet-body r12-sheet-body');
+  panel.appendChild(head);
+  panel.appendChild(body);
+  wrap.appendChild(panel);
+  container.appendChild(wrap);
+  let lastTrigger: HTMLElement | undefined;
+  const doClose = () => {
+    wrap.dataset.open = '';
+    wrap.hidden = true;
+    lastTrigger?.focus({ preventScroll: true });
+  };
+  close.addEventListener('click', doClose);
+  wrap.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') doClose();
+  });
+  return {
+    open(t, build, trigger) {
+      title.textContent = t;
+      body.replaceChildren();
+      build(body);
+      lastTrigger = trigger;
+      wrap.hidden = false;
+      // Paksa reflow agar transisi sheet mobile berjalan dari tertutup.
+      void wrap.offsetHeight;
+      wrap.dataset.open = '1';
+      close.focus({ preventScroll: true });
+    },
+  };
+}
+
+function sheetRows(body: HTMLElement, rows: Array<[string, string]>): void {
+  const dl = h('dl', 'r12-detail-rows');
+  for (const [k, v] of rows) {
+    const row = h('div', 'r12-detail-row');
+    row.appendChild(h('dt', '', k));
+    row.appendChild(h('dd', '', v));
+    dl.appendChild(row);
   }
-  const entries = Array.isArray(meta.entriesList) ? (meta.entriesList as Array<Record<string, unknown>>) : [];
-  if (entries.length === 0) {
-    container.appendChild(h('p', 'sec-empty', 'Tidak ada entri untuk ditampilkan.'));
+  body.appendChild(dl);
+}
+
+function sheetFindings(
+  body: HTMLElement,
+  findings: SecurityFinding[],
+  emptyText: string,
+): void {
+  body.appendChild(h('h4', 'r12-sheet-subhead', `Temuan terkait (${findings.length})`));
+  if (findings.length === 0) {
+    body.appendChild(h('p', 'sec-empty', emptyText));
     return;
   }
-  const shown = entries.slice(0, 200);
-  const table = h('table', 'sec-matrix');
+  for (const f of findings) {
+    const item = h('div', 'r12-sheet-finding');
+    const head = h('div', 'r12-sheet-finding-head');
+    head.appendChild(severityChip(f.severity));
+    head.appendChild(h('span', '', f.title));
+    item.appendChild(head);
+    if (f.evidenceMasked) {
+      const ev = h('div', 'sec-evidence');
+      ev.appendChild(h('span', 'sec-evidence-label', 'Bukti'));
+      ev.appendChild(h('code', '', f.evidenceMasked));
+      item.appendChild(ev);
+    }
+    body.appendChild(item);
+  }
+}
+
+function detailButton(label: string, aria: string, onClick: (btn: HTMLButtonElement) => void): HTMLButtonElement {
+  const btn = h('button', 'btn btn-sm r12-row-btn', label);
+  btn.type = 'button';
+  btn.setAttribute('aria-label', aria);
+  btn.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    onClick(btn);
+  });
+  return btn;
+}
+
+function matrixTable(cols: string[], cls = ''): { table: HTMLElement; tbody: HTMLElement } {
+  const table = h('table', `sec-matrix ${cls}`.trim());
   const thead = h('thead');
   const headRow = h('tr');
-  for (const col of ['#', 'Metode', 'URL', 'Status', 'Ukuran', 'Waktu']) {
-    headRow.appendChild(h('th', '', col));
-  }
+  for (const col of cols) headRow.appendChild(h('th', '', col));
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = h('tbody');
-  for (const e of shown) {
-    const row = h('tr');
-    row.appendChild(h('td', '', String(e.index ?? '')));
-    row.appendChild(h('td', '', String(e.method ?? '')));
-    const urlCell = h('td', 'sec-matrix-name');
-    urlCell.appendChild(h('code', '', String(e.url ?? '')));
-    row.appendChild(urlCell);
-    row.appendChild(h('td', '', String(e.status ?? '')));
-    row.appendChild(h('td', '', typeof e.size === 'number' ? formatBytesShort(e.size) : '—'));
-    row.appendChild(h('td', '', typeof e.timeMs === 'number' ? `${Math.round(e.timeMs)} ms` : '—'));
-    tbody.appendChild(row);
-  }
   table.appendChild(tbody);
-  container.appendChild(matrixWrap(table));
-  if (entries.length > shown.length) {
-    container.appendChild(h('p', 'sec-empty', `Menampilkan ${shown.length} dari ${entries.length} entri — unduh laporan JSON/CSV untuk daftar lengkap.`));
-  }
+  return { table, tbody };
 }
 
 function formatSkippedBytes(n: number): string {
@@ -560,7 +669,156 @@ function formatBytesShort(n: number): string {
   return formatSkippedBytes(n);
 }
 
-// renderSbomTree: lencana format + ringkasan lisensi + tabel komponen #159.
+function truncateText(s: string, n: number): string {
+  if (s.length <= n) return s;
+  return s.slice(0, n) + '…';
+}
+
+// renderHarTable (RETRO-12): linimasa permintaan — chip filter
+// metode/kelas status/pihak/HTTP + baris ketuk membuka sheet detail
+// (fakta entri + temuan header/cookie terkait, bukti tetap termasking).
+export function renderHarTable(container: HTMLElement, report: SecAuditReport): void {
+  container.replaceChildren();
+  const meta = report.metadata ?? {};
+  const chips = h('div', 'sec-chips');
+  const total = typeof meta.entries === 'number' ? meta.entries : 0;
+  chips.appendChild(h('span', 'sec-chip sec-chip-info', `Entri: ${total}`));
+  chips.appendChild(h('span', 'sec-chip sec-chip-info', `Pihak pertama: ${String(meta.firstParty ?? '—')}`));
+  const third = Array.isArray(meta.thirdParty) ? (meta.thirdParty as string[]) : [];
+  chips.appendChild(h('span', `sec-chip ${third.length > 0 ? 'sec-chip-medium' : 'sec-chip-pass'}`, `Pihak ketiga: ${third.length}`));
+  chips.appendChild(h('span', `sec-chip ${(typeof meta.httpCount === 'number' && meta.httpCount > 0) ? 'sec-chip-medium' : 'sec-chip-pass'}`, `HTTP: ${String(meta.httpCount ?? 0)}`));
+  const skipped = typeof meta.bodySkippedBytes === 'number' ? meta.bodySkippedBytes : 0;
+  chips.appendChild(h('span', 'sec-chip sec-chip-info', `Isi respons dilewati: ${formatSkippedBytes(skipped)}`));
+  container.appendChild(chips);
+  if (meta.bodyInspected !== true) {
+    container.appendChild(h('p', 'sec-empty', 'Isi respons (response.content.text) sengaja TIDAK dibaca — audit hanya memeriksa header, cookie, dan URL agar HAR besar tidak membebani memori. Aktifkan "Periksa isi respons (≤512 KB/entri)" bila ingin memindai body juga.'));
+  }
+  const entries = Array.isArray(meta.entriesList) ? (meta.entriesList as HarEntry[]) : [];
+  if (entries.length === 0) {
+    container.appendChild(h('p', 'sec-empty', 'Tidak ada entri untuk ditampilkan.'));
+    return;
+  }
+  const firstParty = String(meta.firstParty ?? '');
+  const facets = harFacets(entries, firstParty);
+  const filter: HarFilter = { ...HAR_FILTER_EMPTY };
+
+  const filtersBox = h('div', 'r12-filters');
+  container.appendChild(filtersBox);
+  const readout = h('p', 'r12-readout');
+  readout.setAttribute('aria-live', 'polite');
+  container.appendChild(readout);
+  const tableBox = h('div');
+  container.appendChild(tableBox);
+  const sheet = createSecSheet(container);
+  let selectedIndex: number | null = null;
+
+  function openDetail(e: HarEntry, trigger?: HTMLElement) {
+    selectedIndex = typeof e.index === 'number' ? e.index : null;
+    drawRows();
+    const findings = harFindingsForEntry(report.findings, Number(e.index ?? 0));
+    sheet.open(`Entri #${String(e.index ?? '—')} — ${String(e.method ?? '')} ${String(e.status ?? '')}`, (body) => {
+      sheetRows(body, [
+        ['Host', String(e.host ?? '—') || '—'],
+        ['Pihak', harParty(e, firstParty) === 'ketiga' ? 'Ketiga' : 'Pertama'],
+        ['Skema', harIsHttp(e) ? 'HTTP (tanpa enkripsi)' : 'HTTPS'],
+        ['URL (tersamar)', String(e.url ?? '—')],
+        ['Ukuran respons', typeof e.size === 'number' ? formatBytesShort(e.size) : '—'],
+        ['Waktu', typeof e.timeMs === 'number' ? `${Math.round(e.timeMs)} ms` : '—'],
+      ]);
+      sheetFindings(body, findings, 'Tidak ada temuan header/cookie/URL pada entri ini.');
+      body.appendChild(h('p', 'sec-empty r12-sheet-note',
+        'Nilai header mentah (Authorization, Cookie) tidak dibawa laporan — hanya bukti termasking di atas yang ditampilkan (R-06).'));
+    }, trigger);
+  }
+
+  function drawRows() {
+    const shownAll = harFilterEntries(entries, filter, firstParty);
+    const shown = shownAll.slice(0, 200);
+    const active = filter.method || filter.statusClass || filter.party || filter.httpOnly;
+    readout.textContent = active
+      ? `Menampilkan ${shown.length} dari ${shownAll.length} entri terfilter (${entries.length} total) — filter hanya tampilan, ekspor laporan tetap utuh.`
+      : `Menampilkan ${shown.length} dari ${entries.length} entri — ketuk baris untuk detail header/cookie.`;
+    tableBox.replaceChildren();
+    if (shown.length === 0) {
+      tableBox.appendChild(h('p', 'sec-empty', 'Tidak ada entri yang cocok dengan filter.'));
+      return;
+    }
+    const { table, tbody } = matrixTable(['#', 'Metode', 'URL', 'Status', 'Ukuran', 'Waktu', ''], 'r12-har-matrix');
+    for (const e of shown) {
+      const row = h('tr', 'r12-tap-row');
+      if (e.index === selectedIndex) row.classList.add('r12-row-on');
+      row.dataset.harIndex = String(e.index ?? '');
+      row.appendChild(h('td', '', String(e.index ?? '')));
+      row.appendChild(h('td', 'r12-method', String(e.method ?? '')));
+      const urlCell = h('td', 'sec-matrix-name r12-url-cell');
+      urlCell.appendChild(h('code', '', truncateText(String(e.url ?? ''), 72)));
+      const metaLine = h('span', 'r12-row-meta');
+      const party = harParty(e, firstParty);
+      metaLine.textContent = `${String(e.host ?? '')} · pihak ${party}`;
+      urlCell.appendChild(metaLine);
+      const badges = h('span', 'r12-row-badges');
+      if (harIsHttp(e)) badges.appendChild(h('span', 'sec-chip sec-chip-high', 'HTTP'));
+      if (party === 'ketiga') badges.appendChild(h('span', 'sec-chip sec-chip-medium', 'Pihak ketiga'));
+      const nFind = harFindingsForEntry(report.findings, Number(e.index ?? 0)).length;
+      if (nFind > 0) badges.appendChild(h('span', 'sec-chip sec-chip-info', `${nFind} temuan`));
+      if (badges.childNodes.length) urlCell.appendChild(badges);
+      row.appendChild(urlCell);
+      const statusCell = h('td');
+      statusCell.appendChild(h('span', `r12-status r12-status-${harStatusClass(e.status)}`, String(e.status ?? '—')));
+      row.appendChild(statusCell);
+      row.appendChild(h('td', 'r12-col-wide', typeof e.size === 'number' ? formatBytesShort(e.size) : '—'));
+      row.appendChild(h('td', 'r12-col-wide', typeof e.timeMs === 'number' ? `${Math.round(e.timeMs)} ms` : '—'));
+      const btnCell = h('td');
+      btnCell.appendChild(detailButton('Detail', `Detail entri ${String(e.index ?? '')}`, (btn) => openDetail(e, btn)));
+      row.appendChild(btnCell);
+      row.addEventListener('click', () => openDetail(e));
+      tbody.appendChild(row);
+    }
+    tableBox.appendChild(matrixWrap(table));
+    if (shownAll.length > shown.length) {
+      tableBox.appendChild(h('p', 'sec-empty', `Menampilkan ${shown.length} dari ${shownAll.length} entri — persempit filter atau unduh laporan JSON/CSV untuk daftar lengkap.`));
+    }
+  }
+
+  function drawFilters() {
+    filtersBox.replaceChildren();
+    const methodGroup = chipGroup('Metode');
+    chipsOf(methodGroup).appendChild(filterChip(`Semua (${entries.length})`, !filter.method, () => { filter.method = ''; drawFilters(); drawRows(); }, 'har-method-all'));
+    for (const [m, n] of facets.methods) {
+      chipsOf(methodGroup).appendChild(filterChip(`${m} (${n})`, filter.method === m, () => {
+        filter.method = filter.method === m ? '' : m; drawFilters(); drawRows();
+      }, `har-method-${m}`));
+    }
+    filtersBox.appendChild(methodGroup);
+    const statusGroup = chipGroup('Kelas status');
+    chipsOf(statusGroup).appendChild(filterChip('Semua', !filter.statusClass, () => { filter.statusClass = ''; drawFilters(); drawRows(); }, 'har-status-all'));
+    for (const [c, n] of facets.classes) {
+      chipsOf(statusGroup).appendChild(filterChip(`${c} (${n})`, filter.statusClass === c, () => {
+        filter.statusClass = filter.statusClass === c ? '' : c; drawFilters(); drawRows();
+      }, `har-status-${c}`));
+    }
+    filtersBox.appendChild(statusGroup);
+    const partyGroup = chipGroup('Pihak');
+    chipsOf(partyGroup).appendChild(filterChip('Semua', !filter.party, () => { filter.party = ''; drawFilters(); drawRows(); }, 'har-party-all'));
+    chipsOf(partyGroup).appendChild(filterChip(`Pertama (${facets.first})`, filter.party === 'pertama', () => {
+      filter.party = filter.party === 'pertama' ? '' : 'pertama'; drawFilters(); drawRows();
+    }, 'har-party-pertama'));
+    chipsOf(partyGroup).appendChild(filterChip(`Ketiga (${facets.third})`, filter.party === 'ketiga', () => {
+      filter.party = filter.party === 'ketiga' ? '' : 'ketiga'; drawFilters(); drawRows();
+    }, 'har-party-ketiga'));
+    if (facets.http > 0) {
+      chipsOf(partyGroup).appendChild(filterChip(`HTTP saja (${facets.http})`, filter.httpOnly, () => {
+        filter.httpOnly = !filter.httpOnly; drawFilters(); drawRows();
+      }, 'har-http'));
+    }
+    filtersBox.appendChild(partyGroup);
+  }
+  drawFilters();
+  drawRows();
+}
+
+// renderSbomTree (RETRO-12): cari komponen + chip lisensi/copyleft/hash
+// + baris ketuk sheet detail. Batang distribusi lisensi proporsional.
 export function renderSbomTree(container: HTMLElement, report: SecAuditReport): void {
   container.replaceChildren();
   const meta = report.metadata ?? {};
@@ -572,50 +830,172 @@ export function renderSbomTree(container: HTMLElement, report: SecAuditReport): 
   chips.appendChild(h('span', `sec-chip ${(typeof meta.copyleft === 'number' && meta.copyleft > 0) ? 'sec-chip-medium' : 'sec-chip-pass'}`, `Copyleft: ${String(meta.copyleft ?? 0)}`));
   chips.appendChild(h('span', `sec-chip ${(typeof meta.noHash === 'number' && meta.noHash > 0) ? 'sec-chip-medium' : 'sec-chip-pass'}`, `Tanpa hash: ${String(meta.noHash ?? 0)}`));
   container.appendChild(chips);
+  const comps = Array.isArray(meta.components) ? (meta.components as SbomComponent[]) : [];
   const licenses = (meta.licenses ?? {}) as Record<string, number>;
-  const licNames = Object.keys(licenses);
-  if (licNames.length > 0) {
-    const licWrap = h('div', 'sec-tree');
-    for (const name of licNames.sort((a, b) => licenses[b] - licenses[a])) {
-      const row = h('div', 'sec-tree-row');
-      row.appendChild(h('span', 'sec-tree-dir', name));
-      row.appendChild(h('span', 'sec-tree-vals', `${licenses[name]} komponen`));
-      licWrap.appendChild(row);
-    }
-    container.appendChild(licWrap);
+  const licNames = Object.keys(licenses).sort((a, b) => licenses[b] - licenses[a]);
+  if (licNames.length > 0 && comps.length > 0) {
+    const bar = h('div', 'r12-lic-bar');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', `Distribusi lisensi: ${licNames.map((n) => `${n} ${licenses[n]}`).join(', ')}`);
+    licNames.forEach((name, i) => {
+      const seg = h('span', `r12-lic-seg r12-lic-seg-${i % 6}`);
+      seg.style.width = `${Math.max(2, (licenses[name] / comps.length) * 100)}%`;
+      seg.title = `${name}: ${licenses[name]} komponen`;
+      bar.appendChild(seg);
+    });
+    container.appendChild(bar);
   }
-  const comps = Array.isArray(meta.components) ? (meta.components as Array<Record<string, unknown>>) : [];
   if (comps.length === 0) {
     container.appendChild(h('p', 'sec-empty', 'Tidak ada komponen untuk ditampilkan.'));
     return;
   }
-  const table = h('table', 'sec-matrix');
-  const thead = h('thead');
-  const headRow = h('tr');
-  for (const col of ['Komponen', 'Versi', 'Lisensi', 'Hash', 'PURL']) {
-    headRow.appendChild(h('th', '', col));
+  const state = { query: '', license: '', flag: '' };
+  const searchWrap = h('div', 'r12-search-wrap');
+  const searchLabel = h('label', 'r12-search-label', 'Cari komponen');
+  const search = h('input', 'field-input r12-search');
+  search.type = 'search';
+  search.placeholder = 'Nama, versi, lisensi, atau PURL…';
+  search.setAttribute('aria-label', 'Cari komponen SBOM');
+  search.addEventListener('input', () => {
+    state.query = search.value;
+    drawRows();
+  });
+  searchLabel.appendChild(search);
+  searchWrap.appendChild(searchLabel);
+  container.appendChild(searchWrap);
+  const filtersBox = h('div', 'r12-filters');
+  container.appendChild(filtersBox);
+  const readout = h('p', 'r12-readout');
+  readout.setAttribute('aria-live', 'polite');
+  container.appendChild(readout);
+  const tableBox = h('div');
+  container.appendChild(tableBox);
+  const sheet = createSecSheet(container);
+  const dups = sbomDupKeys(comps);
+  let selectedKey: string | null = null;
+
+  function openDetail(c: SbomComponent, trigger?: HTMLElement) {
+    selectedKey = `${String(c.name ?? '')}@${String(c.version ?? '')}`;
+    drawRows();
+    const flags = sbomFlags(c, report.findings, dups);
+    sheet.open(`${String(c.name ?? 'Komponen')} ${String(c.version ?? '')}`.trim(), (body) => {
+      if (flags.length) {
+        const badgeRow = h('div', 'r12-row-badges r12-sheet-badges');
+        for (const f of flags) badgeRow.appendChild(h('span', 'sec-chip sec-chip-medium', SBOM_FLAG_LABEL[f]));
+        body.appendChild(badgeRow);
+      }
+      const hashes = Array.isArray(c.hashes) ? c.hashes : [];
+      sheetRows(body, [
+        ['Versi', String(c.version ?? '—') || '—'],
+        ['Tipe', String(c.type ?? '—') || '—'],
+        ['Lisensi', String(c.licenses ?? '—') || '— (tidak dinyatakan)'],
+        ['Hash', hashes.length ? hashes.join('\n') : '— (tidak ada)'],
+        ['PURL', String(c.purl ?? '—') || '—'],
+        ['Supplier', String(c.supplier ?? '—') || '—'],
+      ]);
+      sheetFindings(body, sbomFindingsFor(report.findings, c), 'Tidak ada temuan untuk komponen ini.');
+    }, trigger);
   }
-  thead.appendChild(headRow);
-  table.appendChild(thead);
-  const tbody = h('tbody');
-  for (const c of comps.slice(0, 200)) {
-    const row = h('tr');
-    row.appendChild(h('td', 'sec-matrix-name', String(c.name ?? '')));
-    row.appendChild(h('td', '', String(c.version ?? '—') || '—'));
-    row.appendChild(h('td', '', String(c.licenses ?? '—') || '—'));
-    const hashes = Array.isArray(c.hashes) ? (c.hashes as string[]) : [];
-    row.appendChild(h('td', '', hashes.length > 0 ? hashes.join(', ') : '—'));
-    row.appendChild(h('td', '', String(c.purl ?? '—') || '—'));
-    tbody.appendChild(row);
+
+  function drawRows() {
+    const shownAll = sbomFilter(comps, state, report.findings);
+    const shown = shownAll.slice(0, 200);
+    const active = state.query || state.license || state.flag;
+    readout.textContent = active
+      ? `Menampilkan ${shown.length} dari ${shownAll.length} komponen terfilter (${comps.length} total) — filter hanya tampilan, ekspor tetap utuh.`
+      : `Menampilkan ${shown.length} dari ${comps.length} komponen — ketuk baris untuk detail.`;
+    tableBox.replaceChildren();
+    if (shown.length === 0) {
+      tableBox.appendChild(h('p', 'sec-empty', 'Tidak ada komponen yang cocok — longgarkan pencarian/filter.'));
+      return;
+    }
+    const { table, tbody } = matrixTable(['Komponen', 'Versi', 'Lisensi', 'Hash', ''], 'r12-sbom-matrix');
+    for (const c of shown) {
+      const key = `${String(c.name ?? '')}@${String(c.version ?? '')}`;
+      const row = h('tr', 'r12-tap-row');
+      if (key === selectedKey) row.classList.add('r12-row-on');
+      row.dataset.sbomKey = key;
+      const nameCell = h('td', 'sec-matrix-name');
+      nameCell.appendChild(h('span', '', String(c.name ?? '')));
+      const flags = sbomFlags(c, report.findings, dups);
+      if (flags.length) {
+        const badges = h('span', 'r12-row-badges');
+        for (const f of flags) badges.appendChild(h('span', 'sec-chip sec-chip-medium', SBOM_FLAG_LABEL[f]));
+        nameCell.appendChild(badges);
+      }
+      row.appendChild(nameCell);
+      row.appendChild(h('td', '', String(c.version ?? '—') || '—'));
+      row.appendChild(h('td', '', String(c.licenses ?? '—') || '—'));
+      const hashes = Array.isArray(c.hashes) ? c.hashes : [];
+      row.appendChild(h('td', hashes.length ? 'sec-cell-pass' : 'sec-cell-fail', hashes.length ? `✓ ${hashes.map((x) => String(x).split(':')[0]).join(', ')}` : '✗ Tidak ada'));
+      const btnCell = h('td');
+      btnCell.appendChild(detailButton('Detail', `Detail komponen ${String(c.name ?? '')}`, (btn) => openDetail(c, btn)));
+      row.appendChild(btnCell);
+      row.addEventListener('click', () => openDetail(c));
+      tbody.appendChild(row);
+    }
+    tableBox.appendChild(matrixWrap(table));
+    if (shownAll.length > shown.length) {
+      tableBox.appendChild(h('p', 'sec-empty', `Menampilkan ${shown.length} dari ${shownAll.length} komponen — persempit pencarian atau unduh laporan untuk daftar lengkap.`));
+    }
   }
-  table.appendChild(tbody);
-  container.appendChild(matrixWrap(table));
-  if (comps.length > 200) {
-    container.appendChild(h('p', 'sec-empty', `Menampilkan 200 dari ${comps.length} komponen — unduh laporan JSON/CSV untuk daftar lengkap.`));
+
+  function drawFilters() {
+    filtersBox.replaceChildren();
+    const licGroup = chipGroup('Lisensi');
+    chipsOf(licGroup).appendChild(filterChip(`Semua (${comps.length})`, !state.license, () => { state.license = ''; drawFilters(); drawRows(); }, 'sbom-lic-all'));
+    for (const name of licNames) {
+      chipsOf(licGroup).appendChild(filterChip(`${name} (${licenses[name]})`, state.license === name, () => {
+        state.license = state.license === name ? '' : name; drawFilters(); drawRows();
+      }, `sbom-lic-${name}`));
+    }
+    const missing = typeof meta.missingLicense === 'number' ? meta.missingLicense : 0;
+    if (missing > 0) {
+      chipsOf(licGroup).appendChild(filterChip(`Tanpa lisensi (${missing})`, state.license === '__none__', () => {
+        state.license = state.license === '__none__' ? '' : '__none__'; drawFilters(); drawRows();
+      }, 'sbom-lic-none'));
+    }
+    filtersBox.appendChild(licGroup);
+    const flagGroup = chipGroup('Kebersihan');
+    chipsOf(flagGroup).appendChild(filterChip('Semua', !state.flag, () => { state.flag = ''; drawFilters(); drawRows(); }, 'sbom-flag-all'));
+    for (const flag of ['copyleft', 'tanpa-hash', 'hash-lemah', 'duplikat'] as const) {
+      const n = comps.filter((c) => sbomFlags(c, report.findings, dups).includes(flag)).length;
+      if (n === 0) continue;
+      chipsOf(flagGroup).appendChild(filterChip(`${SBOM_FLAG_LABEL[flag]} (${n})`, state.flag === flag, () => {
+        state.flag = state.flag === flag ? '' : flag; drawFilters(); drawRows();
+      }, `sbom-flag-${flag}`));
+    }
+    filtersBox.appendChild(flagGroup);
   }
+  drawFilters();
+  drawRows();
 }
 
-// renderLockfileTable: ringkasan jenis + tabel paket #160.
+// Sorot temuan di daftar temuan tool yang sama (lockfile baris ketuk).
+// Mengembalikan false bila temuan tersembunyi filter keparahan.
+function highlightFindings(container: HTMLElement, fields: string[]): boolean {
+  const root = container.closest('[data-sec-tool]');
+  const box = root?.querySelector<HTMLElement>('[data-sec-findings]');
+  if (!box) return false;
+  const arts = [...box.querySelectorAll<HTMLElement>('.sec-finding')]
+    .filter((a) => fields.includes(a.dataset.findingLocation ?? ''));
+  if (arts.length === 0) return false;
+  for (const art of arts) {
+    const body = art.querySelector<HTMLElement>('.sec-finding-body');
+    const toggle = art.querySelector<HTMLButtonElement>('.sec-finding-toggle');
+    if (body?.hidden && toggle) toggle.click();
+    art.classList.remove('r12-finding-flash');
+    void art.offsetWidth;
+    art.classList.add('r12-finding-flash');
+  }
+  arts[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+  arts[0].querySelector<HTMLButtonElement>('.sec-finding-toggle')
+    ?.focus({ preventScroll: true });
+  return true;
+}
+
+// renderLockfileTable (RETRO-12): chip filter isu + baris ketuk
+// menyorot temuan terkait di daftar temuan.
 export function renderLockfileTable(container: HTMLElement, report: SecAuditReport): void {
   container.replaceChildren();
   const meta = report.metadata ?? {};
@@ -629,51 +1009,134 @@ export function renderLockfileTable(container: HTMLElement, report: SecAuditRepo
   const unpinned = Array.isArray(meta.unpinned) ? (meta.unpinned as string[]) : [];
   if (unpinned.length > 0) chips.appendChild(h('span', 'sec-chip sec-chip-medium', `Tidak di-pin: ${unpinned.length}`));
   container.appendChild(chips);
-  const pkgs = Array.isArray(meta.packages) ? (meta.packages as Array<Record<string, unknown>>) : [];
+  const pkgs = Array.isArray(meta.packages) ? (meta.packages as LockPackage[]) : [];
+  const readout = h('p', 'r12-readout');
+  readout.setAttribute('aria-live', 'polite');
+
   if (pkgs.length === 0) {
-    if (unpinned.length > 0) {
-      const list = h('div', 'sec-tree');
-      for (const u of unpinned.slice(0, 100)) {
-        const row = h('div', 'sec-tree-row');
-        row.appendChild(h('span', 'sec-tree-dir', 'Tidak di-pin'));
-        row.appendChild(h('span', 'sec-tree-vals', u));
-        list.appendChild(row);
-      }
-      container.appendChild(list);
-    } else {
+    if (unpinned.length === 0) {
       container.appendChild(h('p', 'sec-empty', 'Tidak ada paket untuk ditampilkan.'));
+      return;
     }
+    // pip: daftar tidak-di-pin sebagai baris ketuk penyorot temuan.
+    container.appendChild(readout);
+    readout.textContent = `${unpinned.length} paket tidak di-pin — ketuk baris untuk menyorot temuannya.`;
+    const list = h('div', 'sec-tree');
+    for (const u of unpinned.slice(0, 100)) {
+      const name = u.split(' (')[0];
+      const row = h('button', 'sec-tree-row r12-tap-btn');
+      row.type = 'button';
+      row.dataset.lockName = name;
+      row.appendChild(h('span', 'sec-chip sec-chip-medium', 'Tidak di-pin'));
+      row.appendChild(h('span', 'sec-tree-vals', u));
+      row.appendChild(h('span', 'r12-tap-hint', 'Sorot temuan ›'));
+      row.addEventListener('click', () => {
+        const ok = highlightFindings(container, [name]);
+        readout.textContent = ok
+          ? `Temuan ${name} disorot di daftar temuan di bawah.`
+          : `Temuan ${name} tersembunyi filter keparahan — pilih chip "Semua" pada daftar temuan.`;
+      });
+      list.appendChild(row);
+    }
+    container.appendChild(list);
     return;
   }
-  const table = h('table', 'sec-matrix');
-  const thead = h('thead');
-  const headRow = h('tr');
-  for (const col of ['Paket', 'Versi', 'Resolved', 'Integrity']) {
-    headRow.appendChild(h('th', '', col));
-  }
-  thead.appendChild(headRow);
-  table.appendChild(thead);
-  const tbody = h('tbody');
-  for (const p of pkgs.slice(0, 200)) {
-    const row = h('tr');
-    row.appendChild(h('td', 'sec-matrix-name', String(p.name ?? '')));
-    row.appendChild(h('td', '', String(p.version ?? '—') || '—'));
-    const res = String(p.resolved ?? '');
-    row.appendChild(h('td', '', res ? truncateText(res, 60) : '—'));
-    const integ = String(p.integrity ?? '');
-    row.appendChild(h('td', integ ? 'sec-cell-pass' : 'sec-cell-fail', integ ? truncateText(integ, 24) : '✗ Tidak ada'));
-    tbody.appendChild(row);
-  }
-  table.appendChild(tbody);
-  container.appendChild(matrixWrap(table));
-  if (pkgs.length > 200) {
-    container.appendChild(h('p', 'sec-empty', `Menampilkan 200 dari ${pkgs.length} paket — unduh laporan JSON/CSV untuk daftar lengkap.`));
-  }
-}
 
-function truncateText(s: string, n: number): string {
-  if (s.length <= n) return s;
-  return s.slice(0, n) + '…';
+  const dups = lockDupNames(pkgs);
+  let issue = '';
+  const filtersBox = h('div', 'r12-filters');
+  container.appendChild(filtersBox);
+  container.appendChild(readout);
+  const tableBox = h('div');
+  container.appendChild(tableBox);
+  let selectedKey: string | null = null;
+
+  function tapPackage(p: LockPackage) {
+    selectedKey = `${String(p.name ?? '')}@${String(p.version ?? '')}`;
+    drawRows();
+    const related = lockFindingsFor(report.findings, p);
+    if (related.length === 0) {
+      readout.textContent = `${selectedKey} bersih — tidak ada temuan untuk paket ini.`;
+      return;
+    }
+    const fields = [...new Set(related.map((f) => f.location?.field ?? ''))];
+    const ok = highlightFindings(container, fields);
+    readout.textContent = ok
+      ? `${related.length} temuan ${selectedKey} disorot di daftar temuan di bawah.`
+      : `Temuan ${selectedKey} tersembunyi filter keparahan — pilih chip "Semua" pada daftar temuan.`;
+  }
+
+  function drawRows() {
+    const shownAll = lockFilter(pkgs, issue);
+    const shown = shownAll.slice(0, 200);
+    if (!readout.dataset.tapped) {
+      readout.textContent = issue
+        ? `Menampilkan ${shown.length} dari ${shownAll.length} paket berisu (${pkgs.length} total) — filter hanya tampilan, ekspor tetap utuh.`
+        : `Menampilkan ${shown.length} dari ${pkgs.length} paket — ketuk baris untuk menyorot temuannya.`;
+    }
+    tableBox.replaceChildren();
+    if (shown.length === 0) {
+      tableBox.appendChild(h('p', 'sec-empty', 'Tidak ada paket dengan isu ini.'));
+      return;
+    }
+    const { table, tbody } = matrixTable(['Paket', 'Versi', 'Resolved', 'Integrity', ''], 'r12-lock-matrix');
+    for (const p of shown) {
+      const key = `${String(p.name ?? '')}@${String(p.version ?? '')}`;
+      const row = h('tr', 'r12-tap-row');
+      if (key === selectedKey) row.classList.add('r12-row-on');
+      row.dataset.lockKey = key;
+      const nameCell = h('td', 'sec-matrix-name');
+      nameCell.appendChild(h('span', '', String(p.name ?? '')));
+      const issues = lockIssues(p, dups);
+      if (issues.length) {
+        const badges = h('span', 'r12-row-badges');
+        for (const i of issues) {
+          badges.appendChild(h('span', `sec-chip ${i === 'http' ? 'sec-chip-high' : 'sec-chip-medium'}`, LOCK_ISSUE_LABEL[i]));
+        }
+        nameCell.appendChild(badges);
+      }
+      row.appendChild(nameCell);
+      row.appendChild(h('td', '', String(p.version ?? '—') || '—'));
+      const res = String(p.resolved ?? '');
+      row.appendChild(h('td', 'r12-col-wide', res ? truncateText(res, 60) : '—'));
+      const integ = String(p.integrity ?? '');
+      row.appendChild(h('td', integ ? 'sec-cell-pass' : 'sec-cell-fail', integ ? `✓ ${integ.split('-')[0]}` : '✗ Tidak ada'));
+      const btnCell = h('td');
+      const related = lockFindingsFor(report.findings, p).length;
+      btnCell.appendChild(detailButton(
+        related > 0 ? 'Temuan ›' : 'Bersih',
+        related > 0 ? `Sorot temuan ${key}` : `${key} bersih`,
+        () => { readout.dataset.tapped = '1'; tapPackage(p); },
+      ));
+      row.appendChild(btnCell);
+      row.addEventListener('click', () => { readout.dataset.tapped = '1'; tapPackage(p); });
+      tbody.appendChild(row);
+    }
+    tableBox.appendChild(matrixWrap(table));
+    if (shownAll.length > shown.length) {
+      tableBox.appendChild(h('p', 'sec-empty', `Menampilkan ${shown.length} dari ${shownAll.length} paket — persempit filter isu atau unduh laporan untuk daftar lengkap.`));
+    }
+  }
+
+  function drawFilters() {
+    filtersBox.replaceChildren();
+    const group = chipGroup('Isu');
+    chipsOf(group).appendChild(filterChip(`Semua (${pkgs.length})`, !issue, () => {
+      issue = ''; delete readout.dataset.tapped; drawFilters(); drawRows();
+    }, 'lock-issue-all'));
+    for (const key of ['http', 'tanpa-integrity', 'registri', 'duplikat', 'git-tanpa-sha'] as const) {
+      const n = lockFilter(pkgs, key).length;
+      if (n === 0) continue;
+      chipsOf(group).appendChild(filterChip(`${LOCK_ISSUE_LABEL[key]} (${n})`, issue === key, () => {
+        issue = issue === key ? '' : key;
+        delete readout.dataset.tapped;
+        drawFilters(); drawRows();
+      }, `lock-issue-${key}`));
+    }
+    filtersBox.appendChild(group);
+  }
+  drawFilters();
+  drawRows();
 }
 
 // renderCertChain: kartu per sertifikat #162.
@@ -718,10 +1181,71 @@ export function renderCertChain(container: HTMLElement, report: SecAuditReport):
   container.appendChild(note);
 }
 
-// renderSamlSummary: kartu ringkasan assertion #164.
+// ---------- SAML (RETRO-12): pipa hidup + vonis + sorot XML ----------
+
+function samlPipeEl(steps: SamlStep[]): HTMLElement {
+  const ol = h('ol', 'r12-pipe');
+  for (const s of steps) {
+    const li = h('li', `r12-pipe-step r12-pipe-${s.state}`);
+    li.dataset.pipeStep = s.key;
+    li.appendChild(h('span', 'r12-pipe-dot', s.state === 'ok' ? '✓' : s.state === 'bad' ? '✗' : s.state === 'warn' ? '!' : '·'));
+    const text = h('span', 'r12-pipe-text');
+    text.appendChild(h('span', 'r12-pipe-label', s.label));
+    text.appendChild(h('span', 'r12-pipe-detail', s.detail));
+    li.appendChild(text);
+    ol.appendChild(li);
+  }
+  return ol;
+}
+
+// Probe hidup saat menempel (sebelum Periksa): encoding + keberadaan
+// elemen saja, tanpa menampilkan nilai apa pun dari input.
+export function renderSamlLive(container: HTMLElement, text: string): void {
+  container.replaceChildren();
+  const steps = samlLiveProbe(text);
+  if (steps.length === 0) {
+    container.appendChild(h('p', 'sec-empty', 'Tempel respons SAML — pipa kepercayaan terbaca langsung di sini, lalu tekan Periksa untuk vonis penuh.'));
+    return;
+  }
+  container.appendChild(h('div', 'sec-findings-head', 'Pipa kepercayaan (hidup, sebelum Periksa)'));
+  container.appendChild(samlPipeEl(steps));
+}
+
+// Sorot baris XML terformat untuk satu temuan; false bila tak ada baris.
+export function highlightSamlLine(container: HTMLElement, finding: SecurityFinding, prettyXml: string): boolean {
+  const idx = samlFindingLine(finding, prettyXml);
+  if (idx < 0) return false;
+  const lines = container.querySelectorAll<HTMLElement>('.sec-snippet-line');
+  lines.forEach((l) => l.classList.remove('sec-snippet-hl', 'r12-line-flash'));
+  const line = lines[idx];
+  if (!line) return false;
+  line.classList.add('sec-snippet-hl');
+  void line.offsetWidth;
+  line.classList.add('r12-line-flash');
+  line.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return true;
+}
+
+// renderSamlSummary (RETRO-12): pipa kepercayaan + kartu vonis tanda
+// tangan/enkripsi + ringkasan + XML tersamar berbaris (sorot temuan).
 export function renderSamlSummary(container: HTMLElement, report: SecAuditReport): void {
   container.replaceChildren();
   const meta = report.metadata ?? {};
+  container.appendChild(h('div', 'sec-findings-head', 'Pipa kepercayaan'));
+  container.appendChild(samlPipeEl(samlPipeline(meta)));
+  const verdicts = h('div', 'r12-verdicts');
+  for (const v of samlVerdicts(meta)) {
+    const card = h('section', `r12-verdict r12-verdict-${v.state}`);
+    card.dataset.verdict = v.kind;
+    card.setAttribute('aria-label', v.title);
+    const head = h('div', 'r12-verdict-head');
+    head.appendChild(h('span', 'r12-pipe-dot', v.state === 'ok' ? '✓' : v.state === 'bad' ? '✗' : '!'));
+    head.appendChild(h('h4', 'r12-verdict-title', v.title));
+    card.appendChild(head);
+    for (const line of v.lines) card.appendChild(h('p', 'r12-verdict-line', line));
+    verdicts.appendChild(card);
+  }
+  container.appendChild(verdicts);
   const card = h('div', 'sec-tree');
   const rows: Array<[string, string]> = [
     ['Encoding input', String(meta.encoding ?? '—')],
@@ -732,10 +1256,6 @@ export function renderSamlSummary(container: HTMLElement, report: SecAuditReport
     ['NotBefore', String(meta.notBefore ?? '—') || '—'],
     ['NotOnOrAfter', String(meta.notOnOrAfter ?? '—') || '—'],
     ['Status', String(meta.statusCode ?? '—')],
-    ['Tanda tangan', meta.hasSignature === true ? 'Ada' : 'Tidak ada'],
-    ['SignatureMethod', String(meta.sigMethod ?? '—') || '—'],
-    ['DigestMethod', String(meta.digestMethod ?? '—') || '—'],
-    ['Assertion terenkripsi', meta.encrypted === true ? 'Ya' : 'Tidak'],
     ['Jumlah Assertion', String(meta.assertions ?? 0)],
     ['Destination', String(meta.destination ?? '—') || '—'],
   ];
@@ -748,8 +1268,7 @@ export function renderSamlSummary(container: HTMLElement, report: SecAuditReport
   container.appendChild(card);
   const attrs = Array.isArray(meta.attributes) ? (meta.attributes as Array<Record<string, unknown>>) : [];
   if (attrs.length > 0) {
-    const head = h('div', 'sec-findings-head', `Atribut (${attrs.length}) — hanya nama, nilai tidak ditampilkan`);
-    container.appendChild(head);
+    container.appendChild(h('div', 'sec-findings-head', `Atribut (${attrs.length}) — hanya nama, nilai tidak ditampilkan`));
     const list = h('div', 'sec-tree');
     for (const a of attrs) {
       const row = h('div', 'sec-tree-row');
@@ -761,22 +1280,28 @@ export function renderSamlSummary(container: HTMLElement, report: SecAuditReport
   }
   const pretty = typeof meta.prettyXml === 'string' ? meta.prettyXml : '';
   if (pretty) {
-    const head = h('div', 'sec-findings-head', 'XML terformat');
-    container.appendChild(head);
-    const wrap = h('div', 'sec-fix-wrap');
-    wrap.appendChild(h('pre', 'sec-fix', pretty));
-    const copyBtn = h('button', 'btn btn-sm sec-copy', 'Salin XML');
+    container.appendChild(h('div', 'sec-findings-head',
+      'XML terformat (NameID & nilai atribut tersamar) — ketuk "Lihat di XML" pada temuan untuk menyorot barisnya'));
+    const masked = maskSamlSnippet(pretty);
+    const snippet = h('div', 'sec-snippet r12-snippet');
+    masked.split('\n').forEach((line, i) => {
+      const row = h('div', 'sec-snippet-line');
+      row.dataset.line = String(i + 1);
+      row.appendChild(h('span', 'sec-snippet-no', String(i + 1)));
+      row.appendChild(h('span', 'r12-snippet-code', line || ' '));
+      snippet.appendChild(row);
+    });
+    container.appendChild(snippet);
+    const copyBtn = h('button', 'btn btn-sm sec-copy', 'Salin XML tersamar');
     copyBtn.type = 'button';
     copyBtn.addEventListener('click', async () => {
-      const ok = await copyText(pretty);
+      const ok = await copyText(masked);
       copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal menyalin';
-      setTimeout(() => { copyBtn.textContent = 'Salin XML'; }, 1500);
+      setTimeout(() => { copyBtn.textContent = 'Salin XML tersamar'; }, 1500);
     });
-    wrap.appendChild(copyBtn);
-    container.appendChild(wrap);
+    container.appendChild(copyBtn);
   }
-  const note = h('p', 'sec-empty', 'Tool ini memeriksa keberadaan tanda tangan, BUKAN memverifikasi tanda tangan secara kriptografis. Validasi tanda tangan harus dilakukan service provider Anda dengan kunci publik IdP.');
-  container.appendChild(note);
+  container.appendChild(h('p', 'sec-empty', 'Tool ini memeriksa keberadaan tanda tangan, BUKAN memverifikasi tanda tangan secara kriptografis. Validasi tanda tangan harus dilakukan service provider Anda dengan kunci publik IdP.'));
 }
 
 // offsetOf: offset byte dari (baris, kolom) 1-based di dalam teks.

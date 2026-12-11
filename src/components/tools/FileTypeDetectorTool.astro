@@ -18,6 +18,7 @@ import FileQueue from '../files/FileQueue.astro';
   </div>
   <p class="dev-pane-meta mt-2">Hanya 4 KiB pertama (dan 4 KiB terakhir untuk perburuan polyglot) yang dibaca — isi file tidak diunggah, tidak disimpan.</p>
 
+  <div class="r11-chips" id="ftd-chips" role="group" aria-label="Filter vonis deteksi" hidden></div>
   <div id="ftd-results" class="arc3-cards mt-3" aria-live="polite"></div>
   <p class="mt-3"><span class="dev-status" role="status" data-ftd-status><span class="dot"></span><span data-status-text>Siap — 40 format dikenali dari magic bytes; format teks dikenali sebagai tebakan heuristik yang dilabeli.</span></span></p>
 </div>
@@ -27,6 +28,7 @@ import FileQueue from '../files/FileQueue.astro';
   import { detectFormat, extensionVerdict, type DetectionResult } from '../../data/magic-signatures.ts';
   import { ArchiveClient } from '../../lib/file-pipeline/client.ts';
   import { formatBytes, setStatus, FileQueueManager } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { hexStrip, matchedByteCount, verdictKind, VERDICT_LABELS, type VerdictKind } from '../../lib/file-pipeline/retro11-model.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="file-type-detector"]')!;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
@@ -49,7 +51,7 @@ import FileQueue from '../files/FileQueue.astro';
     return n;
   }
 
-  async function detectOne(file: File): Promise<DetectionResult> {
+  async function detectOne(file: File): Promise<{ result: DetectionResult; head: Uint8Array }> {
     const src = blobByteSource(file);
     const head = await src.slice(0, Math.min(file.size, HEAD));
     const tail = file.size > HEAD ? await src.slice(file.size - HEAD, file.size) : new Uint8Array(0);
@@ -76,11 +78,17 @@ import FileQueue from '../files/FileQueue.astro';
         // Listing gagal (ZIP rusak/terenkripsi): putusan tetap ZIP dari magic.
       }
     }
-    return result;
+    return { result, head };
   }
 
-  function renderCard(file: File, result: DetectionResult) {
+  function renderCard(file: File, result: DetectionResult, head: Uint8Array) {
     const card = el('article', 'arc3-card');
+    const kind = verdictKind({
+      hasFormat: Boolean(result.format || result.container),
+      heuristic: Boolean(result.heuristic),
+      extensionStatus: extensionVerdict(result, file.name).status,
+    });
+    card.dataset.verdict = kind;
     card.appendChild(el('h3', '', file.name));
     card.appendChild(el('p', 'fname', `${formatBytes(file.size)} · ekstensi nama: ${extensionVerdict(result, file.name).extension || '(tidak ada)'}`));
 
@@ -91,11 +99,12 @@ import FileQueue from '../files/FileQueue.astro';
         : result.heuristic
           ? HEURISTIC_LABEL[result.heuristic]
           : 'Tidak dikenal';
-    const title = document.createElement('p');
-    const strong = document.createElement('strong');
-    strong.textContent = verdict;
-    title.appendChild(strong);
-    card.appendChild(title);
+    const hero = el('div', 'r11-verdict-hero');
+    const strong = el('span', 'r11-hero', verdict);
+    strong.style.fontSize = '1.35rem';
+    const badge = el('span', `r11-badge${kind === 'tidak-cocok' ? ' r11-badge-bad' : kind === 'heuristik' ? ' r11-badge-warn' : kind === 'tidak-dikenal' ? ' r11-badge-mut' : ''}`, VERDICT_LABELS[kind]);
+    hero.append(strong, badge);
+    card.appendChild(hero);
 
     const dl = document.createElement('dl');
     dl.className = 'arc3-kv';
@@ -129,7 +138,81 @@ import FileQueue from '../files/FileQueue.astro';
       ? 'Kontainer berbasis ZIP yang dibedakan dari nama entri di central directory-nya.'
       : result.format?.description;
     if (desc) card.appendChild(el('p', 'dev-pane-meta', desc));
+    // Strip hex dapat-luas: 32 byte awal, magic cocok ter-highlight.
+    const matched = matchedByteCount(result.matchedHex);
+    const strip = el('div', 'r11-hexstrip');
+    strip.dataset.hexStrip = '';
+    const renderStrip = (limit: number) => {
+      strip.replaceChildren();
+      for (const cell of hexStrip(head, matched, limit)) {
+        const c = el('span', `r11-hexcell${cell.matched ? ' r11-hex-matched' : ''}`);
+        c.append(el('b', '', cell.hex), el('i', '', cell.ascii));
+        strip.appendChild(c);
+      }
+    };
+    renderStrip(32);
+    card.appendChild(el('p', 'dev-pane-meta', matched
+      ? `${matched} byte pertama ter-highlight = magic bytes yang cocok.`
+      : 'Byte awal file (tidak ada magic yang cocok untuk di-highlight).'));
+    card.appendChild(strip);
+    const actions = el('div', 'dev-actions');
+    if (head.length > 32) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'btn btn-ghost';
+      toggle.textContent = `Tampilkan ${Math.min(256, head.length)} byte`;
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.addEventListener('click', () => {
+        const expanded = toggle.getAttribute('aria-expanded') === 'true';
+        renderStrip(expanded ? 32 : 256);
+        toggle.setAttribute('aria-expanded', String(!expanded));
+        toggle.textContent = expanded ? `Tampilkan ${Math.min(256, head.length)} byte` : 'Tampilkan 32 byte';
+      });
+      actions.appendChild(toggle);
+    }
+    const hexLink = document.createElement('a');
+    hexLink.className = 'r11-linkbtn';
+    hexLink.href = '/tools/hex-viewer/';
+    hexLink.textContent = 'Periksa byte utuh di Hex Viewer →';
+    hexLink.title = 'File tidak ikut terbawa — pilih file yang sama di Hex Viewer (tetap lokal, tanpa unggah)';
+    actions.appendChild(hexLink);
+    card.appendChild(actions);
     return card;
+  }
+
+  let activeFilter: VerdictKind | 'semua' = 'semua';
+  function renderChips() {
+    const box = $('ftd-chips');
+    const cards = [...root.querySelectorAll<HTMLElement>('#ftd-results [data-verdict]')];
+    box.hidden = cards.length === 0;
+    box.replaceChildren();
+    const counts = new Map<string, number>();
+    for (const c of cards) counts.set(c.dataset.verdict!, (counts.get(c.dataset.verdict!) ?? 0) + 1);
+    const mk = (value: VerdictKind | 'semua', label: string, count: number) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'r11-chip';
+      b.dataset.filter = value;
+      b.setAttribute('aria-pressed', String(activeFilter === value));
+      b.textContent = label;
+      const n = el('span', 'r11-count', String(count));
+      b.appendChild(n);
+      b.addEventListener('click', () => {
+        activeFilter = value;
+        renderChips();
+        applyFilter();
+      });
+      box.appendChild(b);
+    };
+    mk('semua', 'Semua', cards.length);
+    (Object.keys(VERDICT_LABELS) as VerdictKind[]).forEach((k) => {
+      if (counts.get(k)) mk(k, VERDICT_LABELS[k], counts.get(k)!);
+    });
+  }
+  function applyFilter() {
+    root.querySelectorAll<HTMLElement>('#ftd-results [data-verdict]').forEach((card) => {
+      card.hidden = activeFilter !== 'semua' && card.dataset.verdict !== activeFilter;
+    });
   }
 
   const manager = new FileQueueManager(root);
@@ -138,11 +221,13 @@ import FileQueue from '../files/FileQueue.astro';
       const files = manager.files.map((i) => i.file);
       const box = $('ftd-results');
       box.replaceChildren();
-      if (!files.length) { status('Antrian kosong — tambahkan file untuk dideteksi.'); return; }
+      activeFilter = 'semua';
+      if (!files.length) { renderChips(); status('Antrian kosong — tambahkan file untuk dideteksi.'); return; }
       status(`Mendeteksi ${files.length} file…`);
       for (const f of files) {
         try {
-          box.appendChild(renderCard(f, await detectOne(f)));
+          const { result, head } = await detectOne(f);
+          box.appendChild(renderCard(f, result, head));
         } catch (err) {
           const card = el('article', 'arc3-card');
           card.appendChild(el('h3', '', f.name));
@@ -150,6 +235,8 @@ import FileQueue from '../files/FileQueue.astro';
           box.appendChild(card);
         }
       }
+      renderChips();
+      applyFilter();
       status(`${files.length} file selesai dideteksi — semua pembacaan terjadi lokal di browser Anda.`, 'ok');
     })();
   };

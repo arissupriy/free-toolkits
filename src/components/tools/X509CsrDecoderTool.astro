@@ -19,7 +19,8 @@ import CodePane from '../dev/CodePane.astro';
         <span id="x509d-file-meta" class="dev-pane-meta"></span>
       </div>
       <p class="dev-pane-meta">Tool ini <strong>mendekode</strong> satu sertifikat atau CSR field demi field — tanpa verdict rantai, kekuatan kunci, atau kedaluwarsa. Untuk penilaian rantai dan kepercayaan, gunakan <a href="/tools/x509-cert-auditor/">Audit rantai ini di #162</a>. Input tidak pernah diunggah, disimpan, atau di-log.</p>
-      <button id="x509d-run" type="button" class="btn btn-primary mt-3">Dekode</button>
+      <div class="r9-actionbar"><button id="x509d-run" type="button" class="btn btn-primary">Dekode sekarang</button></div>
+      <p class="dev-pane-meta">Tempel atau jatuhkan berkas — dekode berjalan hidup otomatis.</p>
     </section>
     <section aria-label="Hasil dekode">
       <div class="dev-col-head">
@@ -53,6 +54,7 @@ import CodePane from '../dev/CodePane.astro';
   import { copyText } from '../../lib/dev-pipeline/workspace';
   import { initCodePane } from '../../lib/dev-pipeline/workspace';
   import type { CryptoJobResponse, X509DecodeResult } from '../../lib/crypto-pipeline/types';
+  import { validityTimeline } from '../../lib/crypto-pipeline/retro9-model';
 
   const SAMPLE_CERT = `-----BEGIN CERTIFICATE-----
 MIIDYjCCAkqgAwIBAgIIHfyq2heB/pAwDQYJKoZIhvcNAQELBQAwNDEPMA0GA1UE
@@ -164,6 +166,22 @@ IFKbEUxAv8gxn1gy4w==
       if (res.summary.issuer) wrap.appendChild(row('Penerbit', res.summary.issuer));
       if (res.summary.notBefore && res.summary.notAfter) {
         wrap.appendChild(row('Masa berlaku', `${res.summary.notBefore} → ${res.summary.notAfter}`));
+        const tl = validityTimeline(res.summary.notBefore, res.summary.notAfter, Date.now());
+        if (tl) {
+          const box = el('div', 'r9-pop');
+          const track = el('div', 'r9-timeline');
+          const fill = document.createElement('i'); fill.style.width = `${tl.pct}%`;
+          const now = document.createElement('em'); now.style.left = `${tl.pct}%`;
+          track.append(fill, now);
+          const cap = el('p', 'dev-pane-meta',
+            tl.state === 'berlaku' ? `Berlaku · ${tl.daysLeft.toLocaleString('id-ID')} hari tersisa dari ${tl.totalDays.toLocaleString('id-ID')} hari (${tl.pct.toFixed(0)}% terlewati)`
+            : tl.state === 'kedaluwarsa' ? `Kedaluwarsa ${Math.abs(tl.daysLeft).toLocaleString('id-ID')} hari lalu`
+            : `Belum berlaku · mulai dalam ${Math.ceil((Date.parse(res.summary.notBefore) - Date.now()) / 86400000)} hari`);
+          const chip = el('span', `r9-chip ${tl.state === 'berlaku' ? 'r9-chip-ok' : 'r9-chip-bad'}`,
+            tl.state === 'berlaku' ? '● BERLAKU' : tl.state === 'kedaluwarsa' ? '● KEDALUWARSA' : '● BELUM BERLAKU');
+          box.append(track, cap, chip);
+          wrap.appendChild(box);
+        }
       }
       wrap.appendChild(row('Kunci publik', res.summary.keyInfo));
       wrap.appendChild(row('Algoritma tanda tangan', res.summary.signatureAlgorithm));
@@ -183,7 +201,16 @@ IFKbEUxAv8gxn1gy4w==
         const summary = el('summary', 'sec-findings-head', sec.title);
         details.appendChild(summary);
         const tree = el('div', 'sec-tree');
-        for (const r of sec.rows) tree.appendChild(row(r.label, r.value, r.value.length > 40));
+        if (/SAN|Ekstensi|Alternatif/i.test(sec.title)) {
+          const chips = el('div', 'r9-chips');
+          for (const r of sec.rows) {
+            const c = el('span', 'r9-chip', `${r.label}: ${r.value}`);
+            chips.appendChild(c);
+          }
+          tree.appendChild(chips);
+        } else {
+          for (const r of sec.rows) tree.appendChild(row(r.label, r.value, r.value.length > 40));
+        }
         details.appendChild(tree);
         sectionsBox.appendChild(details);
       }
@@ -230,7 +257,9 @@ IFKbEUxAv8gxn1gy4w==
     const loadFile = async (f: File) => {
       fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
       lastBytes = new Uint8Array(await f.arrayBuffer());
-      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Dekode.]`);
+      pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Mendekode…]`);
+      lastBytes = new Uint8Array(await f.arrayBuffer());
+      runDecode();
     };
     fileInput.addEventListener('change', async () => {
       const f = fileInput.files?.[0];
@@ -249,9 +278,15 @@ IFKbEUxAv8gxn1gy4w==
     downloadBtn.addEventListener('click', () => {
       if (lastResult) downloadText('hasil-dekode-x509.json', JSON.stringify(lastResult, null, 2), 'application/json');
     });
+    let liveTimer: ReturnType<typeof setTimeout> | undefined;
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
       sample: SAMPLE_CERT,
-      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+      onInput: (v) => {
+        if (v.startsWith('[Berkas ')) return;
+        lastBytes = null; fileMeta.textContent = '';
+        clearTimeout(liveTimer);
+        if (v.includes('-----BEGIN')) liveTimer = setTimeout(runDecode, 550);
+      },
     });
   }
   initX509Decoder();

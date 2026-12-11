@@ -39,10 +39,21 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       <button type="button" id="scan-cam-stop" class="btn btn-ghost" disabled>Berhenti</button>
     </div>
     <p id="scan-cam-error" class="arc3-danger mt-2" hidden></p>
-    <div id="scan-viewfinder" class="arc5-viewfinder" hidden>
+    <div id="scan-viewfinder" class="r11-viewfinder" hidden>
       <video id="scan-video" playsinline muted autoplay></video>
-      <div class="arc5-guide" aria-hidden="true"></div>
+      <div class="r11-guide" aria-hidden="true">
+        <span class="r11-corner r11-corner-tl"></span><span class="r11-corner r11-corner-tr"></span>
+        <span class="r11-corner r11-corner-bl"></span><span class="r11-corner r11-corner-br"></span>
+        <span class="r11-scanline" data-scanline></span>
+      </div>
+      <p class="r11-paused-chip" id="scan-paused-chip" hidden>Terbaca — pemindaian dijeda</p>
+      <div class="r11-cam-controls">
+        <button type="button" id="scan-torch" class="r11-cam-btn" aria-pressed="false" hidden>Senter</button>
+        <button type="button" id="scan-switch" class="r11-cam-btn" hidden>Ganti kamera</button>
+        <button type="button" id="scan-resume" class="r11-cam-btn" hidden>Lanjut memindai</button>
+      </div>
     </div>
+    <p class="dev-pane-meta mt-2" id="scan-cam-note" hidden></p>
   </section>
 
   <section class="mt-4">
@@ -52,6 +63,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     </div>
     <p id="scan-empty" class="dev-pane-meta">Belum ada hasil. Pindai gambar atau arahkan kamera ke QR/barcode.</p>
     <div id="scan-results" class="arc5-results"></div>
+    <div id="scan-detail" class="r11-sheet" hidden role="dialog" aria-label="Detail hasil pindai"></div>
   </section>
 
   <p class="dev-pane-meta mt-3">Hasil berupa QR yang ingin Anda buat sendiri? Pakai <a href="/tools/qr-code-generator/">#96 QR Code Generator</a>.</p>
@@ -163,8 +175,68 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
         card.appendChild(note);
       }
       card.appendChild(actions);
+      card.title = 'Ketuk untuk detail';
+      card.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('a,button')) return;
+        openDetail(entry);
+      });
       box.appendChild(card);
     }
+  }
+
+  function openDetail(entry: HistoryEntry) {
+    const sheet = $('scan-detail');
+    sheet.replaceChildren();
+    const head = document.createElement('div'); head.className = 'r11-sheet-head';
+    const titleBox = document.createElement('div');
+    const title = document.createElement('h3'); title.textContent = entry.parsed.title;
+    const meta = document.createElement('p'); meta.className = 'dev-pane-meta';
+    meta.textContent = `${entry.format} · ${entry.at.toLocaleTimeString('id-ID')} · periksa isi sebelum menindaklanjuti`;
+    titleBox.append(title, meta);
+    const close = document.createElement('button');
+    close.type = 'button'; close.className = 'r11-sheet-close'; close.textContent = '✕';
+    close.setAttribute('aria-label', 'Tutup detail hasil pindai');
+    close.addEventListener('click', () => { sheet.hidden = true; });
+    head.append(titleBox, close);
+    sheet.appendChild(head);
+    if (entry.parsed.fields.length) {
+      const dl = document.createElement('dl'); dl.className = 'arc3-kv';
+      for (const f of entry.parsed.fields) {
+        const dt = document.createElement('dt'); dt.textContent = f.label;
+        const dd = document.createElement('dd'); dd.textContent = f.value;
+        dl.append(dt, dd);
+      }
+      sheet.appendChild(dl);
+    }
+    const raw = document.createElement('pre');
+    raw.className = 'arc5-payload'; raw.textContent = entry.text;
+    sheet.appendChild(raw);
+    if (entry.parsed.kind === 'unsafe-url') {
+      const warn = document.createElement('p'); warn.className = 'arc3-danger';
+      warn.textContent = 'Skema tautan ini (mis. javascript:/data:) tidak aman — hanya teks, tidak pernah jadi tautan.';
+      sheet.appendChild(warn);
+    }
+    const actions = document.createElement('div'); actions.className = 'dev-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button'; copyBtn.className = 'btn btn-ghost'; copyBtn.textContent = 'Salin teks';
+    copyBtn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(entry.text); status('Teks hasil pindai tersalin.', 'ok'); }
+      catch { status('Clipboard tidak tersedia di browser ini.', 'err'); }
+    });
+    actions.appendChild(copyBtn);
+    // Aksi hanya dari parseScanResult (skema aman); javascript:/data: tak pernah di sini.
+    if (entry.parsed.action) {
+      const open = document.createElement('a');
+      open.className = 'btn btn-primary';
+      open.href = entry.parsed.action.href;
+      open.target = '_blank'; open.rel = 'noopener noreferrer';
+      open.textContent = entry.parsed.action.label;
+      const dest = document.createElement('span');
+      dest.className = 'dev-pane-meta'; dest.textContent = `Tujuan: ${entry.parsed.action.href}`;
+      actions.append(open, dest);
+    }
+    sheet.appendChild(actions);
+    sheet.hidden = false;
   }
 
   function addResults(hits: Array<{ format: string; text: string }>, source: string) {
@@ -212,6 +284,85 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   let stream: MediaStream | null = null;
   let camTimer = 0;
   let camBusy = false;
+  let camPaused = false;
+  let facing: 'environment' | 'user' = 'environment';
+  let torchOn = false;
+
+  function setPaused(paused: boolean) {
+    camPaused = paused;
+    $('scan-paused-chip').hidden = !paused;
+    ($('scan-resume') as unknown as HTMLButtonElement).hidden = !paused;
+    const line = root.querySelector<HTMLElement>('[data-scanline]');
+    if (line) line.style.animationPlayState = paused ? 'paused' : '';
+  }
+  function onCameraHit() {
+    // Jeda-saat-kena + getar (bila perangkat mendukung) + detail sheet.
+    try { navigator.vibrate?.(90); } catch { /* abaikan */ }
+    setPaused(true);
+    const vf = $('scan-viewfinder');
+    const flash = document.createElement('div');
+    flash.className = 'r11-hit-flash';
+    vf.appendChild(flash);
+    window.setTimeout(() => flash.remove(), 950);
+    if (history[0]) openDetail(history[0]);
+    status('Kode terbaca — pemindaian dijeda. Periksa detailnya, lalu Lanjut memindai untuk kode berikutnya.', 'ok');
+  }
+  $('scan-resume').addEventListener('click', () => {
+    lastKey = ''; // izinkan kode yang sama terbaca lagi setelah lanjut
+    setPaused(false);
+    $('scan-detail').hidden = true;
+    status('Memindai lagi — arahkan kamera ke QR/barcode berikutnya.');
+  });
+
+  /** Senter + ganti kamera HANYA bila kapabilitas track/perangkat nyata. */
+  async function refreshCamControls() {
+    const track = stream?.getVideoTracks()[0];
+    const caps = (track?.getCapabilities?.() ?? {}) as { torch?: boolean };
+    const torchBtn = $('scan-torch') as unknown as HTMLButtonElement;
+    torchBtn.hidden = !caps.torch;
+    torchOn = false;
+    torchBtn.setAttribute('aria-pressed', 'false');
+    let switchable = false;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      switchable = devices.filter((d) => d.kind === 'videoinput').length > 1;
+    } catch { switchable = false; }
+    ($('scan-switch') as unknown as HTMLButtonElement).hidden = !switchable;
+    const note = $('scan-cam-note');
+    const bits: string[] = [];
+    if (!caps.torch) bits.push('senter tidak didukung kamera/browser ini');
+    if (!switchable) bits.push('hanya satu kamera terdeteksi');
+    note.hidden = bits.length === 0;
+    note.textContent = bits.length ? `Kontrol kamera menyesuaikan perangkat: ${bits.join(' · ')}.` : '';
+  }
+  $('scan-torch').addEventListener('click', async () => {
+    const track = stream?.getVideoTracks()[0];
+    if (!track) return;
+    torchOn = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: torchOn } as MediaTrackConstraintSet] });
+      $('scan-torch').setAttribute('aria-pressed', String(torchOn));
+    } catch {
+      torchOn = !torchOn;
+      status('Senter tidak dapat diubah di perangkat ini.', 'err');
+    }
+  });
+  $('scan-switch').addEventListener('click', async () => {
+    if (!stream) return;
+    facing = facing === 'environment' ? 'user' : 'environment';
+    for (const t of stream.getTracks()) t.stop();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
+      const video = $('scan-video') as unknown as HTMLVideoElement;
+      video.srcObject = stream;
+      setPaused(false);
+      await refreshCamControls();
+      status(`Kamera diganti (${facing === 'environment' ? 'belakang' : 'depan'}).`);
+    } catch {
+      status('Kamera lain tidak dapat dibuka — tekan Berhenti lalu Mulai kamera lagi.', 'err');
+      stopCamera();
+    }
+  });
   const frameCanvas = document.createElement('canvas');
 
   function stopCamera() {
@@ -224,12 +375,14 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     const video = $('scan-video') as unknown as HTMLVideoElement;
     video.srcObject = null;
     $('scan-viewfinder').hidden = true;
+    $('scan-cam-note').hidden = true;
+    camPaused = false;
     ($('scan-cam-start') as unknown as HTMLButtonElement).disabled = false;
     ($('scan-cam-stop') as unknown as HTMLButtonElement).disabled = true;
   }
 
   async function scanFrame() {
-    if (!stream || camBusy) return;
+    if (!stream || camBusy || camPaused) return;
     camBusy = true;
     try {
       const engine = await detectScannerEngine();
@@ -246,7 +399,10 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
         ctx.drawImage(video, 0, 0);
         hits = await decodeScanSource(ctx.getImageData(0, 0, frameCanvas.width, frameCanvas.height));
       }
-      if (hits.length) addResults(hits, 'kamera');
+      if (hits.length && !camPaused) {
+        const added = addResults(hits, 'kamera');
+        if (added > 0) onCameraHit();
+      }
     } catch {
       // Frame sesekali gagal didekode adalah hal biasa — loop lanjut.
     } finally {
@@ -264,7 +420,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     }
     try {
       // Gestur eksplisit: getUserMedia HANYA dipanggil dari klik ini.
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: false });
     } catch (err) {
       errBox.hidden = false;
       errBox.textContent = err instanceof DOMException && err.name === 'NotAllowedError'
@@ -277,7 +433,9 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     $('scan-viewfinder').hidden = false;
     ($('scan-cam-start') as unknown as HTMLButtonElement).disabled = true;
     ($('scan-cam-stop') as unknown as HTMLButtonElement).disabled = false;
-    status('Kamera menyala — arahkan ke QR/barcode. Hasil tampil di bawah dan tidak pernah dibuka otomatis.', 'ok');
+    status('Kamera menyala — arahkan ke QR/barcode di dalam bingkai. Hasil tampil di bawah dan tidak pernah dibuka otomatis.', 'ok');
+    setPaused(false);
+    void refreshCamControls();
     camTimer = window.setInterval(() => void scanFrame(), 350);
   });
   $('scan-cam-stop').addEventListener('click', () => {

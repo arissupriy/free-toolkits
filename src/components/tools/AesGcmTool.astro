@@ -37,7 +37,7 @@ import CodePane from '../dev/CodePane.astro';
           <label>Password
             <input id="aes-password" type="password" data-secret class="field-input" placeholder="Password enkripsi" aria-label="Password" autocomplete="off" />
           </label>
-          <span class="dev-pane-meta" id="aes-password-entropy"></span>
+          <span class="dev-pane-meta" id="aes-password-entropy"></span><div class="r9-meter" aria-hidden="true"><i id="aes-entropy-fill"></i></div>
           <label data-aes-confirm-wrap>Konfirmasi password
             <input id="aes-password-confirm" type="password" data-secret class="field-input" placeholder="Ulangi password" aria-label="Konfirmasi password" autocomplete="off" />
           </label>
@@ -57,7 +57,7 @@ import CodePane from '../dev/CodePane.astro';
           </select>
         </label>
       </div>
-      <button type="button" class="btn btn-primary mt-3" id="aes-run">Enkripsi</button>
+      <div class="r9-actionbar"><button type="button" class="btn btn-primary" id="aes-run">Enkripsi</button></div>
       <p class="dev-pane-meta"><strong>Tidak ada pemulihan password.</strong> Password yang hilang berarti data hilang permanen — tidak ada pintu belakang, tidak ada reset. AES-GCM adalah AEAD: satu byte diubah saja, dekripsi gagal total. Password salah dan data rusak sengaja tidak dibedakan.</p>
     </section>
     <section aria-label="Hasil AES-GCM">
@@ -69,7 +69,7 @@ import CodePane from '../dev/CodePane.astro';
         <section class="sec-card" aria-label="Hasil enkripsi atau dekripsi">
           <h3 class="sec-findings-head" id="aes-result-title">Envelope ftk1</h3>
           <div data-aes-result><p class="sec-empty">Belum ada hasil — isi input dan jalankan.</p></div>
-          <div class="dev-field mt-3" data-aes-actions hidden>
+          <div class="r9-actionbar" data-aes-actions hidden>
             <button type="button" class="btn btn-sm sec-copy" id="aes-copy">Salin hasil</button>
             <button type="button" class="btn btn-sm sec-copy" id="aes-download">Unduh hasil</button>
           </div>
@@ -83,6 +83,7 @@ import CodePane from '../dev/CodePane.astro';
   import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
   import { emptyState, clearSecretsOnNavigate } from '../../lib/crypto-pipeline/render';
   import type { CryptoJobResponse, AesEncryptResult, AesDecryptResult } from '../../lib/crypto-pipeline/types';
+  import { parseEnvelope } from '../../lib/crypto-pipeline/retro9-model';
 
   // Estimasi entropi ringan (tanpa zxcvbn): log2(pool^panjang).
   function entropyBits(pw: string): number {
@@ -142,10 +143,37 @@ import CodePane from '../dev/CodePane.astro';
     }
     function showResultText(text: string) {
       resultBox.replaceChildren();
-      const pre = document.createElement('pre');
-      pre.className = 'sec-fix';
-      pre.textContent = text;
-      resultBox.appendChild(pre);
+      const parsed = parseEnvelope(text);
+      if (!parsed) {
+        const pre = document.createElement('pre');
+        pre.className = 'r9-code r9-pop';
+        pre.textContent = text;
+        resultBox.appendChild(pre);
+        return;
+      }
+      // Envelope diurai untuk tampilan saja (R-05) — teks utuh tetap di bawah.
+      const wrap = document.createElement('div'); wrap.className = 'r9-pop';
+      const hero = document.createElement('div'); hero.className = 'r9-hero';
+      for (const [v, l] of [[`${parsed.totalBytes} B`, 'Envelope biner'], [`${parsed.plainBytes} B`, 'Plaintext'], ['AES-GCM', 'AEAD + tag 16 B']]) {
+        const s = document.createElement('div'); s.className = 'r9-stat';
+        const b = document.createElement('b'); b.textContent = v;
+        const sp = document.createElement('span'); sp.textContent = l;
+        s.append(b, sp); hero.appendChild(s);
+      }
+      const bar = document.createElement('div'); bar.className = 'r9-segbar'; bar.setAttribute('aria-hidden', 'true');
+      const legend = document.createElement('div'); legend.className = 'r9-legend';
+      parsed.segments.forEach((seg, i) => {
+        const grow = seg.id === 'header' ? 0.6 : Math.max(seg.bytes, 1);
+        const cell = document.createElement('i'); cell.className = `r9-seg-${i}`; cell.style.flexGrow = String(grow);
+        bar.appendChild(cell);
+        const item = document.createElement('span');
+        const dot = document.createElement('i'); dot.className = `r9-seg-${i}`;
+        item.append(dot, document.createTextNode(seg.id === 'header' ? seg.label : `${seg.label} ${seg.bytes} B · ${seg.hexPreview}`));
+        legend.appendChild(item);
+      });
+      const pre = document.createElement('pre'); pre.className = 'r9-code'; pre.textContent = text;
+      wrap.append(hero, bar, legend, pre);
+      resultBox.appendChild(wrap);
     }
     function keyOptions(): Record<string, unknown> | null {
       if (keyModeSel.value === 'rawkey') {
@@ -255,6 +283,8 @@ import CodePane from '../dev/CodePane.astro';
     keyModeSel.addEventListener('change', paintKeyMode);
     passwordInput.addEventListener('input', () => {
       const bits = entropyBits(passwordInput.value);
+      const fill = root.querySelector<HTMLElement>('#aes-entropy-fill');
+      if (fill) fill.style.width = `${Math.min(100, (bits / 128) * 100)}%`;
       entropyEl.textContent = passwordInput.value
         ? `Perkiraan entropi password: ±${bits} bit${bits < 50 ? ' — lemah, pakai frasa yang lebih panjang' : bits < 80 ? ' — cukup, frasa panjang lebih baik' : ' — kuat'}`
         : '';
@@ -281,7 +311,7 @@ import CodePane from '../dev/CodePane.astro';
     clearSecretsOnNavigate(root);
     initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
       sample: 'Pesan rahasia untuk tim — jangan diteruskan.',
-      onInput: (v) => { lastText = v; },
+      onInput: (v) => { lastText = v; if (mode === 'decrypt' && parseEnvelope(v)) { showResultText(v.trim()); setStatus('idle', 'Envelope ftk1 dikenali — anatomi di kanan, isi password lalu Dekripsi.'); } },
     });
     paintMode();
     paintKeyMode();

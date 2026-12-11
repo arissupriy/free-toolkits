@@ -11,7 +11,8 @@ import CodePane from '../dev/CodePane.astro';
         </label>
       </div>
       <p class="dev-pane-meta"><strong>Kunci privat ditolak</strong> — input yang mengandung blok <code>PRIVATE KEY</code> berhenti dengan error dan tidak pernah diproses. Sidik jari MD5 hanya untuk membandingkan dengan sistem lawas dan selalu berlabel Lawas. Kunci yang ditempel tidak pernah disimpan atau di-log.</p>
-      <button id="sshfp-run" type="button" class="btn btn-primary mt-3">Periksa sidik jari</button>
+      <div class="r9-actionbar"><button id="sshfp-run" type="button" class="btn btn-primary">Periksa sekarang</button></div>
+      <p class="dev-pane-meta">Inspeksi berjalan hidup saat kamu menempel/mengetik; chip COCOK/TIDAK memperbarui diri saat pembanding diketik.</p>
     </section>
     <section aria-label="Hasil sidik jari">
       <div class="dev-col-head">
@@ -29,6 +30,7 @@ import CodePane from '../dev/CodePane.astro';
   import { copyText } from '../../lib/dev-pipeline/workspace';
   import { initCodePane } from '../../lib/dev-pipeline/workspace';
   import type { CryptoJobResponse, SshInspectResult, SshKeyResult } from '../../lib/crypto-pipeline/types';
+  import { randomart, fingerprintBytes } from '../../lib/crypto-pipeline/retro9-model';
 
   const SAMPLE = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP3XPQiIWK76H4sBt81h+WHWmSRkoiWVjiuXHqUR5zYD uji@contoh
 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDfVfpp33ph2fhm6HJgRLdpC2tkQN9cDaQgdqdz3fJLOw8EM+8JZa98pVlCkCOf/+FB/mgc5ekd7g5ZN3uEnWrW76zdiAbd+NEqAa5l5pAm/Bf//2yP3qrovx5Tx/f1c9Lpi1eUPV+qzQZtj7mSEsXKqpq4zHWe/JHt295PYXAiBl4cMBU7t1GL1bxsNAiVtq91IOIynf2qmrVgZ4OQWw2t5/4Sf19iAJB2o7ewfkA/4ZHMvPnB8BYSBhvHHxwb9bCphJdOhxZ2q3j43vEatD8yT34g/sJ/HJgmM4aE8gRZuHrQxePo0BaySxmxdpVMXfwSkbbI+lpdAVgTgL/Z936F rsa@contoh`;
@@ -87,7 +89,7 @@ ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDfVfpp33ph2fhm6HJgRLdpC2tkQN9cDaQgdqdz3fJL
         if (!key.recognized) head.appendChild(el('span', 'sec-chip sec-chip-medium', 'Tidak dikenali'));
         if (compare) {
           const match = compare === normalizeFp(key.fingerprint) || compare === normalizeFp(key.fingerprintMd5);
-          head.appendChild(el('span', `sec-chip ${match ? '' : 'sec-chip-medium'}`, match ? 'COCOK dengan pembanding' : 'TIDAK COCOK'));
+          head.appendChild(el('span', `r9-chip ${match ? 'r9-chip-ok' : 'r9-chip-bad'}`, match ? '✓ COCOK' : '✗ TIDAK COCOK'));
         }
         card.appendChild(head);
 
@@ -116,6 +118,13 @@ ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDfVfpp33ph2fhm6HJgRLdpC2tkQN9cDaQgdqdz3fJL
           r.appendChild(el('span', 'sec-tree-dir', 'Komentar'));
           r.appendChild(el('code', 'sec-tree-vals crypto-hex', key.comment));
           card.appendChild(r);
+        }
+        const fpBytes = fingerprintBytes(key.fingerprint);
+        if (fpBytes) {
+          const art = el('pre', 'r9-art r9-pop', randomart(fpBytes).join('\n'));
+          art.setAttribute('aria-label', `Randomart OpenSSH untuk ${key.type}`);
+          const cap = el('p', 'dev-pane-meta', 'Randomart OpenSSH (drunken bishop) — pola visual sidik jari SHA-256; bandingkan bentuknya dengan server.');
+          card.append(art, cap);
         }
         if (key.note) card.appendChild(el('p', 'dev-pane-meta', key.note));
         resultsBox.appendChild(card);
@@ -150,9 +159,13 @@ ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDfVfpp33ph2fhm6HJgRLdpC2tkQN9cDaQgdqdz3fJL
     }
     runBtn.addEventListener('click', runInspect);
     compareInput.addEventListener('input', () => { if (lastKeys.length > 0) render(); });
+    let liveTimer: ReturnType<typeof setTimeout> | undefined;
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
       sample: SAMPLE,
-      onInput: () => {},
+      onInput: (v) => {
+        clearTimeout(liveTimer);
+        if (v.trim()) liveTimer = setTimeout(runInspect, 550);
+      },
     });
   }
   initSshFp();

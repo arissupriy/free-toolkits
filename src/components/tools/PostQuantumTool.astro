@@ -6,7 +6,7 @@ import VerdictCard from '../crypto/VerdictCard.astro';
   <div class="dev-grid">
     <section aria-label="Pilihan parameter pasca-kuantum">
       <div class="dev-field">
-        <label>Parameter set
+        <label class="r9-stack-label">Parameter set
           <select id="pq-scheme" class="field-select" aria-label="Parameter set pasca-kuantum">
             <option value="mlkem768" selected>ML-KEM-768 — enkapsulasi kunci (default, rekomendasi NIST)</option>
             <option value="mlkem1024">ML-KEM-1024 — enkapsulasi kunci (kategori 5)</option>
@@ -17,7 +17,7 @@ import VerdictCard from '../crypto/VerdictCard.astro';
         </label>
       </div>
       <p class="dev-pane-meta" id="pq-scheme-note">ML-KEM-768 (FIPS 203): mekanisme enkapsulasi kunci pasca-kuantum. ML-KEM-512 tidak ditawarkan — tool ini mengikuti rekomendasi NIST: 768 sebagai parameter umum default.</p>
-      <button type="button" class="btn btn-primary mt-3" id="pq-keygen">Buat pasangan kunci</button>
+      <div class="r9-actionbar"><button type="button" class="btn btn-primary" id="pq-keygen">Buat pasangan kunci</button></div>
       <section class="sec-card mt-4" aria-label="Perbandingan ukuran parameter">
         <h3 class="sec-findings-head">Perbandingan ukuran (byte, dari pustaka)</h3>
         <div class="sec-matrix-wrap">
@@ -32,7 +32,8 @@ import VerdictCard from '../crypto/VerdictCard.astro';
           </tbody>
         </table>
         </div>
-        <p class="dev-pane-meta">Angka diambil dari pustaka <code>@noble/post-quantum</code> (field <code>lengths</code>) saat runtime di perangkatmu — bukan angka hafalan. Kunci pasca-kuantum memang besar (orde kilobyte); itulah biaya migrasi yang perlu direncanakan.</p>
+        <div data-pq-bars aria-label="Skala ukuran kunci publik dibanding modulus RSA-2048"></div>
+        <p class="dev-pane-meta">Batang = kunci publik (skala log) dibanding modulus RSA-2048 (256 B, abu-abu). Angka diambil dari pustaka <code>@noble/post-quantum</code> (field <code>lengths</code>) saat runtime di perangkatmu — bukan angka hafalan. Kunci pasca-kuantum memang besar (orde kilobyte); itulah biaya migrasi yang perlu direncanakan.</p>
       </section>
       <p class="dev-pane-meta"><strong>Konteks jujur:</strong> ML-KEM (FIPS 203) dan ML-DSA (FIPS 204) adalah standar NIST Agustus 2024; NIST IR 8547 mendepresiasi RSA/ECDSA/EdDSA setelah 2030. Tool ini memakai pustaka JavaScript teraudit <code>@noble/post-quantum</code> yang berjalan 100% lokal di browsermu (delta 04-19) untuk kesiapan migrasi dan edukasi. ML-DSA <strong>tidak</strong> dipakai pada handshake TLS peramban — tool ini tidak membuat koneksi "TLS pasca-kuantum" dan tidak mengklaimnya.</p>
       <p class="dev-pane-meta"><strong>Kunci privat (seed) ditampilkan sekali di halaman ini, tidak pernah disimpan dan tidak pernah di-log.</strong></p>
@@ -47,8 +48,8 @@ import VerdictCard from '../crypto/VerdictCard.astro';
           <h3 class="sec-findings-head">Kunci publik</h3>
           <div class="dev-field">
             <div class="flex flex-wrap gap-2">
-              <button type="button" class="btn btn-sm sec-copy" data-pq-fmt="b64">Base64</button>
-              <button type="button" class="btn btn-sm sec-copy" data-pq-fmt="hex">Hex</button>
+              <button type="button" class="r9-chip" data-pq-fmt="b64" aria-pressed="true">Base64</button>
+              <button type="button" class="r9-chip" data-pq-fmt="hex" aria-pressed="false">Hex</button>
               <button type="button" class="btn btn-sm sec-copy" id="pq-copy-public">Salin</button>
               <button type="button" class="btn btn-sm sec-copy" id="pq-download-public">Unduh .txt</button>
             </div>
@@ -104,6 +105,7 @@ import VerdictCard from '../crypto/VerdictCard.astro';
   import { downloadText, formatMs } from '../../lib/crypto-pipeline/client';
   import { copyText } from '../../lib/dev-pipeline/workspace';
   import { emptyState, bindSecretViewer, repaintSecretViewer, clearSecretsOnNavigate, setVerdict } from '../../lib/crypto-pipeline/render';
+  import { scaleFraction } from '../../lib/crypto-pipeline/retro9-model';
 
   const SCHEME_NOTES: Record<string, string> = {
     'mlkem768': 'ML-KEM-768 (FIPS 203): mekanisme enkapsulasi kunci pasca-kuantum — parameter default yang direkomendasikan NIST. ML-KEM-512 tidak ditawarkan — tool ini mengikuti rekomendasi NIST: 768 sebagai parameter umum default.',
@@ -164,10 +166,21 @@ import VerdictCard from '../crypto/VerdictCard.astro';
     }
     function showEncoded(box: HTMLElement, bytes: Uint8Array) {
       box.replaceChildren();
-      const pre = document.createElement('pre');
-      pre.className = 'sec-fix';
+      const wrap = document.createElement('div'); wrap.className = 'r9-pop';
+      const hero = document.createElement('div'); hero.className = 'r9-hero';
+      for (const [v, l] of [[`${bytes.length.toLocaleString('id-ID')} B`, 'Ukuran biner'], [`${(bytes.length / 256).toFixed(1)}×`, 'vs modulus RSA-2048'], [fmt === 'b64' ? 'Base64' : 'Hex', 'Format tampil']]) {
+        const s = document.createElement('div'); s.className = 'r9-stat';
+        const b = document.createElement('b'); b.textContent = v;
+        const sp = document.createElement('span'); sp.textContent = l;
+        s.append(b, sp); hero.appendChild(s);
+      }
+      const bar = document.createElement('div'); bar.className = 'r9-segbar'; bar.setAttribute('aria-hidden', 'true');
+      const blocks = Math.min(24, Math.max(2, Math.round(bytes.length / 128)));
+      for (let i = 0; i < blocks; i++) { const c = document.createElement('i'); c.className = `r9-seg-${i % 7}`; c.style.flexGrow = '1'; bar.appendChild(c); }
+      const pre = document.createElement('pre'); pre.className = 'r9-code';
       pre.textContent = fmt === 'b64' ? bytesToB64(bytes) : bytesToHex(bytes);
-      box.appendChild(pre);
+      wrap.append(hero, bar, pre);
+      box.appendChild(wrap);
     }
     async function fillSizeRow(scheme: PqScheme) {
       const row = root.querySelector<HTMLElement>(`[data-pq-size-row="${scheme}"]`);
@@ -178,8 +191,28 @@ import VerdictCard from '../crypto/VerdictCard.astro';
         if (el && v !== undefined) el.textContent = v.toLocaleString('id-ID');
       };
       set('pub', sizes.publicKeyBytes);
+      paintBar(scheme, sizes.publicKeyBytes);
       set('priv', sizes.seedBytes);
       set('extra', sizes.cipherTextBytes ?? sizes.signatureBytes);
+    }
+    const barSizes = new Map<string, number>();
+    function paintBar(scheme: string, pub?: number) {
+      if (pub) barSizes.set(scheme, pub);
+      const box = root.querySelector<HTMLElement>('[data-pq-bars]'); if (!box) return;
+      const names: Record<string, string> = { mlkem768: 'ML-KEM-768', mlkem1024: 'ML-KEM-1024', mldsa44: 'ML-DSA-44', mldsa65: 'ML-DSA-65', mldsa87: 'ML-DSA-87' };
+      const max = Math.max(256, ...barSizes.values());
+      box.replaceChildren();
+      const rows: [string, number, boolean][] = [['RSA-2048', 256, true],
+        ...Object.keys(names).filter((k) => barSizes.has(k)).map((k) => [names[k], barSizes.get(k)!, false] as [string, number, boolean])];
+      for (const [name, bytes, rsa] of rows) {
+        const row = document.createElement('div'); row.className = 'r9-bar-row';
+        const nm = document.createElement('span'); nm.textContent = name;
+        const bar = document.createElement('div'); bar.className = `r9-bar${rsa ? ' r9-bar-rsa' : ''}`;
+        const fill = document.createElement('i'); bar.appendChild(fill);
+        const val = document.createElement('b'); val.textContent = `${bytes.toLocaleString('id-ID')} B`;
+        row.append(nm, bar, val); box.appendChild(row);
+        requestAnimationFrame(() => { fill.style.width = `${scaleFraction(bytes, max) * 100}%`; });
+      }
     }
     function paintScheme() {
       const scheme = schemeSel.value;
@@ -330,6 +363,7 @@ import VerdictCard from '../crypto/VerdictCard.astro';
     for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-pq-fmt]')) {
       btn.addEventListener('click', () => {
         fmt = (btn.dataset.pqFmt as 'b64' | 'hex') ?? 'b64';
+        for (const b of root.querySelectorAll<HTMLButtonElement>('[data-pq-fmt]')) b.setAttribute('aria-pressed', String(b === btn));
         if (last) showEncoded(publicBox, last.publicKey);
         if (ctBytes) showEncoded(ctBox, ctBytes);
         if (signature) showEncoded(sigBox, signature);

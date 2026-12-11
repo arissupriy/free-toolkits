@@ -25,7 +25,22 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
         <span id="fmt-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
       </div>
       <div id="fmt-empty" class="dev-empty">Hasil Beautify/Minify akan muncul di sini.</div>
+      <div id="fmt-viewseg" class="dev-field mb-3" role="group" aria-label="Tampilan hasil" hidden>
+        <div class="dev-seg" role="group" aria-label="Hasil atau diff">
+          <button type="button" class="dev-seg-btn" data-view="result" aria-pressed="true">Hasil</button>
+          <button type="button" class="dev-seg-btn" data-view="diff" aria-pressed="false">Diff sebelum/sesudah</button>
+        </div>
+      </div>
       <div id="fmt-result" class="dev-result" hidden></div>
+      <div id="fmt-diff" class="r13-diff" hidden aria-label="Diff sebelum dan sesudah"></div>
+      <div id="fmt-ratio" class="r13-ratio" hidden>
+        <div class="r13-ratio-head">
+          <span class="r13-ratio-title">Rasio ukuran</span>
+          <span id="fmt-ratio-badge" class="r13-ratio-badge"></span>
+        </div>
+        <div class="r13-ratio-row"><span>Masuk</span><div class="r13-ratio-track"><div id="fmt-ratio-in" class="r13-ratio-fill r13-ratio-in"></div></div><span id="fmt-ratio-in-val" class="r13-ratio-val"></span></div>
+        <div class="r13-ratio-row"><span>Keluar</span><div class="r13-ratio-track"><div id="fmt-ratio-out" class="r13-ratio-fill r13-ratio-out"></div></div><span id="fmt-ratio-out-val" class="r13-ratio-val"></span></div>
+      </div>
       <p id="fmt-error" class="dev-diag dev-diag-error mt-3" role="alert" hidden></p>
       <p id="fmt-stats" class="dev-note mt-3" hidden></p>
       <div class="dev-actions">
@@ -41,6 +56,7 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
   import { beautify, minifyText, createFormatRunner } from '../../lib/dev-pipeline/format-client';
   import { debounceMsFor } from '../../lib/dev-pipeline/client';
   import type { BeautifyLanguage, MinifyLanguage } from '../../lib/dev-pipeline/format-engine';
+  import { sizeRatio, lineDiff } from '../../lib/dev-pipeline/retro13-model';
 
   const SAMPLES: Record<BeautifyLanguage, string> = {
     html: '<div class="kartu"><h1>Judul</h1><p>Paragraf dengan <a href="#">tautan</a>.</p><ul><li>Satu</li><li>Dua</li></ul></div>',
@@ -63,12 +79,54 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
     const resultBox = root.querySelector<HTMLElement>('#fmt-result')!;
     const errorEl = root.querySelector<HTMLElement>('#fmt-error')!;
     const statsEl = root.querySelector<HTMLElement>('#fmt-stats')!;
+    const viewSeg = root.querySelector<HTMLElement>('#fmt-viewseg')!;
+    const diffBox = root.querySelector<HTMLElement>('#fmt-diff')!;
+    const ratioBox = root.querySelector<HTMLElement>('#fmt-ratio')!;
+    const ratioBadge = root.querySelector<HTMLElement>('#fmt-ratio-badge')!;
+    const ratioIn = root.querySelector<HTMLElement>('#fmt-ratio-in')!;
+    const ratioOut = root.querySelector<HTMLElement>('#fmt-ratio-out')!;
+    const ratioInVal = root.querySelector<HTMLElement>('#fmt-ratio-in-val')!;
+    const ratioOutVal = root.querySelector<HTMLElement>('#fmt-ratio-out-val')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('#fmt-copy')!;
     const dlBtn = root.querySelector<HTMLButtonElement>('#fmt-download')!;
     const runner = createFormatRunner();
     let language: BeautifyLanguage = 'html';
     let mode: 'beautify' | 'minify' = 'beautify';
     let lastOutput = '';
+    let lastInput = '';
+    let view: 'result' | 'diff' = 'result';
+
+    function renderDiff() {
+      const d = lineDiff(lastInput, lastOutput);
+      diffBox.textContent = '';
+      const half = Math.floor(d.lines.length / 2);
+      d.lines.forEach((l, i) => {
+        if (d.truncated > 0 && i === half) {
+          const note = document.createElement('div');
+          note.className = 'r13-diff-note';
+          note.textContent = `… ${d.truncated} baris tengah disembunyikan …`;
+          diffBox.appendChild(note);
+        }
+        const row = document.createElement('div');
+        row.className = `r13-diff-line${l.kind === 'del' ? ' r13-diff-del' : l.kind === 'ins' ? ' r13-diff-ins' : ''}`;
+        const sign = document.createElement('span');
+        sign.className = 'r13-diff-sign';
+        sign.textContent = l.kind === 'del' ? '−' : l.kind === 'ins' ? '+' : ' ';
+        const text = document.createElement('span');
+        text.textContent = l.text === '' ? ' ' : l.text;
+        row.append(sign, text);
+        diffBox.appendChild(row);
+      });
+      diffBox.setAttribute('aria-label', `Diff sebelum dan sesudah: ${d.removed} baris dihapus, ${d.added} baris ditambah`);
+    }
+    function applyView() {
+      const has = lastOutput !== '';
+      viewSeg.hidden = !has;
+      resultBox.hidden = !has || view !== 'result';
+      diffBox.hidden = !has || view !== 'diff';
+      if (has && view === 'diff') renderDiff();
+      for (const b of root.querySelectorAll<HTMLButtonElement>('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    }
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     function setMode(next: 'beautify' | 'minify') {
@@ -87,6 +145,10 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
       errorEl.hidden = false;
       empty.hidden = true;
       resultBox.hidden = true;
+      diffBox.hidden = true;
+      viewSeg.hidden = true;
+      ratioBox.hidden = true;
+      lastOutput = '';
       statsEl.hidden = true;
       copyBtn.disabled = true;
       dlBtn.disabled = true;
@@ -99,6 +161,9 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
         setStatus('idle', 'Menunggu input');
         empty.hidden = false;
         resultBox.hidden = true;
+        diffBox.hidden = true;
+        viewSeg.hidden = true;
+        ratioBox.hidden = true;
         errorEl.hidden = true;
         statsEl.hidden = true;
         copyBtn.disabled = true;
@@ -120,10 +185,11 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
         return;
       }
       lastOutput = res.output;
+      lastInput = input;
       errorEl.hidden = true;
       empty.hidden = true;
-      resultBox.hidden = false;
       renderCodeViewer(resultBox, res.output, VIEW_LANG[language]);
+      applyView();
       const inBytes = new TextEncoder().encode(input).length;
       const outBytes = new TextEncoder().encode(res.output).length;
       const delta = outBytes - inBytes;
@@ -135,6 +201,20 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
       }
       statsEl.textContent = statsText;
       statsEl.hidden = false;
+      const ratio = sizeRatio(inBytes, outBytes);
+      ratioBox.hidden = false;
+      ratioBadge.textContent = delta === 0 ? 'ukuran sama' : `${sign}${Math.abs(ratio.deltaPct).toFixed(1)}%${ratio.saved ? ' · hemat' : ''}`;
+      ratioBadge.classList.toggle('r13-grow', !ratio.saved && delta !== 0);
+      ratioOut.classList.toggle('r13-grow', !ratio.saved && delta !== 0);
+      ratioInVal.textContent = formatBytesId(inBytes);
+      ratioOutVal.textContent = formatBytesId(outBytes);
+      // Mulai dari 0 agar batang beranimasi ke rasio sebenarnya.
+      ratioIn.style.width = '0%';
+      ratioOut.style.width = '0%';
+      requestAnimationFrame(() => {
+        ratioIn.style.width = `${ratio.inPct}%`;
+        ratioOut.style.width = `${Math.max(ratio.outPct, 1.5)}%`;
+      });
       copyBtn.disabled = false;
       dlBtn.disabled = false;
       setStatus('ok', mode === 'minify' ? 'Berhasil di-minify' : 'Terrapikan');
@@ -167,6 +247,9 @@ import { BEAUTIFY_LANGUAGES } from '../../lib/dev-pipeline/format-engine';
         setMode(btn.dataset.mode as 'beautify' | 'minify');
         schedule(pane.getValue());
       });
+    }
+    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-view]')) {
+      btn.addEventListener('click', () => { view = btn.dataset.view as 'result' | 'diff'; applyView(); });
     }
     copyBtn.addEventListener('click', async () => {
       if (await copyText(lastOutput)) {

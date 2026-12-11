@@ -8,6 +8,7 @@
 // + file kecil ≤25 MB multi-varian; #95 = workspace file-first ini.
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
 import ProgressCancel from '../files/ProgressCancel.astro';
+import ResultSummary from '../files/ResultSummary.astro';
 ---
 <div data-file-tool="file-to-base64">
   <div class="dev-field mb-3">
@@ -28,17 +29,26 @@ import ProgressCancel from '../files/ProgressCancel.astro';
         <dt>Perkiraan hasil Base64</dt><dd id="b64-enc-est"></dd>
       </dl>
       <p id="b64-enc-warn" class="arc3-warn" hidden></p>
+      <div class="r11-stage" data-b64-stage>
+        <p class="r11-stage-title">Ekspansi Base64 — 4 karakter per 3 byte</p>
+        <div class="r11-expand" role="img" id="b64-expand" aria-label="Batang ekspansi Base64">
+          <div class="r11-expand-file" id="b64-expand-file"></div>
+          <div class="r11-expand-over" id="b64-expand-over"></div>
+        </div>
+        <p class="r11-hero-sub" id="b64-expand-note"></p>
+        <img id="b64-thumb" class="r11-thumb" alt="Pratinjau gambar yang dikonversi" hidden />
+      </div>
       <div class="dev-pane-tools">
         <span class="dev-seg" role="group" aria-label="Format keluaran">
           <button type="button" class="dev-seg-btn" id="b64-fmt-raw" aria-pressed="true">Mentah</button>
           <button type="button" class="dev-seg-btn" id="b64-fmt-uri" aria-pressed="false">Data URI</button>
           <button type="button" class="dev-seg-btn" id="b64-fmt-wrap" aria-pressed="false">Wrap 76 kolom</button>
         </span>
-        <button type="button" id="b64-convert" class="btn btn-primary">Konversi</button>
+        <span class="dev-pane-meta">Konversi berjalan otomatis saat file/format berubah.</span>
       </div>
       <ProgressCancel prefix="b64prog" label="Progres konversi Base64" />
       <div id="b64-enc-result" hidden>
-        <label class="dev-field">Hasil (<span id="b64-enc-outmeta"></span>)
+        <label class="dev-field"><span>Hasil (<span id="b64-enc-outmeta"></span>)</span>
           <textarea id="b64-enc-output" class="arc3-output" readonly rows="8"></textarea>
         </label>
         <div class="dev-pane-tools">
@@ -46,6 +56,7 @@ import ProgressCancel from '../files/ProgressCancel.astro';
           <button type="button" id="b64-download" class="btn btn-ghost">Unduh sebagai .txt</button>
         </div>
       </div>
+      <div class="mt-3"><ResultSummary prefix="b64sum" title="Ringkasan konversi" /></div>
       <div id="b64-enc-big" hidden>
         <p class="arc3-warn">Hasil Base64 file ini lebih besar dari ±25 MB sehingga tidak ditampilkan sebagai teks (tab bisa berat). Unduh langsung sebagai file .b64 — konversi tetap berjalan chunked.</p>
         <button type="button" id="b64-download-big" class="btn btn-primary">Konversi &amp; unduh .b64</button>
@@ -89,7 +100,8 @@ import ProgressCancel from '../files/ProgressCancel.astro';
   } from '../../lib/file-pipeline/base64-file.ts';
   import { detectFormat } from '../../data/magic-signatures.ts';
   import { downloadBlob } from '../../lib/file-pipeline/download.ts';
-  import { formatBytes, setStatus, bindSingleDropzone, ProgressController } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { formatBytes, setStatus, bindSingleDropzone, ProgressController, renderSummary } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { base64Expansion } from '../../lib/file-pipeline/retro11-model.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="file-to-base64"]')!;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
@@ -116,10 +128,47 @@ import ProgressCancel from '../files/ProgressCancel.astro';
   let abortConvert: AbortController | null = null;
   progress.onCancel = () => abortConvert?.abort();
 
+  let convertSeq = 0;
+  let thumbUrl = '';
   function setFormat(f: 'raw' | 'uri' | 'wrap') {
     encFormat = f;
     for (const [id, v] of [['b64-fmt-raw', 'raw'], ['b64-fmt-uri', 'uri'], ['b64-fmt-wrap', 'wrap']] as const) {
       $(id).setAttribute('aria-pressed', String(v === f));
+    }
+    if (encFile) void autoConvert();
+  }
+  async function autoConvert() {
+    if (!encFile) return;
+    const file = encFile;
+    const est = estimateBase64Size(file.size);
+    if (est > SHOW_LIMIT) return; // jalur .b64 manual tetap
+    const seq = ++convertSeq;
+    abortConvert?.abort();
+    abortConvert = new AbortController();
+    const signal = abortConvert.signal;
+    progress.show('Mengonversi otomatis…');
+    try {
+      const raw = await encodeBase64Chunked(blobByteSource(file), {
+        signal,
+        onProgress: (p) => progress.set(p.totalBytes ? p.bytesDone / p.totalBytes : 0, `Mengonversi… ${formatBytes(p.bytesDone)} dari ${formatBytes(p.totalBytes)}`),
+      });
+      if (seq !== convertSeq) return; // hasil lama kalah dari pilihan terbaru
+      lastOutput = encFormat === 'uri' ? buildDataUri(encMime, raw) : encFormat === 'wrap' ? wrap76(raw) : raw;
+      ($('b64-enc-output') as unknown as HTMLTextAreaElement).value = lastOutput;
+      $('b64-enc-outmeta').textContent = `${lastOutput.length.toLocaleString('id-ID')} karakter · format ${encFormat === 'uri' ? 'Data URI' : encFormat === 'wrap' ? 'wrap 76 kolom' : 'mentah'}`;
+      $('b64-enc-result').hidden = false;
+      progress.hide();
+      const exp = base64Expansion(file.size);
+      renderSummary(root, 'b64sum', [
+        ['Ukuran file', formatBytes(file.size)],
+        ['Hasil Base64', `${exp.encodedChars.toLocaleString('id-ID')} karakter`],
+        ['Overhead', `+${exp.overheadChars.toLocaleString('id-ID')} (+${(exp.overheadPct ?? 0).toFixed(1).replace('.', ',')}%)`],
+        ['Format', encFormat === 'uri' ? 'Data URI' : encFormat === 'wrap' ? 'Wrap 76 kolom' : 'Mentah'],
+      ], []);
+      status('Konversi otomatis selesai — hasil ditampilkan utuh dan siap disalin atau diunduh.', 'ok');
+    } catch (err) {
+      progress.hide();
+      if ((err as Error).name !== 'AbortError') status(`Konversi gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
     }
   }
   $('b64-fmt-raw').addEventListener('click', () => setFormat('raw'));
@@ -148,35 +197,25 @@ import ProgressCancel from '../files/ProgressCancel.astro';
       warn.textContent = `File ini ${formatBytes(f.size)} — hasil Base64-nya ≈ ${formatBytes(est)}. Konversi tetap aman (chunked), tetapi hasil sebesar ini lebih baik diunduh sebagai file daripada ditampilkan sebagai teks.`;
     } else warn.hidden = true;
     $('b64-enc-big').hidden = est <= SHOW_LIMIT;
-    ($('b64-convert') as HTMLButtonElement).disabled = est > SHOW_LIMIT;
+    const exp = base64Expansion(f.size);
+    ($('b64-expand-file') as HTMLElement).style.width = `${exp.fileFrac * 100}%`;
+    ($('b64-expand-over') as HTMLElement).style.width = `${exp.overheadFrac * 100}%`;
+    $('b64-expand').setAttribute('aria-label', `File ${formatBytes(f.size)} menjadi ${exp.encodedChars.toLocaleString('id-ID')} karakter Base64, overhead +${(exp.overheadPct ?? 0).toFixed(1)} persen`);
+    $('b64-expand-note').textContent = `Bagian biru = byte asli (${formatBytes(f.size)}), arsir kuning = overhead +33% (${exp.overheadChars.toLocaleString('id-ID')} karakter) → total ${exp.encodedChars.toLocaleString('id-ID')} karakter.`;
+    const thumb = $('b64-thumb') as unknown as HTMLImageElement;
+    if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+    if (encMime.startsWith('image/')) {
+      thumbUrl = URL.createObjectURL(f);
+      thumb.src = thumbUrl;
+      thumb.hidden = false;
+    } else { thumb.hidden = true; thumb.removeAttribute('src'); }
     status(est > SHOW_LIMIT
       ? 'Hasil terlalu besar untuk ditampilkan — gunakan tombol unduh .b64.'
-      : 'Siap dikonversi — pilih format lalu klik Konversi.');
+      : 'Mengonversi otomatis…');
+    if (est <= SHOW_LIMIT) void autoConvert();
   }
 
   bindSingleDropzone(root, 'b64e-input', (f) => void onEncFile(f));
-
-  $('b64-convert').addEventListener('click', async () => {
-    if (!encFile) return;
-    abortConvert = new AbortController();
-    progress.show('Mengonversi…');
-    try {
-      const raw = await encodeBase64Chunked(blobByteSource(encFile), {
-        signal: abortConvert.signal,
-        onProgress: (p) => progress.set(p.totalBytes ? p.bytesDone / p.totalBytes : 0, `Mengonversi… ${formatBytes(p.bytesDone)} dari ${formatBytes(p.totalBytes)}`),
-      });
-      lastOutput = encFormat === 'uri' ? buildDataUri(encMime, raw) : encFormat === 'wrap' ? wrap76(raw) : raw;
-      ($('b64-enc-output') as unknown as HTMLTextAreaElement).value = lastOutput;
-      $('b64-enc-outmeta').textContent = `${lastOutput.length.toLocaleString('id-ID')} karakter · format ${encFormat === 'uri' ? 'Data URI' : encFormat === 'wrap' ? 'wrap 76 kolom' : 'mentah'}`;
-      $('b64-enc-result').hidden = false;
-      progress.hide();
-      status('Konversi selesai — hasil ditampilkan utuh dan siap disalin atau diunduh.', 'ok');
-    } catch (err) {
-      progress.hide();
-      if ((err as Error).name === 'AbortError') status('Konversi dibatalkan.');
-      else status(`Konversi gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
-    }
-  });
 
   $('b64-download-big').addEventListener('click', async () => {
     if (!encFile) return;

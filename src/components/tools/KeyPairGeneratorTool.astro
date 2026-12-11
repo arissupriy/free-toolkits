@@ -23,7 +23,7 @@ import SecretViewer from '../crypto/SecretViewer.astro';
         </label>
       </div>
       <p class="dev-pane-meta" id="keygen-algo-note">Ed25519 (RFC 8032): kunci publik 32 byte, tanda tangan 64 byte, cepat dan tanpa parameter yang bisa salah pilih. Pilihan default untuk kunci baru.</p>
-      <button type="button" class="btn btn-primary mt-3" id="keygen-run">Buat pasangan kunci</button>
+      <div class="r9-actionbar"><button type="button" class="btn btn-primary" id="keygen-run">Buat pasangan kunci</button></div>
       <p class="dev-pane-meta"><strong>Jalur lawas:</strong> NIST IR 8547 (final, Okt 2026) mendepresiasi semua algoritma kunci-publik yang rentan kuantum — RSA, ECDSA, dan EdDSA — setelah 2030 dan melarangnya setelah 2035. Untuk kesiapan pasca-kuantum, lihat tool Generator Kunci Post-Quantum (ML-KEM / ML-DSA). Kunci yang dibuat di browser <strong>bukan</strong> pengganti HSM/KMS untuk produksi kritikal.</p>
       <p class="dev-pane-meta"><strong>Kunci privat ditampilkan sekali di halaman ini, tidak pernah disimpan dan tidak pernah di-log.</strong> Unduh dan simpan di tempat aman, lalu tinggalkan halaman ini agar kunci dibersihkan dari layar.</p>
     </section>
@@ -33,6 +33,7 @@ import SecretViewer from '../crypto/SecretViewer.astro';
         <span id="keygen-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Belum ada kunci</span></span>
       </div>
       <div class="flex flex-col gap-4 mt-3">
+        <div data-keygen-hero hidden></div>
         <section class="sec-card" aria-label="Kunci publik">
           <h3 class="sec-findings-head">Kunci publik (SPKI PEM)</h3>
           <div data-keygen-public><p class="sec-empty">Belum ada kunci — klik "Buat pasangan kunci".</p></div>
@@ -46,7 +47,7 @@ import SecretViewer from '../crypto/SecretViewer.astro';
               <code class="sec-tree-vals crypto-hex" data-keygen-openssh>—</code>
               <button type="button" class="btn btn-sm sec-copy" id="keygen-copy-openssh">Salin</button>
             </div>
-            <div class="dev-field mt-3">
+            <div class="r9-actionbar">
               <button type="button" class="btn btn-sm sec-copy" id="keygen-copy-public">Salin kunci publik</button>
               <button type="button" class="btn btn-sm sec-copy" id="keygen-download-public">Unduh .pem publik</button>
             </div>
@@ -112,9 +113,33 @@ import SecretViewer from '../crypto/SecretViewer.astro';
     function showText(box: HTMLElement, text: string) {
       box.replaceChildren();
       const pre = document.createElement('pre');
-      pre.className = 'sec-fix';
-      pre.textContent = text;
+      pre.className = 'r9-code r9-pop';
+      // JWK: tampilkan field sebagai chip di atas kode terformat (bukan dump mentah).
+      try {
+        const jwk = JSON.parse(text) as Record<string, unknown>;
+        const chips = document.createElement('div'); chips.className = 'r9-chips';
+        for (const [k, v] of Object.entries(jwk)) {
+          if (typeof v !== 'string') continue;
+          const c = document.createElement('span'); c.className = 'r9-chip';
+          c.textContent = `${k}: ${v.length > 24 ? v.slice(0, 24) + '…' : v}`;
+          chips.appendChild(c);
+        }
+        box.appendChild(chips);
+        pre.textContent = JSON.stringify(jwk, null, 2);
+      } catch { pre.textContent = text; }
       box.appendChild(pre);
+    }
+    function showHero(label: string, bits: string, fingerprint: string) {
+      const hero = root.querySelector<HTMLElement>('[data-keygen-hero]')!;
+      hero.hidden = false; hero.replaceChildren();
+      const grid = document.createElement('div'); grid.className = 'r9-hero r9-pop';
+      for (const [v, l] of [[label, 'Algoritma'], [bits, 'Ukuran'], [fingerprint.slice(0, 23) + '…', 'Fingerprint SSH']]) {
+        const s = document.createElement('div'); s.className = 'r9-stat';
+        const b = document.createElement('b'); b.textContent = v;
+        const sp = document.createElement('span'); sp.textContent = l;
+        s.append(b, sp); grid.appendChild(s);
+      }
+      hero.appendChild(grid);
     }
     async function run() {
       const algo = algoSel.value;
@@ -134,6 +159,7 @@ import SecretViewer from '../crypto/SecretViewer.astro';
       last = res.data as KeygenResult;
       const label = last.algo === 'rsa' ? `RSA-${last.bits}` : last.algo === 'ed25519' ? 'Ed25519' : `ECDSA ${last.curve}`;
       setStatus('ok', `${label} dibuat · ${formatMs(res.elapsedMs ?? 0)} · kunci privat tersamar di bawah`);
+      showHero(label, last.bits ? `${last.bits} bit` : last.curve ?? '256 bit', last.fingerprint);
       showText(publicBox, last.publicPem);
       fingerprintEl.textContent = last.fingerprint;
       opensshEl.textContent = last.openssh;

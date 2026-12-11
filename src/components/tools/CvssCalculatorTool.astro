@@ -59,6 +59,7 @@ import ExportReportBar from '../security/ExportReportBar.astro';
   import { copyText } from '../../lib/dev-pipeline/workspace';
   import { renderScoreCard, renderFindings, initExportBar } from '../../lib/sec-pipeline/render';
   import { CVSS40_DEFAULT_VECTOR, CVSS31_DEFAULT_VECTOR, metricsFor, buildVector, parseVectorToValues, GROUP_LABEL } from '../../lib/sec-pipeline/cvss-metrics';
+  import { applyChip, cvssGauge, CVSS_BANDS } from '../../lib/sec-pipeline/retro12-model';
   import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
 
   type Version = '40' | '31';
@@ -109,6 +110,12 @@ import ExportReportBar from '../security/ExportReportBar.astro';
       return parseVectorToValues(v, vec) ?? {};
     }
 
+    // RETRO-12: papan metrik — grup chip PresetChips (dsg-chip) per
+    // metrik mengganti ±30 <select>; petunjuk opsi terpilih tampil di
+    // bawah chip. Grup opsional terlipat (hitungan non-X di judul).
+    // Nilai yang ditetapkan persis jalur select lama (applyChip);
+    // buildVector/parseVectorToValues tidak disentuh.
+    const openGroups = new Set<string>(['base']);
     function renderGroups() {
       groupsBox.replaceChildren();
       const groups: Array<'base' | 'threat' | 'temporal' | 'environmental' | 'supplemental'> =
@@ -119,39 +126,83 @@ import ExportReportBar from '../security/ExportReportBar.astro';
         const metrics = metricsFor(version).filter((m) => m.group === g);
         if (!metrics.length) continue;
         const card = document.createElement('section');
-        card.className = 'sec-card';
+        card.className = 'sec-card r12-cvss-group';
         card.setAttribute('aria-label', GROUP_LABEL[g]);
-        const head = document.createElement('h3');
-        head.className = 'sec-findings-head';
-        head.textContent = GROUP_LABEL[g];
-        card.appendChild(head);
+        const setCount = metrics.filter((m) => {
+          const v = values[m.abbr] ?? (m.required ? m.options[0].value : 'X');
+          return v !== 'X';
+        }).length;
+        const headBtn = document.createElement('button');
+        headBtn.type = 'button';
+        headBtn.className = 'r12-cvss-group-head';
+        headBtn.dataset.cvssGroup = g;
+        const isOpen = openGroups.has(g);
+        headBtn.setAttribute('aria-expanded', String(isOpen));
+        const headTitle = document.createElement('span');
+        headTitle.textContent = GROUP_LABEL[g];
+        const headMeta = document.createElement('span');
+        headMeta.className = 'r12-cvss-group-meta';
+        headMeta.textContent = g === 'base'
+          ? `${metrics.length} metrik wajib`
+          : `${setCount} dari ${metrics.length} diatur`;
+        const chev = document.createElement('span');
+        chev.className = 'sec-finding-chevron';
+        chev.textContent = '▾';
+        headBtn.append(headTitle, headMeta, chev);
+        headBtn.addEventListener('click', () => {
+          if (openGroups.has(g)) openGroups.delete(g);
+          else openGroups.add(g);
+          renderGroups();
+        });
+        card.appendChild(headBtn);
+        if (!isOpen) {
+          groupsBox.appendChild(card);
+          continue;
+        }
         for (const m of metrics) {
+          const current = values[m.abbr] ?? (m.required ? m.options[0].value : 'X');
           const field = document.createElement('div');
-          field.className = 'dev-field';
-          const label = document.createElement('label');
-          label.textContent = `${m.abbr} — ${m.name}`;
-          const select = document.createElement('select');
-          select.className = 'field-select';
-          select.setAttribute('aria-label', `${m.abbr} ${m.name}`);
-          select.dataset.metric = m.abbr;
-          for (const opt of m.options) {
-            const o = document.createElement('option');
-            o.value = opt.value;
-            o.textContent = `${opt.value} — ${opt.label}`;
-            if (opt.hint) o.title = opt.hint;
-            select.appendChild(o);
-          }
-          select.value = values[m.abbr] ?? (m.required ? m.options[0].value : 'X');
-          select.addEventListener('change', () => {
-            values[m.abbr] = select.value;
-            void compute();
-          });
-          label.appendChild(select);
+          field.className = 'r12-cvss-metric';
+          field.dataset.metric = m.abbr;
+          const label = document.createElement('div');
+          label.className = 'r12-cvss-metric-label';
+          const abbr = document.createElement('span');
+          abbr.className = 'r12-cvss-abbr';
+          abbr.textContent = m.abbr;
+          const name = document.createElement('span');
+          name.textContent = m.name;
+          label.append(abbr, name);
           field.appendChild(label);
-          const hint = m.options.find((o) => o.value === select.value)?.hint;
+          const chips = document.createElement('div');
+          chips.className = 'dsg-chips r12-cvss-chips';
+          chips.setAttribute('role', 'group');
+          chips.setAttribute('aria-label', `${m.abbr} ${m.name}`);
+          for (const opt of m.options) {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'dsg-chip r12-cvss-chip';
+            chip.dataset.metric = m.abbr;
+            chip.dataset.value = opt.value;
+            chip.setAttribute('aria-pressed', String(opt.value === current));
+            chip.setAttribute('aria-label', `${m.abbr} ${opt.value} — ${opt.label}`);
+            const val = document.createElement('span');
+            val.className = 'r12-cvss-chip-val';
+            val.textContent = opt.value;
+            const lab = document.createElement('span');
+            lab.textContent = opt.label;
+            chip.append(val, lab);
+            chip.addEventListener('click', () => {
+              values = applyChip(values, m.abbr, opt.value);
+              renderGroups();
+              void compute();
+            });
+            chips.appendChild(chip);
+          }
+          field.appendChild(chips);
+          const hint = m.options.find((o) => o.value === current)?.hint;
           if (hint) {
             const p = document.createElement('p');
-            p.className = 'dev-pane-meta';
+            p.className = 'r12-cvss-hint';
             p.textContent = hint;
             field.appendChild(p);
           }
@@ -161,18 +212,22 @@ import ExportReportBar from '../security/ExportReportBar.astro';
       }
     }
 
+    // Gauge 0–10 beranimasi: pita rating resmi + jarum meluncur ke skor.
     function renderGauge(report: SecAuditReport) {
       gaugeBox.replaceChildren();
       const meta = report.metadata as Record<string, unknown>;
       const score = String(meta.score ?? '—');
       const rating = String(meta.rating ?? 'NONE');
       const vector = String(meta.vector ?? lastVector);
+      const numeric = Number.parseFloat(score);
       const wrap = document.createElement('div');
-      wrap.className = 'sec-score';
+      wrap.className = 'r12-gauge';
+      const top = document.createElement('div');
+      top.className = 'r12-gauge-top';
       const badge = document.createElement('div');
       badge.className = `sec-grade ${RATING_CLASS[rating] ?? 'sec-grade-f'}`;
       badge.textContent = score;
-      wrap.appendChild(badge);
+      top.appendChild(badge);
       const m = document.createElement('div');
       m.className = 'sec-score-meta';
       const num = document.createElement('div');
@@ -189,8 +244,37 @@ import ExportReportBar from '../security/ExportReportBar.astro';
       vec.style.wordBreak = 'break-all';
       vec.textContent = vector;
       m.appendChild(vec);
-      wrap.appendChild(m);
+      top.appendChild(m);
+      wrap.appendChild(top);
+      const band = document.createElement('div');
+      band.className = 'r12-gauge-band';
+      band.setAttribute('role', 'img');
+      band.setAttribute('aria-label', `Skor ${score} dari 10, rating ${RATING_LABEL[rating] ?? rating}`);
+      for (const b of CVSS_BANDS) {
+        const seg = document.createElement('span');
+        seg.className = `r12-gauge-seg r12-gauge-${b.rating.toLowerCase()}${b.rating === rating ? ' r12-gauge-seg-on' : ''}`;
+        seg.style.width = `${b.rating === 'NONE' ? 2 : ((b.to - b.from + 0.1) / 10) * 98}%`;
+        seg.title = `${b.label} (${b.from.toFixed(1)}–${b.to.toFixed(1)})`;
+        band.appendChild(seg);
+      }
+      const needle = document.createElement('span');
+      needle.className = 'r12-gauge-needle';
+      needle.dataset.gaugeNeedle = '';
+      needle.style.left = '0%';
+      band.appendChild(needle);
+      wrap.appendChild(band);
+      const scale = document.createElement('div');
+      scale.className = 'r12-gauge-scale';
+      for (const t of ['0', 'Rendah', 'Sedang', 'Tinggi', 'Kritis', '10']) {
+        const s = document.createElement('span');
+        s.textContent = t;
+        scale.appendChild(s);
+      }
+      wrap.appendChild(scale);
       gaugeBox.appendChild(wrap);
+      requestAnimationFrame(() => {
+        needle.style.left = `${cvssGauge(numeric).pct}%`;
+      });
     }
 
     function showEmpty(message: string) {

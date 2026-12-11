@@ -13,6 +13,9 @@ import ExportReportBar from '../security/ExportReportBar.astro';
         <input type="file" id="saml-file" accept=".xml,.txt" hidden tabindex="-1" aria-hidden="true" />
         <span id="saml-file-meta" class="dev-pane-meta"></span>
       </div>
+      <section class="sec-card mt-3" aria-label="Pipa kepercayaan hidup">
+        <div data-saml-live><p class="sec-empty">Tempel respons SAML — pipa kepercayaan terbaca langsung di sini, lalu tekan Periksa untuk vonis penuh.</p></div>
+      </section>
       <p class="dev-pane-meta">Format terdeteksi otomatis (XML / Base64 / raw deflate). Dekompresi dibatasi 2 MB; deklarasi &lt;!DOCTYPE / &lt;!ENTITY ditolak. Tool ini memeriksa <em>keberadaan</em> tanda tangan, <strong>bukan</strong> memverifikasi tanda tangan secara kriptografis — validasi itu harus dilakukan service provider Anda dengan kunci publik IdP. NameID tersamar secara default. Diproses lokal — tidak ada yang diunggah atau disimpan.</p>
       <button id="saml-run" type="button" class="btn btn-primary mt-3">Periksa SAML</button>
     </section>
@@ -36,7 +39,8 @@ import ExportReportBar from '../security/ExportReportBar.astro';
 <script>
   import { createSecCoreRunner, formatMs } from '../../lib/sec-pipeline/client';
   import { initCodePane } from '../../lib/dev-pipeline/workspace';
-  import { renderScoreCard, renderFindings, renderSamlSummary, initExportBar } from '../../lib/sec-pipeline/render';
+  import { renderScoreCard, renderFindings, renderSamlSummary, renderSamlLive, highlightSamlLine, initExportBar } from '../../lib/sec-pipeline/render';
+  import { samlFindingLine } from '../../lib/sec-pipeline/retro12-model';
   import type { SecAuditReport, SecJobResponse } from '../../lib/sec-pipeline/types';
 
   // Respons contoh (sintetis — jendela Conditions sengaja lebar agar tetap
@@ -90,6 +94,7 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     const findingsBox = root.querySelector<HTMLElement>('[data-sec-findings]')!;
     const summaryBox = root.querySelector<HTMLElement>('[data-saml-summary]')!;
     const exportBox = root.querySelector<HTMLElement>('[data-sec-export]')!;
+    const liveBox = root.querySelector<HTMLElement>('[data-saml-live]')!;
     const dropBtn = root.querySelector<HTMLButtonElement>('#saml-drop')!;
     const fileInput = root.querySelector<HTMLInputElement>('#saml-file')!;
     const fileMeta = root.querySelector<HTMLElement>('#saml-file-meta')!;
@@ -126,7 +131,11 @@ import ExportReportBar from '../security/ExportReportBar.astro';
       setStatus('ok', `Encoding: ${enc} · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
       renderScoreCard(scoreBox, res.report);
       renderSamlSummary(summaryBox, res.report);
-      renderFindings(findingsBox, res.report);
+      const pretty = typeof res.report.metadata?.prettyXml === 'string' ? res.report.metadata.prettyXml : '';
+      renderFindings(findingsBox, res.report, {
+        jumpLabel: (f) => (samlFindingLine(f, pretty) >= 0 ? 'Lihat di XML ↗' : null),
+        onFindingClick: (f) => { highlightSamlLine(summaryBox, f, pretty); },
+      });
       initExportBar(exportBox, () => lastReport);
     }
     function runAudit() {
@@ -148,9 +157,12 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     runBtn.addEventListener('click', runAudit);
     dropBtn.addEventListener('click', () => fileInput.click());
     const loadFile = async (f: File) => {
-      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
-      lastBytes = new Uint8Array(await f.arrayBuffer());
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      // setValue memicu onInput (men-null-kan lastBytes) — pasang sesudahnya.
       pane.setValue(`[Berkas ${f.name} dimuat — ${f.size.toLocaleString('id-ID')} B. Tekan Periksa SAML.]`);
+      lastBytes = bytes;
+      fileMeta.textContent = `${f.name} · ${f.size.toLocaleString('id-ID')} B`;
+      renderSamlLive(liveBox, '');
     };
     fileInput.addEventListener('change', async () => {
       const f = fileInput.files?.[0];
@@ -166,9 +178,14 @@ import ExportReportBar from '../security/ExportReportBar.astro';
       const f = e.dataTransfer?.files?.[0];
       if (f) await loadFile(f);
     });
+    let liveTimer: ReturnType<typeof setTimeout> | undefined;
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
       sample: SAMPLE,
-      onInput: () => { lastBytes = null; fileMeta.textContent = ''; },
+      onInput: (value) => {
+        lastBytes = null; fileMeta.textContent = '';
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(() => renderSamlLive(liveBox, value), 150);
+      },
     });
   }
   initSamlInspector();

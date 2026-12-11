@@ -95,16 +95,22 @@ async function runJs(msg: JobMessage): Promise<Out[]> {
     const outs: Out[] = [];
     for (let idx = 0; idx < parts.length; idx++) {
       const bmp = await bitmap(parts[idx]);
-      const angle = ((o.angle as number) ?? 90) % 360;
+      const angle = Number(o.angle ?? 90) % 360;
       const flipH = !!o.flipH; const flipV = !!o.flipV;
-      const swap = angle === 90 || angle === 270;
-      const [c, ctx] = canvasOf(swap ? bmp.height : bmp.width, swap ? bmp.width : bmp.height);
+      // RETRO-14 sudut bebas: kanvas = kotak pembatas rotasi agar sudut
+      // gambar tidak terpotong (cermin rotatedDims di lib retro14.ts;
+      // worker klasik tanpa import, rumus kecil diduplikasi sadar).
+      const rad = (Math.abs(angle) * Math.PI) / 180;
+      const cos = Math.abs(Math.cos(rad)); const sin = Math.abs(Math.sin(rad));
+      const outW = Math.max(1, Math.round(bmp.width * cos + bmp.height * sin));
+      const outH = Math.max(1, Math.round(bmp.width * sin + bmp.height * cos));
+      const [c, ctx] = canvasOf(outW, outH);
       ctx.translate(c.width / 2, c.height / 2);
       ctx.rotate((angle * Math.PI) / 180);
       ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
       ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
       bmp.close();
-      outs.push({ filename: `rotated-${idx + 1}.${ext}`, mimeType: fmt, buffer: await encode(c, fmt, quality) });
+      outs.push({ filename: `rotated-${idx + 1}.${ext}`, mimeType: fmt, buffer: await encode(c, fmt, quality), meta: { width: outW, height: outH } });
     }
     return outs;
   }

@@ -92,13 +92,14 @@ import CsvGrid from '../files/CsvGrid.astro';
       </label>
     </div>
 
-    <div class="dev-actions mt-3">
-      <button type="button" id="csv92-preview" class="btn btn-ghost">Pratinjau 100 baris hasil</button>
-      <button type="button" id="csv92-run" class="btn btn-primary">Proses &amp; unduh CSV</button>
-    </div>
-    <p class="dev-pane-meta" id="csv92-preview-note" hidden>Pratinjau memproses dari awal file sampai 100 baris hasil terkumpul — angka duplikat pratinjau bersifat parsial; angka final ada di laporan Proses &amp; Unduh.</p>
+    <h3 class="mt-4">Pratinjau hasil — menyegarkan otomatis</h3>
+    <p class="dev-pane-meta" id="csv92-preview-note">Pratinjau (job preview-only, maks 100 baris hasil dari awal file) menyegarkan sendiri setiap kolom/urutan/kunci/opsi berubah. Angka duplikat pratinjau bersifat parsial; angka final ada di laporan Proses &amp; Unduh.</p>
     <div id="csv92-preview-wrap" class="mt-2" hidden>
       <CsvGrid prefix="csv92grid" height={300} />
+    </div>
+    <div class="r11-actionbar" data-csv92-bar>
+      <span class="r11-bar-note" id="csv92-bar-note">Pilih kolom untuk dikeluarkan.</span>
+      <button type="button" id="csv92-run" class="btn btn-primary">Proses &amp; unduh CSV</button>
     </div>
     <ProgressCancel prefix="csv92prog" label="Progres proses CSV" />
     <div class="mt-3">
@@ -112,11 +113,6 @@ import CsvGrid from '../files/CsvGrid.astro';
 
 <style>
   .csv92-cols { list-style: none; margin: 0.6rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
-  .csv92-cols li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; border: 1px solid var(--border-hairline); border-radius: 12px; background: var(--bg-surface); padding: 0.5rem 0.75rem; }
-  .csv92-cols .c-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-  .csv92-cols .c-sample { flex-basis: 100%; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
-  .csv92-cols .c-rename { flex: 1 1 140px; min-width: 0; }
-  .csv92-cols label { font-size: 13px; display: inline-flex; align-items: center; gap: 0.3rem; }
 </style>
 
 <script>
@@ -138,6 +134,53 @@ import CsvGrid from '../files/CsvGrid.astro';
   let schema: CsvSchemaInfo | null = null;
   let detectedEnc: CsvEncoding = 'UTF-8';
   let hasHeader = true;
+  let previewTimer = 0;
+  let previewBusy = false;
+  let previewPending = false;
+  let fullRunBusy = false;
+
+  function refreshBarNote() {
+    if (!schema) return;
+    const cols = readColumns();
+    const out = cols.filter((c) => c.out).length;
+    const keys = cols.filter((c) => c.key).length;
+    const dedupeOn = ($('csv92-dedupe-on') as unknown as HTMLInputElement).checked;
+    $('csv92-bar-note').textContent = `${out} dari ${schema.columns.length} kolom dikeluarkan${dedupeOn ? ` · dedupe aktif (${keys} kolom kunci)` : ' · dedupe mati'}.`;
+  }
+
+  /** Pratinjau auto-refresh: debounce + preview-only; antre bila sedang jalan. */
+  function schedulePreview() {
+    refreshBarNote();
+    window.clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(() => void runPreview(), 400);
+  }
+  async function runPreview() {
+    if (!file || !schema || fullRunBusy) return;
+    if (previewBusy) { previewPending = true; return; }
+    const { chosen, msg } = buildJob(true);
+    if (!chosen.length) {
+      $('csv92-preview-wrap').hidden = true;
+      status('Pilih minimal satu kolom untuk dikeluarkan — pratinjau kosong.', 'err');
+      return;
+    }
+    previewBusy = true;
+    try {
+      const done = await client.processPreview(msg);
+      const rows = done.previewRows;
+      $('csv92-preview-wrap').hidden = false;
+      grid.setColumns(msg.opts.outHeader);
+      grid.setSource({
+        total: rows.length,
+        fetchWindow: async (start, count) => ({ rows: rows.slice(start, start + count), start }),
+      });
+      status(`Pratinjau otomatis: ${rows.length} baris hasil pertama (dari ${done.stats.rowsIn.toLocaleString('id-ID')} baris terbaca sejauh ini, ${done.stats.duplicatesRemoved.toLocaleString('id-ID')} duplikat parsial terbuang).`, 'ok');
+    } catch (err) {
+      if (!(err instanceof CsvCancelledError)) status(`Pratinjau gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+    } finally {
+      previewBusy = false;
+      if (previewPending) { previewPending = false; schedulePreview(); }
+    }
+  }
 
   const delimValue = () => {
     const v = ($('csv92-delim') as unknown as HTMLSelectElement).value;
@@ -222,7 +265,8 @@ import CsvGrid from '../files/CsvGrid.astro';
       schema = await client.schema(file, { delimiter: delimValue(), encoding: encValue(), hasHeader, countAll: false });
       $('csv92-fmeta').textContent = `${formatBytes(file.size)} · ${schema.columns.length} kolom terdeteksi · delimiter ${JSON.stringify(schema.delimiter)} · encoding ${ENCODING_LABELS[encValue()]}`;
       renderSchema();
-      status('Skema terbaca — pilih kolom, atur urutan & kunci dedupe, lalu pratinjau atau proses.', 'ok');
+      schedulePreview();
+      status('Skema terbaca — pratinjau menyegarkan otomatis; atur kolom/urutan/kunci lalu Proses & unduh.', 'ok');
     } catch (err) {
       status(`Gagal membaca skema: ${err instanceof Error ? err.message : String(err)}`, 'err');
     }
@@ -238,6 +282,15 @@ import CsvGrid from '../files/CsvGrid.astro';
   }
 
   bindSingleDropzone(root, 'csv92-input', (f) => void onFile(f));
+  // Setiap perubahan kolom/opsi menyegarkan pratinjau (debounce).
+  $('csv92-cols').addEventListener('change', schedulePreview);
+  $('csv92-cols').addEventListener('input', schedulePreview);
+  $('csv92-cols').addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).closest('button')) schedulePreview();
+  });
+  for (const id of ['csv92-dedupe-on', 'csv92-dedupe-trim', 'csv92-dedupe-case', 'csv92-dedupe-empty', 'csv92-norm', 'csv92-expdelim']) {
+    $(id).addEventListener('change', schedulePreview);
+  }
   for (const id of ['csv92-delim', 'csv92-enc']) $(id).addEventListener('change', () => void runSchema());
   const setHeader = (v: boolean) => {
     hasHeader = v;
@@ -303,27 +356,6 @@ import CsvGrid from '../files/CsvGrid.astro';
     return notes;
   }
 
-  $('csv92-preview').addEventListener('click', async () => {
-    if (!file || !schema) return;
-    const { chosen, msg } = buildJob(true);
-    if (!chosen.length) { status('Pilih minimal satu kolom untuk dikeluarkan.', 'err'); return; }
-    try {
-      const done = await client.processPreview(msg);
-      const rows = done.previewRows;
-      $('csv92-preview-note').hidden = false;
-      $('csv92-preview-wrap').hidden = false;
-      grid.setColumns(msg.opts.outHeader);
-      grid.setSource({
-        total: rows.length,
-        fetchWindow: async (start, count) => ({ rows: rows.slice(start, start + count), start }),
-      });
-      status(`Pratinjau: ${rows.length} baris hasil pertama (dari ${done.stats.rowsIn.toLocaleString('id-ID')} baris terbaca sejauh ini, ${done.stats.duplicatesRemoved.toLocaleString('id-ID')} duplikat parsial terbuang).`, 'ok');
-    } catch (err) {
-      if (err instanceof CsvCancelledError) status('Pratinjau dibatalkan.');
-      else status(`Pratinjau gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
-    }
-  });
-
   $('csv92-run').addEventListener('click', async () => {
     if (!file || !schema) return;
     const { chosen, keyCols, msg } = buildJob(false);
@@ -332,6 +364,8 @@ import CsvGrid from '../files/CsvGrid.astro';
       status('Dedupe aktif tetapi belum ada kolom Kunci tercentang — centang minimal satu kolom kunci, atau matikan dedupe.', 'err');
       return;
     }
+    fullRunBusy = true;
+    window.clearTimeout(previewTimer);
     const { excel } = exportDelimiter();
     const base = file.name.replace(/\.[^.]+$/, '');
     progress.show('Memproses…');
@@ -340,6 +374,7 @@ import CsvGrid from '../files/CsvGrid.astro';
         onProgress: (p) => progress.set(p.chunksTotal ? p.chunksDone / p.chunksTotal : -1, `Memproses… ${p.rowsRead.toLocaleString('id-ID')} baris terbaca`),
       }, excel ? { prefix: 'sep=;\r\n' } : {});
       progress.hide();
+      fullRunBusy = false;
       renderSummary(root, 'csv92sum', [
         ['Baris masuk', done.stats.rowsIn.toLocaleString('id-ID')],
         ['Baris keluar', done.stats.rowsOut.toLocaleString('id-ID')],
@@ -350,6 +385,7 @@ import CsvGrid from '../files/CsvGrid.astro';
       status('Proses selesai — file hasil terunduh dengan sanitasi formula aktif.', 'ok');
     } catch (err) {
       progress.hide();
+      fullRunBusy = false;
       if (err instanceof CsvCancelledError) status('Proses dibatalkan — tidak ada file hasil parsial yang disimpan.');
       else status(`Proses gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
     }

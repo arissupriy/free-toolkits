@@ -215,8 +215,8 @@ for (const slug of slugs) {
     const mutated = await evalJs(MUTATE);
     let previewChanged = mutated === 'tanpa-field';
     if (slug === 'bmp-converter') {
-      // Arah png menuntut input BMP; berkas uji PNG -> pratinjau error jujur
-      // adalah perubahan pratinjau yang benar. Kembalikan arah untuk Proses.
+      // RETRO-15 auto-run: arah png menuntut input BMP; berkas uji PNG ->
+      // catatan jujur tanpa menjalankan engine. Kembalikan arah: auto-run.
       await waitFor(`document.querySelector('.preview-note').textContent.includes('bukan file BMP')`, 45000, 'bmp error jujur');
       previewChanged = 'error-jujur';
       await evalJs(`(() => { const el = document.querySelector('.fields [name="to"]'); el.value = 'bmp'; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -234,7 +234,7 @@ for (const slug of slugs) {
       }
     }
     if (!previewChanged) throw new Error('pratinjau tidak berubah sesudah field diubah (' + mutated + ')');
-    const AUTO_RUN = ['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64'];
+    const AUTO_RUN = ['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64', 'ico-to-png', 'png-to-ico', 'bmp-converter']; // RETRO-15: +ICO/BMP
     if (AUTO_RUN.includes(slug)) {
       const hasRun = await evalJs(`!!document.querySelector('.imgtool .run')`);
       if (hasRun) throw new Error('tool auto-run masih punya tombol Proses');

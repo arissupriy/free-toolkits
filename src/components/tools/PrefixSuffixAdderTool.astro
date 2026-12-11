@@ -1,6 +1,8 @@
 ---
 import CodePane from '../dev/CodePane.astro';
 import StatsStrip from '../text/StatsStrip.astro';
+import PresetChips from '../design/PresetChips.astro';
+import BottomSheet from '../design/BottomSheet.astro';
 ---
 <div data-text-tool="prefix-suffix-adder">
   <div class="dev-grid">
@@ -25,16 +27,19 @@ import StatsStrip from '../text/StatsStrip.astro';
         </div>
         <div class="dev-field mt-3">
           <span class="dev-field-label">Bungkus cepat</span>
-          <div class="text-examples" role="group" aria-label="Preset bungkus">
-            <button type="button" class="text-example-btn" data-wrap="single">'item'</button>
-            <button type="button" class="text-example-btn" data-wrap="double">"item"</button>
-            <button type="button" class="text-example-btn" data-wrap="backtick">`item`</button>
-            <button type="button" class="text-example-btn" data-wrap="paren">(item)</button>
-            <button type="button" class="text-example-btn" data-wrap="bracket">[item]</button>
-            <button type="button" class="text-example-btn" data-wrap="none">tanpa bungkus</button>
+          <div data-wrap-chips>
+            <PresetChips label="Preset bungkus" items={[
+              { label: "'item'", value: 'single' },
+              { label: '"item"', value: 'double' },
+              { label: '`item`', value: 'backtick' },
+              { label: '(item)', value: 'paren' },
+              { label: '[item]', value: 'bracket' },
+              { label: '- item', value: 'dash' },
+              { label: 'tanpa bungkus', value: 'none' },
+            ]} />
           </div>
         </div>
-        <div class="dev-field mt-3">
+        <BottomSheet title="Penomoran baris">
           <div class="dev-flags">
             <label><input type="checkbox" data-num-enabled /> sertakan nomor urut</label>
           </div>
@@ -71,7 +76,8 @@ import StatsStrip from '../text/StatsStrip.astro';
               </select>
             </div>
           </div>
-        </div>
+          <p class="dev-pane-meta">Nomor hanya maju pada baris yang benar-benar diubah — baris yang dilewati filter tidak menghabiskan nomor.</p>
+        </BottomSheet>
         <div class="dev-field mt-3">
           <label class="dev-field-label" for="ps-target">Terapkan ke baris</label>
           <select id="ps-target" data-target class="field-select">
@@ -136,9 +142,9 @@ import StatsStrip from '../text/StatsStrip.astro';
       <section class="sec-card" aria-label="Teks hasil">
         <h3 class="sec-findings-head">Teks hasil</h3>
         <div data-result><p class="sec-empty">Belum ada hasil.</p></div>
-        <div class="dev-actions">
-          <button type="button" class="btn btn-ghost text-sm" data-copy-result hidden>Salin hasil</button>
-          <button type="button" class="btn btn-ghost text-sm" data-download-result hidden>Unduh hasil (.txt)</button>
+        <div class="r10-actionbar">
+          <button type="button" class="btn btn-primary" data-copy-result hidden>Salin hasil</button>
+          <button type="button" class="btn btn-ghost" data-download-result hidden>Unduh hasil (.txt)</button>
         </div>
         <p class="dev-pane-meta">Baris baru di akhir input <em>bukan</em> item/baris tambahan — daftar 3 baris dengan newline penutup tetap 3 item.</p>
       </section>
@@ -153,6 +159,7 @@ import StatsStrip from '../text/StatsStrip.astro';
   import { addAffixes, convertDelimiter } from '../../lib/text-pipeline/list-tools';
   import type { AffixOptions, NumberFormat, AffixTarget } from '../../lib/text-pipeline/list-tools';
   import { h } from '../../lib/text-pipeline/render';
+  import { affixRows } from '../../lib/text-pipeline/retro10-model';
 
   const WRAPS: Record<string, [string, string]> = {
     single: ["'", "'"],
@@ -160,6 +167,7 @@ import StatsStrip from '../text/StatsStrip.astro';
     backtick: ['`', '`'],
     paren: ['(', ')'],
     bracket: ['[', ']'],
+    dash: ['- ', ''],
     none: ['', ''],
   };
   const SAMPLE = 'apel\njeruk\nmangga\npisang';
@@ -234,7 +242,32 @@ import StatsStrip from '../text/StatsStrip.astro';
           ['Baris total', out.linesTotal.toLocaleString('id-ID')],
           ['Baris diubah', out.linesChanged.toLocaleString('id-ID')],
         ]);
-        resultBox.appendChild(h('pre', 'text-result-pre', out.result));
+        const rows = affixRows(lastText, out.result, prefixInput.value, suffixInput.value);
+        if (rows.length === 0 || rows.length > 300) {
+          resultBox.appendChild(h('pre', 'r10-code', out.result));
+          if (rows.length > 300) resultBox.appendChild(h('p', 'dev-pane-meta', `${rows.length.toLocaleString('id-ID')} baris — ditampilkan sebagai teks utuh; salin/unduh persis sama.`));
+        } else {
+          const legend = h('p', 'r10-legend');
+          const li = h('span'); const sw = h('i'); sw.style.background = '#059669';
+          li.append(sw, document.createTextNode('baris berubah — bagian yang ditambahkan beraksen hijau'));
+          legend.appendChild(li);
+          resultBox.appendChild(legend);
+          const box = h('div', 'r10-rows r10-pop');
+          rows.forEach((r, i) => {
+            const row = h('div', `r10-row${r.changed ? ' r10-row-changed' : ''}`);
+            row.appendChild(h('span', 'r10-kept', String(i + 1)));
+            const txt = h('span', 'r10-row-text');
+            if (r.changed && (r.head || r.tail)) {
+              if (r.head) txt.appendChild(h('span', 'r10-affix', r.head));
+              txt.appendChild(document.createTextNode(r.core === '' ? '(kosong)' : r.core));
+              if (r.tail) txt.appendChild(h('span', 'r10-affix', r.tail));
+            } else txt.textContent = r.after === '' ? '(baris kosong)' : r.after;
+            row.appendChild(txt);
+            if (!r.changed) row.appendChild(h('span', 'r10-kept', 'tetap'));
+            box.appendChild(row);
+          });
+          resultBox.appendChild(box);
+        }
       } else {
         resultTitle.textContent = 'Hasil · Konverter Delimiter';
         const quoteAware = root.querySelector<HTMLInputElement>('[data-quote-aware]')!.checked;
@@ -249,7 +282,19 @@ import StatsStrip from '../text/StatsStrip.astro';
           ['Item', out.items.toLocaleString('id-ID')],
           ['Mode', quoteAware ? 'Quote-aware (RFC 4180)' : 'Polos'],
         ]);
-        resultBox.appendChild(h('pre', 'text-result-pre', out.result));
+        const items = delimOf('to') === '\n' ? out.result.split('\n') : null;
+        if (items && items.length <= 100) {
+          const box = h('div', 'r10-rows r10-pop');
+          items.forEach((item, i) => {
+            const row = h('div', 'r10-row r10-row-changed');
+            row.appendChild(h('span', 'r10-kept', String(i + 1)));
+            row.appendChild(h('span', 'r10-row-text', item === '' ? '(item kosong)' : item));
+            box.appendChild(row);
+          });
+          resultBox.appendChild(box);
+        } else {
+          resultBox.appendChild(h('pre', 'r10-code', out.result));
+        }
       }
       copyBtn.hidden = false;
       downloadBtn.hidden = false;
@@ -291,14 +336,12 @@ import StatsStrip from '../text/StatsStrip.astro';
       delimiterOptions.hidden = mode !== 'delimiter';
       render();
     }));
-    for (const btn of root.querySelectorAll<HTMLButtonElement>('[data-wrap]')) {
-      btn.addEventListener('click', () => {
-        const [pre, suf] = WRAPS[btn.dataset.wrap!];
-        prefixInput.value = pre;
-        suffixInput.value = suf;
-        render();
-      });
-    }
+    root.querySelector<HTMLElement>('[data-wrap-chips]')!.addEventListener('chip-select', (ev) => {
+      const [pre, suf] = WRAPS[(ev as CustomEvent<{ value: string }>).detail.value];
+      prefixInput.value = pre;
+      suffixInput.value = suf;
+      render();
+    });
     for (const el of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       '[data-prefix], [data-suffix], [data-pattern], [data-num-enabled], [data-num-format], [data-num-start], [data-num-step], [data-num-pad], [data-num-sep], [data-num-pos], [data-target], [data-from], [data-to], [data-from-custom], [data-to-custom], [data-quote-aware]',
     )) {

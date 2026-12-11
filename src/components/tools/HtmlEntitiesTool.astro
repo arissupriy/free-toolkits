@@ -28,6 +28,13 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       </div>
       <div id="ent-empty" class="dev-empty">Hasil encode/decode akan muncul di sini sebagai teks polos — tidak pernah dirender sebagai HTML.</div>
       <div id="ent-result" class="dev-result" hidden></div>
+      <div id="ent-pairs" class="r13-ent" hidden>
+        <div class="r13-ent-head">
+          <span class="r13-ent-title">Rincian per karakter</span>
+          <span class="r13-ent-hint">ketuk chip untuk menyalin entitasnya</span>
+        </div>
+        <div id="ent-strip" class="r13-ent-strip"></div>
+      </div>
       <p id="ent-stats" class="dev-stats" aria-live="polite"></p>
       <div class="dev-actions">
         <button id="ent-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin hasil</button>
@@ -40,6 +47,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
   import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
   import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
   import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+  import { entityPairs } from '../../lib/dev-pipeline/retro13-model';
 
   const SAMPLE_ENCODE = `<div class="kartu">Halo & selamat datang — café "Aris" 😀</div>`;
   const SAMPLE_DECODE = `&lt;div class=&quot;kartu&quot;&gt;Halo &amp; selamat datang &mdash; caf&#xE9; &quot;Aris&quot; &#x1F600;&lt;/div&gt;`;
@@ -59,6 +67,53 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     const modeWrap = root.querySelector<HTMLElement>('#ent-mode-wrap')!;
     const modeSel = root.querySelector<HTMLSelectElement>('#ent-mode')!;
     const manualBtn = root.querySelector<HTMLButtonElement>('#ent-run-manual')!;
+    const pairsBox = root.querySelector<HTMLElement>('#ent-pairs')!;
+    const strip = root.querySelector<HTMLElement>('#ent-strip')!;
+    let lastInput = '';
+
+    const CHAR_LABEL: Record<string, string> = { ' ': '␣', '\n': '↵', '\t': '⇥', '\r': '␍' };
+    function renderPairs() {
+      const pairs = entityPairs(lastInput, lastOutput, encode);
+      strip.textContent = '';
+      pairsBox.hidden = pairs.length === 0;
+      for (const pair of pairs.slice(0, 120)) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'r13-ent-chip';
+        chip.setAttribute('aria-label', `Salin entitas ${pair.entity} untuk karakter ${CHAR_LABEL[pair.char] ?? pair.char}`);
+        const ch = document.createElement('span');
+        ch.className = 'r13-ent-char';
+        ch.textContent = CHAR_LABEL[pair.char] ?? pair.char;
+        const arrow = document.createElement('span');
+        arrow.className = 'r13-ent-arrow';
+        arrow.textContent = encode ? '→' : '←';
+        const name = document.createElement('span');
+        name.className = 'r13-ent-name';
+        name.textContent = pair.entity;
+        chip.append(ch, arrow, name);
+        if (pair.count > 1) {
+          const count = document.createElement('span');
+          count.className = 'r13-ent-count';
+          count.textContent = `×${pair.count}`;
+          chip.appendChild(count);
+        }
+        chip.addEventListener('click', async () => {
+          if (await copyText(pair.entity)) {
+            const old = name.textContent;
+            name.textContent = 'Tersalin';
+            chip.classList.add('r13-copied');
+            setTimeout(() => { name.textContent = old; chip.classList.remove('r13-copied'); }, 1200);
+          }
+        });
+        strip.appendChild(chip);
+      }
+      if (pairs.length > 120) {
+        const note = document.createElement('span');
+        note.className = 'r13-ent-hint';
+        note.textContent = `+${pairs.length - 120} pasangan lain tidak ditampilkan`;
+        strip.appendChild(note);
+      }
+    }
     const dirBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-dir]')];
     let encode = true;
     let lastOutput = '';
@@ -77,6 +132,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
         empty.hidden = false;
         resultBox.hidden = true;
+        pairsBox.hidden = true;
         stats.textContent = '';
         copyBtn.disabled = true;
         dlBtn.disabled = true;
@@ -91,6 +147,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       // PENTING: hasil dirender sebagai teks polos (textContent di dalam
       // renderCodeViewer mode 'text') — tidak pernah sebagai HTML.
       renderCodeViewer(resultBox, res.output, 'text');
+      renderPairs();
       const m = res.meta ?? {};
       stats.textContent = '';
       const parts: [string, string][] = [
@@ -112,7 +169,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       dlBtn.disabled = false;
     }
     const pipe = createLivePipe({
-      run: (input) => runner.run('html-entities', input, options()),
+      run: (input) => { lastInput = input; return runner.run('html-entities', input, options()); },
       onResult,
       manualButton: manualBtn,
     });
@@ -125,6 +182,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
           renderDiagnostics(diagBox, [], () => {});
           empty.hidden = false;
           resultBox.hidden = true;
+          pairsBox.hidden = true;
           stats.textContent = '';
           copyBtn.disabled = true;
           dlBtn.disabled = true;

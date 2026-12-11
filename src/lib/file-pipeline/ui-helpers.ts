@@ -25,6 +25,8 @@ export class FileQueueManager {
   private listEl: HTMLElement;
   private metaEl: HTMLElement | null;
   onChange: (() => void) | null = null;
+  /** RETRO-11: tombol ↑/↓ urutan (opt-in; csv-merger). Urutan = urutan proses. */
+  reorderable = false;
 
   constructor(root: HTMLElement) {
     this.listEl = root.querySelector('[data-fq-list]')!;
@@ -115,7 +117,25 @@ export class FileQueueManager {
       btn.textContent = 'Hapus';
       btn.setAttribute('aria-label', `Hapus ${item.file.name} dari antrean`);
       btn.addEventListener('click', () => this.remove(item.id));
-      li.append(main, btn);
+      if (this.reorderable) {
+        const actions = document.createElement('div');
+        actions.className = 'fq-actions';
+        const idx = this.items.indexOf(item);
+        const mkMove = (dir: -1 | 1, label: string) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-ghost fq-move';
+          b.textContent = label;
+          b.disabled = dir === -1 ? idx === 0 : idx === this.items.length - 1;
+          b.setAttribute('aria-label', `Pindahkan ${item.file.name} ke ${dir === -1 ? 'atas (lebih dulu diproses)' : 'bawah (lebih akhir diproses)'}`);
+          b.addEventListener('click', () => this.move(item.id, idx + dir));
+          return b;
+        };
+        actions.append(mkMove(-1, '↑'), mkMove(1, '↓'), btn);
+        li.append(main, actions);
+      } else {
+        li.append(main, btn);
+      }
       this.listEl.appendChild(li);
     }
     if (this.metaEl) {

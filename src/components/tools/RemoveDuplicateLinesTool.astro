@@ -73,12 +73,16 @@ import StatsStrip from '../text/StatsStrip.astro';
         <span data-status class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
       </div>
       <StatsStrip />
-      <section class="sec-card" aria-label="Baris hasil">
+      <section class="sec-card" aria-label="Duplikat yang dibuang">
+        <h3 class="sec-findings-head">Duplikat <span data-dup-count></span></h3>
+        <div data-dup-panel><p class="sec-empty">Belum ada data — tempel teks untuk melihat baris yang berulang dan berapa kali muncul.</p></div>
+      </section>
+      <section class="sec-card mt-4" aria-label="Baris hasil">
         <h3 class="sec-findings-head" data-result-title>Hasil · Code point</h3>
         <div data-result><p class="sec-empty">Belum ada hasil — tempel teks.</p></div>
-        <div class="dev-actions">
-          <button type="button" class="btn btn-ghost text-sm" data-copy-result hidden>Salin hasil</button>
-          <button type="button" class="btn btn-ghost text-sm" data-download-result hidden>Unduh hasil (.txt)</button>
+        <div class="r10-actionbar">
+          <button type="button" class="btn btn-primary" data-copy-result hidden>Salin hasil</button>
+          <button type="button" class="btn btn-ghost" data-download-result hidden>Unduh hasil (.txt)</button>
         </div>
       </section>
       <p class="dev-pane-meta">Mode <strong>Code point</strong> berjalan di Wasm (<code>text-lite</code>) dan hasilnya <strong>identik di semua perangkat</strong>. Mode <strong>Bahasa</strong> dan <strong>Natural</strong> memakai <code>Intl.Collator</code> dari browser-mu — hasilnya dapat sedikit berbeda antar browser karena versi ICU berbeda. Urutan code point <strong>bukan</strong> urutan natural dan tidak pernah dilabeli demikian.</p>
@@ -90,7 +94,8 @@ import StatsStrip from '../text/StatsStrip.astro';
   import { prepareInput, renderNotices } from '../../lib/text-pipeline/workspace';
   import { h, emptyState, setStatus, renderStats } from '../../lib/text-pipeline/render';
   import { initCodePane, copyText } from '../../lib/dev-pipeline/workspace';
-  import { processLinesCollated, type LineOutcome } from '../../lib/text-pipeline/lines-js';
+  import { processLinesCollated, splitLines, lineKey, type LineOutcome } from '../../lib/text-pipeline/lines-js';
+  import { duplicateGroups, occurrenceCounts } from '../../lib/text-pipeline/retro10-model';
   import type { TextJobResponse, LinesResult } from '../../lib/text-pipeline/types';
 
   type Mode = 'codepoint' | 'bahasa' | 'natural';
@@ -116,6 +121,8 @@ import StatsStrip from '../text/StatsStrip.astro';
     const caseCheck = root.querySelector<HTMLInputElement>('[data-opt-case]')!;
     const nfcCheck = root.querySelector<HTMLInputElement>('[data-opt-nfc]')!;
     const resultBox = root.querySelector<HTMLElement>('[data-result]')!;
+    const dupPanel = root.querySelector<HTMLElement>('[data-dup-panel]')!;
+    const dupCount = root.querySelector<HTMLElement>('[data-dup-count]')!;
     const resultTitle = root.querySelector<HTMLElement>('[data-result-title]')!;
     const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy-result]')!;
     const downloadBtn = root.querySelector<HTMLButtonElement>('[data-download-result]')!;
@@ -157,7 +164,7 @@ import StatsStrip from '../text/StatsStrip.astro';
       resultTitle.textContent = `Hasil · ${MODE_LABEL[mode]}`;
     }
 
-    function renderOutcome(outcome: LineOutcome, elapsedMs: number) {
+    function renderOutcome(outcome: LineOutcome, elapsedMs: number, snapText: string) {
       lastResult = outcome;
       setStatus(status, 'ok', `${MODE_LABEL[mode]} · ${outcome.stats.linesOut.toLocaleString('id-ID')} baris · ${formatMs(elapsedMs)}`);
       renderStats(stats, [
@@ -165,8 +172,59 @@ import StatsStrip from '../text/StatsStrip.astro';
         ['Baris keluar (unik)', outcome.stats.linesOut.toLocaleString('id-ID')],
         ['Duplikat dibuang', outcome.stats.removed.toLocaleString('id-ID')],
       ]);
+      // Panel duplikat diturunkan dari input+opsi yang sama; hanya
+      // ditampilkan bila hitungannya cocok persis dengan statistik engine.
+      const opts = lineOpts();
+      const cmp = mode === 'codepoint' ? undefined
+        : (a: string, b: string) => new Intl.Collator(localeSel.value, { usage: 'sort', sensitivity: sensSel.value as 'base' | 'accent' | 'case' | 'variant', numeric: mode === 'natural' }).compare(a, b);
+      const groups = snapText.length <= 512 * 1024 ? duplicateGroups(snapText, opts, cmp) : [];
+      const derivedRemoved = opts.dedupe === 'off' ? 0 : groups.reduce((n, g) => n + g.count - 1, 0);
+      dupPanel.replaceChildren();
+      if (snapText.length > 512 * 1024) {
+        dupCount.textContent = '';
+        dupPanel.appendChild(h('p', 'sec-empty', 'Panel duplikat dilewati untuk input >512 KB — statistik di atas tetap dari engine, hasil tetap lengkap.'));
+      } else if (derivedRemoved !== outcome.stats.removed) {
+        dupCount.textContent = '';
+        dupPanel.appendChild(h('p', 'sec-empty', 'Rincian duplikat tidak ditampilkan karena turunan presentasi tidak cocok dengan statistik engine pada opsi ini.'));
+      } else if (groups.length === 0) {
+        dupCount.textContent = '· tidak ada';
+        dupPanel.appendChild(h('p', 'sec-empty', 'Tidak ada baris berulang menurut kunci pembanding saat ini — semua baris unik.'));
+      } else {
+        dupCount.textContent = opts.dedupe === 'off'
+          ? `· ${groups.length} baris berulang (mode hapus mati — semua dipertahankan)`
+          : `· ${outcome.stats.removed.toLocaleString('id-ID')} kemunculan dibuang dari ${groups.length} baris`;
+        const rows = h('div', 'r10-rows r10-pop');
+        for (const g of groups.slice(0, 100)) {
+          const row = h('div', 'r10-row r10-row-dup');
+          row.appendChild(h('span', 'r10-row-text', g.line === '' ? '(baris kosong)' : g.line));
+          row.appendChild(h('span', 'r10-count', `×${g.count}`));
+          row.appendChild(h('span', 'r10-kept', g.keptPosition
+            ? `disimpan baris ${g.keptPosition} · dibuang ${g.positions.filter((x) => x !== g.keptPosition).join(', ')}`
+            : `baris ${g.positions.join(', ')}`));
+          rows.appendChild(row);
+        }
+        dupPanel.appendChild(rows);
+        if (groups.length > 100) dupPanel.appendChild(h('p', 'dev-pane-meta', `Menampilkan 100 kelompok duplikat terbanyak dari ${groups.length}.`));
+      }
+      // Baris hasil sebagai baris terstruktur + lencana kemunculan asal.
       resultBox.replaceChildren();
-      resultBox.appendChild(h('pre', 'text-result-pre', outcome.result));
+      const counts = snapText.length <= 512 * 1024 ? occurrenceCounts(snapText, opts, cmp) : new Map<string, number>();
+      const outLines = splitLines(outcome.result).lines;
+      if (outLines.length > 300) {
+        resultBox.appendChild(h('pre', 'r10-code', outcome.result));
+        resultBox.appendChild(h('p', 'dev-pane-meta', `${outLines.length.toLocaleString('id-ID')} baris hasil — ditampilkan sebagai teks utuh; salin/unduh memakai teks yang sama persis.`));
+      } else {
+        const rows = h('div', 'r10-rows');
+        outLines.forEach((line, i) => {
+          const row = h('div', 'r10-row');
+          row.appendChild(h('span', 'r10-kept', String(i + 1)));
+          row.appendChild(h('span', 'r10-row-text', line === '' ? '(baris kosong)' : line));
+          const c = counts.get(lineKey(line, opts)) ?? (cmp ? [...counts.entries()].find(([k]) => cmp(k, lineKey(line, opts)) === 0)?.[1] : undefined) ?? 1;
+          if (c > 1) row.appendChild(h('span', 'r10-count', `muncul ×${c}`));
+          rows.appendChild(row);
+        });
+        resultBox.appendChild(rows);
+      }
       copyBtn.hidden = false;
       downloadBtn.hidden = false;
     }
@@ -194,7 +252,7 @@ import StatsStrip from '../text/StatsStrip.astro';
           return;
         }
         const data = res.data as LinesResult;
-        renderOutcome({ result: data.result, stats: data.stats }, res.elapsedMs ?? 0);
+        renderOutcome({ result: data.result, stats: data.stats }, res.elapsedMs ?? 0, text);
       } else {
         // Mode JS berjalan sinkron di main thread (Intl.Collator hanya
         // ada di sini); untuk input raksasa UI menahan lewat tombol
@@ -205,7 +263,7 @@ import StatsStrip from '../text/StatsStrip.astro';
           numeric: mode === 'natural',
         });
         if (my !== seq) return;
-        renderOutcome(outcome, Math.round(performance.now() - started));
+        renderOutcome(outcome, Math.round(performance.now() - started), text);
       }
     }
 
@@ -234,6 +292,8 @@ import StatsStrip from '../text/StatsStrip.astro';
         setStatus(status, 'idle', 'Menunggu input');
         lastResult = undefined;
         renderStats(stats, []);
+        dupCount.textContent = '';
+        emptyState(dupPanel, 'Belum ada data — tempel teks untuk melihat baris yang berulang dan berapa kali muncul.');
         emptyState(resultBox, 'Belum ada hasil — tempel teks.');
         copyBtn.hidden = true;
         downloadBtn.hidden = true;

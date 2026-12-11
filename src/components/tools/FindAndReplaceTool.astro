@@ -86,15 +86,19 @@ import StatsStrip from '../text/StatsStrip.astro';
         <button type="button" class="btn btn-ghost text-sm mt-2" data-switch-js hidden>Pakai mode JavaScript</button>
       </div>
       <section class="sec-card" aria-label="Pratinjau penggantian">
-        <h3 class="sec-findings-head">Pratinjau penggantian <span data-preview-count></span></h3>
+        <h3 class="sec-findings-head">Pratinjau teks penuh <span data-preview-count></span></h3>
+        <div class="r10-viewbar" role="group" aria-label="Tampilan pratinjau sorotan">
+          <button type="button" class="dsg-chip" data-preview-view="result" aria-pressed="true">Hasil · penggantian</button>
+          <button type="button" class="dsg-chip" data-preview-view="source" aria-pressed="false">Sumber · match</button>
+        </div>
         <div data-preview><p class="sec-empty">Belum ada pratinjau — isi pola dan teks.</p></div>
       </section>
       <section class="sec-card mt-4" aria-label="Teks hasil">
         <h3 class="sec-findings-head" data-result-title>Hasil · RE2</h3>
         <div data-result><p class="sec-empty">Belum ada hasil.</p></div>
-        <div class="dev-actions">
-          <button type="button" class="btn btn-ghost text-sm" data-copy-result hidden>Salin hasil</button>
-          <button type="button" class="btn btn-ghost text-sm" data-download-result hidden>Unduh hasil (.txt)</button>
+        <div class="r10-actionbar">
+          <button type="button" class="btn btn-primary" data-copy-result hidden>Salin hasil</button>
+          <button type="button" class="btn btn-ghost" data-download-result hidden>Unduh hasil (.txt)</button>
         </div>
       </section>
       <p class="dev-pane-meta">Jumlah match dan pratinjau dihitung dari pola yang sama yang menghasilkan teks hasil — tidak ada langkah “terapkan” terpisah yang mengubah dokumenmu; panel sumber tidak pernah diubah, hasil selalu di panel ini untuk disalin/diunduh.</p>
@@ -109,6 +113,7 @@ import StatsStrip from '../text/StatsStrip.astro';
   import { runReplaceJob, cancelReplaceJobs } from '../../lib/text-pipeline/find-replace-client';
   import type { ReplaceOutcome } from '../../lib/text-pipeline/find-replace';
   import type { TextJobResponse, Re2ReplaceResult } from '../../lib/text-pipeline/types';
+  import { deriveMarkSpans, markSegments, type MarkSpan } from '../../lib/text-pipeline/retro10-model';
 
   type Engine = 're2' | 'javascript' | 'literal';
   const ENGINE_LABEL: Record<Engine, string> = { re2: 'RE2', javascript: 'JavaScript', literal: 'Literal' };
@@ -180,6 +185,9 @@ import StatsStrip from '../text/StatsStrip.astro';
     let engine: Engine = 're2';
     let lastText = '';
     let lastResult: ReplaceOutcome | undefined;
+    let previewSpans: MarkSpan[] | null = null;
+    let previewInput = '';
+    let previewView: 'source' | 'result' = 'result';
     let paneApi: { setValue: (v: string) => void } | undefined;
 
     const runner = createTextRunner();
@@ -218,7 +226,39 @@ import StatsStrip from '../text/StatsStrip.astro';
       switchJsBtn.hidden = true;
     }
 
-    function renderOutcome(outcome: ReplaceOutcome, elapsedMs: number) {
+    function renderPreview() {
+      previewBox.replaceChildren();
+      if (!lastResult) { previewBox.appendChild(h('p', 'sec-empty', 'Belum ada pratinjau — isi pola dan teks.')); return; }
+      if (lastResult.matches === 0) { previewBox.appendChild(h('p', 'sec-empty', 'Tidak ada match — pola tidak menemukan apa pun di teks.')); return; }
+      if (!previewSpans) {
+        const ul = h('ul', 'text-group-list');
+        for (const sm of lastResult.samples) {
+          const li = h('li', 'text-item');
+          const val = h('span', 'text-item-value');
+          val.appendChild(document.createTextNode(sm.match));
+          val.appendChild(h('span', 'text-item-sub', `→ ${sm.replacement}`));
+          li.appendChild(val); ul.appendChild(li);
+        }
+        previewBox.appendChild(ul);
+        previewBox.appendChild(h('p', 'dev-pane-meta', 'Sorotan teks penuh dilewati (input besar, pola lambat, atau sintaks engine tak terbukti setara untuk diturunkan ulang) — menampilkan sampel match pertama dari engine. Teks hasil di bawah tetap lengkap dan persis.'));
+        return;
+      }
+      const legend = h('p', 'r10-legend');
+      const li1 = h('span'); const sw1 = h('i'); sw1.style.background = '#d97706'; li1.append(sw1, document.createTextNode('match di teks sumber'));
+      const li2 = h('span'); const sw2 = h('i'); sw2.style.background = '#059669'; li2.append(sw2, document.createTextNode('teks penggantian di hasil'));
+      legend.append(li1, li2);
+      previewBox.appendChild(legend);
+      const { segments, truncated } = markSegments(previewInput, previewSpans, previewView);
+      const pre = h('pre', 'r10-code r10-pop');
+      for (const seg of segments) {
+        if (seg.kind === 'plain') pre.appendChild(document.createTextNode(seg.text));
+        else { const mk = h('mark', seg.kind === 'match' ? 'r10-mark-match' : 'r10-mark-repl', seg.text); pre.appendChild(mk); }
+      }
+      previewBox.appendChild(pre);
+      if (truncated) previewBox.appendChild(h('p', 'dev-pane-meta', 'Pratinjau sorotan dipotong pada 20.000 karakter pertama — teks hasil lengkap ada di panel Hasil.'));
+    }
+
+    function renderOutcome(outcome: ReplaceOutcome, elapsedMs: number, snap: { text: string; pattern: string; replacement: string; flags: string; wholeWord: boolean; caseSensitive: boolean }) {
       lastResult = outcome;
       clearDiag();
       setStatus(status, 'ok', `${ENGINE_LABEL[engine]} · ${outcome.matches.toLocaleString('id-ID')} match · ${formatMs(elapsedMs)}`);
@@ -227,24 +267,16 @@ import StatsStrip from '../text/StatsStrip.astro';
         ['Penggantian', outcome.matches.toLocaleString('id-ID')],
         ['Engine', ENGINE_LABEL[engine]],
       ]);
-      previewCount.textContent = outcome.matches > 0 ? `· ${outcome.matches.toLocaleString('id-ID')} match, menampilkan maks. 3 pertama` : '';
-      previewBox.replaceChildren();
-      if (outcome.samples.length === 0) {
-        previewBox.appendChild(h('p', 'sec-empty', 'Tidak ada match — pola tidak menemukan apa pun di teks.'));
-      } else {
-        const ul = h('ul', 'text-group-list');
-        for (const s of outcome.samples) {
-          const li = h('li', 'text-item');
-          const val = h('span', 'text-item-value');
-          val.appendChild(document.createTextNode(s.match));
-          val.appendChild(h('span', 'text-item-sub', `→ ${s.replacement}`));
-          li.appendChild(val);
-          ul.appendChild(li);
-        }
-        previewBox.appendChild(ul);
-      }
+      previewCount.textContent = outcome.matches > 0 ? `· ${outcome.matches.toLocaleString('id-ID')} match tersorot di tempat` : '';
+      // Posisi mark diturunkan ulang hanya bila aman (input kecil + engine
+      // cepat) dan wajib terbukti rekonstruksi = hasil engine (model).
+      previewInput = snap.text;
+      previewSpans = snap.text.length <= 256 * 1024 && elapsedMs < 150
+        ? deriveMarkSpans(snap.text, { engine, pattern: snap.pattern, replacement: snap.replacement, flags: snap.flags, wholeWord: snap.wholeWord, caseSensitive: snap.caseSensitive, result: outcome.result, matches: outcome.matches })
+        : null;
+      renderPreview();
       resultBox.replaceChildren();
-      resultBox.appendChild(h('pre', 'text-result-pre', outcome.result));
+      resultBox.appendChild(h('pre', 'r10-code', outcome.result));
       copyBtn.hidden = false;
       downloadBtn.hidden = false;
     }
@@ -298,7 +330,8 @@ import StatsStrip from '../text/StatsStrip.astro';
           return;
         }
         const data = res.data as Re2ReplaceResult;
-        renderOutcome({ result: data.result, matches: data.matches, samples: data.samples ?? [] }, res.elapsedMs ?? 0);
+        renderOutcome({ result: data.result, matches: data.matches, samples: data.samples ?? [] }, res.elapsedMs ?? 0,
+          { text, pattern, replacement, flags: flagsOf('[data-rflag]'), wholeWord: root.querySelector<HTMLInputElement>('[data-rwhole]')!.checked, caseSensitive: true });
       } else {
         cancelReplaceJobs();
         cancelBtn.hidden = false;
@@ -323,7 +356,10 @@ import StatsStrip from '../text/StatsStrip.astro';
           renderFailure(res.message, res.code === 'TIMEOUT' ? 'TIMEOUT' : undefined);
           return;
         }
-        renderOutcome(res.outcome, res.elapsedMs);
+        renderOutcome(res.outcome, res.elapsedMs,
+          { text, pattern, replacement, flags: flagsOf('[data-jflag]'),
+            wholeWord: engine === 'javascript' ? root.querySelector<HTMLInputElement>('[data-jwhole]')!.checked : root.querySelector<HTMLInputElement>('[data-lwhole]')!.checked,
+            caseSensitive: root.querySelector<HTMLInputElement>('[data-lcase]')!.checked });
       }
     }
 
@@ -413,6 +449,13 @@ import StatsStrip from '../text/StatsStrip.astro';
       });
     }
 
+    for (const b of root.querySelectorAll<HTMLButtonElement>('[data-preview-view]')) {
+      b.addEventListener('click', () => {
+        previewView = b.dataset.previewView as 'source' | 'result';
+        for (const x of root.querySelectorAll('[data-preview-view]')) x.setAttribute('aria-pressed', String(x === b));
+        renderPreview();
+      });
+    }
     paintEngine();
     paneApi = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
       sample: SAMPLE_TEXT,

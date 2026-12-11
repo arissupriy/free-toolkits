@@ -44,11 +44,12 @@ import CodePane from '../dev/CodePane.astro';
           <h3 class="sec-findings-head">Tentang varian ini</h3>
           <p class="sec-empty" data-variant-info></p>
         </section>
+        <section class="sec-card" aria-label="Enam varian sekaligus"><h3 class="sec-findings-head">6 varian sekaligus — ketuk untuk memilih</h3><div class="r9-cards" data-base-cards><p class="sec-empty">Tempel input — keenam varian tampil hidup di sini.</p></div></section>
         <section class="sec-card" aria-label="Hasil encode/decode">
           <h3 class="sec-findings-head">Hasil</h3>
           <div data-base-result><p class="sec-empty">Belum ada hasil — tempel input.</p></div>
           <div class="mt-3">
-            <button type="button" class="btn btn-ghost text-sm" id="base-download" hidden>Unduh hasil (.txt)</button>
+            <button type="button" class="btn btn-primary" id="base-download" hidden>Unduh hasil (.txt)</button>
           </div>
         </section>
       </div>
@@ -57,7 +58,8 @@ import CodePane from '../dev/CodePane.astro';
   <p class="dev-pane-meta mt-3">File lebih besar dari 25 MB, atau perlu bentuk Data URI? Pakai <a href="/tools/file-to-base64/">#95 Any File to Base64 / Data URI Converter</a> — workspace file-first dengan konversi chunked untuk file besar. Tool ini (#64) adalah jalur cepat untuk teks dan file kecil dengan banyak varian base.</p>
 </div>
 <script>
-  import { createCryptoRunner, createCryptoLivePipe, runCryptoJobBytes, detectBaseVariant, downloadText, downloadBytes, formatBytes, formatMs } from '../../lib/crypto-pipeline/client';
+  import { createCryptoRunner, createCryptoLivePipe, runCryptoJob, runCryptoJobBytes, detectBaseVariant, downloadText, downloadBytes, formatBytes, formatMs } from '../../lib/crypto-pipeline/client';
+  import { expansion } from '../../lib/crypto-pipeline/retro9-model';
   import { initCodePane } from '../../lib/dev-pipeline/workspace';
   import { renderBaseResult, emptyState } from '../../lib/crypto-pipeline/render';
   import type { CryptoJobResponse, BaseResult } from '../../lib/crypto-pipeline/types';
@@ -123,6 +125,17 @@ import CodePane from '../dev/CodePane.astro';
         downloadBytes('hasil-decode.bin', bytes);
       });
       downloadBtn.hidden = Boolean(data.binary);
+      if (!data.binary && data.inputBytes > 0) {
+        const ratio = expansion(data.inputBytes, data.result.length);
+        const row = document.createElement('div'); row.className = 'r9-bar-row r9-pop';
+        const nm = document.createElement('span'); nm.textContent = mode === 'encode' ? 'Ekspansi' : 'Penyusutan';
+        const bar = document.createElement('div'); bar.className = 'r9-bar';
+        const fill = document.createElement('i'); bar.appendChild(fill);
+        const val = document.createElement('b');
+        val.textContent = `${data.inputBytes} B → ${data.result.length} kar (${ratio.toFixed(2)}×)`;
+        row.append(nm, bar, val); resultBox.appendChild(row);
+        requestAnimationFrame(() => { fill.style.width = `${Math.min(100, ratio * 55)}%`; });
+      }
     }
     function paintVariantInfo() {
       variantInfo.textContent = VARIANT_INFO[variantSel.value] ?? '';
@@ -133,6 +146,40 @@ import CodePane from '../dev/CodePane.astro';
       onResult,
       manualButton: manualBtn,
     });
+    let cardSeq = 0;
+    async function paintCards(input: string) {
+      const box = root.querySelector<HTMLElement>('[data-base-cards]')!;
+      const my = ++cardSeq;
+      if (!input) { box.replaceChildren(); const p = document.createElement('p'); p.className = 'sec-empty'; p.textContent = 'Tempel input — keenam varian tampil hidup di sini.'; box.appendChild(p); return; }
+      if (new TextEncoder().encode(input).length > 65536) {
+        box.replaceChildren(); const p = document.createElement('p'); p.className = 'sec-empty';
+        p.textContent = 'Input besar — kartu 6 varian dimatikan demi kecepatan; hasil varian terpilih tetap di bawah.'; box.appendChild(p); return;
+      }
+      const variants = ['base64', 'base64url', 'base32', 'base58', 'ascii85', 'z85'];
+      const results = await Promise.all(variants.map((v) =>
+        runCryptoJob('base-codec', input, { variant: v, mode, padding: String(paddingCheck.checked) })));
+      if (my !== cardSeq) return;
+      box.replaceChildren();
+      results.forEach((res, i) => {
+        const v = variants[i];
+        const card = document.createElement('button'); card.type = 'button'; card.className = 'r9-card r9-pop';
+        card.dataset.variant = v;
+        card.setAttribute('aria-pressed', String(variantSel.value === v));
+        const h = document.createElement('h4'); h.textContent = v;
+        const code = document.createElement('code');
+        const d = res.ok ? (res.data as BaseResult) : null;
+        code.textContent = d ? (d.binary ? '(hasil biner)' : d.result) : (res.message ?? 'gagal');
+        const meta = document.createElement('span'); meta.className = 'dev-pane-meta';
+        meta.textContent = d && !d.binary ? `${d.result.length} karakter · ${expansion(d.inputBytes, d.result.length).toFixed(2)}×` : mode;
+        card.append(h, code, meta);
+        card.addEventListener('click', () => {
+          variantSel.value = v; paintVariantInfo();
+          for (const c of box.querySelectorAll('[data-variant]')) c.setAttribute('aria-pressed', String((c as HTMLElement).dataset.variant === v));
+          if (lastInput) runText(lastInput);
+        });
+        box.appendChild(card);
+      });
+    }
     function runText(input: string) {
       lastFileBytes = null;
       fileMeta.textContent = '';
@@ -142,6 +189,7 @@ import CodePane from '../dev/CodePane.astro';
         return;
       }
       setStatus('idle', 'Memproses…');
+      void paintCards(input);
       pipe.schedule(input);
     }
     async function runFile(bytes: Uint8Array) {

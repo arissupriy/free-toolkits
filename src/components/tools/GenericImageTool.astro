@@ -13,9 +13,11 @@ import { WATERMARK_POSITIONS } from '../../lib/image-pipeline/preview';
 interface Props { config: Record<string, any>; slug?: string; title?: string }
 const { config, slug = '', title = '' } = Astro.props;
 const uid = 'img-' + Math.random().toString(36).slice(2, 9);
-// RETRO-7 (R-14): empat tool berjalan otomatis saat berkas dipilih —
+// RETRO-7 (R-14): tool berjalan otomatis saat berkas dipilih —
 // tanpa tombol Proses; hasilnya panel visual, bukan dump <pre>.
-const AUTO_RUN = new Set(['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64']);
+// RETRO-15: ico-to-png/png-to-ico/bmp-converter ikut auto-run; galeri/
+// tangga/badge mereka tetap tampil di panggung sesudah hasil muncul.
+const AUTO_RUN = new Set(['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64', 'ico-to-png', 'png-to-ico', 'bmp-converter']);
 const isAutoRun = AUTO_RUN.has(slug);
 // Field angka batch-watermark menjadi ThumbSlider (nilai opsi sama persis).
 const sliderOverride = (f: any) =>
@@ -41,7 +43,7 @@ const STAGE_COPY: Record<string, [string, string]> = {
   'favicon-generator': ['Ikon diuji di tab dan layar utama', 'Semua ukuran favicon dan mockup pemakaiannya tampil sebelum paket diunduh.'],
   'png-to-ico': ['Tangga ukuran ICO yang sebenarnya', 'Pratinjau 16 sampai 256 piksel menunjukkan keterbacaan ikon di tiap ukuran.'],
   'ico-to-png': ['Isi ICO dibongkar jadi galeri', 'Setiap layer ukuran tampil berlabel dan dapat diunduh sendiri.'],
-  'bmp-converter': ['Arah konversi tanpa salah baca', 'Dua kartu arah dan estimasi ukuran BMP yang jujur sebelum proses.'],
+  'bmp-converter': ['Arah konversi tanpa salah baca', 'Badge format/dimensi, dua kartu arah, estimasi jujur, lalu konversi otomatis.'],
   'color-palette-extractor': ['Warna dominan yang bisa langsung dipakai', 'Geser jumlah warna, ketuk swatch untuk menyalin HEX, lalu ekspor paletnya.'],
   'ascii-art-generator': ['Foto menjadi karakter secara hidup', 'Lebar karakter dan invert menggerakkan panel ASCII; zoom dan salin dari panggung.'],
   'exif-viewer': ['Metadata terbaca sebagai laporan', 'Kamera, eksposur, GPS, dan linimasa dikelompokkan sebagai kartu manusiawi.'],
@@ -57,7 +59,6 @@ const OPTION_LABELS: Record<string, string> = {
   horizontal: 'Horizontal', vertical: 'Vertikal', grid: 'Grid',
   grayscale: 'Grayscale', sepia: 'Sepia', invert: 'Invert', '': 'Normal',
   bmp: 'Ke BMP', png: 'Ke PNG',
-  '90': 'Putar 90°', '180': 'Putar 180°', '270': 'Putar 270°', '-90': 'Putar −90°',
 };
 const optionLabel = (value: string) => OPTION_LABELS[value] ?? value;
 const NUMBER_PRESETS: Record<string, number[]> = {
@@ -90,6 +91,17 @@ const FILTER_PRESETS = [
             </div>
             <textarea class="b64-input" rows="7" spellcheck="false" placeholder="data:image/png;base64,iVBORw0KGgo… atau string Base64 mentah"></textarea>
             <p class="b64-status" role="status">String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.</p>
+          </div>
+        )}
+        {(slug === 'ico-to-png' || slug === 'png-to-ico') && (
+          <div class="tool-panel">
+            <div class="panel-head"><h3>{slug === 'ico-to-png' ? 'Isi ICO, tanpa menebak' : 'Satu gambar, tujuh ukuran'}</h3></div>
+            <ol class="stage-steps auto-steps">
+              <li><strong>1</strong><span>{slug === 'ico-to-png' ? 'Pilih berkas .ico' : 'Pilih gambar persegi'}</span></li>
+              <li><strong>2</strong><span>{slug === 'ico-to-png' ? 'Layer tampil ukuran asli, ketuk untuk unduh PNG' : 'Periksa tangga 16–256 px di papan catur'}</span></li>
+              <li><strong>3</strong><span>{slug === 'ico-to-png' ? 'ZIP semua layer dibuat otomatis' : 'Berkas .ico dibuat otomatis'}</span></li>
+            </ol>
+            <p class="field-note">Tanpa tombol Proses dan tanpa unggah: semua berjalan lokal di browser kamu.</p>
           </div>
         )}
         {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
@@ -157,7 +169,14 @@ const FILTER_PRESETS = [
               );
               if (f.type === 'range') return (
                 <div class="field-block">
-                  <ThumbSlider label={f.label} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : ''} />
+                  <ThumbSlider label={f.label} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : slug === 'image-rotator' && f.name === 'angle' ? '°' : ''} />
+                  {slug === 'image-rotator' && f.name === 'angle' && (
+                    <div class="tap-row" role="group" aria-label="Ketuk putar">
+                      <button type="button" class="tap-btn" data-rotate-step="-90">↺ Putar −90°</button>
+                      <button type="button" class="tap-btn" data-rotate-set="0">Luruskan 0°</button>
+                      <button type="button" class="tap-btn" data-rotate-step="90">Putar +90° ↻</button>
+                    </div>
+                  )}
                 </div>
               );
               if (f.type === 'select') return (
@@ -171,7 +190,6 @@ const FILTER_PRESETS = [
                       <button type="button" class="choice-chip" data-choice-for={f.name} data-choice-value={o} aria-pressed={String(String(f.def) === o)}>
                         {slug === 'image-collage' && f.name === 'layout' && <span class:list={['layout-glyph', `layout-${o}`]} aria-hidden="true"><i></i><i></i><i></i><i></i></span>}
                         {slug === 'bmp-converter' && <span class="direction-glyph" aria-hidden="true">{o === 'bmp' ? 'PNG/JPG → BMP' : 'BMP → PNG'}</span>}
-                        {slug === 'image-rotator' && f.name === 'angle' && <svg class="choice-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>}
                         <span>{optionLabel(o)}</span>
                         {slug === 'bmp-converter' && <small>{o === 'bmp' ? 'PNG/JPG menjadi BMP tanpa kompresi' : 'BMP menjadi PNG yang ringkas'}</small>}
                       </button>
@@ -232,7 +250,13 @@ const FILTER_PRESETS = [
               </div>
             )}
             {slug === 'bulk-image-resizer' && (
-              <p class="field-note">Isi lebar atau tinggi saja untuk menjaga rasio; isi keduanya untuk target persis. Kotak biru di panggung menunjukkan proporsi target.</p>
+              <>
+                <label class="toggle-field">
+                  <span class="toggle-copy"><strong>Kunci rasio</strong><small class="aspect-lock-note">Aktif: ubah satu sisi, sisi lain mengikuti rasio asli</small></span>
+                  <span class="switch"><input type="checkbox" class="aspect-lock" checked aria-label="Kunci rasio" /><i aria-hidden="true"></i></span>
+                </label>
+                <p class="field-note">Kunci mati = target persis (gambar bisa teregang). Kotak biru di panggung menunjukkan proporsi target.</p>
+              </>
             )}
             {slug === 'bmp-converter' && (
               <p class="field-note">BMP tidak terkompresi: berkasnya bisa jauh lebih besar daripada PNG/JPG. Estimasi tampil di panggung setelah gambar dipilih.</p>
@@ -299,6 +323,7 @@ const FILTER_PRESETS = [
       <div class="outputs"></div>
     </div>
   </div>
+  <div class="img-toast" role="status" hidden></div>
 </section>
 
 <style>
@@ -448,6 +473,8 @@ const FILTER_PRESETS = [
   .stage-steps { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem; margin: .65rem 0 0; padding: 0; }
   .stage-steps li { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); background: var(--bg-elevated); border-radius: 999px; padding: .35rem .7rem .35rem .4rem; font-size: .85rem; font-weight: 650; }
   .stage-steps strong { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--btn); color: #fff; }
+  .auto-steps { justify-content: flex-start; margin-top: 0; }
+  .auto-steps li { min-height: 44px; }
   .preview { border-radius: 24px; padding: clamp(.85rem, 2vw, 1.25rem); }
   .preview-frame { position: relative; width: fit-content; max-width: 100%; margin-inline: auto; min-width: 0; }
   .preview-frame:has(.preview-text) { width: 100%; }
@@ -464,7 +491,10 @@ const FILTER_PRESETS = [
   :global(.imgtool .overlay-cell) { border-right: 1.5px solid rgb(255 255 255 / .88); border-bottom: 1.5px solid rgb(255 255 255 / .88); box-shadow: inset 0 0 0 1px rgb(15 23 42 / .18); position: relative; min-width: 0; min-height: 0; }
   :global(.imgtool .overlay-cell b) { position: absolute; top: .35rem; left: .35rem; min-width: 28px; height: 28px; padding: 0 .35rem; border-radius: 999px; display: grid; place-items: center; background: rgb(10 14 24 / .76); color: #fff; font-size: 12px; }
   :global(.imgtool .overlay-remainder) { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgb(220 38 38 / .28) 0 8px, rgb(220 38 38 / .08) 8px 16px); border-left: 2px solid #dc2626; }
-  :global(.imgtool .overlay-remainder-y) { left: 0; right: 0; top: auto; border-left: 0; border-top: 2px solid #dc2626; }
+  :global(.imgtool .overlay-remainder-y) { left: 0; right: 0; bottom: auto; border-left: 0; border-top: 2px solid #dc2626; }
+  /* RETRO-15: sel >576 digambar garis pola persis geometri, bukan ribuan div. */
+  :global(.imgtool .overlay-lines) { position: absolute; left: 0; top: 0; background-image: linear-gradient(to right, rgb(255 255 255 / .88) 1.5px, transparent 1.5px), linear-gradient(to bottom, rgb(255 255 255 / .88) 1.5px, transparent 1.5px); box-shadow: inset 0 0 0 1.5px rgb(15 23 42 / .35); }
+  :global(.imgtool .ico-bmp-tile) { display: grid; place-items: center; background: repeating-conic-gradient(#e8e8ed 0% 25%, #fff 0% 50%) 0 0/10px 10px; border-radius: 6px; font-weight: 800; color: var(--ink-2); font-size: .8rem; }
   :global(.imgtool .overlay-target) { position: absolute; inset: 7%; border: 3px solid var(--btn); border-radius: 14px; box-shadow: 0 0 0 999px rgb(10 14 24 / .28), inset 0 0 0 1px #fff; transition: inset .25s cubic-bezier(.22,1,.36,1); }
   :global(.imgtool .overlay-target span) { position: absolute; bottom: .5rem; left: .5rem; background: var(--btn); color: #fff; border-radius: 999px; padding: .35rem .6rem; font-size: 12px; font-weight: 750; }
   .preview-insight { display: grid; gap: .75rem; min-width: 0; }
@@ -571,6 +601,21 @@ const FILTER_PRESETS = [
     .preview-text.ascii { transition: none; }
   }
   .preview-text.ascii { transition: font-size .15s ease; }
+  /* RETRO-14: ketuk-putar, toast salin, batang palet, galeri ukuran asli. */
+  .tap-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .5rem; }
+  .tap-btn { min-height: 52px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-elevated); color: var(--ink); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; transition: transform .16s ease, border-color .16s ease; }
+  .tap-btn:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--btn) 45%, var(--line)); }
+  .tap-btn:active { transform: scale(.97); }
+  .img-toast { position: fixed; left: 50%; bottom: calc(5.5rem + env(safe-area-inset-bottom)); transform: translate(-50%, 8px); z-index: 60; background: var(--ink); color: var(--bg-surface); border-radius: 999px; padding: .65rem 1.1rem; font-size: .9rem; font-weight: 700; box-shadow: 0 12px 32px rgb(15 23 42 / .28); opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s cubic-bezier(.22,1,.36,1); max-width: calc(100vw - 2rem); text-align: center; }
+  .img-toast.show { opacity: 1; transform: translate(-50%, 0); }
+  :global(.imgtool .palette-strip) { display: flex; height: 26px; border-radius: 9px; overflow: hidden; border: 1px solid var(--line); }
+  :global(.imgtool .palette-strip i) { display: block; height: 100%; min-width: 3px; transition: width .4s cubic-bezier(.22,1,.36,1); }
+  :global(.imgtool .swatch-bar) { display: block; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+  :global(.imgtool .swatch-bar i) { display: block; height: 100%; border-radius: inherit; transition: width .4s cubic-bezier(.22,1,.36,1); }
+  :global(.imgtool .size-gallery-true) { flex-wrap: wrap; overflow-x: visible; }
+  :global(.imgtool .size-scroll) { max-width: min(512px, 76vw); max-height: 240px; overflow: auto; border-radius: 8px; scrollbar-width: thin; }
+  :global(.imgtool .size-scroll img) { display: block; max-width: none; }
+  @media (prefers-reduced-motion: reduce) { .tap-btn, .img-toast, :global(.imgtool .palette-strip i), :global(.imgtool .swatch-bar i) { transition: none; } }
   /* EXIF: hero foto + kartu ringkas berdampingan di desktop. */
   :global(.imgtool .r7-hero) { display: grid; gap: .8rem; }
   :global(.imgtool .r7-hero img) { width: 100%; max-height: 320px; object-fit: cover; }
@@ -601,9 +646,14 @@ const FILTER_PRESETS = [
   import { FileQueueManager, ProgressController, renderSummary } from '../../lib/file-pipeline/ui-helpers';
   import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob, dismissJob, getByTool, markSeen, subscribe, type StoredOutput } from '../../lib/jobs/store';
   import { groupExifFields, gpsPoint, gpsFromBytes, exifLabel, formatExifValue, printSizeCm, base64Stats, stripDiff } from '../../lib/image-pipeline/retro7';
+  import { targetDimsFor, wrapAngle, rotatedDims } from '../../lib/image-pipeline/retro14';
+  import { clampGridCount, splitGeometry, clampCell, sliceGeometry, bmpDirectionFor, formatLabel } from '../../lib/image-pipeline/retro15';
 
   // RETRO-7: auto-run tanpa tombol Proses (inspector + stripper + base64).
-  const AUTO_RUN_SLUGS = new Set(['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64']);
+  // RETRO-15: + ICO/BMP; KEEP_PREVIEW = panggung (galeri/tangga/badge)
+  // tidak disembunyikan sesudah auto-run, hasil unduhan muncul di bawahnya.
+  const AUTO_RUN_SLUGS = new Set(['exif-viewer', 'exif-stripper', 'dpi-inspector', 'image-to-base64', 'ico-to-png', 'png-to-ico', 'bmp-converter']);
+  const KEEP_PREVIEW_SLUGS = new Set(['ico-to-png', 'png-to-ico', 'bmp-converter']);
 
   const MAGIC: Record<string, number[][]> = {
     'image/jpeg': [[0xff, 0xd8, 0xff]],
@@ -677,6 +727,7 @@ const FILTER_PRESETS = [
     let previewCanvas: OffscreenCanvas | null = null;
     // RETRO-7 state
     const isAutoRun = AUTO_RUN_SLUGS.has(slug);
+    const keepPreview = KEEP_PREVIEW_SLUGS.has(slug);
     let autoTimer: ReturnType<typeof setTimeout> | null = null;
     let autoPending = false;
     let asciiText = '';
@@ -691,6 +742,7 @@ const FILTER_PRESETS = [
     let fileDims = new Map<string, { w: number; h: number }>();
     let alphaPct: number | null = null;
     let transparencyMode: 'checker' | 'color' = 'checker';
+    let b64Dims: { w: number; h: number } | null = null;
     let icoEntries: Array<{ size: number; bytes: number; png: boolean; url?: string }> = [];
     let reorderUrls: string[] = [];
 
@@ -765,74 +817,85 @@ const FILTER_PRESETS = [
       }));
       fileDims = new Map(entries.filter(Boolean) as Array<readonly [string, { w: number; h: number }]>);
       sourceDims = list[0] ? fileDims.get(list[0].name + ':' + list[0].size) ?? null : null;
-      if (slug === 'bulk-image-resizer' || slug === 'bmp-converter') renderToolInsight();
+      if (['bulk-image-resizer', 'bmp-converter', 'image-splitter', 'sprite-slicer', 'png-to-ico'].includes(slug)) renderToolInsight();
       updateOverlay();
     }
     function targetDims(opts: Record<string, unknown>): { w: number; h: number } | null {
-      if (!sourceDims) return null;
-      const width = Number(opts.width) || 0;
-      const height = Number(opts.height) || 0;
-      if (width > 0 && height > 0) return { w: width, h: height };
-      if (width > 0) return { w: width, h: Math.max(1, Math.round(sourceDims.h * width / sourceDims.w)) };
-      if (height > 0) return { w: Math.max(1, Math.round(sourceDims.w * height / sourceDims.h)), h: height };
-      return { ...sourceDims };
+      return targetDimsFor(sourceDims, Number(opts.width) || 0, Number(opts.height) || 0);
     }
     function updateOverlay() {
       overlayEl.replaceChildren();
       overlayEl.hidden = true;
       if (!files.length || (previewImg.hidden && (!ba || ba.hidden))) return;
+      // Overlay menempel persis pada area gambar, bukan seluruh bingkai
+      // (caption BA di bawah gambar tidak ikut tertutup kotak target).
+      const anchor = ba && !ba.hidden ? ba.querySelector<HTMLElement>('.ba-frame') : previewImg;
+      if (anchor) {
+        const frame = overlayEl.parentElement!.getBoundingClientRect();
+        const rect = anchor.getBoundingClientRect();
+        overlayEl.style.left = `${rect.left - frame.left}px`;
+        overlayEl.style.top = `${rect.top - frame.top}px`;
+        overlayEl.style.width = `${rect.width}px`;
+        overlayEl.style.height = `${rect.height}px`;
+        overlayEl.style.right = 'auto';
+        overlayEl.style.bottom = 'auto';
+      }
       const opts = readOptions();
-      if (slug === 'image-splitter') {
-        const rows = Math.min(12, Math.max(1, Number(opts.rows) || 1));
-        const cols = Math.min(12, Math.max(1, Number(opts.cols) || 1));
-        const grid = el('div', 'overlay-grid');
-        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-        for (let i = 0; i < rows * cols; i++) {
-          const cell = el('span', 'overlay-cell');
-          const badge = el('b', '', String(i + 1));
-          if (rows * cols > 72) { badge.style.minWidth = '20px'; badge.style.height = '20px'; badge.style.fontSize = '9px'; }
-          else if (rows * cols > 36) { badge.style.minWidth = '24px'; badge.style.height = '24px'; badge.style.fontSize = '10px'; }
-          cell.append(badge);
-          grid.append(cell);
-        }
-        overlayEl.append(grid);
-        overlayEl.hidden = false;
-      } else if (slug === 'sprite-slicer' && sourceDims) {
-        const cw = Math.max(1, Number(opts.cellWidth) || 64);
-        const ch = Math.max(1, Number(opts.cellHeight) || 64);
-        const cols = Math.min(24, Math.max(1, Math.floor(sourceDims.w / cw)));
-        const rows = Math.min(24, Math.max(1, Math.floor(sourceDims.h / ch)));
-        const grid = el('div', 'overlay-grid');
-        grid.style.width = `${(cols * cw / sourceDims.w) * 100}%`;
-        grid.style.height = `${(rows * ch / sourceDims.h) * 100}%`;
-        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-        grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-        for (let i = 0; i < rows * cols; i++) {
-          const cell = el('span', 'overlay-cell');
-          if (i < 999) {
-            const badge = el('b', '', String(i + 1));
-            if (rows * cols > 72) { badge.style.minWidth = '20px'; badge.style.height = '20px'; badge.style.fontSize = '9px'; badge.style.top = '.15rem'; badge.style.left = '.15rem'; }
-            else if (rows * cols > 36) { badge.style.minWidth = '24px'; badge.style.height = '24px'; badge.style.fontSize = '10px'; }
-            cell.append(badge);
+      // RETRO-15: grid bersama splitter+slicer dengan geometri persis
+      // worker — area tercakup tile/sel utuh + arsir merah sisa tepi yang
+      // tidak masuk hasil. Sel terlalu banyak: garis pola, bukan ribuan div.
+      const gridOverlay = (cols: number, rows: number, covW: number, covH: number, remX: number, remY: number) => {
+        if (cols > 0 && rows > 0 && covW > 0 && covH > 0) {
+          if (cols * rows <= 576) {
+            const grid = el('div', 'overlay-grid');
+            grid.style.width = `${covW * 100}%`;
+            grid.style.height = `${covH * 100}%`;
+            grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+            grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            const numbered = cols * rows <= 192;
+            for (let i = 0; i < rows * cols; i++) {
+              const cell = el('span', 'overlay-cell');
+              if (numbered) {
+                const badge = el('b', '', String(i + 1));
+                if (rows * cols > 72) { badge.style.minWidth = '20px'; badge.style.height = '20px'; badge.style.fontSize = '9px'; badge.style.top = '.15rem'; badge.style.left = '.15rem'; }
+                else if (rows * cols > 36) { badge.style.minWidth = '24px'; badge.style.height = '24px'; badge.style.fontSize = '10px'; }
+                cell.append(badge);
+              }
+              grid.append(cell);
+            }
+            overlayEl.append(grid);
+          } else {
+            const lines = el('div', 'overlay-lines');
+            lines.style.width = `${covW * 100}%`;
+            lines.style.height = `${covH * 100}%`;
+            lines.style.backgroundSize = `${100 / cols}% ${100 / rows}%`;
+            overlayEl.append(lines);
           }
-          grid.append(cell);
         }
-        overlayEl.append(grid);
-        const remX = sourceDims.w % cw;
-        const remY = sourceDims.h % ch;
-        if (remX) {
+        if (remX > 0) {
           const rem = el('span', 'overlay-remainder');
-          rem.style.left = `${((sourceDims.w - remX) / sourceDims.w) * 100}%`;
-          rem.style.width = `${(remX / sourceDims.w) * 100}%`;
+          rem.style.left = `${covW * 100}%`;
+          rem.style.width = `${remX * 100}%`;
           overlayEl.append(rem);
         }
-        if (remY) {
+        if (remY > 0) {
           const rem = el('span', 'overlay-remainder overlay-remainder-y');
-          rem.style.height = `${(remY / sourceDims.h) * 100}%`;
+          rem.style.top = `${covH * 100}%`;
+          rem.style.height = `${remY * 100}%`;
           overlayEl.append(rem);
         }
         overlayEl.hidden = false;
+      };
+      if (slug === 'image-splitter') {
+        const rows = clampGridCount(Number(opts.rows) || 1);
+        const cols = clampGridCount(Number(opts.cols) || 1);
+        if (sourceDims) {
+          const g = splitGeometry(sourceDims.w, sourceDims.h, rows, cols);
+          gridOverlay(g.cols, g.rows, g.coveredW / sourceDims.w, g.coveredH / sourceDims.h, g.remX / sourceDims.w, g.remY / sourceDims.h);
+        } else gridOverlay(cols, rows, 1, 1, 0, 0);
+      } else if (slug === 'sprite-slicer' && sourceDims) {
+        const g = sliceGeometry(sourceDims.w, sourceDims.h, Number(opts.cellWidth) || 64, Number(opts.cellHeight) || 64);
+        gridOverlay(g.cols, g.rows, g.coveredW / sourceDims.w, g.coveredH / sourceDims.h, g.remX / sourceDims.w, g.remY / sourceDims.h);
       } else if (slug === 'bulk-image-resizer') {
         const target = targetDims(opts);
         if (!target || !sourceDims) return;
@@ -879,13 +942,38 @@ const FILTER_PRESETS = [
         else if (f.type === 'range' || f.type === 'number') opts[f.name] = Number((el as HTMLInputElement).value);
         else opts[f.name] = el.value;
       });
+      // RETRO-15: nilai ketik di luar rentang dijepit di sini agar overlay,
+      // readout, dan opsi yang dikirim ke engine selalu sepakat.
+      if (slug === 'image-splitter') {
+        opts.rows = clampGridCount(Number(opts.rows) || 1);
+        opts.cols = clampGridCount(Number(opts.cols) || 1);
+      }
+      if (slug === 'sprite-slicer') {
+        opts.cellWidth = clampCell(Number(opts.cellWidth) || 64);
+        opts.cellHeight = clampCell(Number(opts.cellHeight) || 64);
+      }
       return opts;
     }
 
+    // RETRO-15: nama unduhan mengikuti arah BMP (isi PNG tidak boleh
+    // bernama .bmp hanya karena outputName config statis).
+    function outputNameFor(opts: Record<string, unknown>): string {
+      if (slug === 'bmp-converter') return opts.to === 'png' ? 'converted.png' : 'converted.bmp';
+      return config.outputName;
+    }
     function renderMeta(target: HTMLElement, meta: any) {
       target.replaceChildren();
       if (!meta || typeof meta !== 'object') return;
       if (Array.isArray(meta.colors)) {
+        const strip = el('div', 'palette-strip');
+        strip.setAttribute('aria-hidden', 'true');
+        for (const c of meta.colors) {
+          const seg = document.createElement('i');
+          seg.style.width = `${Math.max(1, Number(c.share || 0) * 100)}%`;
+          seg.style.background = c.hex;
+          strip.append(seg);
+        }
+        target.append(strip);
         const box = document.createElement('div');
         box.className = 'swatches';
         for (const c of meta.colors) {
@@ -896,7 +984,12 @@ const FILTER_PRESETS = [
           const i = document.createElement('i');
           i.style.background = c.hex;
           const rgb = Array.isArray(c.rgb) ? `RGB ${c.rgb.join(', ')}` : String(c.rgb ?? '');
-          btn.append(i, el('strong', '', String(c.hex).toUpperCase()), el('small', '', `${rgb} · ${(Number(c.share || 0) * 100).toFixed(0)}% area · ketuk untuk salin`));
+          const bar = el('span', 'swatch-bar');
+          const fill = document.createElement('i');
+          fill.style.width = `${Math.max(2, Number(c.share || 0) * 100)}%`;
+          fill.style.background = c.hex;
+          bar.append(fill);
+          btn.append(i, el('strong', '', String(c.hex).toUpperCase()), bar, el('small', '', `${rgb} · ${(Number(c.share || 0) * 100).toFixed(1)}% area · ketuk untuk salin`));
           btn.addEventListener('click', () => void copyText(String(c.hex).toUpperCase(), btn as unknown as HTMLButtonElement));
           box.append(btn);
         }
@@ -1037,7 +1130,7 @@ const FILTER_PRESETS = [
           }
         }
         if (signal.aborted || gen !== previewGen) return;
-        const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...previewOpts, outputName: config.outputName }, signal });
+        const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...previewOpts, outputName: outputNameFor(opts) }, signal });
         const res = await Promise.all(raw.map(normalizeOutput));
         if (signal.aborted || gen !== previewGen || !res[0]) return;
         renderPreview(res[0], factor, opts);
@@ -1049,9 +1142,9 @@ const FILTER_PRESETS = [
     }
 
 
-    function sizeGallery(sizes: number[], title: string, downloadable = false): HTMLElement {
+    function sizeGallery(sizes: number[], title: string, downloadable = false, trueSize = false): HTMLElement {
       const card = insightCard(title);
-      const gallery = el('div', 'size-gallery');
+      const gallery = el('div', trueSize ? 'size-gallery size-gallery-true' : 'size-gallery');
       for (const size of sizes) {
         const tile = document.createElement(downloadable && thumbUrl ? 'a' : 'div') as HTMLElement;
         tile.className = 'size-tile';
@@ -1064,12 +1157,25 @@ const FILTER_PRESETS = [
           const img = document.createElement('img');
           img.src = thumbUrl;
           img.alt = '';
-          const shown = Math.min(96, Math.max(16, size));
-          img.style.width = shown + 'px';
-          img.style.height = shown + 'px';
-          tile.append(img);
+          if (trueSize) {
+            // Ukuran asli piksel demi piksel di atas papan catur; yang lebih
+            // besar dari bingkai digeser, tidak diperkecil diam-diam.
+            img.style.width = size + 'px';
+            img.style.height = size + 'px';
+            img.dataset.trueSize = String(size);
+            if (size > 256) {
+              const scroll = el('span', 'size-scroll');
+              scroll.append(img);
+              tile.append(scroll);
+            } else tile.append(img);
+          } else {
+            const shown = Math.min(96, Math.max(16, size));
+            img.style.width = shown + 'px';
+            img.style.height = shown + 'px';
+            tile.append(img);
+          }
         }
-        tile.append(el('small', '', `${size} × ${size}`));
+        tile.append(el('small', '', trueSize && size > 256 ? `${size} × ${size} · ukuran asli, geser` : `${size} × ${size}`));
         gallery.append(tile);
       }
       card.append(gallery);
@@ -1107,6 +1213,38 @@ const FILTER_PRESETS = [
       });
       card.append(el('p', 'insight-note', 'Contoh warna dominan pada pratinjau terkuantisasi:'), strip);
     }
+    // RETRO-14 transparansi: papan catur menampilkan SUMBER (area bening
+    // terlihat), warna latar menampilkan BA sebelum/sesudah hasil ekspor.
+    // Toggle lama hanya mengganti latar CSS di belakang hasil buram —
+    // tidak terlihat apa-apa.
+    function applyTransparencyMode() {
+      if (slug !== 'png-transparency-bg') return;
+      if (transparencyMode === 'checker' && thumbUrl) {
+        previewImg.src = thumbUrl;
+        previewImg.style.background = '';
+        previewImg.hidden = false;
+        if (ba) ba.hidden = true;
+      } else if (previewUrl && ba && files[0]) {
+        previewImg.hidden = true;
+        ba.hidden = false;
+      } else if (thumbUrl) {
+        previewImg.src = thumbUrl;
+        previewImg.hidden = false;
+      }
+    }
+    // RETRO-14 rotator: transform CSS seketika beranimasi di atas sumber
+    // selama job pratinjau berjalan; BA hasil menggantikannya saat siap.
+    function applyRotatorApprox() {
+      if (slug !== 'image-rotator' || !thumbUrl) return;
+      const opts = readOptions();
+      const angle = Number(opts.angle) || 0;
+      const rd = sourceDims ? rotatedDims(sourceDims.w, sourceDims.h, angle) : null;
+      const fit = rd && sourceDims ? Math.min(1, sourceDims.w / rd.w, sourceDims.h / rd.h) : 1;
+      previewImg.src = thumbUrl;
+      previewImg.hidden = false;
+      if (ba) ba.hidden = true;
+      previewImg.style.transform = `rotate(${angle}deg) scale(${(opts.flipH ? -1 : 1) * fit}, ${(opts.flipV ? -1 : 1) * fit})`;
+    }
     function renderToolInsight(out?: { filename: string; mimeType: string; buffer: ArrayBuffer; meta?: any }, blob?: Blob, factor = 1) {
       if (!files.length) { clearInsight(); return; }
       const opts = readOptions();
@@ -1135,12 +1273,13 @@ const FILTER_PRESETS = [
       } else if (slug === 'bulk-image-resizer') {
         const target = targetDims(opts);
         const card = insightCard('Target resize batch');
-        if (target) card.append(chipRow([`Target ${target.w} × ${target.h} px`, Number(opts.width) && Number(opts.height) ? 'Rasio persis' : 'Rasio asli dijaga']));
+        if (target) card.append(chipRow([`Target berkas pertama ${target.w} × ${target.h} px`, Number(opts.width) && Number(opts.height) ? 'Target persis semua berkas' : 'Rasio asli tiap berkas dijaga']));
         const list = el('ul', 'batch-dims');
         files.forEach((f) => {
           const dims = fileDims.get(f.name + ':' + f.size);
+          const own = dims ? targetDimsFor(dims, Number(opts.width) || 0, Number(opts.height) || 0) : null;
           const li = el('li', '');
-          li.append(el('span', '', f.name), el('strong', '', dims && target ? `${dims.w}×${dims.h} → ${target.w}×${target.h}` : 'menghitung…'));
+          li.append(el('span', '', f.name), el('strong', '', dims && own ? `${dims.w}×${dims.h} → ${own.w}×${own.h}` : 'menghitung…'));
           list.append(li);
         });
         card.append(list);
@@ -1167,8 +1306,8 @@ const FILTER_PRESETS = [
         cards.push(card);
       } else if (slug === 'image-rotator') {
         const card = insightCard('Orientasi baru');
-        const angle = Math.abs(Number(opts.angle) || 0);
-        const dims = sourceDims ? (angle === 90 || angle === 270 ? `${sourceDims.h} × ${sourceDims.w} px` : `${sourceDims.w} × ${sourceDims.h} px`) : 'menghitung dimensi…';
+        const rd = sourceDims ? rotatedDims(sourceDims.w, sourceDims.h, Number(opts.angle) || 0) : null;
+        const dims = rd ? `${rd.w} × ${rd.h} px` : 'menghitung dimensi…';
         card.append(chipRow([`Putar ${opts.angle}°`, opts.flipH ? 'Balik horizontal' : 'Tanpa balik horizontal', opts.flipV ? 'Balik vertikal' : 'Tanpa balik vertikal', `Hasil ${dims}`]));
         cards.push(card);
       } else if (slug === 'png-transparency-bg') {
@@ -1193,32 +1332,39 @@ const FILTER_PRESETS = [
         const colorBtn = document.createElement('button');
         colorBtn.type = 'button'; colorBtn.className = 'dsg-chip'; colorBtn.textContent = 'Lihat warna latar';
         colorBtn.setAttribute('aria-pressed', String(transparencyMode === 'color'));
-        checkerBtn.onclick = () => { transparencyMode = 'checker'; previewImg.style.background = ''; ba?.querySelector<HTMLElement>('.ba-after')?.style.setProperty('background', ''); renderToolInsight(out, blob, factor); };
-        colorBtn.onclick = () => { transparencyMode = 'color'; previewImg.style.background = String(opts.background); ba?.querySelector<HTMLElement>('.ba-after')?.style.setProperty('background', String(opts.background)); renderToolInsight(out, blob, factor); };
+        checkerBtn.onclick = () => { transparencyMode = 'checker'; applyTransparencyMode(); renderToolInsight(out, blob, factor); };
+        colorBtn.onclick = () => { transparencyMode = 'color'; applyTransparencyMode(); renderToolInsight(out, blob, factor); };
         actions.append(checkerBtn, colorBtn);
         card.append(actions);
         cards.push(card);
       } else if (slug === 'image-splitter') {
-        const rows = Math.max(1, Number(opts.rows) || 1);
-        const cols = Math.max(1, Number(opts.cols) || 1);
+        const rows = clampGridCount(Number(opts.rows) || 1);
+        const cols = clampGridCount(Number(opts.cols) || 1);
+        const g = sourceDims ? splitGeometry(sourceDims.w, sourceDims.h, rows, cols) : null;
         const card = insightCard('Peta potongan');
         card.append(chipRow([
           `${rows} baris × ${cols} kolom`, `${rows * cols} tile`,
-          ...(sourceDims ? [`Tile ±${Math.floor(sourceDims.w / cols)} × ${Math.floor(sourceDims.h / rows)} px`] : []),
+          ...(g ? [`Tile persis ${g.tileW} × ${g.tileH} px`] : ['Menghitung ukuran tile…']),
+          ...(g && (g.remX || g.remY) ? [`Sisa tepi ${g.remX} px kanan · ${g.remY} px bawah`] : []),
         ]));
-        card.append(el('p', 'insight-note', 'Nomor pada grid adalah urutan tile hasil; unduh satu per satu atau semuanya sebagai ZIP.'));
+        card.append(el('p', 'insight-note', g && (g.remX || g.remY)
+          ? 'Nomor pada grid adalah urutan tile hasil. Area bergaris merah adalah sisa piksel yang tidak habis dibagi dan tidak masuk tile mana pun.'
+          : 'Nomor pada grid adalah urutan tile hasil; unduh satu per satu atau semuanya sebagai ZIP.'));
         cards.push(card);
       } else if (slug === 'sprite-slicer') {
-        const cw = Math.max(1, Number(opts.cellWidth) || 64);
-        const ch = Math.max(1, Number(opts.cellHeight) || 64);
-        const cols = sourceDims ? Math.floor(sourceDims.w / cw) : 0;
-        const rows = sourceDims ? Math.floor(sourceDims.h / ch) : 0;
+        const cw = clampCell(Number(opts.cellWidth) || 64);
+        const ch = clampCell(Number(opts.cellHeight) || 64);
+        const g = sourceDims ? sliceGeometry(sourceDims.w, sourceDims.h, cw, ch) : null;
         const card = insightCard('Peta sprite');
         card.append(chipRow([
-          `Sel ${cw} × ${ch} px`, `${cols * rows} sprite utuh`,
-          ...(sourceDims ? [`Sisa tepi ${sourceDims.w % cw} px horizontal`, `Sisa tepi ${sourceDims.h % ch} px vertikal`] : []),
+          `Sel ${cw} × ${ch} px`,
+          ...(g ? [`${g.cols} × ${g.rows} = ${g.count} sprite utuh`, `Sisa tepi ${g.remX} px horizontal`, `Sisa tepi ${g.remY} px vertikal`] : ['Menghitung sprite…']),
         ]));
-        if (sourceDims && (sourceDims.w % cw || sourceDims.h % ch)) {
+        if (g && g.count === 0) {
+          card.append(el('p', 'insight-note', 'Sel lebih besar dari gambar: tidak ada sprite utuh. Perkecil ukuran sel sampai muat.'));
+        } else if (g && g.count > 576) {
+          card.append(el('p', 'insight-note', 'Sel sangat banyak: grid digambar sebagai garis potong tanpa nomor; jumlah sprite persis pada chip di atas. Area bergaris merah adalah sisa tepi.'));
+        } else if (g && (g.remX || g.remY)) {
           card.append(el('p', 'insight-note', 'Area bergaris merah adalah sisa yang tidak habis dibagi ukuran sel dan tidak menjadi sprite utuh.'));
         }
         cards.push(card);
@@ -1258,16 +1404,21 @@ const FILTER_PRESETS = [
         const actions = el('div', 'insight-actions');
         actions.append(copyBtn('Salin HTML favicon', () => snippet));
         card.append(pre, actions);
-        cards.push(card, sizeGallery([16, 32, 48, 180, 192, 512], 'Semua ukuran dalam paket'));
+        cards.push(card, sizeGallery([16, 32, 48, 180, 192, 512], 'Semua ukuran dalam paket — ukuran asli di papan catur', false, true));
       } else if (slug === 'png-to-ico') {
-        cards.push(sizeGallery([16, 24, 32, 48, 64, 128, 256], 'Tangga ukuran ICO'));
+        cards.push(sizeGallery([16, 24, 32, 48, 64, 128, 256], 'Tangga ukuran ICO — ukuran asli di papan catur', false, true));
         const card = insightCard('Keterbacaan ikon kecil');
-        card.append(el('p', 'insight-note', 'Periksa ukuran 16–32 px: detail halus biasanya hilang di sana. Berkas .ico hasil berisi ketujuh layer ini.'));
+        card.append(chipRow([
+          formatLabel(files[0].type, files[0].name),
+          ...(sourceDims ? [`Sumber ${sourceDims.w} × ${sourceDims.h} px`] : []),
+          kb(files[0].size), '7 layer dalam .ico',
+        ]));
+        card.append(el('p', 'insight-note', 'Periksa ukuran 16–32 px: detail halus biasanya hilang di sana. Berkas .ico dibuat otomatis di bawah tangga ini.'));
         cards.push(card);
       } else if (slug === 'ico-to-png') {
-        const card = insightCard('Layer di dalam ICO');
+        const card = insightCard('Layer di dalam ICO — ukuran asli di papan catur');
         if (icoEntries.length) {
-          const gallery = el('div', 'size-gallery');
+          const gallery = el('div', 'size-gallery size-gallery-true');
           icoEntries.forEach((entry) => {
             const tile = document.createElement(entry.url ? 'a' : 'div') as HTMLElement;
             tile.className = 'size-tile';
@@ -1278,11 +1429,16 @@ const FILTER_PRESETS = [
             if (entry.url) {
               const img = document.createElement('img');
               img.src = entry.url; img.alt = '';
-              const shown = Math.min(96, Math.max(16, entry.size));
-              img.style.width = shown + 'px'; img.style.height = shown + 'px';
+              img.style.width = entry.size + 'px'; img.style.height = entry.size + 'px';
+              img.dataset.trueSize = String(entry.size);
               tile.append(img);
+            } else {
+              const box = el('span', 'ico-bmp-tile', 'BMP');
+              box.style.width = entry.size + 'px'; box.style.height = entry.size + 'px';
+              box.dataset.trueSize = String(entry.size);
+              tile.append(box);
             }
-            tile.append(el('small', '', `${entry.size} × ${entry.size}`), el('small', '', entry.png ? `${kb(entry.bytes)} · ketuk unduh` : `${kb(entry.bytes)} · BMP di dalam ZIP`));
+            tile.append(el('small', '', `${entry.size} × ${entry.size} · ukuran asli`), el('small', '', entry.png ? `${kb(entry.bytes)} · ketuk unduh PNG` : `${kb(entry.bytes)} · layer BMP, PNG-nya di ZIP otomatis`));
             gallery.append(tile);
           });
           card.append(gallery);
@@ -1292,18 +1448,23 @@ const FILTER_PRESETS = [
         cards.push(card);
       } else if (slug === 'bmp-converter') {
         const card = insightCard(opts.to === 'bmp' ? 'Estimasi BMP tanpa kompresi' : 'BMP menjadi PNG');
+        card.append(chipRow([
+          formatLabel(files[0].type, files[0].name),
+          ...(sourceDims ? [`${sourceDims.w} × ${sourceDims.h} px`] : ['Menghitung dimensi…']),
+          kb(files[0].size),
+          opts.to === 'bmp' ? '→ BMP' : '→ PNG',
+        ]));
         if (sourceDims && opts.to === 'bmp') {
           const estimate = 54 + sourceDims.w * sourceDims.h * 3;
           card.append(sizeMeter(files[0].size, estimate, 'Perkiraan BMP'));
         }
-        card.append(chipRow(sourceChips));
         card.append(el('p', 'insight-note', opts.to === 'bmp'
-          ? 'BMP menyimpan piksel nyaris mentah. Angka di atas estimasi dari dimensi; hasil akhir dapat berbeda beberapa byte.'
-          : 'PNG mengompresi data BMP tanpa kehilangan piksel; ukuran hasil biasanya turun tajam.'));
+          ? 'BMP menyimpan piksel nyaris mentah. Estimasi dari dimensi; hasil akhir dapat berbeda beberapa byte. Konversi berjalan otomatis di bawah.'
+          : 'PNG mengompresi data BMP tanpa kehilangan piksel; ukuran hasil biasanya turun tajam. Konversi berjalan otomatis di bawah.'));
         cards.push(card);
       } else if (slug === 'color-palette-extractor') {
         const card = insightCard('Palet siap pakai');
-        card.append(chipRow([`${opts.count} warna`, 'Ketuk swatch untuk menyalin HEX', 'Ekspor CSS/JSON di bawah swatch']));
+        card.append(chipRow([`${opts.count} warna`, 'Ketuk swatch = salin HEX', 'Ekspor CSS/JSON']));
         cards.push(card);
       } else if (slug === 'ascii-art-generator') {
         const card = insightCard('Sumber → ASCII');
@@ -1318,7 +1479,7 @@ const FILTER_PRESETS = [
         const card = insightCard('Gambar terdeteksi');
         card.append(chipRow([
           out?.mimeType ?? 'Menunggu string valid',
-          ...(out?.meta?.width ? [`${out.meta.width} × ${out.meta.height} px`] : []),
+          ...(out?.meta?.width ? [`${out.meta.width} × ${out.meta.height} px`] : b64Dims ? [`${b64Dims.w} × ${b64Dims.h} px`] : []),
           ...(blob ? [kb(blob.size)] : []),
         ]));
         cards.push(card);
@@ -1402,7 +1563,9 @@ const FILTER_PRESETS = [
         previewText.hidden = true;
         if (config.showBeforeAfter && ba && files[0]) {
           previewImg.hidden = true;
+          previewImg.style.transform = '';
           setupBA(files[0], previewUrl, `Sebelum ${kb(files[0].size)} → Sesudah (pratinjau) ${kb(blob.size)}`);
+          applyTransparencyMode();
         } else {
           previewImg.style.filter = '';
           previewImg.src = previewUrl;
@@ -1561,6 +1724,8 @@ const FILTER_PRESETS = [
       if (!raw) {
         b64Status.textContent = 'String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.';
         b64Status.removeAttribute('data-kind');
+        b64Dims = null;
+        if (files.length) queue.clear();
         return;
       }
       const match = raw.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/i);
@@ -1591,6 +1756,12 @@ const FILTER_PRESETS = [
         const file = new File([text], `tempelan.${found[1]}.b64`, { type: 'text/plain' });
         b64Status.textContent = `Valid: ${found[0].replace('image/', '').toUpperCase()} ${kb(bytes.length)} terdeteksi. Pratinjau diperbarui.`;
         b64Status.dataset.kind = 'ok';
+        void createImageBitmap(new Blob([bytes], { type: found[0] })).then((bmp) => {
+          b64Dims = { w: bmp.width, h: bmp.height };
+          b64Status.textContent = `Valid: ${found[0].replace('image/', '').toUpperCase()} ${bmp.width} × ${bmp.height} px · ${kb(bytes.length)}. Pratinjau diperbarui.`;
+          bmp.close();
+          if (files.length) renderToolInsight();
+        }).catch(() => undefined);
         queue.clear();
         queue.addFiles([file]);
       } catch {
@@ -1639,27 +1810,43 @@ const FILTER_PRESETS = [
         updateStageEmpty();
         return;
       }
-      statusEl.textContent = isAutoRun
+      // RETRO-15: arah BMP mengikuti berkas pertama (BMP masuk -> ke PNG,
+      // PNG/JPG -> ke BMP) agar auto-run tidak menabrak arah yang salah.
+      let bmpDirNote = '';
+      if (slug === 'bmp-converter' && files[0]) {
+        const dir = bmpDirectionFor(files[0].type, files[0].name);
+        const sel = root.querySelector<HTMLSelectElement>('.fields [name="to"]');
+        if (dir && sel && sel.value !== dir) {
+          sel.value = dir;
+          syncChoiceChips();
+          bmpDirNote = dir === 'png' ? ' Arah disesuaikan: BMP → PNG.' : ' Arah disesuaikan: → BMP.';
+        }
+      }
+      statusEl.textContent = (isAutoRun
         ? `${files.length} file dipilih — memproses otomatis…`
-        : `${files.length} file siap diproses.`;
+        : `${files.length} file siap diproses.`) + bmpDirNote;
       // Thumbnail input segera saat berkas dipilih.
       previewEl.hidden = false;
       previewEl.dataset.state = 'loading';
       previewText.hidden = true;
       renderMeta(previewMeta, null);
       readoutEl.textContent = `${files[0].name} · ${kb(files[0].size)}`;
-      previewNote.textContent = isAutoRun
-        ? 'Hasil otomatis di bawah — tidak perlu menekan Proses.'
-        : slug === 'dpi-setter'
-          ? 'Atur DPI, periksa ukuran cetak, lalu tekan Proses untuk menerapkan.'
-          : 'Memuat pratinjau…';
+      previewNote.textContent = keepPreview
+        ? 'Panggung ini tetap tampil; hasil otomatis muncul di bawahnya — tidak perlu menekan Proses.'
+        : isAutoRun
+          ? 'Hasil otomatis di bawah — tidak perlu menekan Proses.'
+          : slug === 'dpi-setter'
+            ? 'Atur DPI, periksa ukuran cetak, lalu tekan Proses untuk menerapkan.'
+            : 'Memuat pratinjau…';
       if (thumbUrl) URL.revokeObjectURL(thumbUrl);
       thumbUrl = null;
       if (files[0].type.startsWith('image/')) {
         thumbUrl = URL.createObjectURL(files[0]);
         previewImg.style.filter = '';
         previewImg.src = thumbUrl;
-        previewImg.hidden = false;
+        // RETRO-15: galeri layer adalah panggung ico-to-png; thumbnail ICO
+        // raksasa di atasnya hanya menduplikasi tile 256.
+        previewImg.hidden = slug === 'ico-to-png';
         if (ba) ba.hidden = true;
       } else {
         previewImg.hidden = true;
@@ -1688,6 +1875,21 @@ const FILTER_PRESETS = [
 
     // ---------- RETRO-7: auto-run, kalkulator DPI, salin ----------
     function scheduleAutoRun() {
+      // RETRO-15: arah BMP yang tidak cocok dengan berkas tidak dijalankan
+      // otomatis; badge + catatan jujur menggantikan error engine.
+      if (slug === 'bmp-converter' && files[0]) {
+        const dir = bmpDirectionFor(files[0].type, files[0].name);
+        const to = String(readOptions().to || 'bmp');
+        if (dir && dir !== to) {
+          if (autoTimer) clearTimeout(autoTimer);
+          previewEl.dataset.state = 'ready';
+          previewNote.textContent = to === 'png'
+            ? `${files[0].name} bukan file BMP — arah "Ke PNG" hanya untuk berkas BMP. Pilih kartu "Ke BMP" untuk mengonversi berkas ini.`
+            : `${files[0].name} sudah BMP — arah "Ke BMP" tidak mengubah apa-apa. Pilih kartu "Ke PNG" untuk mengonversinya.`;
+          statusEl.textContent = 'Arah konversi tidak cocok dengan berkas; belum ada yang diproses.';
+          return;
+        }
+      }
       if (autoTimer) clearTimeout(autoTimer);
       autoTimer = setTimeout(() => {
         autoTimer = null;
@@ -1740,6 +1942,19 @@ const FILTER_PRESETS = [
         input.dispatchEvent(new Event('input', { bubbles: true }));
       });
     });
+    let toastTimer: ReturnType<typeof setTimeout> | null = null;
+    function showToast(message: string) {
+      const toast = root.querySelector<HTMLElement>('.img-toast');
+      if (!toast) return;
+      toast.textContent = message;
+      toast.hidden = false;
+      requestAnimationFrame(() => toast.classList.add('show'));
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => { toast.hidden = true; }, 220);
+      }, 1600);
+    }
     async function copyText(text: string, btn: HTMLButtonElement) {
       try { await navigator.clipboard.writeText(text); }
       catch {
@@ -1747,6 +1962,9 @@ const FILTER_PRESETS = [
         ta.value = text; document.body.append(ta); ta.select();
         document.execCommand('copy'); ta.remove();
       }
+      // Tombol beranak elemen (swatch palet) tidak boleh ditimpa textContent:
+      // isinya hilang permanen. Umpan baliknya toast.
+      if (btn.children.length) { showToast(`${text} tersalin`); return; }
       const old = btn.textContent;
       btn.textContent = 'Tersalin';
       setTimeout(() => { btn.textContent = old; }, 1400);
@@ -1782,20 +2000,46 @@ const FILTER_PRESETS = [
         if (out) out.textContent = range.value;
       }
       if (slug === 'image-filters') applyCssApprox();
-      if (slug === 'image-rotator' && !previewImg.hidden) {
-        previewImg.style.transform = 'scale(.965) rotate(-1.2deg)';
-        setTimeout(() => { previewImg.style.transform = ''; }, 180);
-      }
-      if (slug === 'png-transparency-bg' && transparencyMode === 'color') {
-        previewImg.style.background = String(readOptions().background);
+      if (slug === 'image-rotator') applyRotatorApprox();
+      if (slug === 'bulk-image-resizer') {
+        const lock = root.querySelector<HTMLInputElement>('.aspect-lock');
+        const name = (t as HTMLInputElement).name;
+        if (lock?.checked && (name === 'width' || name === 'height')) {
+          const other = root.querySelector<HTMLInputElement>(`.fields [name="${name === 'width' ? 'height' : 'width'}"]`);
+          if (other && Number((t as HTMLInputElement).value) > 0) other.value = '0';
+        }
       }
       renderToolInsight();
       if (isAutoRun) scheduleAutoRun();
       else if (slug === 'dpi-setter') updateDpiCalc();
       else schedulePreview();
     });
-    fieldsEl?.addEventListener('change', () => {
+    fieldsEl?.addEventListener('change', (e) => {
       syncChoiceChips();
+      const changed = e.target as HTMLInputElement;
+      if (slug === 'image-splitter' && (changed.name === 'rows' || changed.name === 'cols')) {
+        changed.value = String(clampGridCount(Number(changed.value) || 1));
+      }
+      if (slug === 'sprite-slicer' && (changed.name === 'cellWidth' || changed.name === 'cellHeight')) {
+        changed.value = String(clampCell(Number(changed.value) || 64));
+      }
+      if (slug === 'image-rotator') applyRotatorApprox();
+      if (slug === 'bulk-image-resizer' && (e.target as HTMLElement).classList?.contains('aspect-lock')) {
+        const lock = e.target as HTMLInputElement;
+        const wEl = root.querySelector<HTMLInputElement>('.fields [name="width"]');
+        const hEl = root.querySelector<HTMLInputElement>('.fields [name="height"]');
+        const note = root.querySelector<HTMLElement>('.aspect-lock-note');
+        if (lock.checked) {
+          if (wEl && hEl && Number(wEl.value) > 0) hEl.value = '0';
+          else if (hEl) hEl.value = '0';
+          if (note) note.textContent = 'Aktif: ubah satu sisi, sisi lain mengikuti rasio asli';
+        } else {
+          const target = targetDims(readOptions());
+          if (target && wEl && hEl) { wEl.value = String(target.w); hEl.value = String(target.h); }
+          if (note) note.textContent = 'Mati: lebar dan tinggi persis seperti diisi';
+        }
+        syncChoiceChips();
+      }
       renderToolInsight();
       if (isAutoRun) scheduleAutoRun();
       else if (slug === 'dpi-setter') updateDpiCalc();
@@ -1812,6 +2056,20 @@ const FILTER_PRESETS = [
         source.value = btn.dataset.choiceValue ?? '';
         source.dispatchEvent(new Event('input', { bubbles: true }));
         source.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-rotate-step], [data-rotate-set]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = root.querySelector<HTMLInputElement>('.fields [name="angle"]');
+        if (!input) return;
+        const next = btn.dataset.rotateSet !== undefined
+          ? Number(btn.dataset.rotateSet)
+          : wrapAngle((Number(input.value) || 0) + Number(btn.dataset.rotateStep));
+        input.value = String(next);
+        const num = input.closest('[data-thumb-slider]')?.querySelector<HTMLInputElement>('[data-num]');
+        if (num) num.value = String(next);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-step-for]').forEach((btn) => {
@@ -2185,7 +2443,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
       outputs.push({ name: out.filename, blob, url, own: true });
       if (collect && runCollected) runCollected.push(out);
       outputsEl.append(figureFor(out.filename, out.mimeType, blob, url, out.meta, currentCtx, outputs.length - 1));
-      outputsEl.classList.toggle('output-gallery', outputs.length > 1 && !isAutoRun);
+      outputsEl.classList.toggle('output-gallery', outputs.length > 1 && (!isAutoRun || keepPreview));
       root.classList.add('has-result');
       stageEmpty.hidden = true;
       if (out.meta && !isAutoRun) renderMeta(metaEl, out.meta);
@@ -2197,7 +2455,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
       const url = URL.createObjectURL(out.blob);
       outputs.push({ name: out.name, blob: out.blob, url, own: true });
       outputsEl.append(figureFor(out.name, out.mimeType, out.blob, url, out.meta, undefined, outputs.length - 1));
-      outputsEl.classList.toggle('output-gallery', outputs.length > 1 && !isAutoRun);
+      outputsEl.classList.toggle('output-gallery', outputs.length > 1 && (!isAutoRun || keepPreview));
       root.classList.add('has-result');
       stageEmpty.hidden = true;
       if (out.meta && !isAutoRun) renderMeta(metaEl, out.meta);
@@ -2251,7 +2509,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
       try {
         if (config.mode === 'all') {
           const payloads = await Promise.all(files.map(fileBytes));
-          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { progress.set(p / 100, s); if (job) setProgress(job.id, p, s); } });
+          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: outputNameFor(opts) }, signal: controller.signal, onProgress: (p, s) => { progress.set(p / 100, s); if (job) setProgress(job.id, p, s); } });
           const res = await Promise.all(raw.map(normalizeOutput));
           const urls = res.map((o) => addOutput(o));
           if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(files[0], urls[0], `Sebelum ${kb(files[0].size)} → Sesudah ${kb(outputs[0].blob.size)}`);
@@ -2284,7 +2542,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
                 currentCtx.beforeFields = before[0]?.meta?.fields ?? null;
               } catch { currentCtx.beforeFields = null; }
             }
-            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: config.outputName }, signal: controller.signal, onProgress: (p, s) => { progress.set((i + p / 100) / files.length, `${files[i].name}: ${s} — ${p}%`); if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
+            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: outputNameFor(fileOpts) }, signal: controller.signal, onProgress: (p, s) => { progress.set((i + p / 100) / files.length, `${files[i].name}: ${s} — ${p}%`); if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
             const res = await Promise.all(raw.map(normalizeOutput));
             const urls = res.map((o) => addOutput(o));
             if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(files[0], urls[0], `Sebelum ${kb(files[0].size)} → Sesudah ${kb(outputs[0].blob.size)}`);
@@ -2292,7 +2550,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
           }
         }
         if (job) completeJob(job.id, runCollected ?? []);
-        if (isAutoRun) { previewEl.dataset.state = 'ready'; previewEl.hidden = true; }
+        if (isAutoRun) { previewEl.dataset.state = 'ready'; if (!keepPreview) previewEl.hidden = true; }
         statusEl.textContent = 'Selesai. Semua diproses lokal di browser kamu.';
         const inputBytes = files.reduce((a, f) => a + f.size, 0);
         const outputBytes = outputs.reduce((a, o) => a + o.blob.size, 0);
@@ -2373,6 +2631,12 @@ row.append(el('dt', '', exifLabel(k)), dd);
       }
     }
     syncFromStore();
+    let overlayRaf = 0;
+    window.addEventListener('resize', () => {
+      if (!root.isConnected || overlayEl.hidden) return;
+      cancelAnimationFrame(overlayRaf);
+      overlayRaf = requestAnimationFrame(() => updateOverlay());
+    });
   }
   function initImgTools() { document.querySelectorAll<HTMLElement>('.imgtool').forEach(initImgTool); }
   initImgTools();

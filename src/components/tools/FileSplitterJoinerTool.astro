@@ -12,6 +12,8 @@
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
 import FileQueue from '../files/FileQueue.astro';
 import ProgressCancel from '../files/ProgressCancel.astro';
+import ThumbSlider from '../design/ThumbSlider.astro';
+import PresetChips from '../design/PresetChips.astro';
 ---
 <div data-file-tool="file-splitter-joiner">
   <div class="dev-field mb-3">
@@ -45,6 +47,20 @@ import ProgressCancel from '../files/ProgressCancel.astro';
             <button type="button" class="dev-seg-btn" id="sj-style-part" aria-pressed="false">nama.part1, .part2, …</button>
           </span>
         </div>
+      </div>
+      <div class="mt-3" data-sj-slider-wrap>
+        <ThumbSlider label="Ukuran part (MiB)" min={1} max={1024} step={1} value={25} unit="MiB" ariaLabel="Ukuran part dalam MiB" />
+      </div>
+      <PresetChips label="Preset ukuran part" items={[
+        { label: '25 MiB', value: '26214400' },
+        { label: '100 MiB', value: '104857600' },
+        { label: '1,44 MB floppy', value: '1474560' },
+        { label: '700 MiB CD', value: '734003200' },
+      ]} />
+      <div class="r11-stage" data-sj-stage>
+        <p class="r11-stage-title">Peta bagian — proporsional dari rencana pecah</p>
+        <div class="r11-partmap" id="sj-partmap" role="img" aria-label="Peta bagian file"></div>
+        <div class="r11-map-legend"><span id="sj-map-first"></span><span id="sj-map-last"></span></div>
       </div>
       <p id="sj-split-plan" class="dev-pane-meta" role="status"></p>
       <div class="dev-actions mt-2">
@@ -89,6 +105,7 @@ import ProgressCancel from '../files/ProgressCancel.astro';
   } from '../../lib/file-pipeline/split-join.ts';
   import { downloadBlob, createDownloadSink } from '../../lib/file-pipeline/download.ts';
   import { formatBytes, setStatus, bindSingleDropzone, FileQueueManager, ProgressController } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { partMapSegments } from '../../lib/file-pipeline/retro11-model.ts';
   import type { SplitHashResponse } from '../../workers/split-hash-worker.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="file-splitter-joiner"]')!;
@@ -140,19 +157,74 @@ import ProgressCancel from '../files/ProgressCancel.astro';
     return Math.max(1, Math.floor(size * unit));
   }
 
+  const sjRange = root.querySelector<HTMLInputElement>('[data-sj-slider-wrap] [data-range]')!;
+  const sjNum = root.querySelector<HTMLInputElement>('[data-sj-slider-wrap] [data-num]')!;
+  let sliderSyncing = false;
+  function syncSliderFromFields() {
+    const bytes = currentPartSize();
+    const mib = Math.min(1024, Math.max(1, Math.round(bytes / 1048576)));
+    sliderSyncing = true;
+    sjRange.value = String(mib);
+    sjNum.value = String(mib);
+    sliderSyncing = false;
+  }
+  sjRange.addEventListener('input', () => {
+    if (sliderSyncing) return;
+    ($('sj-part-size') as unknown as HTMLInputElement).value = sjRange.value;
+    ($('sj-part-unit') as unknown as HTMLSelectElement).value = '1048576';
+    ($('sj-part-count') as unknown as HTMLInputElement).value = '';
+    refreshSplitPlan();
+  });
+  root.addEventListener('chip-select', (e) => {
+    const bytes = Number((e as CustomEvent<{ value: string }>).detail.value);
+    if (!Number.isFinite(bytes) || bytes <= 0) return;
+    // Preset eksak: 1,44 MB floppy = 1440 KiB; lainnya MiB bulat.
+    if (bytes === 1474560) {
+      ($('sj-part-size') as unknown as HTMLInputElement).value = '1440';
+      ($('sj-part-unit') as unknown as HTMLSelectElement).value = '1024';
+    } else {
+      ($('sj-part-size') as unknown as HTMLInputElement).value = String(bytes / 1048576);
+      ($('sj-part-unit') as unknown as HTMLSelectElement).value = '1048576';
+    }
+    ($('sj-part-count') as unknown as HTMLInputElement).value = '';
+    syncSliderFromFields();
+    refreshSplitPlan();
+  });
+
   function refreshSplitPlan() {
     if (!splitFile) return;
     const partSize = currentPartSize();
     const plans = planParts(splitFile.name, splitFile.size, partSize, partStyle);
     const last = plans[plans.length - 1];
+    // Peta bagian hidup: segmen proporsional (agregasi jujur bila part banyak).
+    const map = $('sj-partmap');
+    map.replaceChildren();
+    for (const seg of partMapSegments(plans)) {
+      const el = document.createElement('div');
+      el.className = `r11-partseg${seg.isLast && plans.length > 1 ? ' r11-part-last' : ''}`;
+      el.style.flexGrow = String(Math.max(seg.size, 1));
+      el.style.flexBasis = '0';
+      el.title = seg.firstIndex === seg.lastIndex
+        ? `${plans[seg.firstIndex - 1].name} · ${formatBytes(seg.size)}`
+        : `Part ${seg.label} · total ${formatBytes(seg.size)}`;
+      if (seg.frac > 0.045) {
+        const label = document.createElement('span');
+        label.textContent = seg.label;
+        el.appendChild(label);
+      }
+      map.appendChild(el);
+    }
+    map.setAttribute('aria-label', `${plans.length} part: ${plans[0].name} sampai ${last.name}, part terakhir ${formatBytes(last.size)}`);
+    $('sj-map-first').textContent = plans[0].name;
+    $('sj-map-last').textContent = plans.length > 1 ? `${last.name} · ${formatBytes(last.size)}` : formatBytes(last.size);
     $('sj-split-plan').textContent = plans.length === 1
       ? `Ukuran part lebih besar dari file — hasilnya 1 part utuh (${formatBytes(splitFile.size)}) + manifest.`
       : `${splitFile.name} (${formatBytes(splitFile.size)}) → ${plans.length} part × ${formatBytes(partSize)} (part terakhir ${formatBytes(last.size)}): ${plans[0].name} … ${last.name}`;
   }
 
   for (const id of ['sj-part-size', 'sj-part-unit', 'sj-part-count']) {
-    $(id).addEventListener('input', refreshSplitPlan);
-    $(id).addEventListener('change', refreshSplitPlan);
+    $(id).addEventListener('input', () => { refreshSplitPlan(); syncSliderFromFields(); });
+    $(id).addEventListener('change', () => { refreshSplitPlan(); syncSliderFromFields(); });
   }
   function setStyle(s: PartStyle) {
     partStyle = s;

@@ -24,9 +24,27 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       <div id="curl-empty" class="dev-empty">Kode hasil konversi akan muncul di sini.</div>
       <div id="curl-result" class="dev-result" hidden></div>
       <p id="curl-stats" class="dev-stats" aria-live="polite"></p>
-      <div id="curl-summary-wrap" class="mt-3" hidden>
-        <p class="dev-note mt-0 mb-2"><strong class="text-ink-2">Ringkasan request</strong></p>
-        <dl id="curl-summary" class="dev-summary"></dl>
+      <div id="curl-summary-wrap" hidden>
+        <div class="r13-insp" aria-label="Inspektor request">
+          <div class="r13-insp-head">
+            <span class="r13-insp-title">Inspektor request</span>
+            <span id="curl-edited" class="r13-insp-badge" hidden>diubah dari hasil mesin</span>
+          </div>
+          <div class="r13-insp-line">
+            <select id="curl-method" class="field-select r13-insp-method" aria-label="Metode HTTP"></select>
+            <input id="curl-url" type="text" class="field-input r13-insp-url" aria-label="URL request" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="r13-kv-head" aria-hidden="true"><span>Header</span><span>Nilai</span><span></span></div>
+          <div id="curl-kv"></div>
+          <div class="r13-insp-actions">
+            <button id="curl-kv-add" type="button" class="btn btn-ghost text-sm">+ Tambah header</button>
+            <button id="curl-reset" type="button" class="btn btn-ghost text-sm" hidden>Atur ulang ke hasil mesin</button>
+          </div>
+          <label class="r13-insp-label" for="curl-body">Body <span class="font-normal normal-case">(kosong = tanpa body)</span></label>
+          <textarea id="curl-body" class="field-input r13-insp-body" spellcheck="false" placeholder="Tanpa body"></textarea>
+          <p id="curl-locked" class="dev-note" hidden></p>
+          <p class="dev-note">Edit metode, URL, header, atau body — kode Fetch/Go di atas dipancarkan ulang seketika dengan format yang sama persis seperti mesin. Mengubah perintah cURL akan menimpa suntingan.</p>
+        </div>
         <p id="curl-warnings" class="dev-diag dev-diag-warning mt-3" hidden></p>
       </div>
       <div class="dev-actions">
@@ -40,6 +58,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
   import { createDevRunner, formatBytes, formatMs } from '../../lib/dev-pipeline/client';
   import { initCodePane, renderDiagnostics, renderCodeViewer, copyText, downloadText, createLivePipe } from '../../lib/dev-pipeline/workspace';
   import type { DevJobResponse } from '../../lib/dev-pipeline/types';
+  import { emitFetch, emitGo, type CurlRequestModel } from '../../lib/dev-pipeline/retro13-model';
 
   const SAMPLE = 'curl -X POST https://api.contoh.id/v1/pesan \\\n  -H "Content-Type: application/json" \\\n  -H "Authorization: Bearer TOKEN_RAHASIA" \\\n  -d \'{"nama":"Ara","pesan":"Halo, dunia!"}\'';
 
@@ -71,11 +90,93 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     const dlBtn = root.querySelector<HTMLButtonElement>('#curl-download')!;
     const dlExt = root.querySelector<HTMLElement>('[data-dl-ext]')!;
     const summaryWrap = root.querySelector<HTMLElement>('#curl-summary-wrap')!;
-    const summaryEl = root.querySelector<HTMLElement>('#curl-summary')!;
+    const methodSel = root.querySelector<HTMLSelectElement>('#curl-method')!;
+    const urlInput = root.querySelector<HTMLInputElement>('#curl-url')!;
+    const kvBox = root.querySelector<HTMLElement>('#curl-kv')!;
+    const kvAdd = root.querySelector<HTMLButtonElement>('#curl-kv-add')!;
+    const resetBtn = root.querySelector<HTMLButtonElement>('#curl-reset')!;
+    const bodyInput = root.querySelector<HTMLTextAreaElement>('#curl-body')!;
+    const editedBadge = root.querySelector<HTMLElement>('#curl-edited')!;
+    const lockedNote = root.querySelector<HTMLElement>('#curl-locked')!;
     const warningsEl = root.querySelector<HTMLElement>('#curl-warnings')!;
     const manualBtn = root.querySelector<HTMLButtonElement>('#curl-run-manual')!;
     let target: 'fetch' | 'go' = 'fetch';
     let lastParsed: CurlOut | null = null;
+    let model: CurlRequestModel | null = null;
+    let edited = false;
+    let locked = false;
+    const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
+    function currentCode(): string {
+      if (!lastParsed) return '';
+      if (edited && model && !locked) return target === 'fetch' ? emitFetch(model) : emitGo(model);
+      return target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+    }
+    function markEdited() {
+      if (!model || locked) return;
+      model.method = methodSel.value;
+      model.url = urlInput.value;
+      model.body = bodyInput.value;
+      model.hasBody = bodyInput.value.length > 0;
+      model.headers = [...kvBox.querySelectorAll<HTMLElement>('.r13-kv-row')].map((row) => ({
+        name: row.querySelector<HTMLInputElement>('[data-kv-name]')!.value,
+        value: row.querySelector<HTMLInputElement>('[data-kv-value]')!.value,
+      })).filter((h) => h.name.trim() !== '');
+      edited = true;
+      editedBadge.hidden = false;
+      resetBtn.hidden = false;
+      renderOutput();
+    }
+    function kvRow(name: string, value: string): HTMLElement {
+      const row = document.createElement('div');
+      row.className = 'r13-kv-row';
+      const n = document.createElement('input');
+      n.type = 'text'; n.className = 'field-input'; n.value = name;
+      n.dataset.kvName = '1'; n.placeholder = 'Nama header';
+      n.setAttribute('aria-label', 'Nama header'); n.spellcheck = false; n.disabled = locked;
+      const v = document.createElement('input');
+      v.type = 'text'; v.className = 'field-input'; v.value = value;
+      v.dataset.kvValue = '1'; v.placeholder = 'Nilai';
+      v.setAttribute('aria-label', `Nilai header ${name || ''}`); v.spellcheck = false; v.disabled = locked;
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'r13-kv-del'; del.textContent = '×';
+      del.setAttribute('aria-label', `Hapus header ${name || ''}`); del.disabled = locked;
+      del.addEventListener('click', () => { row.remove(); markEdited(); });
+      n.addEventListener('input', markEdited);
+      v.addEventListener('input', markEdited);
+      row.append(n, v, del);
+      return row;
+    }
+    function renderInspector() {
+      if (!lastParsed || !model) return;
+      const methods = METHODS.includes(model.method) ? METHODS : [model.method, ...METHODS];
+      methodSel.textContent = '';
+      for (const m of methods) {
+        const o = document.createElement('option');
+        o.value = m; o.textContent = m; o.selected = m === model.method;
+        methodSel.appendChild(o);
+      }
+      methodSel.disabled = locked;
+      urlInput.value = model.url;
+      urlInput.disabled = locked;
+      kvBox.textContent = '';
+      for (const h of model.headers) kvBox.appendChild(kvRow(h.name, h.value));
+      if (model.headers.length === 0) kvBox.appendChild(kvRow('', ''));
+      kvAdd.disabled = locked;
+      bodyInput.value = model.hasBody ? model.body : '';
+      bodyInput.disabled = locked;
+      bodyInput.placeholder = lastParsed.form ? 'Body multipart (form) — lihat kode hasil' : 'Tanpa body';
+      editedBadge.hidden = !edited;
+      resetBtn.hidden = !edited;
+      if (locked) {
+        lockedNote.textContent = lastParsed.form
+          ? 'Request multipart/form-data: inspektor terkunci agar field form tidak hilang — ubah lewat perintah cURL. Kode di atas tetap dari mesin.'
+          : 'Request memakai auth Basic (-u): inspektor terkunci agar kredensial tidak ikut tersalin ke suntingan — ubah lewat perintah cURL. Kode di atas tetap dari mesin.';
+        lockedNote.hidden = false;
+      } else {
+        lockedNote.hidden = true;
+      }
+    }
     let lastInputBytes = 0;
 
     const runner = createDevRunner();
@@ -85,7 +186,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     }
     function renderOutput() {
       if (!lastParsed) return;
-      const code = target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+      const code = currentCode();
       renderCodeViewer(resultBox, code, target === 'fetch' ? 'ts' : 'go');
       dlExt.textContent = target === 'fetch' ? '.js' : '.go';
     }
@@ -132,25 +233,21 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         s.append(b, document.createTextNode(` ${v}`));
         stats.appendChild(s);
       }
-      // Ringkasan request.
-      summaryEl.textContent = '';
-      const rows: [string, string][] = [
-        ['Method', lastParsed.method],
-        ['URL', lastParsed.url],
-        ['Header', lastParsed.headers.map((h) => `${h.name}: ${h.value}`).join('\n') || '—'],
-        ['Body', lastParsed.hasBody ? (lastParsed.body || '(form data)') : '—'],
-        ['Auth', lastParsed.auth === 'basic' ? 'Basic' : '—'],
-        ['Form', lastParsed.form ? 'multipart' : '—'],
-        ['Redirect', lastParsed.followRedirects ? 'ikuti' : 'tidak'],
-      ];
-      for (const [k, v] of rows) {
-        const dt = document.createElement('dt');
-        dt.textContent = k;
-        const dd = document.createElement('dd');
-        dd.textContent = v;
-        dd.style.whiteSpace = 'pre-wrap';
-        summaryEl.append(dt, dd);
-      }
+      // Inspektor: model dapat-edit dari request terurai mesin.
+      // Auth Basic & form multipart tidak ikut dalam output mesin,
+      // jadi inspektor dikunci untuk keduanya (kode tetap dari mesin).
+      locked = lastParsed.auth === 'basic' || lastParsed.form;
+      edited = false;
+      model = {
+        method: lastParsed.method,
+        url: lastParsed.url,
+        headers: lastParsed.headers.map((h) => ({ ...h })),
+        body: lastParsed.body,
+        hasBody: lastParsed.hasBody,
+        followRedirects: lastParsed.followRedirects,
+        insecure: lastParsed.go.includes('InsecureSkipVerify'),
+      };
+      renderInspector();
       if (lastParsed.warnings.length > 0) {
         warningsEl.textContent = `Peringatan: ${lastParsed.warnings.join(' ')}`;
         warningsEl.hidden = false;
@@ -194,9 +291,30 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         renderOutput();
       });
     }
+    methodSel.addEventListener('change', markEdited);
+    urlInput.addEventListener('input', markEdited);
+    bodyInput.addEventListener('input', markEdited);
+    kvAdd.addEventListener('click', () => {
+      const row = kvRow('', '');
+      kvBox.appendChild(row);
+      row.querySelector<HTMLInputElement>('[data-kv-name]')?.focus();
+    });
+    resetBtn.addEventListener('click', () => {
+      if (!lastParsed) return;
+      edited = false;
+      model = {
+        method: lastParsed.method, url: lastParsed.url,
+        headers: lastParsed.headers.map((h) => ({ ...h })),
+        body: lastParsed.body, hasBody: lastParsed.hasBody,
+        followRedirects: lastParsed.followRedirects,
+        insecure: lastParsed.go.includes('InsecureSkipVerify'),
+      };
+      renderInspector();
+      renderOutput();
+    });
     copyBtn.addEventListener('click', async () => {
       if (!lastParsed) return;
-      const code = target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+      const code = currentCode();
       if (await copyText(code)) {
         const old = copyBtn.textContent;
         copyBtn.textContent = 'Tersalin';
@@ -205,7 +323,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     });
     dlBtn.addEventListener('click', () => {
       if (!lastParsed) return;
-      const code = target === 'fetch' ? lastParsed.fetch : lastParsed.go;
+      const code = currentCode();
       downloadText(target === 'fetch' ? 'fetch-request.js' : 'request.go', code, 'text/plain');
     });
   }

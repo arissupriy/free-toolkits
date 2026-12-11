@@ -71,28 +71,53 @@ export function renderHashRows(container: HTMLElement, result: HashResult): void
   container.appendChild(note);
 }
 
-// renderHmacResult: satu baris HMAC (hex + Base64) + salin (#62).
-export function renderHmacResult(container: HTMLElement, result: HmacResult): void {
+// renderHmacResult (RETRO-9): tab hex/Base64 CodePanel + strip kekuatan +
+// sorot diff verify (karakter berbeda ditandai pada nilai terhitung).
+export function renderHmacResult(container: HTMLElement, result: HmacResult, expected = ''): void {
   container.replaceChildren();
-  const wrap = h('div', 'sec-tree');
-  const hexRow = h('div', 'sec-tree-row');
-  hexRow.appendChild(h('span', 'sec-tree-dir', `HMAC-${result.algo.toUpperCase()} · hex`));
-  hexRow.appendChild(h('code', 'sec-tree-vals', result.hex));
-  hexRow.appendChild(copyButton(result.hex));
-  wrap.appendChild(hexRow);
-  const b64Row = h('div', 'sec-tree-row');
-  b64Row.appendChild(h('span', 'sec-tree-dir', `HMAC-${result.algo.toUpperCase()} · Base64`));
-  b64Row.appendChild(h('code', 'sec-tree-vals', result.b64));
-  b64Row.appendChild(copyButton(result.b64));
-  wrap.appendChild(b64Row);
-  container.appendChild(wrap);
-  if (result.legacy) {
-    container.appendChild(h(
-      'p',
-      'dev-pane-meta',
-      'HMAC-SHA-1 berlabel Lawas: hanya untuk verifikasi sistem lama — jangan dipakai untuk sistem baru.',
-    ));
+  const wrap = h('div', 'r9-pop');
+  const bits = result.hex.length * 4;
+  const hero = h('div', 'r9-hero');
+  for (const [v, l] of [[`HMAC-${result.algo.toUpperCase()}`, 'Algoritma'], [`${bits} bit`, 'Panjang tag'], [`${result.inputBytes} B`, 'Pesan']] as const) {
+    const s = h('div', 'r9-stat'); s.append(h('b', '', v), h('span', '', l)); hero.appendChild(s);
   }
+  const meter = h('div', 'r9-meter'); const fill = h('i');
+  meter.appendChild(fill);
+  const strength = h('p', 'dev-pane-meta',
+    result.legacy ? 'SHA-1 lawas — hanya verifikasi sistem lama.'
+      : bits >= 384 ? 'Strip kekuatan: tag panjang, ruang tebakan sangat besar.'
+      : 'Strip kekuatan: tag 256-bit, standar untuk webhook/API.');
+  const tabs = h('div', 'r9-chips');
+  const code = h('pre', 'r9-code');
+  const copyRow = h('div', 'r9-actionbar');
+  let fmt: 'hex' | 'b64' = 'hex';
+  const paint = () => {
+    const value = fmt === 'hex' ? result.hex : result.b64;
+    code.replaceChildren();
+    const e = expected.trim().replace(/\s+/g, '');
+    const comparable = e && ((/^[0-9a-fA-F]+$/.test(e) && fmt === 'hex') || (fmt === 'b64' && !/^[0-9a-fA-F]+$/.test(e)));
+    if (comparable) {
+      const norm = fmt === 'hex' ? e.toLowerCase() : e;
+      for (let i = 0; i < value.length; i++) {
+        code.appendChild(h('span', norm[i] === value[i] ? '' : 'r9-diff-bad', value[i]));
+      }
+      const diff = [...value].filter((c, i) => norm[i] !== c).length;
+      strength.textContent = diff === 0 ? 'Diff verify: semua karakter sama ✓'
+        : `Diff verify: ${diff} dari ${value.length} karakter berbeda (merah).`;
+    } else code.textContent = value;
+    copyRow.replaceChildren(copyButton(value, `Salin ${fmt === 'hex' ? 'hex' : 'Base64'}`));
+    for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.fmt === fmt));
+  };
+  for (const [f, label] of [['hex', 'Hex'], ['b64', 'Base64']] as const) {
+    const b = h('button', 'r9-chip', label); b.type = 'button'; b.dataset.fmt = f;
+    b.setAttribute('aria-pressed', String(f === 'hex'));
+    b.addEventListener('click', () => { fmt = f; paint(); });
+    tabs.appendChild(b);
+  }
+  paint();
+  wrap.append(hero, meter, strength, tabs, code, copyRow);
+  container.appendChild(wrap);
+  requestAnimationFrame(() => { fill.style.width = `${Math.min(100, (bits / 512) * 100)}%`; });
 }
 
 // renderBaseResult: hasil encode/decode #64 (teks mono + salin + unduh bila biner).

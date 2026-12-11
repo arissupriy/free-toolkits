@@ -48,13 +48,17 @@ import StatsStrip from '../text/StatsStrip.astro';
       </div>
       <StatsStrip />
       <div data-unmapped></div>
-      <section class="sec-card" aria-label="Teks hasil">
+      <section class="sec-card" aria-label="Panggung balik">
+        <h3 class="sec-findings-head">Panggung balik <span data-flip-count></span></h3>
+        <div data-flip-stage><p class="sec-empty">Chip grafem input akan membalik menjadi urutan hasil di sini.</p></div>
+      </section>
+      <section class="sec-card mt-4" aria-label="Teks hasil">
         <h3 class="sec-findings-head">Teks hasil</h3>
         <div data-result><p class="sec-empty">Belum ada hasil.</p></div>
-        <div class="dev-actions">
-          <button type="button" class="btn btn-ghost text-sm" data-copy-result hidden>Salin hasil</button>
-          <button type="button" class="btn btn-ghost text-sm" data-download-result hidden>Unduh hasil (.txt)</button>
-          <button type="button" class="btn btn-ghost text-sm" data-feed hidden>Jadikan hasil sebagai input</button>
+        <div class="r10-actionbar">
+          <button type="button" class="btn btn-primary" data-copy-result hidden>Salin hasil</button>
+          <button type="button" class="btn btn-ghost" data-download-result hidden>Unduh hasil (.txt)</button>
+          <button type="button" class="btn btn-ghost" data-feed hidden>Jadikan hasil sebagai input</button>
         </div>
         <p class="dev-pane-meta" data-bidi-note></p>
       </section>
@@ -68,6 +72,7 @@ import StatsStrip from '../text/StatsStrip.astro';
   import { debounceMsFor, downloadText } from '../../lib/text-pipeline/client';
   import { reverseGraphemes, reverseLines, reverseWords, flipText } from '../../lib/text-pipeline/reverse';
   import { graphemeCount } from '../../lib/text-pipeline/segment';
+  import { chipUnits } from '../../lib/text-pipeline/retro10-model';
 
   type Mode = 'all' | 'lines' | 'words' | 'flip';
   const MODE_LABEL: Record<Mode, string> = {
@@ -99,6 +104,8 @@ import StatsStrip from '../text/StatsStrip.astro';
     const resultTitle = root.querySelector<HTMLElement>('[data-result-title]')!;
     const resultBox = root.querySelector<HTMLElement>('[data-result]')!;
     const unmappedBox = root.querySelector<HTMLElement>('[data-unmapped]')!;
+    const flipStage = root.querySelector<HTMLElement>('[data-flip-stage]')!;
+    const flipCount = root.querySelector<HTMLElement>('[data-flip-count]')!;
     const modeNote = root.querySelector<HTMLElement>('[data-mode-note]')!;
     const bidiNote = root.querySelector<HTMLElement>('[data-bidi-note]')!;
     const flipOptions = root.querySelector<HTMLElement>('[data-flip-options]')!;
@@ -139,7 +146,36 @@ import StatsStrip from '../text/StatsStrip.astro';
         ['Karakter hasil', [...lastResult].length.toLocaleString('id-ID')],
         ['Mode', MODE_LABEL[mode].replace('Hasil · ', '')],
       ]);
-      resultBox.replaceChildren(h('pre', 'text-result-pre', lastResult));
+      // Panggung balik: chip satuan input -> chip hasil beranimasi flip.
+      // Murni presentasi dari lastText/lastResult; cap 60 chip jujur.
+      flipStage.replaceChildren();
+      const inUnits = chipUnits(lastText, mode, 'id');
+      const outUnits = chipUnits(lastResult, mode, 'id');
+      const CAP = 60;
+      flipCount.textContent = `· ${inUnits.length.toLocaleString('id-ID')} ${mode === 'lines' ? 'baris' : mode === 'words' ? 'satuan kata' : 'grafem'}`;
+      if (inUnits.length > 2000) {
+        flipStage.appendChild(h('p', 'sec-empty', 'Panggung chip dilewati untuk teks sangat panjang — teks hasil di bawah tetap lengkap.'));
+      } else {
+        const stage = h('div', 'r10-flipstage');
+        const chipRow = (units: string[], out: boolean) => {
+          const row = h('div', 'r10-chips');
+          units.slice(0, CAP).forEach((u, i) => {
+            const chip = h('span', `r10-gchip${mode === 'lines' ? ' r10-gchip-line' : ''}${out ? ' r10-gchip-out' : ''}`,
+              u === '\n' ? '⏎' : u === ' ' ? '␣' : u === '' ? '(kosong)' : u);
+            if (out) chip.style.animationDelay = `${Math.min(i, 40) * 28}ms`;
+            row.appendChild(chip);
+          });
+          if (units.length > CAP) row.appendChild(h('span', 'r10-count', `+${(units.length - CAP).toLocaleString('id-ID')} lagi`));
+          return row;
+        };
+        stage.appendChild(h('p', 'r10-flip-label', mode === 'flip' ? 'Input (sebelum diputar 180°)' : 'Input'));
+        stage.appendChild(chipRow(inUnits, false));
+        stage.appendChild(h('p', 'r10-arrow', mode === 'lines' ? 'urutan baris dibalik' : mode === 'words' ? 'urutan kata dibalik, tanda baca tetap' : mode === 'flip' ? 'diputar 180° + urutan dibalik' : 'urutan grafem dibalik'));
+        stage.appendChild(h('p', 'r10-flip-label', 'Hasil'));
+        stage.appendChild(chipRow(outUnits, true));
+        flipStage.appendChild(stage);
+      }
+      resultBox.replaceChildren(h('pre', 'r10-code', lastResult));
       copyBtn.hidden = false;
       downloadBtn.hidden = false;
       feedBtn.hidden = false;
@@ -167,6 +203,8 @@ import StatsStrip from '../text/StatsStrip.astro';
         setStatus(status, 'idle', 'Menunggu input');
         renderStats(stats, []);
         unmappedBox.replaceChildren();
+        flipCount.textContent = '';
+        emptyState(flipStage, 'Chip grafem input akan membalik menjadi urutan hasil di sini.');
         emptyState(resultBox, 'Belum ada hasil.');
         copyBtn.hidden = true;
         downloadBtn.hidden = true;
