@@ -4,35 +4,112 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
 <section class="pix">
   <UniversalDropzone id="pix-file" accept="image/*" multiple={false} label="Jatuhkan foto, klik untuk memilih, atau tempel (Ctrl+V)" />
   <div class="controls" hidden>
+    <span class="seg" role="group" aria-label="Cara memilih area">
+      <button type="button" class="tool-mode on" data-tool="brush" aria-pressed="true">Kuas</button>
+      <button type="button" class="tool-mode" data-tool="rect" aria-pressed="false">Persegi</button>
+    </span>
     <label>Mode <select class="mode"><option value="pixelate">Pixelate</option><option value="blur">Blur</option></select></label>
     <label>Ukuran blok/kuas <input type="range" class="size" min="6" max="60" value="18" /></label>
-    <button class="undo">Reset</button>
+    <button class="undo" disabled>Urungkan</button>
+    <button class="reset">Reset ke asli</button>
     <button class="export">Ekspor PNG</button>
+  </div>
+  <div class="nums" hidden>
+    <label>X (px)<input type="number" class="num" data-k="x" min="0" inputmode="numeric" /></label>
+    <label>Y (px)<input type="number" class="num" data-k="y" min="0" inputmode="numeric" /></label>
+    <label>Lebar (px)<input type="number" class="num" data-k="w" min="1" inputmode="numeric" /></label>
+    <label>Tinggi (px)<input type="number" class="num" data-k="h" min="1" inputmode="numeric" /></label>
+    <button class="apply-rect">Terapkan persegi</button>
   </div>
   <canvas class="view" hidden></canvas>
   <p class="hint" hidden>Sapukan kuas pada area yang ingin disensor. Hasil diterapkan saat kuas diangkat.</p>
 </section>
 <style>
   .pix { display: grid; gap: 1rem; }
-  .controls { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-  .controls button { border-radius: 999px; padding: .5rem 1.15rem; font-weight: 500; cursor: pointer; border: 1px solid var(--line); background: var(--bg-surface); }
-  .controls .export { background: var(--btn); color: #fff; border-color: var(--btn); }
-  .controls select { border: 1px solid var(--line); border-radius: 999px; padding: .4rem .8rem; background: var(--bg-surface); }
+  .controls { display: flex; gap: .6rem 1rem; align-items: center; flex-wrap: wrap; }
+  .controls button, .apply-rect { border-radius: 999px; padding: .5rem 1.15rem; min-height: 44px; font-weight: 500; cursor: pointer; border: 1px solid var(--line); background: var(--bg-surface); }
+  .controls button:disabled { opacity: .45; cursor: default; }
+  .controls .export, .apply-rect { background: var(--btn); color: #fff; border-color: var(--btn); min-height: 52px; }
+  .controls select { border: 1px solid var(--line); border-radius: 999px; padding: .4rem .8rem; min-height: 44px; background: var(--bg-surface); }
+  .controls .size { height: 44px; accent-color: var(--btn); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-surface); padding: 2px; }
+  .seg .tool-mode { border: 0; background: transparent; min-height: 44px; padding: .45rem 1.1rem; }
+  .seg .tool-mode.on { background: var(--btn); color: #fff; }
+  .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; max-width: 720px; align-items: end; }
+  .nums label { display: grid; gap: .3rem; font-size: .8rem; color: var(--faint); font-weight: 600; }
+  .nums .num { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: .55rem .7rem; background: var(--bg-surface); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .nums .num:focus { border-color: var(--btn); outline: none; box-shadow: 0 0 0 3px var(--focus-ring, rgba(0,113,227,.25)); }
+  .nums .apply-rect { grid-column: 1 / -1; }
+  @media (min-width: 640px) { .nums { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; } .nums .apply-rect { grid-column: auto; } }
   canvas.view { max-width: 720px; width: 100%; border-radius: 16px; cursor: crosshair; touch-action: none; }
   .hint { color: var(--faint); font-size: .875rem; }
 </style>
 <script>
+  import { clampPxRect, rectFromDrag, type PxRect } from '../../lib/retro18.ts';
   function initPixelate() {
   const root = document.querySelector<HTMLElement>('.pix');
   if (!root || root.dataset.bound) return;
   root.dataset.bound = '1';
   const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
   const controls = root.querySelector<HTMLElement>('.controls')!;
+  const nums = root.querySelector<HTMLElement>('.nums')!;
   const view = root.querySelector<HTMLCanvasElement>('.view')!;
   const hint = root.querySelector<HTMLElement>('.hint')!;
+  const undoBtn = root.querySelector<HTMLButtonElement>('.undo')!;
   const mask = document.createElement('canvas');
   let orig: HTMLCanvasElement | null = null;
+  let pristine: HTMLCanvasElement | null = null;
+  // RETRO-18: tumpukan undo usapan terapan (maks 5 salinan) — tombol
+  // lama berlabel "Reset" sebenarnya tidak me-reset apa pun.
+  let undoStack: HTMLCanvasElement[] = [];
+  let tool: 'brush' | 'rect' = 'brush';
+  let rect: PxRect = { x: 0, y: 0, w: 0, h: 0 };
+  let rectStart: { x: number; y: number } | null = null;
   let drawing = false;
+
+  function snapshot(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = orig!.width; c.height = orig!.height;
+    c.getContext('2d')!.drawImage(orig!, 0, 0);
+    return c;
+  }
+  function syncUndo() { undoBtn.disabled = undoStack.length === 0; }
+  function syncNums() {
+    nums.querySelectorAll<HTMLInputElement>('.num').forEach((el) => {
+      if (document.activeElement !== el) el.value = String(rect[el.dataset.k as keyof PxRect]);
+    });
+  }
+  function drawRectOverlay() {
+    redraw();
+    if (!orig || rect.w <= 0 || rect.h <= 0) return;
+    const v = view.getContext('2d')!;
+    const lw = Math.max(2, orig.width / 240);
+    v.save();
+    v.fillStyle = 'rgba(2,6,23,.45)';
+    v.beginPath();
+    v.rect(0, 0, orig.width, orig.height);
+    v.rect(rect.x, rect.y, rect.w, rect.h);
+    v.fill('evenodd');
+    v.strokeStyle = '#fff';
+    v.lineWidth = lw;
+    v.setLineDash([lw * 4, lw * 3]);
+    v.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    v.restore();
+  }
+  function setTool(t: 'brush' | 'rect') {
+    tool = t;
+    root.querySelectorAll<HTMLButtonElement>('.tool-mode').forEach((b) => {
+      b.classList.toggle('on', b.dataset.tool === t);
+      b.setAttribute('aria-pressed', String(b.dataset.tool === t));
+    });
+    nums.hidden = t !== 'rect' || !orig;
+    hint.textContent = t === 'rect'
+      ? 'Seret pada gambar untuk menggambar persegi, atau ketik X/Y/Lebar/Tinggi lalu Terapkan persegi.'
+      : 'Sapukan kuas pada area yang ingin disensor. Hasil diterapkan saat kuas diangkat.';
+    if (orig) { if (t === 'rect') drawRectOverlay(); else redraw(); }
+  }
+  root.querySelectorAll<HTMLButtonElement>('.tool-mode').forEach((b) =>
+    b.addEventListener('click', () => setTool(b.dataset.tool as 'brush' | 'rect')));
 
   function load(file: File) {
     const url = URL.createObjectURL(file);
@@ -44,8 +121,17 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       mask.width = orig.width; mask.height = orig.height;
       mask.getContext('2d')!.clearRect(0, 0, mask.width, mask.height);
       view.width = orig.width; view.height = orig.height;
+      pristine = snapshot();
+      undoStack = [];
+      syncUndo();
+      rect = clampPxRect(
+        { x: orig.width / 4, y: orig.height / 4, w: orig.width / 2, h: orig.height / 2 },
+        orig.width, orig.height,
+      );
+      syncNums();
       redraw();
       controls.hidden = false; view.hidden = false; hint.hidden = false;
+      setTool(tool);
       URL.revokeObjectURL(url);
     };
     image.src = url;
@@ -61,9 +147,52 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     const r = view.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * view.width, y: ((e.clientY - r.top) / r.height) * view.height };
   }
-  view.addEventListener('pointerdown', (e) => { drawing = true; view.setPointerCapture(e.pointerId); paint(e); });
-  view.addEventListener('pointermove', (e) => drawing && paint(e));
-  view.addEventListener('pointerup', () => { drawing = false; apply(); });
+  view.addEventListener('pointerdown', (e) => {
+    if (!orig) return;
+    try { view.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+    if (tool === 'rect') {
+      rectStart = pos(e);
+      rect = rectFromDrag(rectStart.x, rectStart.y, rectStart.x, rectStart.y, orig.width, orig.height);
+      drawRectOverlay();
+      return;
+    }
+    drawing = true;
+    paint(e);
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (tool === 'rect' && rectStart && orig) {
+      const p = pos(e);
+      rect = rectFromDrag(rectStart.x, rectStart.y, p.x, p.y, orig.width, orig.height);
+      syncNums();
+      drawRectOverlay();
+      return;
+    }
+    if (drawing) paint(e);
+  });
+  view.addEventListener('pointerup', () => {
+    if (tool === 'rect') { rectStart = null; syncNums(); return; }
+    if (drawing) { drawing = false; apply(); }
+  });
+  view.addEventListener('pointercancel', () => { drawing = false; rectStart = null; });
+  nums.querySelectorAll<HTMLInputElement>('.num').forEach((el) => {
+    el.addEventListener('change', () => {
+      if (!orig) return;
+      const next = { ...rect, [el.dataset.k as keyof PxRect]: Number(el.value) };
+      rect = clampPxRect(next, orig.width, orig.height);
+      el.value = String(rect[el.dataset.k as keyof PxRect]);
+      syncNums();
+      drawRectOverlay();
+    });
+  });
+  root.querySelector('.apply-rect')!.addEventListener('click', () => {
+    if (!orig || rect.w <= 0 || rect.h <= 0) return;
+    const m = mask.getContext('2d')!;
+    m.clearRect(0, 0, mask.width, mask.height);
+    m.fillStyle = '#fff';
+    m.fillRect(rect.x, rect.y, rect.w, rect.h);
+    apply();
+    drawRectOverlay();
+  });
   function paint(e: PointerEvent) {
     const size = Number(root.querySelector<HTMLInputElement>('.size')!.value);
     const { x, y } = pos(e);
@@ -79,6 +208,9 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   }
   function apply() {
     if (!orig) return;
+    undoStack.push(snapshot());
+    if (undoStack.length > 5) undoStack.shift();
+    syncUndo();
     const mode = root.querySelector<HTMLSelectElement>('.mode')!.value;
     const block = Number(root.querySelector<HTMLInputElement>('.size')!.value);
     const w = orig.width, h = orig.height;
@@ -110,10 +242,21 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     orig.getContext('2d')!.drawImage(view, 0, 0);
     mask.getContext('2d')!.clearRect(0, 0, w, h);
   }
-  root.querySelector('.undo')!.addEventListener('click', () => {
-    // Reset memuat ulang dari tampilan saat ini tidak mungkin tanpa sumber; cukup bersihkan mask & gambar ulang dasar terakhir.
+  undoBtn.addEventListener('click', () => {
+    const prev = undoStack.pop();
+    if (!prev || !orig) return;
+    orig.getContext('2d')!.drawImage(prev, 0, 0);
     mask.getContext('2d')!.clearRect(0, 0, mask.width, mask.height);
-    redraw();
+    syncUndo();
+    if (tool === 'rect') drawRectOverlay(); else redraw();
+  });
+  root.querySelector('.reset')!.addEventListener('click', () => {
+    if (!pristine || !orig) return;
+    orig.getContext('2d')!.drawImage(pristine, 0, 0);
+    undoStack = [];
+    mask.getContext('2d')!.clearRect(0, 0, mask.width, mask.height);
+    syncUndo();
+    if (tool === 'rect') drawRectOverlay(); else redraw();
   });
   root.querySelector('.export')!.addEventListener('click', () => {
     view.toBlob((b) => {

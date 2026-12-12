@@ -480,3 +480,83 @@ RETRO-1; keputusan R-20..R-24 adalah keputusan kerja yang
 dapat dialihkan Aris saat review perencanaan ini, bukan
 blocker — sprint yang mengimplementasikannya menyebut
 keputusan itu di commit-nya.
+
+## Adendum penutup RETRO-19 (2026-12-12) — pass tuntas lokal
+
+**Status: retrofit pass TUNTAS secara lokal.** RETRO-1..19
+seluruhnya ter-commit lokal; M1–M3 live di arc.ai.id; M4
+(RETRO-16..19) menunggu kartu approval Aris untuk push+deploy
+(R-26) — belum ada bagian M4 yang di-push/di-deploy.
+
+Hasil akhir terukur (detail per sprint di adendum
+`tasks/todo-retro.md`): 80 dari 80 tool terencana benar-benar
+di-retrofit (68 B + 12 C: gambar 24, PDF 14, developer 12,
+kripto 9, teks 6, arsip/file/CSV/scanner 9, AppSec 6), plus
+Gelombang 0, sprint desain GenericImageTool, dan 5
+pengecualian kelas A RETRO-18. Aritmetika situs tak pernah
+berubah di sprint mana pun: 179 tool / 13 kategori / sitemap
+193 loc / build 194 halaman, diasertikan dari dist tiap
+sprint dan sekali lagi di integrasi akhir. Regresi akhir 82
+berkas/1.425 tes 0 gagal; sensus 582 pemeriksaan 0 meluber;
+audit sentuh lintas 80 tool 0 pelanggaran dalam cakupan
+sesudah perbaikan kelas bersama terakhir (`.field-select`
+44px, `.dsg-chip` min-width 44px). Kelas C tersisa hanya
+monumen `sha256-hash` (R-21, diff kosong sejak perencanaan);
+40 dari 45 tool kelas A sengaja tak di-retrofit; 8 grup
+duplikat gradien tetap apa adanya (R-25).
+
+Temuan akhir yang dicatat, bukan disembunyikan: (1) strip
+linimasa cron-parser — tombol hari 36,9×184px, pengecualian
+inheren kelas sel hex/CSV (7 kolom ×44px tak muat pada
+390px); (2) chrome situs di luar cakupan pass — tombol pin
+kartu tool 30×30px dan ikon sidebar 36×36px di semua halaman,
+kandidat micro-sprint chrome tersendiri bila Aris mau.
+
+### Kejujuran + batasan headless (seluruh pass)
+
+Semua verifikasi browser pass ini berjalan di Chromium
+headless shell lewat CDP (emulasi 360/390/768px, Pointer
+Events sintetis, kamera palsu, berkas uji buatan). Yang
+**tidak pernah terverifikasi** di sepanjang pass dan tidak
+boleh diklaim sudah:
+
+- **Perangkat & jari asli**: sentuhan, seret, ketuk-tukar,
+  handle crop/pixelate, dan gestur lain dibuktikan dengan
+  Pointer Events sintetis CDP, bukan jari di ponsel nyata;
+  tidak ada uji perangkat fisik, layar sentuh nyata, atau
+  perilaku gulir/zoom sentuh asli.
+- **Kamera asli & izin nyata**: qr-barcode-scanner hanya
+  diuji dengan kamera palsu headless — prompt izin kamera
+  nyata, senter fisik, ganti kamera fisik, getar
+  (vibrate), dan pemindaian kode nyata di dunia nyata belum
+  terverifikasi; kapabilitas track di headless absen dan UI
+  menyatakannya.
+- **Safari/Firefox**: tidak ada satu pun sprint yang diuji
+  di Safari (termasuk iOS) atau Firefox — perilaku
+  EyeDropper, WebCodecs, clipboard, unduhan, dan rendering
+  di kedua mesin itu di luar bukti pass ini.
+- **Clipboard & unduhan nyata**: salin-ke-clipboard dan
+  unduhan berkas dibuktikan sebatas payload/blob dan
+  tautan unduh di headless (sebagian dibaca kembali dari
+  clipboard headless); pengalaman salin/unduh di browser
+  asli pengguna — termasuk prompt izin clipboard — belum
+  terverifikasi.
+- **Prompt izin & notifikasi nyata**: izin kamera,
+  notifikasi JobDock (tampil + klik), dan prompt browser
+  lain tidak teruji di browser asli; headless shell tak
+  punya subsistem notifikasi.
+- **Berkas & beban dunia nyata**: fixture uji buatan
+  (gambar/PDF/arsip/HAR/SBOM sintetis) membuktikan jalur,
+  bukan keberagaman berkas pengguna; kinerja di perangkat
+  lambat, throttling termal, dan batas memori ponsel kelas
+  bawah tidak terukur.
+- **Pratinjau ≠ ekspor**: pratinjau hidup gambar/PDF adalah
+  salinan diperkecil/overlay yang dinyatakan UI; komposisi
+  terbukti sama, piksel persis hanya pada ekspor — dan itu
+  pun dibuktikan pada fixture, bukan semua masukan.
+
+Batasan-batasan ini adalah utang verifikasi yang diketahui,
+bukan cacat tersembunyi: menutupnya butuh sesi uji manual
+Aris di browser/perangkat asli (kamera scanner, Safari/
+Firefox, salin/unduh, notifikasi) — di luar yang bisa
+dibuktikan headless dari VM ini.

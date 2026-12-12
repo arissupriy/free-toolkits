@@ -10,7 +10,13 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   </div>
   <div class="stage" hidden>
     <img alt="Gambar untuk di-crop" />
-    <div class="box"><i class="handle"></i></div>
+    <div class="box" tabindex="0" role="slider" aria-label="Area crop. Seret untuk memindah, seret sudut kanan bawah untuk mengubah ukuran, tombol panah memindah, Shift+panah mengubah ukuran, atau ketik angka X Y lebar tinggi di bawah."><i class="handle"></i></div>
+  </div>
+  <div class="nums" hidden>
+    <label>X (px)<input type="number" class="num" data-k="x" min="0" inputmode="numeric" /></label>
+    <label>Y (px)<input type="number" class="num" data-k="y" min="0" inputmode="numeric" /></label>
+    <label>Lebar (px)<input type="number" class="num" data-k="w" min="1" inputmode="numeric" /></label>
+    <label>Tinggi (px)<input type="number" class="num" data-k="h" min="1" inputmode="numeric" /></label>
   </div>
   <div class="row" hidden>
     <label>Format <select class="fmt"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></label>
@@ -21,17 +27,27 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
 <style>
   .cropper { display: grid; gap: 1rem; }
   .presets { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
-  .presets button, .export { border: 1px solid var(--line); background: var(--bg-surface); border-radius: 999px; padding: .45rem 1rem; cursor: pointer; font-weight: 500; }
+  .presets button, .export { border: 1px solid var(--line); background: var(--bg-surface); border-radius: 999px; padding: .45rem 1rem; min-height: 44px; cursor: pointer; font-weight: 500; }
+  .export { min-height: 52px; padding: .6rem 1.4rem; }
+  .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; max-width: 720px; }
+  .nums label { display: grid; gap: .3rem; font-size: .8rem; color: var(--faint); font-weight: 600; }
+  .nums .num { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: .55rem .7rem; background: var(--bg-surface); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .nums .num:focus { border-color: var(--btn); outline: none; box-shadow: 0 0 0 3px var(--focus-ring, rgba(0,113,227,.25)); }
   .presets button.on { background: var(--btn); color: #fff; border-color: var(--btn); }
   .export { background: var(--btn); color: #fff; border-color: var(--btn); }
   .stage { position: relative; max-width: 720px; user-select: none; touch-action: none; }
   .stage img { display: block; width: 100%; border-radius: 16px; }
   .box { position: absolute; border: 2px solid var(--btn); box-shadow: 0 0 0 9999px rgba(2,6,23,.45); cursor: move; }
-  .box .handle { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; background: var(--btn); border: 2px solid #fff; border-radius: 50%; cursor: nwse-resize; }
+  .box:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .box.anim { transition: left .18s ease-out, top .18s ease-out, width .18s ease-out, height .18s ease-out; }
+  /* Area sentuh handle 44px, visual tetap titik ramping 18px. */
+  .box .handle { position: absolute; right: -22px; bottom: -22px; width: 44px; height: 44px; cursor: nwse-resize; touch-action: none; }
+  .box .handle::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); background: var(--btn); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(2,6,23,.35); }
   .row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-  .row select { border: 1px solid var(--line); border-radius: 999px; padding: .4rem .8rem; background: var(--bg-surface); }
+  .row select { border: 1px solid var(--line); border-radius: 999px; padding: .4rem .8rem; min-height: 44px; background: var(--bg-surface); }
 </style>
 <script>
+  import { clampPxRect } from '../../lib/retro18.ts';
   function initCropper() {
   const root = document.querySelector<HTMLElement>('.cropper');
   if (!root || root.dataset.bound) return;
@@ -42,6 +58,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   const img = stage.querySelector<HTMLImageElement>('img')!;
   const box = stage.querySelector<HTMLElement>('.box')!;
   const row = root.querySelector<HTMLElement>('.row')!;
+  const nums = root.querySelector<HTMLElement>('.nums')!;
   const info = root.querySelector<HTMLElement>('.info')!;
   let ratio = 0; // 0 = bebas
   let nat = { w: 0, h: 0 };
@@ -53,7 +70,44 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     box.style.left = crop.x * W + 'px'; box.style.top = crop.y * H + 'px';
     box.style.width = crop.w * W + 'px'; box.style.height = crop.h * H + 'px';
     info.textContent = `Hasil: ${Math.round(crop.w * nat.w)} x ${Math.round(crop.h * nat.h)} px`;
+    // Field numerik mengikuti seretan (kecuali yang sedang diketik).
+    const px = { x: Math.round(crop.x * nat.w), y: Math.round(crop.y * nat.h), w: Math.round(crop.w * nat.w), h: Math.round(crop.h * nat.h) };
+    nums.querySelectorAll<HTMLInputElement>('.num').forEach((el) => {
+      if (document.activeElement !== el) el.value = String(px[el.dataset.k as keyof typeof px]);
+    });
   }
+  // Alternatif non-seret penuh: ketik X/Y/W/H piksel asli.
+  nums.querySelectorAll<HTMLInputElement>('.num').forEach((el) => {
+    el.addEventListener('change', () => {
+      if (!nat.w) return;
+      const cur = { x: crop.x * nat.w, y: crop.y * nat.h, w: crop.w * nat.w, h: crop.h * nat.h };
+      const k = el.dataset.k as keyof typeof cur;
+      cur[k] = Number(el.value);
+      // Mengedit Tinggi pada preset rasio: turunkan Lebar dari Tinggi.
+      if (ratio > 0 && k === 'h') cur.w = cur.h * ratio;
+      const r = clampPxRect(cur, nat.w, nat.h, ratio);
+      crop.x = r.x / nat.w; crop.y = r.y / nat.h; crop.w = r.w / nat.w; crop.h = r.h / nat.h;
+      box.classList.add('anim');
+      render();
+      el.value = String(r[k]);
+      setTimeout(() => box.classList.remove('anim'), 220);
+    });
+  });
+  box.addEventListener('keydown', (e) => {
+    if (!nat.w || !e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    const step = 1 / nat.w, stepY = 1 / nat.h;
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -stepY], ArrowDown: [0, stepY] }[e.key]!;
+    if (e.shiftKey) {
+      crop.w = Math.min(Math.max(0.01, crop.w + d[0]), 1 - crop.x);
+      crop.h = ratio > 0 ? (crop.w * (nat.w / nat.h)) / ratio : Math.min(Math.max(0.01, crop.h + d[1]), 1 - crop.y);
+      if (crop.y + crop.h > 1) crop.h = 1 - crop.y;
+    } else {
+      crop.x = Math.min(Math.max(0, crop.x + d[0]), 1 - crop.w);
+      crop.y = Math.min(Math.max(0, crop.y + d[1]), 1 - crop.h);
+    }
+    render();
+  });
   function setRatio(r: number) {
     ratio = r;
     if (r > 0 && nat.w) {
@@ -72,7 +126,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   }));
   function load(file: File) {
     const url = URL.createObjectURL(file);
-    img.onload = () => { nat = { w: img.naturalWidth, h: img.naturalHeight }; presets.hidden = false; stage.hidden = false; row.hidden = false; crop.x = .1; crop.y = .1; crop.w = .8; crop.h = .8; render(); };
+    img.onload = () => { nat = { w: img.naturalWidth, h: img.naturalHeight }; presets.hidden = false; stage.hidden = false; nums.hidden = false; row.hidden = false; crop.x = .1; crop.y = .1; crop.w = .8; crop.h = .8; render(); };
     img.src = url;
   }
   input.addEventListener('change', () => input.files?.[0] && load(input.files[0]));
@@ -82,7 +136,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   box.addEventListener('pointerdown', (e) => {
     const target = e.target as HTMLElement;
     drag = { mode: target.classList.contains('handle') ? 'resize' : 'move', sx: e.clientX, sy: e.clientY, start: { ...crop } };
-    box.setPointerCapture(e.pointerId);
+    try { box.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
   });
   box.addEventListener('pointermove', (e) => {
     if (!drag) return;

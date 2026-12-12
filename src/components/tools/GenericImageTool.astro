@@ -9,6 +9,7 @@ import ProgressCancel from '../files/ProgressCancel.astro';
 import ResultSummary from '../files/ResultSummary.astro';
 import BeforeAfterSlider from '../ui/BeforeAfterSlider.astro';
 import ThumbSlider from '../design/ThumbSlider.astro';
+import BottomSheet from '../design/BottomSheet.astro';
 import { WATERMARK_POSITIONS } from '../../lib/image-pipeline/preview';
 interface Props { config: Record<string, any>; slug?: string; title?: string }
 const { config, slug = '', title = '' } = Astro.props;
@@ -23,6 +24,9 @@ const isAutoRun = AUTO_RUN.has(slug);
 const sliderOverride = (f: any) =>
   slug === 'batch-watermark' && f.name === 'opacity' ? { min: 0, max: 1, step: 0.05, unit: '' }
   : slug === 'batch-watermark' && f.name === 'size' ? { min: 1, max: 20, step: 0.5, unit: '%' }
+  // RETRO-17: padding sprite ThumbSlider mengalir hidup (rentang = jepit
+  // clampSpritePadding 0..64), chip preset 0/4/8/16 tetap di bawahnya.
+  : slug === 'sprite-sheet-generator' && f.name === 'padding' ? { min: 0, max: 64, step: 1, unit: 'px' }
   : null;
 // Sprint desain 2026-12-11: konsep presentasi per tool. Mekanisme bersama
 // tetap sama; panggung kosong, label pilihan, dan panel ekstra berbeda
@@ -108,7 +112,7 @@ const FILTER_PRESETS = [
           <div class="tool-panel reorder-panel" hidden>
             <div class="panel-head">
               <h3>{slug === 'image-collage' ? 'Urutan kolase' : 'Urutan sprite'}</h3>
-              <span class="panel-hint">Seret atau pakai panah</span>
+              <span class="panel-hint">Seret, ketuk-tukar, atau pakai panah</span>
             </div>
             <ol class="reorder-list"></ol>
           </div>
@@ -146,6 +150,13 @@ const FILTER_PRESETS = [
               if (ov) return (
                 <div class="field-block">
                   <ThumbSlider label={f.label} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
+                  {NUMBER_PRESETS[`${slug}:${f.name}`] && (
+                    <div class="preset-row" role="group" aria-label={`Preset ${f.label}`}>
+                      {NUMBER_PRESETS[`${slug}:${f.name}`].map((v) => (
+                        <button type="button" class="dsg-chip" data-number-preset={f.name} data-number-value={v} aria-pressed={String(Number(f.def) === v)}>{v} px</button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
               if (slug === 'dpi-setter' && f.name === 'dpi') return (
@@ -263,6 +274,11 @@ const FILTER_PRESETS = [
             )}
           </div>
         )}
+        {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
+          <BottomSheet title={slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite'}>
+            <div class="arrange-sheet-body"></div>
+          </BottomSheet>
+        )}
       </div>
       <div class="actionbar">
         <div class="actions">
@@ -270,6 +286,12 @@ const FILTER_PRESETS = [
             <button type="button" class="run">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
               <span>Proses</span>
+            </button>
+          )}
+          {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
+            <button type="button" class:list={['arrange-atur', slug === 'image-collage' && 'collage-atur']}>
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
+              <span>{slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite'}</span>
             </button>
           )}
           <button type="button" class="zipall" hidden>
@@ -513,6 +535,11 @@ const FILTER_PRESETS = [
   :global(.imgtool .batch-dims) { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
   :global(.imgtool .batch-dims li) { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line); padding: .35rem 0; font-size: .88rem; min-width: 0; }
   :global(.imgtool .batch-dims span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* RETRO-17 daftar frame: koordinat atlas satu baris rapi di mobile,
+     nama berkas yang memendek (bukan angka yang membungkus). */
+  :global(.imgtool .frame-dims li) { gap: .6rem; }
+  :global(.imgtool .frame-dims span) { min-width: 0; }
+  :global(.imgtool .frame-dims strong) { white-space: nowrap; font-variant-numeric: tabular-nums; }
   :global(.imgtool .size-gallery) { display: flex; align-items: end; gap: .65rem; overflow-x: auto; padding: .25rem .1rem .5rem; scrollbar-width: thin; }
   :global(.imgtool .size-tile) { flex: 0 0 auto; display: grid; justify-items: center; gap: .4rem; border: 1px solid var(--line); background: var(--bg-surface); border-radius: 14px; padding: .55rem; min-width: 72px; color: var(--ink); font: inherit; }
   :global(.imgtool button.size-tile) { cursor: pointer; min-height: 88px; }
@@ -638,6 +665,35 @@ const FILTER_PRESETS = [
   :global(.imgtool .r7-anatomy .a-orig) { background: var(--btn); }
   :global(.imgtool .r7-anatomy .a-over) { background: repeating-linear-gradient(45deg, var(--faint) 0 6px, transparent 6px 12px); }
   :global(.imgtool .r7-legend) { display: flex; flex-wrap: wrap; gap: 1rem; font-size: 12.5px; color: var(--ink-2); }
+
+  /* RETRO-16 kolase + RETRO-17 sprite: meja susun/atlas — slot/frame
+     bernomor di komposisi, ketuk-tukar, BottomSheet mobile (desktop
+     statis) agar pratinjau tetap terlihat saat mengatur. */
+  .arrange-atur { display: none; }
+  .imgtool:is([data-slug='image-collage'], [data-slug='sprite-sheet-generator']) :global(.dsg-sheet-wrap) { margin-top: 0; }
+  .imgtool:is([data-slug='image-collage'], [data-slug='sprite-sheet-generator']) :global(.dsg-sheet-body) { font-size: inherit; line-height: inherit; color: inherit; display: grid; gap: 1rem; }
+  .imgtool:is([data-slug='image-collage'], [data-slug='sprite-sheet-generator']) :global(.dsg-sheet .fields),
+  .imgtool:is([data-slug='image-collage'], [data-slug='sprite-sheet-generator']) :global(.dsg-sheet .reorder-panel) { border: 0; padding: 0; background: transparent; border-radius: 0; }
+  .imgtool:is([data-slug='image-collage'], [data-slug='sprite-sheet-generator']) :global(.dsg-sheet .fields-title) { display: none; }
+  @media (max-width: 860px) {
+    .actions .arrange-atur { display: inline-flex; min-height: 52px; flex: 0 1 auto; background: var(--bg-elevated); color: var(--ink); border-color: var(--line); font-weight: 700; }
+    .imgtool:is([data-slug='image-collage'], [data-slug='sprite-sheet-generator']) :global(.dsg-sheet-toggle) { min-height: 52px; font-weight: 700; }
+  }
+  :global(.imgtool .reorder-item) { grid-template-columns: 44px minmax(0,1fr) 44px 44px; }
+  :global(.imgtool .reorder-main) { display: flex; align-items: center; gap: .55rem; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; padding: .15rem; border-radius: 11px; }
+  :global(.imgtool .reorder-item.swap-selected) { border-color: var(--btn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn) 30%, transparent); animation: swap-pulse 1.1s ease-in-out infinite; }
+  :global(.imgtool .reorder-item.drop-target) { border-color: var(--btn); box-shadow: inset 0 3px 0 var(--btn); }
+  @keyframes swap-pulse { 0%,100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn) 30%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--btn) 14%, transparent); } }
+  :global(.imgtool .overlay-slot) { position: absolute; border: 1.5px solid rgb(255 255 255 / .85); box-shadow: inset 0 0 0 1px rgb(15 23 42 / .22); box-sizing: border-box; animation: slot-in .35s cubic-bezier(.22,1,.36,1) both; }
+  :global(.imgtool .overlay-slot b) { position: absolute; top: .35rem; left: .35rem; min-width: 28px; height: 28px; padding: 0 .35rem; border-radius: 999px; display: grid; place-items: center; background: rgb(10 14 24 / .76); color: #fff; font-size: 12px; }
+  /* RETRO-17 frame atlas: garis potong putus-putus + chip koordinat x di
+     kaki frame (koordinat atlas.json yang sama, bukan hiasan). */
+  :global(.imgtool .overlay-frame) { border-style: dashed; border-color: rgb(255 255 255 / .92); overflow: hidden; }
+  :global(.imgtool .overlay-frame-x) { position: absolute; bottom: .35rem; left: .35rem; padding: .12rem .45rem; border-radius: 999px; background: rgb(10 14 24 / .76); color: #fff; font-size: 11px; font-weight: 650; white-space: nowrap; }
+  @keyframes slot-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.imgtool .overlay-slot), :global(.imgtool .reorder-item.swap-selected) { animation: none; }
+  }
 </style>
 
 <script>
@@ -648,6 +704,9 @@ const FILTER_PRESETS = [
   import { groupExifFields, gpsPoint, gpsFromBytes, exifLabel, formatExifValue, printSizeCm, base64Stats, stripDiff } from '../../lib/image-pipeline/retro7';
   import { targetDimsFor, wrapAngle, rotatedDims } from '../../lib/image-pipeline/retro14';
   import { clampGridCount, splitGeometry, clampCell, sliceGeometry, bmpDirectionFor, formatLabel } from '../../lib/image-pipeline/retro15';
+  import { clampCollageGap, clampCollageTarget, collageLayoutOf, collageGeometry } from '../../lib/image-pipeline/retro16';
+  import { clampSpritePadding, spriteGeometry, spriteCss } from '../../lib/image-pipeline/retro17';
+  import { attachDrag } from '../design/drag';
 
   // RETRO-7: auto-run tanpa tombol Proses (inspector + stripper + base64).
   // RETRO-15: + ICO/BMP; KEEP_PREVIEW = panggung (galeri/tangga/badge)
@@ -745,6 +804,7 @@ const FILTER_PRESETS = [
     let b64Dims: { w: number; h: number } | null = null;
     let icoEntries: Array<{ size: number; bytes: number; png: boolean; url?: string }> = [];
     let reorderUrls: string[] = [];
+    let swapSelectedId: number | null = null; // RETRO-16 ketuk-tukar
 
     function updateStageEmpty() {
       stageEmpty.hidden = !previewEl.hidden || outputsEl.children.length > 0 || !restoredChip.hidden || !baPlaceholder.hidden;
@@ -766,6 +826,39 @@ const FILTER_PRESETS = [
         const label = input.closest('.color-well')?.querySelector('[data-color-value]');
         if (label) label.textContent = input.value.toUpperCase();
       });
+    }
+    // RETRO-16/17: kontrol kolase/sprite (urutan + pengaturan) tinggal di
+    // BottomSheet — statis di desktop, sheet meluncur di mobile agar
+    // komposisi/sheet pratinjau tetap terlihat saat mengatur dari jempol.
+    // Node dipindah, bukan disalin: listener field/chip ikut utuh.
+    if (slug === 'image-collage' || slug === 'sprite-sheet-generator') {
+      const sheetBody = root.querySelector<HTMLElement>('.arrange-sheet-body');
+      const fieldsNode = root.querySelector<HTMLElement>('.fields');
+      if (sheetBody) {
+        if (reorderPanel) sheetBody.append(reorderPanel);
+        if (fieldsNode) sheetBody.append(fieldsNode);
+      }
+      root.querySelector<HTMLButtonElement>('.arrange-atur')?.addEventListener('click', () => {
+        root.querySelector<HTMLButtonElement>('[data-sheet-toggle]')?.click();
+      });
+    }
+    // RETRO-16: hanya field target yang dipakai layout terpilih yang tampil
+    // (horizontal=tinggi, vertikal=lebar, grid=sel); nilai field tersembunyi
+    // dipertahankan agar bolak-balik layout tidak mengosongkan isian.
+    function syncCollageFields() {
+      if (slug !== 'image-collage') return;
+      const layout = collageLayoutOf(readOptions().layout);
+      const show = layout === 'horizontal' ? 'height' : 'width';
+      for (const name of ['width', 'height']) {
+        const block = root.querySelector<HTMLInputElement>(`.fields [name="${name}"]`)?.closest<HTMLElement>('.field-block');
+        if (block) block.hidden = name !== show;
+      }
+      const widthLabel = root.querySelector<HTMLInputElement>('.fields [name="width"]')
+        ?.closest('.field-block')?.querySelector('.field-block-label');
+      if (widthLabel) widthLabel.textContent = layout === 'grid' ? 'Ukuran sel persegi (px)' : 'Lebar target (px)';
+      const heightLabel = root.querySelector<HTMLInputElement>('.fields [name="height"]')
+        ?.closest('.field-block')?.querySelector('.field-block-label');
+      if (heightLabel) heightLabel.textContent = 'Tinggi target (px)';
     }
     function insightCard(title: string): HTMLElement {
       const card = el('section', 'insight-card');
@@ -817,7 +910,7 @@ const FILTER_PRESETS = [
       }));
       fileDims = new Map(entries.filter(Boolean) as Array<readonly [string, { w: number; h: number }]>);
       sourceDims = list[0] ? fileDims.get(list[0].name + ':' + list[0].size) ?? null : null;
-      if (['bulk-image-resizer', 'bmp-converter', 'image-splitter', 'sprite-slicer', 'png-to-ico'].includes(slug)) renderToolInsight();
+      if (['bulk-image-resizer', 'bmp-converter', 'image-splitter', 'sprite-slicer', 'png-to-ico', 'image-collage', 'sprite-sheet-generator'].includes(slug)) renderToolInsight();
       updateOverlay();
     }
     function targetDims(opts: Record<string, unknown>): { w: number; h: number } | null {
@@ -896,6 +989,51 @@ const FILTER_PRESETS = [
       } else if (slug === 'sprite-slicer' && sourceDims) {
         const g = sliceGeometry(sourceDims.w, sourceDims.h, Number(opts.cellWidth) || 64, Number(opts.cellHeight) || 64);
         gridOverlay(g.cols, g.rows, g.coveredW / sourceDims.w, g.coveredH / sourceDims.h, g.remX / sourceDims.w, g.remY / sourceDims.h);
+      } else if (slug === 'image-collage') {
+        // Slot bernomor persis geometri ekspor (model retro16); hanya di atas
+        // pratinjau siap — thumbnail berkas pertama saat memuat bukan komposisi.
+        if (previewEl.dataset.state !== 'ready') return;
+        const sizes = files.map((f) => fileDims.get(f.name + ':' + f.size));
+        if (sizes.some((d) => !d)) return;
+        const geo = collageGeometry(sizes as Array<{ w: number; h: number }>,
+          collageLayoutOf(opts.layout), Number(opts.gap), Number(opts.width), Number(opts.height));
+        if (!geo.width || !geo.height) return;
+        geo.slots.forEach((slot, i) => {
+          const cell = el('span', 'overlay-slot');
+          cell.style.left = `${(slot.x / geo.width) * 100}%`;
+          cell.style.top = `${(slot.y / geo.height) * 100}%`;
+          cell.style.width = `${(slot.w / geo.width) * 100}%`;
+          cell.style.height = `${(slot.h / geo.height) * 100}%`;
+          cell.style.animationDelay = `${i * 45}ms`;
+          cell.append(el('b', '', String(i + 1)));
+          overlayEl.append(cell);
+        });
+        overlayEl.hidden = false;
+      } else if (slug === 'sprite-sheet-generator') {
+        // RETRO-17: outline frame bernomor + chip x persis geometri ekspor
+        // (model retro17); hanya di atas sheet pratinjau siap — thumbnail
+        // berkas pertama saat memuat bukan sheet. Pratinjau sprite memakai
+        // satu faktor skala bersama sehingga fraksi frame = fraksi ekspor.
+        if (previewEl.dataset.state !== 'ready') return;
+        const sizes = files.map((f) => fileDims.get(f.name + ':' + f.size));
+        if (sizes.some((d) => !d)) return;
+        const geo = spriteGeometry(sizes as Array<{ w: number; h: number }>, Number(opts.padding));
+        if (!geo.width || !geo.height) return;
+        geo.frames.forEach((frame, i) => {
+          const cell = el('span', 'overlay-slot overlay-frame');
+          cell.style.left = `${(frame.x / geo.width) * 100}%`;
+          cell.style.top = `${(frame.y / geo.height) * 100}%`;
+          cell.style.width = `${(frame.w / geo.width) * 100}%`;
+          cell.style.height = `${(frame.h / geo.height) * 100}%`;
+          cell.style.animationDelay = `${i * 45}ms`;
+          cell.append(el('b', '', String(i + 1)));
+          // Chip koordinat hanya bila frame cukup lebar untuk membacanya.
+          if (frame.w / geo.width > 0.14) {
+            cell.append(el('span', 'overlay-frame-x', `x ${frame.x.toLocaleString('id-ID')}`));
+          }
+          overlayEl.append(cell);
+        });
+        overlayEl.hidden = false;
       } else if (slug === 'bulk-image-resizer') {
         const target = targetDims(opts);
         if (!target || !sourceDims) return;
@@ -910,6 +1048,11 @@ const FILTER_PRESETS = [
       }
     }
 
+    // RETRO-16: overlay slot kolase menempel pada rect gambar pratinjau;
+    // rect itu baru benar sesudah gambar komposisi selesai dimuat (sebelumnya
+    // masih rect thumbnail berkas pertama yang rasionya beda jauh).
+    previewImg.addEventListener('load', () => updateOverlay());
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => updateOverlay()).observe(previewImg);
     // BA slider: ikat sekali; setupBA hanya mengganti sumber + caption.
     if (ba) {
       const slider = ba.querySelector<HTMLInputElement>('input[type=range]')!;
@@ -951,6 +1094,14 @@ const FILTER_PRESETS = [
       if (slug === 'sprite-slicer') {
         opts.cellWidth = clampCell(Number(opts.cellWidth) || 64);
         opts.cellHeight = clampCell(Number(opts.cellHeight) || 64);
+      }
+      if (slug === 'image-collage') {
+        opts.gap = clampCollageGap(Number(opts.gap));
+        opts.width = clampCollageTarget(Number(opts.width));
+        opts.height = clampCollageTarget(Number(opts.height));
+      }
+      if (slug === 'sprite-sheet-generator') {
+        opts.padding = clampSpritePadding(Number(opts.padding));
       }
       return opts;
     }
@@ -1062,6 +1213,7 @@ const FILTER_PRESETS = [
     const scheduler = new PreviewScheduler(250, runPreview);
     function schedulePreview() {
       if (!files.length || running) return;
+      if (slug === 'image-collage' || slug === 'sprite-sheet-generator') { overlayEl.replaceChildren(); overlayEl.hidden = true; }
       previewEl.dataset.state = 'loading';
       scheduler.schedule();
     }
@@ -1088,7 +1240,40 @@ const FILTER_PRESETS = [
         let previewOpts: Record<string, unknown>;
         let factor = 1;
         previewCanvas = null;
-        if (config.mode === 'all') {
+        if (config.mode === 'all' && slug === 'sprite-sheet-generator') {
+          // RETRO-17: semua sprite diperkecil dengan SATU faktor bersama
+          // (sheet terpanjang ±1280px) + padding ikut diskala, sehingga
+          // komposisi pratinjau sebanding persis dengan ekspor. Jalur lama
+          // memperkecil tiap berkas sendiri-sendiri: sprite besar menyusut
+          // lebih banyak daripada sprite kecil dan sheet pratinjau tidak
+          // lagi menyerupai atlas hasil.
+          const bmps: ImageBitmap[] = [];
+          for (const f of files) {
+            const bmp = await createImageBitmap(f).catch(() => null);
+            if (!bmp) { bmps.forEach((b) => b.close()); throw new Error('berkas bukan gambar yang dapat didekode'); }
+            if ((bmp.width * bmp.height) / 1e6 > 100) {
+              bmps.forEach((b) => b.close()); bmp.close();
+              previewNote.textContent = `${f.name} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.`;
+              readoutEl.textContent = ''; return;
+            }
+            bmps.push(bmp);
+          }
+          const geo = spriteGeometry(bmps.map((b) => ({ w: b.width, h: b.height })), Number(opts.padding));
+          factor = Math.min(1, 1280 / Math.max(geo.width, geo.height, 1));
+          const parts: Uint8Array[] = [];
+          for (const bmp of bmps) {
+            const canvas = new OffscreenCanvas(
+              Math.max(1, Math.round(bmp.width * factor)),
+              Math.max(1, Math.round(bmp.height * factor)),
+            );
+            canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            bmp.close();
+            if (!parts.length) previewCanvas = canvas;
+            parts.push(new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()));
+          }
+          payloads = parts;
+          previewOpts = { ...opts, padding: Math.round(clampSpritePadding(Number(opts.padding)) * factor) };
+        } else if (config.mode === 'all') {
           const parts: Uint8Array[] = [];
           for (const f of files) {
             const d = await downscaled(f);
@@ -1369,21 +1554,69 @@ const FILTER_PRESETS = [
         }
         cards.push(card);
       } else if (slug === 'sprite-sheet-generator') {
+        // RETRO-17 meja atlas: readout dari model retro17 (dimensi ekspor
+        // persis, bukan meta pratinjau diperkecil) + daftar frame dengan
+        // koordinat atlas.json yang sama seperti outline di sheet.
+        const sizes = files.map((f) => fileDims.get(f.name + ':' + f.size));
+        const geo = sizes.every(Boolean)
+          ? spriteGeometry(sizes as Array<{ w: number; h: number }>, Number(opts.padding))
+          : null;
         const card = insightCard('Atlas sprite');
         card.append(chipRow([
           `${files.length} sprite`, `Padding ${opts.padding} px`,
-          ...(out?.meta?.width ? [`Sheet ${out.meta.width} × ${out.meta.height} px`] : []),
-          'atlas.json berisi peta posisi',
+          ...(geo ? [`Hasil ekspor ${geo.width.toLocaleString('id-ID')} × ${geo.height.toLocaleString('id-ID')} px`] : ['Menghitung dimensi ekspor…']),
+          String(opts.format).replace('image/', '').toUpperCase(),
         ]));
-        card.append(el('p', 'insight-note', 'Urutkan sprite di panel kiri; sheet dan peta posisi diperbarui mengikuti urutan itu.'));
+        if (geo) {
+          const list = el('ul', 'batch-dims frame-dims');
+          files.forEach((f, i) => {
+            const fr = geo.frames[i];
+            const li = el('li', '');
+            li.append(el('span', '', `${i + 1}. ${f.name}`),
+              el('strong', '', `x ${fr.x.toLocaleString('id-ID')} · y ${fr.y} · ${fr.w.toLocaleString('id-ID')} × ${fr.h.toLocaleString('id-ID')}`));
+            list.append(li);
+          });
+          card.append(list);
+        }
+        card.append(el('p', 'insight-note', files.length < 2
+          ? 'Baru satu sprite — tambah minimal 2 sprite agar menjadi sheet. Nomor frame di pratinjau sama dengan nomor urutan dan nama sprite-N di atlas.'
+          : `Sprite berjajar rata atas; tinggi sheet mengikuti sprite tertinggi, ruang di bawah sprite yang lebih pendek ${opts.format === 'image/jpeg' ? 'terisi hitam (JPEG tidak punya transparansi)' : 'tetap transparan'}. Nomor frame + chip x di pratinjau adalah koordinat atlas.json — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.`));
+        if (geo && (geo.width > 16384 || geo.height > 16384)) {
+          card.append(el('p', 'insight-note', 'Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Kurangi sprite atau perkecil sumbernya.'));
+        }
         cards.push(card);
       } else if (slug === 'image-collage') {
+        syncCollageFields();
+        const layout = collageLayoutOf(opts.layout);
+        const layoutLabel = layout === 'horizontal' ? 'Horizontal' : layout === 'vertical' ? 'Vertikal' : 'Grid';
+        const sizes = files.map((f) => fileDims.get(f.name + ':' + f.size));
+        const geo = sizes.every(Boolean)
+          ? collageGeometry(sizes as Array<{ w: number; h: number }>, layout, Number(opts.gap), Number(opts.width), Number(opts.height))
+          : null;
         const card = insightCard('Komposisi kolase');
         card.append(chipRow([
-          `${files.length} gambar`, `Layout ${opts.layout}`, `Jarak ${opts.gap} px`,
-          ...(out?.meta?.width ? [`Hasil ${out.meta.width} × ${out.meta.height} px`] : []),
+          `${files.length} gambar`, `Layout ${layoutLabel}`, `Jarak ${opts.gap} px`,
+          ...(layout === 'grid' && geo ? [`${geo.cols} kolom × ${geo.rows} baris`] : []),
+          ...(geo ? [`Hasil ekspor ${geo.width.toLocaleString('id-ID')} × ${geo.height.toLocaleString('id-ID')} px`] : ['Menghitung dimensi ekspor…']),
         ]));
-        card.append(el('p', 'insight-note', 'Seret urutan di panel kiri atau gunakan panah; komposisi hidup mengikuti urutan slot.'));
+        if (geo) {
+          const list = el('ul', 'batch-dims');
+          files.forEach((f, i) => {
+            const li = el('li', '');
+            li.append(el('span', '', `${i + 1}. ${f.name}`),
+              el('strong', '', `slot ${geo.slots[i].w.toLocaleString('id-ID')} × ${geo.slots[i].h.toLocaleString('id-ID')} px`));
+            list.append(li);
+          });
+          card.append(list);
+        }
+        card.append(el('p', 'insight-note', files.length < 2
+          ? 'Baru satu gambar — tambah minimal 2 gambar agar menjadi kolase. Nomor slot di pratinjau sama dengan nomor urutan.'
+          : layout === 'grid'
+            ? 'Setiap gambar dipangkas tengah (cover) ke sel persegi; sel kosong terakhir terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.'
+            : 'Rasio tiap gambar dijaga utuh; jarak di antara slot terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.'));
+        if (geo && (geo.width > 16384 || geo.height > 16384)) {
+          card.append(el('p', 'insight-note', 'Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Perkecil target atau kurangi gambar.'));
+        }
         cards.push(card);
       } else if (slug === 'favicon-generator') {
         const appName = String(opts.name || 'My App');
@@ -1658,32 +1891,66 @@ const FILTER_PRESETS = [
       reorderUrls.forEach((u) => URL.revokeObjectURL(u));
       reorderUrls = [];
       reorderPanel.hidden = queue.files.length < 2;
+      if (swapSelectedId !== null && !queue.files.some((i) => i.id === swapSelectedId)) swapSelectedId = null;
       reorderList.replaceChildren();
       queue.files.forEach((item, index) => {
         const li = el('li', 'reorder-item');
         li.dataset.id = String(item.id);
+        if (item.id === swapSelectedId) li.classList.add('swap-selected');
         const grip = document.createElement('button');
         grip.type = 'button';
         grip.className = 'reorder-btn reorder-grip';
         grip.textContent = '⠿';
         grip.setAttribute('aria-label', `Seret ${item.file.name} untuk mengubah urutan`);
-        grip.draggable = true;
-        grip.addEventListener('dragstart', (e) => {
-          li.classList.add('dragging');
-          e.dataTransfer?.setData('text/plain', String(item.id));
-          if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-        });
-        grip.addEventListener('dragend', () => li.classList.remove('dragging'));
-        li.addEventListener('dragover', (e) => e.preventDefault());
-        li.addEventListener('drop', (e) => {
-          e.preventDefault();
-          const id = Number(e.dataTransfer?.getData('text/plain'));
-          if (id) queue.move(id, index);
+        // RETRO-16: seret Pointer Events (design/drag.ts) — HTML5 DnD lama
+        // tidak bekerja dengan sentuhan. Target = baris yang tengahnya
+        // dilewati pointer; lepas = queue.move sekali.
+        let dragTarget = index;
+        attachDrag(grip, {
+          onMove: (_fx, _fy, ev) => {
+            li.classList.add('dragging');
+            const items = [...reorderList.children] as HTMLElement[];
+            let target = items.length - 1;
+            for (let i = 0; i < items.length; i++) {
+              const r = items[i].getBoundingClientRect();
+              if (ev.clientY < r.top + r.height / 2) { target = i; break; }
+            }
+            dragTarget = target;
+            items.forEach((n, i) => n.classList.toggle('drop-target', i === target && target !== index));
+          },
+          onEnd: () => {
+            li.classList.remove('dragging');
+            if (dragTarget !== index) queue.move(item.id, dragTarget);
+            else renderReorder();
+          },
         });
         const url = URL.createObjectURL(item.file);
         reorderUrls.push(url);
         const img = document.createElement('img');
         img.src = url; img.alt = '';
+        // Ketuk-tukar: ketuk satu gambar, ketuk gambar lain = bertukar slot.
+        // Alternatif non-seret yang bekerja dengan jempol + keyboard.
+        const main = document.createElement('button');
+        main.type = 'button';
+        main.className = 'reorder-main';
+        main.setAttribute('aria-pressed', String(item.id === swapSelectedId));
+        main.setAttribute('aria-label', item.id === swapSelectedId
+          ? `${item.file.name} terpilih — ketuk gambar lain untuk bertukar posisi`
+          : `Ketuk untuk memilih ${item.file.name} lalu bertukar posisi`);
+        main.append(img, el('span', 'reorder-name', `${index + 1}. ${item.file.name}`));
+        main.onclick = () => {
+          if (swapSelectedId === null || swapSelectedId === item.id) {
+            swapSelectedId = swapSelectedId === item.id ? null : item.id;
+            renderReorder();
+            return;
+          }
+          const otherId = swapSelectedId;
+          const otherIndex = queue.files.findIndex((i) => i.id === otherId);
+          swapSelectedId = null;
+          if (otherIndex < 0) { renderReorder(); return; }
+          queue.move(otherId, index);
+          queue.move(item.id, otherIndex);
+        };
         const up = document.createElement('button');
         up.type = 'button'; up.className = 'reorder-btn'; up.textContent = '↑';
         up.disabled = index === 0;
@@ -1694,7 +1961,7 @@ const FILTER_PRESETS = [
         down.disabled = index === queue.files.length - 1;
         down.setAttribute('aria-label', `Pindahkan ${item.file.name} ke bawah`);
         down.onclick = () => queue.move(item.id, index + 1);
-        li.append(grip, img, el('span', 'reorder-name', `${index + 1}. ${item.file.name}`), up, down);
+        li.append(grip, main, up, down);
         reorderList.append(li);
       });
     }
@@ -2023,6 +2290,15 @@ const FILTER_PRESETS = [
       if (slug === 'sprite-slicer' && (changed.name === 'cellWidth' || changed.name === 'cellHeight')) {
         changed.value = String(clampCell(Number(changed.value) || 64));
       }
+      if (slug === 'image-collage' && changed.name === 'gap') changed.value = String(clampCollageGap(Number(changed.value)));
+      if (slug === 'sprite-sheet-generator' && changed.name === 'padding') {
+        changed.value = String(clampSpritePadding(Number(changed.value)));
+        const num = changed.closest('[data-thumb-slider]')?.querySelector<HTMLInputElement>('[data-num]');
+        if (num) num.value = changed.value;
+      }
+      if (slug === 'image-collage' && (changed.name === 'width' || changed.name === 'height')) {
+        changed.value = String(clampCollageTarget(Number(changed.value)));
+      }
       if (slug === 'image-rotator') applyRotatorApprox();
       if (slug === 'bulk-image-resizer' && (e.target as HTMLElement).classList?.contains('aspect-lock')) {
         const lock = e.target as HTMLInputElement;
@@ -2103,6 +2379,7 @@ const FILTER_PRESETS = [
       });
     });
     syncChoiceChips();
+    syncCollageFields();
     // Grid posisi 3x3 batch-watermark.
     root.querySelectorAll<HTMLButtonElement>('[data-pos]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2405,7 +2682,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
                 row.append(el('span', '', sprite), el('strong', '', `x ${pos.x} · y ${pos.y} · ${pos.w} × ${pos.h}`));
                 table.append(row);
               });
-              const css = Object.entries(atlas).map(([sprite, pos]) => `.${sprite} { width: ${pos.w}px; height: ${pos.h}px; background-position: -${pos.x}px -${pos.y}px; }`).join('\n');
+              const css = spriteCss(Object.entries(atlas).map(([name, pos]) => ({ name, ...pos })));
               const actions = el('div', 'insight-actions');
               actions.append(copyBtn('Salin CSS sprite', () => css), copyBtn('Salin atlas JSON', () => t));
               card.append(table, actions);

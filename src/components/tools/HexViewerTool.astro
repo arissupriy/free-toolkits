@@ -48,7 +48,14 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
           <button type="submit" class="btn btn-ghost">Pergi</button>
         </form>
       </div>
-      <div id="hv-grid" class="hv-grid" tabindex="0" aria-label="Grid hex file">
+      <div class="hv-selbar">
+        <div class="dev-seg" role="group" aria-label="Cara memilih byte">
+          <button type="button" class="dev-seg-btn" id="hv-sel-tap" aria-pressed="true">Ketuk awal–akhir</button>
+          <button type="button" class="dev-seg-btn" id="hv-sel-drag" aria-pressed="false">Seret pilih</button>
+        </div>
+        <span id="hv-sel-readout" class="hv-sel-readout" role="status">Ketuk byte awal, lalu byte akhir.</span>
+      </div>
+      <div id="hv-grid" class="hv-grid" tabindex="0" aria-label="Grid hex file. Ketuk byte awal lalu byte akhir untuk memilih rentang, atau fokus lalu pakai tombol panah; Shift+panah memperluas rentang.">
         <div id="hv-spacer" class="hv-spacer">
           <div id="hv-rows" class="hv-rows"></div>
         </div>
@@ -64,7 +71,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
           <option value="utf-16le">UTF-16LE</option>
           <option value="utf-16be">UTF-16BE</option>
         </select>
-        <button type="button" id="hv-search" class="btn btn-primary">Cari di seluruh file</button>
+        <button type="button" id="hv-search" class="btn btn-primary hv-primary">Cari di seluruh file</button>
         <button type="button" id="hv-search-cancel" class="btn btn-ghost" hidden>Batal</button>
       </div>
       <p id="hv-search-status" class="dev-pane-meta" role="status"></p>
@@ -73,7 +80,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     <section class="dev-pane">
       <div class="dev-pane-bar"><span class="dev-pane-label">Data inspector</span></div>
       <div id="hv-inspector" class="hv-inspector">
-        <p class="dev-pane-meta">Klik satu byte pada grid untuk melihat nilainya dalam berbagai tipe data. Seret untuk memilih rentang (maks 16 byte ditafsirkan).</p>
+        <p class="dev-pane-meta">Ketuk byte awal lalu byte akhir pada grid (atau seret, atau tombol panah sesudah grid difokuskan) untuk melihat nilainya dalam berbagai tipe data. Maks 16 byte ditafsirkan.</p>
       </div>
       <div class="dev-pane-bar hv-hits-bar"><span class="dev-pane-label">Hasil pencarian</span><span id="hv-hits-count" class="dev-pane-meta"></span></div>
       <div id="hv-hits" class="hv-hits">
@@ -89,6 +96,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   import { blobByteSource } from '../../lib/file-pipeline/types.ts';
   import { interpretBytes, parseHexPattern, encodeTextPattern, formatOffset, byteHex, type HexPattern } from '../../lib/file-pipeline/hex.ts';
   import { formatBytes, setStatus, bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { hexKeyMove, tapRange } from '../../lib/retro18.ts';
   import type { HexSearchResponse } from '../../workers/hex-search-worker.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="hex-viewer"]')!;
@@ -106,6 +114,10 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   let selEnd = -1; // eksklusif
   let dragging = false;
   let dragAnchor = -1;
+  // RETRO-18: mode ketuk-awal/akhir (bawaan sentuh — tak melawan gulir
+  // grid) vs seret-pilih (bawaan tetikus); keduanya Pointer Events.
+  let selMode: 'tap' | 'drag' = window.matchMedia('(pointer: coarse)').matches ? 'tap' : 'drag';
+  let tapAnchor: number | null = null;
   let searchWorker: Worker | null = null;
   let hitSet = new Set<number>();
 
@@ -167,6 +179,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
           aCell.textContent = b >= 0x20 && b < 0x7f ? String.fromCharCode(b) : '·';
           aCell.dataset.off = String(abs);
           if (abs >= selStart && abs < selEnd) { cell.classList.add('sel'); aCell.classList.add('sel'); }
+          if (abs === tapAnchor) { cell.classList.add('anchor'); aCell.classList.add('anchor'); }
           if (hitSet.has(abs)) { cell.classList.add('hit'); aCell.classList.add('hit'); }
         } else {
           cell.textContent = '  ';
@@ -221,28 +234,95 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     selStart = Math.min(a, b);
     selEnd = Math.max(a, b) + 1;
     renderRows();
+    updateSelReadout();
     void updateInspector();
   }
 
-  grid.addEventListener('mousedown', (e) => {
+  function updateSelReadout() {
+    const el = $('hv-sel-readout');
+    if (tapAnchor !== null) {
+      el.textContent = `Awal ${formatOffset(tapAnchor)} terpasang — ketuk byte akhir.`;
+    } else if (selStart >= 0 && selEnd > selStart) {
+      el.textContent = selEnd - selStart === 1
+        ? `Terpilih ${formatOffset(selStart)} (1 byte)`
+        : `Terpilih ${formatOffset(selStart)} – ${formatOffset(selEnd - 1)} (${(selEnd - selStart).toLocaleString('id-ID')} byte)`;
+    } else {
+      el.textContent = selMode === 'tap' ? 'Ketuk byte awal, lalu byte akhir.' : 'Seret pada grid untuk memilih rentang.';
+    }
+  }
+
+  function setSelMode(m: 'tap' | 'drag') {
+    selMode = m;
+    tapAnchor = null;
+    $('hv-sel-tap').setAttribute('aria-pressed', String(m === 'tap'));
+    $('hv-sel-drag').setAttribute('aria-pressed', String(m === 'drag'));
+    grid.classList.toggle('hv-dragmode', m === 'drag');
+    renderRows();
+    updateSelReadout();
+  }
+  $('hv-sel-tap').addEventListener('click', () => setSelMode('tap'));
+  $('hv-sel-drag').addEventListener('click', () => setSelMode('drag'));
+  setSelMode(selMode);
+
+  const offAt = (e: PointerEvent) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
-    if (!t) return;
-    const off = Number(t.dataset.off);
+    return t ? Number(t.dataset.off) : null;
+  };
+  let tapDown: { x: number; y: number; off: number } | null = null;
+  grid.addEventListener('pointerdown', (e) => {
+    const off = offAt(e);
+    if (off === null) return;
+    if (selMode === 'tap') {
+      // Bertindak saat pointerup agar gestur gulir tidak memasang jangkar.
+      tapDown = { x: e.clientX, y: e.clientY, off };
+      return;
+    }
     dragging = true;
     dragAnchor = off;
+    try { grid.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
     selectRange(off, off);
     e.preventDefault();
   });
-  grid.addEventListener('mouseover', (e) => {
+  grid.addEventListener('pointermove', (e) => {
     if (!dragging) return;
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-off]');
-    if (!t) return;
-    selectRange(dragAnchor, Number(t.dataset.off));
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-off]');
+    if (el && grid.contains(el)) selectRange(dragAnchor, Number(el.dataset.off));
   });
-  window.addEventListener('mouseup', () => { dragging = false; });
+  grid.addEventListener('pointerup', (e) => {
+    if (selMode === 'tap' && tapDown) {
+      const moved = Math.hypot(e.clientX - tapDown.x, e.clientY - tapDown.y);
+      if (moved < 12) {
+        const res = tapRange(tapAnchor, tapDown.off);
+        tapAnchor = res.anchor;
+        selectRange(res.range.start, res.range.end - 1);
+      }
+      tapDown = null;
+    }
+    dragging = false;
+  });
+  grid.addEventListener('pointercancel', () => { dragging = false; tapDown = null; });
+
+  grid.addEventListener('keydown', (e) => {
+    if (!file) return;
+    const move = hexKeyMove(e.key, selStart >= 0 ? { start: selStart, end: selEnd } : null, file.size, e.shiftKey);
+    if (!move) return;
+    e.preventDefault();
+    tapAnchor = null;
+    const focus = e.shiftKey ? move.end - 1 : move.start;
+    if (focus < windowStart || focus >= windowStart + windowBuf.length) {
+      void loadWindow(focus).then(() => selectRange(move.start, move.end - 1));
+      return;
+    }
+    selectRange(move.start, move.end - 1);
+    const rowTop = Math.floor((focus - windowStart) / ROW_BYTES) * ROW_H;
+    if (rowTop < grid.scrollTop) grid.scrollTop = rowTop;
+    else if (rowTop + ROW_H > grid.scrollTop + grid.clientHeight) grid.scrollTop = rowTop + ROW_H - grid.clientHeight;
+    renderRows();
+  });
 
   async function seekTo(offset: number) {
     if (!file) return;
+    tapAnchor = null;
     if (offset < windowStart || offset >= windowStart + windowBuf.length) {
       await loadWindow(offset);
     }
@@ -254,7 +334,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
 
   function loadFile(f: File) {
     file = f;
-    selStart = -1; selEnd = -1; hitSet = new Set();
+    selStart = -1; selEnd = -1; tapAnchor = null; hitSet = new Set();
     $('hv-hits').replaceChildren();
     $('hv-hits-count').textContent = '';
     $('hv-info').hidden = false;

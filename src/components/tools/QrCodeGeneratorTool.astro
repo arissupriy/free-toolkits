@@ -18,6 +18,16 @@
     </span>
   </div>
 
+  <div id="qr-mini" class="qr-mini">
+    <div id="qr-mini-box" class="qr-mini-box" aria-hidden="true"></div>
+    <div class="qr-mini-main" aria-hidden="true">
+      <span id="qr-mini-capacity" class="qr-mini-capacity"></span>
+      <div class="arc5-meter"><div id="qr-mini-fill" class="arc5-meter-fill"></div></div>
+      <span id="qr-mini-version" class="dev-pane-meta"></span>
+    </div>
+    <a class="btn btn-ghost qr-mini-jump" href="#qr-preview-pane" aria-label="Ke pratinjau besar dan tombol unduh">Unduh ↓</a>
+  </div>
+
   <div class="dev-grid arc5-qr-layout">
     <div>
       <section id="qr-pane-url">
@@ -125,7 +135,7 @@
       <p class="dev-pane-meta mt-3">Butuh QR enrolmen 2FA (<code>otpauth://</code>)? Itu wilayah <a href="/tools/totp-generator/">#68 TOTP Generator</a> — tool ini khusus QR konten umum. Punya gambar QR yang ingin dibaca? Pakai <a href="/tools/qr-barcode-scanner/">#97 QR &amp; Barcode Scanner</a>.</p>
     </div>
 
-    <section class="dev-pane arc5-preview-pane">
+    <section class="dev-pane arc5-preview-pane" id="qr-preview-pane">
       <div class="dev-pane-bar">
         <span class="dev-pane-label">Pratinjau</span>
         <span id="qr-version" class="dev-pane-meta"></span>
@@ -188,6 +198,7 @@
   import { buildQrSvg, drawQrCanvas } from '../../lib/qr-pipeline/render.ts';
   import { downloadBlob } from '../../lib/file-pipeline/download.ts';
   import { setStatus } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { capacityState } from '../../lib/retro18.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="qr-code-generator"]')!;
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
@@ -284,6 +295,12 @@
     const capacity = QR_CAPACITY_BYTES[level];
     capacityEl.textContent = `${bytes.toLocaleString('id-ID')} / ${capacity.toLocaleString('id-ID')} byte (level ${level})`;
     fill.style.width = `${Math.min(100, (bytes / capacity) * 100)}%`;
+    // Bar mini lengket mobile mencerminkan meter yang sama saat mengetik.
+    const cap = capacityState(bytes, capacity);
+    $('qr-mini-capacity').textContent = `${bytes.toLocaleString('id-ID')}/${capacity.toLocaleString('id-ID')} byte`;
+    const miniFill = $('qr-mini-fill');
+    miniFill.style.width = `${cap.pct}%`;
+    miniFill.dataset.state = cap.state === 'ok' ? 'ok' : cap.state;
     const dlSvg = $('qr-download-svg') as unknown as HTMLButtonElement;
     const dlPng = $('qr-download-png') as unknown as HTMLButtonElement;
 
@@ -295,6 +312,8 @@
       empty.textContent = tab === 'contact' ? 'Isi minimal nama lengkap untuk membuat QR kontak.' : 'Isi konten untuk melihat pratinjau QR.';
       preview.appendChild(empty);
       $('qr-version').textContent = '';
+      $('qr-mini-box').replaceChildren();
+      $('qr-mini-version').textContent = 'Isi konten untuk membuat QR';
       dlSvg.disabled = true; dlPng.disabled = true;
       fill.dataset.state = 'idle';
       return;
@@ -311,6 +330,8 @@
         : 'Konten tidak dapat di-encode menjadi QR.';
       preview.appendChild(warn);
       $('qr-version').textContent = '';
+      $('qr-mini-box').replaceChildren();
+      $('qr-mini-version').textContent = 'Melampaui kapasitas — pendekkan konten';
       dlSvg.disabled = true; dlPng.disabled = true;
       fill.dataset.state = 'over';
       status('Konten melampaui kapasitas QR versi 40 pada level ini.', 'err');
@@ -319,6 +340,12 @@
     fill.dataset.state = bytes / capacity > 0.85 ? 'warn' : 'ok';
     preview.replaceChildren(buildQrSvg(document, currentMatrix, renderOptions()));
     $('qr-version').textContent = `Versi ${currentMatrix.version} · ${currentMatrix.size}×${currentMatrix.size} modul`;
+    const miniBox = $('qr-mini-box');
+    miniBox.replaceChildren(buildQrSvg(document, currentMatrix, renderOptions()));
+    miniBox.classList.remove('qr-mini-pop');
+    void miniBox.offsetWidth;
+    miniBox.classList.add('qr-mini-pop');
+    $('qr-mini-version').textContent = `Versi ${currentMatrix.version} · level ${level}`;
     dlSvg.disabled = false; dlPng.disabled = false;
     status('QR diperbarui.', 'ok');
   }

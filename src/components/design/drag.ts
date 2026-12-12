@@ -31,7 +31,7 @@ export function attachDrag(el: HTMLElement, handlers: DragHandlers): () => void 
   const onDown = (ev: PointerEvent) => {
     if (ev.button !== undefined && ev.button > 0) return;
     active = true;
-    el.setPointerCapture(ev.pointerId);
+    try { el.setPointerCapture(ev.pointerId); } catch { /* pointer tak aktif: drag tetap jalan tanpa capture */ }
     const { fx, fy } = fraction(ev);
     handlers.onMove(fx, fy, ev);
     ev.preventDefault();

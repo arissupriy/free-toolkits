@@ -218,3 +218,9 @@ browser-testing-with-devtools, ponytail sebagai sikap.
   peringkat 0; cleanup ponytail; adendum kejujuran di
   docs/plans/retrofit-pass.md.
 - **Milestone M4 sesudah RETRO-19** — pass tuntas.
+- **SELESAI 2026-12-12**: seluruh asersi lulus (detail +
+  hitungan tutup 80/80 + temuan chrome/cron di adendum
+  RETRO-19 tasks/todo-retro.md; adendum penutup +
+  batasan headless di docs/plans/retrofit-pass.md).
+  Retrofit pass tuntas lokal; M4 (RETRO-16..19) siap
+  diajukan ke Aris untuk push+deploy.
