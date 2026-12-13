@@ -1,0 +1,478 @@
+---
+// harga-jual-umkm (GAJ-6, spec §4.7): batang untung hidup
+// HPP/fee/diskon/untung berubah warna melewati nol, chip platform
+// preset resmi berlabel tanggal dicek (Tokopedia/TikTok Shop
+// komisi dinamis 30 kategori; Shopee/ojol manual berlabel jujur
+// delta D-6), setiap persen dapat diedit = badge fee kustom, mode
+// harga aman margin target + pembulatan psikologis, panel BEP
+// persilangan garis, banding dua platform batang kembar. Pajak
+// penjualan tidak dicampur — diarahkan ke pajak-umkm.
+import BatangRincian from '../gaji/BatangRincian.astro';
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_HARGA, KATEGORI_DINAMIS, labelProvenansFee } from '../../lib/umkm.ts';
+
+const platform = [
+  { id: 'tokopedia-tiktok', label: 'Tokopedia / TikTok Shop', note: 'Preset resmi: komisi dinamis per kategori + Rp1.250/pesanan' },
+  { id: 'shopee', label: 'Shopee', note: 'Admin per kategori: isi manual dari Seller Centre' },
+  { id: 'ojol-food', label: 'Ojol food', note: 'Komisi per perjanjian merchant: isi manual' },
+  { id: 'toko-sendiri', label: 'Toko sendiri', note: 'Tanpa fee platform (pembanding)' },
+];
+---
+<div data-file-tool="harga-jual-umkm">
+  <section class="fin-card" aria-label="Platform dan fee">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Jual di mana?</h3>
+      <span style="display:flex;gap:0.4rem;flex-wrap:wrap">
+        <span class="gj-badge gj-badge-contoh" data-hj-contoh>Contoh — ganti dengan angkamu</span>
+        <span class="gj-badge gj-badge-kustom" data-hj-kustom hidden>Fee kustom</span>
+      </span>
+    </div>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih platform penjualan">
+      {platform.map((p) => (
+        <button type="button" class="gj-platform" data-hj-platform={p.id} aria-pressed={p.id === 'tokopedia-tiktok' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{p.label}</span>
+          <span class="gj-platform-note">{p.note}</span>
+        </button>
+      ))}
+    </div>
+    <p class="fin-note" data-hj-platform-note>—</p>
+    <div data-hj-tt>
+      <div class="fin-grid-2">
+        <label class="fin-field">
+          <span class="fin-field-label">Kategori produk (komisi dinamis resmi)</span>
+          <select class="gj-select" data-hj-kategori aria-label="Kategori produk untuk komisi dinamis Tokopedia TikTok Shop">
+            {KATEGORI_DINAMIS.map((k) => (
+              <option value={k.nama} selected={k.nama === 'Makanan & Minuman'}>{k.nama} — {String(k.persen).replace('.', ',')}%</option>
+            ))}
+          </select>
+          <span class="gj-field-hint">Komisi dinamis termasuk pajak, maks Rp60.000/item (cap sejak 16 Sep 2026). Tabel resmi Seller University, dicek 13 Des 2026.</span>
+        </label>
+        <label class="fin-field">
+          <span class="fin-field-label">Komisi platform subkategorimu (%)</span>
+          <input class="gj-angka" type="text" inputmode="decimal" data-hj-komisi value="5" aria-label="Komisi platform persen dari Seller Center" />
+          <span class="gj-field-hint">Rentang resmi 2,5–12,20% per subkategori/tipe penjual. Angka 5% di sini contoh isian — ganti dengan tarif produkmu di Seller Center.</span>
+        </label>
+      </div>
+    </div>
+    <div data-hj-manual hidden>
+      <label class="fin-field">
+        <span class="fin-field-label" data-hj-manual-label>Fee platform dari dashboard-mu (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-hj-fee-manual value="8" aria-label="Fee platform persen isian manual" />
+        <span class="gj-field-hint" data-hj-manual-hint>—</span>
+      </label>
+    </div>
+    <div class="fin-grid-2">
+      <label class="fin-field">
+        <span class="fin-field-label">Program opsional / fee pembayaran (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-hj-program value="0" aria-label="Fee program opsional persen" />
+        <span class="gj-field-hint" data-hj-program-hint>Growth Xtra opsional resmi 2–4% (Tokopedia/TikTok). Kosongkan/0 bila tidak ikut program.</span>
+      </label>
+      <InputRupiah label="Fee tetap per pesanan (proses, logistik, kemasan)" name="feeTetap" value="1.250" hint="Tokopedia/TikTok: pemrosesan Rp1.250/pesanan resmi + logistik Rp540–Rp5.060/pesanan menurut berat/rute. Tambahkan logistikmu di sini." />
+    </div>
+    <button type="button" class="gj-saklar" data-hj-mall aria-pressed="false">
+      <span class="gj-saklar-track" aria-hidden="true"></span>
+      Toko Mall: fee pembayaran/layanan 1,8% maks Rp50.000
+    </button>
+  </section>
+
+  <section class="fin-card" aria-label="HPP dan harga jual">
+    <h3 class="fin-h">HPP → harga jual → untung bersih per unit</h3>
+    <div class="fin-grid-2">
+      <InputRupiah label="HPP per unit (modal + ongkos)" name="hpp" value="60.000" />
+      <InputRupiah label="Harga jual per unit" name="harga" value="100.000" />
+    </div>
+    <div class="gj-slider-wrap">
+      <input type="range" class="gj-range" data-hj-harga-slider min="10000" max="500000" step="500" value="100000" aria-label="Geser harga jual per unit" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp10 rb</span><span>Rp250 rb</span><span>Rp500 rb</span></div>
+    </div>
+    <InputRupiah label="Diskon / voucher ditanggung penjual per unit" name="diskon" value="0" hint="Fee platform dihitung dari harga dikurangi diskon penjual (rumus resmi). Diskon platform tidak mengurangi dasar fee-mu." />
+    <KartuStat label="Untung bersih per unit" name="untung" besar note="—" />
+    <BatangRincian name="harga" label="Batang untung: HPP, diskon, fee platform, fee pembayaran, fee tetap, untung" />
+    <p class="fin-note" data-hj-margin-note>—</p>
+    <p class="fin-note"><strong>{DISCLAIMER_HARGA}</strong> Definisi margin vs markup tidak diajarkan ulang di sini — baca di <a href="/tools/margin-markup-calculator/">kalkulator margin &amp; markup</a>; tarif jasa/freelance di <a href="/tools/freelance-rate-calculator/">kalkulator tarif freelance</a>.</p>
+    <LabelProvenans teks={labelProvenansFee()} />
+  </section>
+
+  <section class="fin-card" aria-label="Harga aman dan BEP">
+    <h3 class="fin-h">Harga aman &amp; titik impas (BEP)</h3>
+    <div class="fin-grid-2">
+      <div class="gj-slider-wrap">
+        <span class="fin-field-label">Margin target dari harga jual</span>
+        <input type="range" class="gj-range" data-hj-margin-slider min="0" max="60" step="1" value="20" aria-label="Geser margin target persen" />
+        <div class="gj-range-skala" aria-hidden="true"><span>0%</span><span>30%</span><span>60%</span></div>
+      </div>
+      <label class="fin-field">
+        <span class="fin-field-label">Margin target (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-hj-margin value="20" aria-label="Margin target persen" />
+      </label>
+    </div>
+    <div class="fin-grid-2">
+      <KartuStat label="Harga minimum (margin target)" name="hargaAman" note="—" />
+      <KartuStat label="Harga psikologis terdekat" name="hargaPsikologis" note="—" />
+    </div>
+    <button type="button" class="fin-btn gj-tambah" data-hj-pakai-aman>Pakai harga psikologis sebagai harga jual</button>
+    <div class="fin-grid-2">
+      <InputRupiah label="Biaya tetap bulanan (sewa, gaji, listrik)" name="biayaTetap" value="5.000.000" />
+      <div class="gj-slider-wrap">
+        <span class="fin-field-label">Unit terjual per bulan (simulasi)</span>
+        <input type="range" class="gj-range" data-hj-unit-slider min="0" max="1000" step="5" value="200" aria-label="Geser unit terjual per bulan" />
+        <div class="gj-range-skala" aria-hidden="true"><span>0</span><span>500</span><span>1.000 unit</span></div>
+      </div>
+    </div>
+    <svg class="gj-bep-svg" data-hj-bep viewBox="0 0 640 220" role="img" aria-label="Grafik BEP: garis kontribusi kumulatif memotong garis biaya tetap bulanan"></svg>
+    <p class="fin-note" data-hj-bep-note>—</p>
+  </section>
+
+  <section class="fin-card" aria-label="Bandingkan dua platform">
+    <h3 class="fin-h">Bandingkan kanal lain (HPP &amp; harga sama)</h3>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih platform pembanding">
+      {platform.map((p) => (
+        <button type="button" class="gj-platform" data-hj-banding={p.id} aria-pressed={p.id === 'shopee' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{p.label}</span>
+          <span class="gj-platform-note">{p.note}</span>
+        </button>
+      ))}
+    </div>
+    <div class="gj-twin" data-hj-twin></div>
+    <p class="fin-note" data-hj-banding-note>—</p>
+    <p class="fin-note">Lanjut: pajak atas omzet penjualanmu di <a href="/tools/pajak-umkm/">kalkulator pajak UMKM</a>, catat transaksi harian di <a href="/tools/kwitansi-umkm/">kwitansi &amp; nota UMKM</a>. Angka HPP/omzet tidak disimpan dan tidak dikirim.</p>
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin rincian harga" />
+  <p class="fin-note" data-hj-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    KATEGORI_DINAMIS, feeBasi, hitungHargaJual, hargaAman, bepUnit,
+    type HasilHargaJual, type PlatformId,
+  } from '../../lib/umkm.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const NAMA: Record<PlatformId, string> = {
+    'tokopedia-tiktok': 'Tokopedia / TikTok Shop', shopee: 'Shopee',
+    'ojol-food': 'Ojol food', 'toko-sendiri': 'Toko sendiri',
+  };
+  const parsePersen = (v: string) => {
+    const n = Number(v.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 ? Math.min(100, n) : null;
+  };
+  const fmtPersen = (n: number | null) => n === null ? '—' : `${n.toFixed(1).replace('.', ',')}%`;
+
+  function initHarga(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    const S = {
+      platform: 'tokopedia-tiktok' as PlatformId,
+      banding: 'shopee' as PlatformId,
+      kategori: 'Makanan & Minuman',
+      komisi: 5, feeManual: 8, program: 0, mall: false,
+      hpp: 60000, harga: 100000, diskon: 0, feeTetap: 1250,
+      marginTarget: 20, biayaTetap: 5000000, unit: 200,
+      diubah: false, feeDiubah: false,
+    };
+    let hasil: HasilHargaJual | null = null;
+    let aman: ReturnType<typeof hargaAman> = null;
+
+    if (feeBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = (fee = false) => {
+      S.diubah = true;
+      if (fee) S.feeDiubah = true;
+      const c = $('[data-hj-contoh]'); if (c) c.hidden = true;
+    };
+
+    const dinamisPersen = () => KATEGORI_DINAMIS.find((k) => k.nama === S.kategori)?.persen ?? 0;
+    // Fee persen platform: TT = komisi subkategori (isian) + dinamis
+    // resmi kategori, cap dinamis Rp60rb ditangani terpisah di bawah.
+    function feeUntuk(platform: PlatformId) {
+      if (platform === 'tokopedia-tiktok') {
+        return { persen: S.komisi, dinamis: dinamisPersen(), tetap: S.feeTetap };
+      }
+      if (platform === 'toko-sendiri') return { persen: 0, dinamis: 0, tetap: 0 };
+      // Shopee/ojol pembanding memakai isian manual yang sama bila
+      // platform aktifnya itu; selain itu contoh isian berlabel.
+      const contoh = platform === 'shopee' ? 8 : 20;
+      return { persen: S.platform === platform ? S.feeManual : contoh, dinamis: 0, tetap: S.platform === platform ? S.feeTetap : 0 };
+    }
+    function hitung(platform: PlatformId, harga = S.harga) {
+      const f = feeUntuk(platform);
+      const dasar = Math.max(0, harga - Math.min(harga, S.diskon));
+      const feeDinamis = Math.min(60000, Math.floor(dasar * f.dinamis / 100 + 0.5));
+      const programPersen = platform === S.platform ? S.program : 0;
+      const mallPersen = platform === S.platform && S.mall ? 1.8 : 0;
+      // Komisi dinamis ber-cap masuk sebagai fee tetap efektif agar
+      // batang menutup persis; sisanya persen biasa.
+      const h = hitungHargaJual({
+        hpp: S.hpp, hargaJual: harga, diskon: S.diskon,
+        feePlatformPersen: f.persen,
+        feePembayaranPersen: programPersen + mallPersen,
+        feePembayaranCap: mallPersen > 0 && programPersen === 0 ? 50000 : null,
+        feeTetap: f.tetap + feeDinamis,
+        feeKustom: S.feeDiubah || platform === 'shopee' || platform === 'ojol-food',
+      });
+      return { h, feeDinamis, f };
+    }
+
+    function render() {
+      const { h, feeDinamis } = hitung(S.platform);
+      hasil = h;
+      const kustom = S.feeDiubah || S.platform === 'shopee' || S.platform === 'ojol-food';
+      const badge = $('[data-hj-kustom]');
+      if (badge) {
+        badge.hidden = !kustom;
+        badge.textContent = S.platform === 'shopee' || S.platform === 'ojol-food'
+          ? 'Fee manual — dari dashboard/perjanjianmu' : 'Fee kustom';
+      }
+      const tt = $('[data-hj-tt]'); if (tt) tt.hidden = S.platform !== 'tokopedia-tiktok';
+      const manual = $('[data-hj-manual]');
+      if (manual) manual.hidden = !(S.platform === 'shopee' || S.platform === 'ojol-food');
+      set('[data-hj-platform-note]',
+        S.platform === 'tokopedia-tiktok'
+          ? `Preset resmi dicek 13 Des 2026: komisi dinamis ${S.kategori} ${fmtPersen(dinamisPersen())} (maks Rp60.000/item) + komisi platform subkategorimu + pemrosesan Rp1.250/pesanan. Logistik resmi Rp540–Rp5.060/pesanan belum termasuk — tambahkan di fee tetap.`
+          : S.platform === 'shopee'
+            ? 'Jujur: tabel biaya administrasi Shopee per subkategori tidak kami preset karena belum terverifikasi langsung dari halaman resmi Shopee dalam snapshot ini. Isi persen admin produkmu dari Seller Centre — hasil berlabel fee manual. Yang terpreset resmi hanya fee pembayaran Mall 1,8% maks Rp50.000 (saklar di bawah).'
+            : S.platform === 'ojol-food'
+              ? 'Komisi ojol food diatur per perjanjian merchant dan tidak diumumkan sebagai tarif standar terbuka — isi persen dari perjanjian/aplikasi merchant-mu. Contoh isian awal bukan tarif platform.'
+              : 'Tanpa fee platform: pembanding harga toko/offline. Biaya pembayaran QRIS/kartu bila ada, isi di program opsional/fee tetap.');
+      set('[data-hj-manual-label]', S.platform === 'ojol-food' ? 'Komisi ojol dari perjanjianmu (%)' : 'Biaya administrasi Shopee produkmu (%)');
+      set('[data-hj-manual-hint]', S.platform === 'ojol-food'
+        ? 'Lihat formulir kemitraan / rincian settlement aplikasi merchant. Contoh isian awal 20% hanya contoh hitung, bukan tarif resmi.'
+        : 'Lihat Rincian Biaya per Kategori Produk di Pusat Edukasi Penjual / rincian penghasilan Seller Centre. Contoh isian awal 8% hanya contoh hitung, bukan tarif resmi.');
+      set('[data-hj-program-hint]', S.platform === 'tokopedia-tiktok'
+        ? 'Growth Xtra opsional resmi 2–4% (Tokopedia/TikTok). 0 bila tidak ikut program.'
+        : 'Program opsional yang kamu ikuti (gratis ongkir/promo/dll.) menurut dashboard-mu. 0 bila tidak ikut.');
+
+      const stat = $('[data-gj-stat="untung"]');
+      if (stat) {
+        countUpRupiah(stat, h.untung);
+        stat.classList.toggle('gj-rugi', h.rugi);
+        stat.classList.toggle('gj-untung', !h.rugi);
+      }
+      set('[data-gj-stat-note="untung"]',
+        (h.rugi ? 'RUGI per unit — harga belum menutup HPP + fee. ' : 'Sesudah HPP, diskon, dan semua fee di bawah. ')
+        + `Margin ${fmtPersen(h.marginPersen)} dari harga · markup ${fmtPersen(h.markupPersen)} dari biaya`
+        + (kustom ? ' · fee kustom/manual' : ' · preset resmi berlabel tanggal'));
+      const bar = $('[data-gj-bar="harga"]');
+      if (bar) {
+        const segmen = [
+          { label: 'HPP', nilai: S.hpp, warna: '#78716c' },
+          ...(S.diskon > 0 ? [{ label: 'Diskon penjual', nilai: Math.min(S.harga, S.diskon), warna: '#d6d3d1' }] : []),
+          { label: `Fee platform${S.platform === 'tokopedia-tiktok' ? ` (komisi ${fmtPersen(S.komisi)} + dinamis ${fmtPersen(dinamisPersen())})` : ''}`, nilai: h.feePlatform + feeDinamis, warna: '#a16207' },
+          ...(h.feePembayaran > 0 ? [{ label: 'Program opsional / pembayaran Mall', nilai: h.feePembayaran, warna: '#eab308' }] : []),
+          { label: 'Fee tetap per pesanan', nilai: h.feeTetap - feeDinamis, warna: '#ca8a04' },
+          { label: h.rugi ? 'Rugi per unit' : 'Untung bersih', nilai: Math.max(0, h.untung), warna: h.rugi ? '#dc2626' : '#15803d' },
+        ];
+        // Batang menutup harga persis saat untung >= 0; saat rugi
+        // total segmen = biaya (lebih besar dari harga) dan rugi
+        // dinyatakan di kartu + legenda.
+        const totalSegmen = segmen.reduce((s, x) => s + x.nilai, 0);
+        renderBatang(bar, $('[data-gj-legenda="harga"]'), segmen, Math.max(totalSegmen, 1));
+      }
+      set('[data-hj-margin-note]',
+        `Dasar fee ${formatIDR(h.dasarFee)} (harga − diskon penjual). Total fee ${formatIDR(h.totalFee)}`
+        + (feeDinamis >= 60000 && S.platform === 'tokopedia-tiktok' ? ' — komisi dinamis kena cap Rp60.000/item.' : '.')
+        + ' Margin memakai penyebut harga, markup penyebut biaya — keduanya ditampilkan agar tidak tertukar.');
+
+      // Harga aman: cari harga dengan mesin yang sama (fee dinamis
+      // cap ikut dihitung ulang per harga lewat hitung()).
+      aman = (() => {
+        if (S.marginTarget >= 100) return null;
+        const cukup = (harga: number) => {
+          const x = hitung(S.platform, harga).h;
+          return harga > 0 && x.untung * 100 >= S.marginTarget * harga;
+        };
+        let lo = 1; let hi = Math.max(1000, S.hpp * 4 + 200000);
+        while (!cukup(hi)) { hi *= 2; if (hi > 1e12) return null; }
+        while (lo < hi) { const mid = Math.floor((lo + hi) / 2); if (cukup(mid)) hi = mid; else lo = mid + 1; }
+        const ke900 = Math.floor(lo / 1000) * 1000 + 900;
+        const psikologis = ke900 >= lo ? ke900 : Math.ceil(lo / 1000) * 1000;
+        return { hargaMinimum: lo, hargaPsikologis: psikologis, selisihPsikologis: psikologis - lo, untungDiHargaMinimum: hitung(S.platform, lo).h.untung };
+      })();
+      const statAman = $('[data-gj-stat="hargaAman"]');
+      if (statAman) countUpRupiah(statAman, aman?.hargaMinimum ?? 0);
+      set('[data-gj-stat-note="hargaAman"]', aman
+        ? `Untung ${formatIDR(aman.untungDiHargaMinimum)}/unit di harga ini (margin ${fmtPersen(S.marginTarget)}). Di bawah ini margin targetmu jebol.`
+        : 'Margin target tidak tercapai dengan fee sebesar ini — turunkan target atau fee.');
+      const statPsi = $('[data-gj-stat="hargaPsikologis"]');
+      if (statPsi) countUpRupiah(statPsi, aman?.hargaPsikologis ?? 0);
+      set('[data-gj-stat-note="hargaPsikologis"]', aman
+        ? `Pembulatan …900/…000 terdekat di atas harga minimum, selisih +${formatIDR(aman.selisihPsikologis)} ditampilkan apa adanya.`
+        : '—');
+
+      // BEP
+      const bep = bepUnit(h.untung, S.biayaTetap);
+      const svg = $('[data-hj-bep]');
+      if (svg) {
+        const W = 640; const H = 220; const pad = 34;
+        const unitMaks = Math.max(S.unit, bep.unit ?? 0, 100) * 1.15;
+        const nilaiMaks = Math.max(S.biayaTetap, h.untung * unitMaks, 1) * 1.1;
+        const x = (u: number) => pad + (u / unitMaks) * (W - pad * 2);
+        const y = (v: number) => H - pad - (Math.max(0, v) / nilaiMaks) * (H - pad * 2);
+        const kontribusi = h.untung * S.unit;
+        svg.innerHTML = `
+          <line x1="${pad}" y1="${y(S.biayaTetap)}" x2="${W - pad}" y2="${y(S.biayaTetap)}" stroke="#a16207" stroke-width="2.5" stroke-dasharray="7 5"/>
+          <line x1="${x(0)}" y1="${y(0)}" x2="${x(unitMaks)}" y2="${y(h.untung * unitMaks)}" stroke="${h.rugi ? '#dc2626' : '#15803d'}" stroke-width="3"/>
+          ${bep.unit !== null ? `<circle cx="${x(bep.unit)}" cy="${y(S.biayaTetap)}" r="6" fill="#15803d" stroke="#fff" stroke-width="2"/><text x="${x(bep.unit)}" y="${y(S.biayaTetap) - 12}" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">BEP ${bep.unit} unit</text>` : ''}
+          <circle cx="${x(S.unit)}" cy="${y(kontribusi)}" r="5" fill="#a16207" stroke="#fff" stroke-width="2"/>
+          <text x="${pad}" y="18" font-size="13" fill="currentColor">Kontribusi kumulatif vs biaya tetap ${formatIDR(S.biayaTetap)}/bulan</text>
+          <text x="${W - pad}" y="${H - 8}" text-anchor="end" font-size="12" fill="currentColor">${Math.round(unitMaks)} unit</text>`;
+      }
+      set('[data-hj-bep-note]', bep.unit === null
+        ? `Untung per unit ${formatIDR(h.untung)} tidak positif — BEP tidak pernah tercapai pada harga ini, berapa pun unit terjual. Naikkan harga (lihat harga aman) atau turunkan HPP/fee.`
+        : `BEP ${bep.unit} unit/bulan: kontribusi ${formatIDR(h.untung)}/unit menutup biaya tetap ${formatIDR(S.biayaTetap)}. Simulasi ${S.unit} unit = kontribusi ${formatIDR(h.untung * S.unit)} (${h.untung * S.unit >= S.biayaTetap ? 'di atas' : 'di bawah'} biaya tetap).`);
+
+      // Batang kembar pembanding
+      const twin = $('[data-hj-twin]');
+      if (twin) {
+        twin.replaceChildren();
+        for (const p of [S.platform, S.banding]) {
+          const x = hitung(p).h;
+          const row = document.createElement('div');
+          row.className = 'gj-twin-row';
+          const head = document.createElement('div');
+          head.className = 'gj-twin-head';
+          const nama = document.createElement('span');
+          nama.textContent = NAMA[p] + (p === S.banding && (p === 'shopee' || p === 'ojol-food') && S.platform !== p ? ' (contoh fee manual)' : '');
+          const nilai = document.createElement('span');
+          nilai.textContent = `untung ${formatIDR(x.untung)}`;
+          nilai.className = x.rugi ? 'gj-rugi' : 'gj-untung';
+          head.append(nama, nilai);
+          const barEl = document.createElement('div');
+          barEl.className = 'gj-bar';
+          barEl.setAttribute('role', 'img');
+          barEl.setAttribute('aria-label', `Batang ${NAMA[p]}: untung ${formatIDR(x.untung)} dari harga ${formatIDR(S.harga)}`);
+          const legenda = document.createElement('dl');
+          legenda.className = 'fin-rows';
+          row.append(head, barEl, legenda);
+          twin.appendChild(row);
+          const seg = [
+            { label: 'HPP', nilai: S.hpp, warna: '#78716c' },
+            { label: 'Total fee', nilai: x.totalFee, warna: '#a16207' },
+            { label: x.rugi ? 'Rugi' : 'Untung', nilai: Math.max(0, x.untung), warna: x.rugi ? '#dc2626' : '#15803d' },
+          ];
+          renderBatang(barEl, legenda, seg, Math.max(seg.reduce((s, v) => s + v.nilai, 0), 1));
+        }
+      }
+      const selisih = h.untung - hitung(S.banding).h.untung;
+      set('[data-hj-banding-note]',
+        `Selisih untung ${NAMA[S.platform]} vs ${NAMA[S.banding]}: ${selisih >= 0 ? '+' : ''}${formatIDR(selisih)}/unit pada HPP & harga yang sama. Kanal pembanding memakai preset/contoh fee-nya sendiri berlabel — sesuaikan dengan dashboard-mu sebelum memutuskan.`);
+      set('[data-gj-sticky-teks]', `${h.rugi ? 'Rugi' : 'Untung'} ${formatIDR(h.untung)}/unit · harga aman ${aman ? formatIDR(aman.hargaPsikologis) : '—'}`);
+    }
+
+    // Pembanding tidak pernah sama dengan platform aktif (batang
+    // kembar identik tidak memberi informasi): geser otomatis.
+    const sinkronBanding = () => {
+      if (S.banding === S.platform) S.banding = S.platform === 'tokopedia-tiktok' ? 'shopee' : 'tokopedia-tiktok';
+      root.querySelectorAll('[data-hj-banding]').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.hjBanding === S.banding)));
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-hj-platform]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.platform = btn.dataset.hjPlatform as PlatformId;
+        root.querySelectorAll('[data-hj-platform]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        sinkronBanding(); tandai(); render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-hj-banding]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.banding = btn.dataset.hjBanding as PlatformId;
+        sinkronBanding(); tandai(); render();
+      });
+    });
+    $<HTMLSelectElement>('[data-hj-kategori]')?.addEventListener('change', (ev) => {
+      S.kategori = (ev.target as HTMLSelectElement).value; tandai(); render();
+    });
+    const persenInput = (sel: string, fn: (n: number) => void) => {
+      $<HTMLInputElement>(sel)?.addEventListener('input', (ev) => {
+        const v = parsePersen((ev.target as HTMLInputElement).value);
+        if (v !== null) { fn(v); tandai(true); render(); }
+      });
+    };
+    persenInput('[data-hj-komisi]', (n) => { S.komisi = n; });
+    persenInput('[data-hj-fee-manual]', (n) => { S.feeManual = n; });
+    persenInput('[data-hj-program]', (n) => { S.program = n; });
+    persenInput('[data-hj-margin]', (n) => {
+      S.marginTarget = n;
+      const s = $<HTMLInputElement>('[data-hj-margin-slider]'); if (s) s.value = String(Math.min(60, n));
+    });
+    $('[data-hj-mall]')?.addEventListener('click', (ev) => {
+      S.mall = !S.mall;
+      (ev.currentTarget as HTMLElement).setAttribute('aria-pressed', String(S.mall));
+      tandai(); render();
+    });
+    $<HTMLInputElement>('[data-hj-harga-slider]')?.addEventListener('input', (ev) => {
+      S.harga = Number((ev.target as HTMLInputElement).value);
+      const el = root.querySelector<HTMLInputElement>('[data-gj-input="harga"]');
+      if (el) el.value = formatIDRPlain(S.harga);
+      tandai(); render();
+    });
+    $<HTMLInputElement>('[data-hj-margin-slider]')?.addEventListener('input', (ev) => {
+      S.marginTarget = Number((ev.target as HTMLInputElement).value);
+      const el = $<HTMLInputElement>('[data-hj-margin]'); if (el) el.value = String(S.marginTarget);
+      tandai(); render();
+    });
+    $<HTMLInputElement>('[data-hj-unit-slider]')?.addEventListener('input', (ev) => {
+      S.unit = Number((ev.target as HTMLInputElement).value); tandai(); render();
+    });
+    $('[data-hj-pakai-aman]')?.addEventListener('click', () => {
+      if (!aman) return;
+      S.harga = aman.hargaPsikologis;
+      const el = root.querySelector<HTMLInputElement>('[data-gj-input="harga"]');
+      if (el) el.value = formatIDRPlain(S.harga);
+      const s = $<HTMLInputElement>('[data-hj-harga-slider]');
+      if (s) s.value = String(Math.min(500000, Math.max(10000, S.harga)));
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      const name = t.dataset?.gjInput;
+      if (!name) return;
+      const v = parseMoneyInput(t.value);
+      if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+        const terformat = formatIDRPlain(Math.round(v));
+        if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+      }
+      const nilai = v === null ? 0 : Math.round(v);
+      if (name === 'hpp') S.hpp = nilai;
+      else if (name === 'harga') {
+        S.harga = nilai;
+        const s = $<HTMLInputElement>('[data-hj-harga-slider]');
+        if (s) s.value = String(Math.min(500000, Math.max(10000, nilai)));
+      } else if (name === 'diskon') S.diskon = nilai;
+      else if (name === 'feeTetap') { S.feeTetap = nilai; tandai(true); }
+      else if (name === 'biayaTetap') S.biayaTetap = nilai;
+      tandai(); render();
+    });
+
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      if (!hasil) return;
+      const note = $('[data-hj-primer-note]');
+      const teks = [
+        `Rincian harga jual — ${NAMA[S.platform]}${hasil.feeKustom ? ' (fee kustom/manual)' : ' (preset resmi dicek 13 Des 2026)'}`,
+        `Harga jual: ${formatIDR(S.harga)} · HPP: ${formatIDR(S.hpp)}${S.diskon ? ` · diskon penjual: ${formatIDR(S.diskon)}` : ''}`,
+        `Fee platform: ${formatIDR(hasil.feePlatform + (S.platform === 'tokopedia-tiktok' ? Math.min(60000, Math.floor(hasil.dasarFee * dinamisPersen() / 100 + 0.5)) : 0))} · program/pembayaran: ${formatIDR(hasil.feePembayaran)} · fee tetap: ${formatIDR(hasil.feeTetap - (S.platform === 'tokopedia-tiktok' ? Math.min(60000, Math.floor(hasil.dasarFee * dinamisPersen() / 100 + 0.5)) : 0))}`,
+        `${hasil.rugi ? 'Rugi' : 'Untung bersih'} per unit: ${formatIDR(hasil.untung)} (margin ${fmtPersen(hasil.marginPersen)})`,
+        aman ? `Harga aman margin ${fmtPersen(S.marginTarget)}: minimum ${formatIDR(aman.hargaMinimum)}, psikologis ${formatIDR(aman.hargaPsikologis)}` : '',
+        'Estimasi dari free-toolkits — angka final di dashboard seller. Pajak penjualan hitung terpisah di kalkulator pajak UMKM.',
+      ].filter(Boolean).join('\n');
+      try {
+        await navigator.clipboard.writeText(teks);
+        if (note) note.textContent = 'Rincian harga tersalin — siap tempel ke WhatsApp/catatan.';
+      } catch {
+        if (note) note.textContent = teks;
+      }
+    });
+
+    void hargaAman;
+    render();
+  }
+  function bootHarga() { document.querySelectorAll<HTMLElement>('[data-file-tool="harga-jual-umkm"]').forEach(initHarga); }
+  bootHarga();
+  document.addEventListener('astro:page-load', bootHarga);
+</script>

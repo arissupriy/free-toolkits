@@ -17,24 +17,27 @@ import JobDock from '../components/ui/JobDock.astro';
 import SeoHead from '../components/ui/SeoHead.astro';
 import { BRAND } from '../lib/site';
 import { categorySlug } from '../lib/categories';
-import { breadcrumbJsonLd, softwareApplicationJsonLd } from '../lib/seo';
+import { breadcrumbJsonLd, faqJsonLd, softwareApplicationJsonLd, type FaqItem } from '../lib/seo';
 interface Props {
   title: string;
+  seoTitle?: string;
   description: string;
   category: string;
   howTo?: string[];
+  faq?: FaqItem[];
   icon?: string;
   slug?: string;
   engine?: string;
   related?: ToolCardData[];
 }
-const { title, description, category, howTo = [], icon, slug, engine, related = [] } = Astro.props;
+const { title, seoTitle, description, category, howTo = [], faq = [], icon, slug, engine, related = [] } = Astro.props;
 // Baris ringkas di atas workspace: hanya kalimat pertama deskripsi.
 // Deskripsi lengkap tetap tampil utuh di bagian "Tentang tool ini"
 // di bawah workspace (permintaan pemilik 2026-12-07: fokus ke tool dulu).
 const shortDesc = description.split(/(?<=[.!?])\s+/)[0] ?? description;
 const catSlug = categorySlug(category);
 const path = Astro.url.pathname;
+const faqLd = faqJsonLd(faq);
 const jsonLd = [
   softwareApplicationJsonLd({ name: title, description, category, path }),
   breadcrumbJsonLd([
@@ -42,6 +45,9 @@ const jsonLd = [
     { name: category, path: `/kategori/${catSlug}/` },
     { name: title, path },
   ]),
+  // FAQPage hanya bila tool mendeklarasikan FAQ (Delta P-1);
+  // tool tanpa FAQ keluaran SEO-nya tidak berubah.
+  ...(faqLd ? [faqLd] : []),
 ];
 ---
 <!doctype html>
@@ -51,7 +57,7 @@ const jsonLd = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <ThemeInit />
     <SidebarInit />
-    <SeoHead title={`${title} — ${BRAND}`} description={description} path={path} jsonLd={jsonLd} />
+    <SeoHead title={seoTitle ? `${seoTitle} | ${BRAND}` : `${title} — ${BRAND}`} description={description} path={path} jsonLd={jsonLd} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <PwaHead />
@@ -120,6 +126,22 @@ const jsonLd = [
           </ol>
         </section>
       )}
+      {faq.length > 0 && (
+        <section class="mt-12" data-reveal aria-label="Pertanyaan yang sering diajukan">
+          <h2 class="text-xl font-semibold tracking-tight">Pertanyaan yang sering diajukan</h2>
+          <div class="mt-4 max-w-3xl space-y-3">
+            {faq.map((item) => (
+              <details class="faq-item overflow-hidden rounded-2xl border border-hairline bg-elevated">
+                <summary class="flex min-h-[44px] cursor-pointer items-center justify-between gap-4 px-5 py-3 font-medium text-ink">
+                  <span>{item.q}</span>
+                  <svg class="faq-chevron shrink-0 text-muted" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </summary>
+                <p class="px-5 pb-5 leading-relaxed text-ink-2">{item.a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
       <p class="mt-12 text-sm text-muted">Kategori: {category}</p>
     </main>
     <SiteFooter />
@@ -141,5 +163,20 @@ const jsonLd = [
       recordRecent();
       document.addEventListener('astro:page-load', recordRecent);
     </script>
+    <style>
+      /* Blok FAQ (Delta P-1): details/summary bawaan, baris sentuh
+         >=44px dari min-height summary; chevron berputar saat open. */
+      .faq-item > summary { list-style: none; }
+      .faq-item > summary::-webkit-details-marker { display: none; }
+      .faq-item > summary:focus-visible {
+        outline: 2px solid var(--color-brand, currentColor);
+        outline-offset: -2px;
+      }
+      .faq-chevron { transition: transform 200ms ease; }
+      .faq-item[open ] .faq-chevron { transform: rotate(180deg); }
+      @media (prefers-reduced-motion: reduce) {
+        .faq-chevron { transition: none; }
+      }
+    </style>
   </body>
 </html>

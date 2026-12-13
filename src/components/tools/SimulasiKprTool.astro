@@ -1,0 +1,409 @@
+---
+// simulasi-kpr (GAJ-7, spec §4.10): slider harga + DP% saling
+// mengunci rupiah di atas kurva saldo menurun berpita
+// fixed/floating (tebing cicilan terlihat), batang pokok vs bunga
+// per tahun, kartu DSR meter zona berlabel patokan (bukan
+// persetujuan bank), panel biaya awal menaut bphtb-pbb, banding
+// dua penawaran delta total bunga, jadwal amortization.ts
+// existing integer rupiah menutup persis. Patokan LTV/DP dari
+// PADG BI 30/2025 terverifikasi (delta D-3) + banner basi
+// sesudah 31 Des 2026. Tanpa nama bank/dataset bunga/lead-gen.
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import BatangRincian from '../gaji/BatangRincian.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_KPR, LTV, labelProvenansKpr } from '../../lib/properti.ts';
+---
+<div data-file-tool="simulasi-kpr">
+  <section class="fin-card" aria-label="Harga, DP, dan tenor">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Rumah berapa, DP berapa?</h3>
+      <span class="gj-badge gj-badge-contoh" data-kpr-contoh>Contoh hidup — bukan penawaran bank</span>
+    </div>
+    <div class="gj-slider-wrap">
+      <span class="fin-field-label">Geser harga rumah</span>
+      <input type="range" class="gj-range" data-kpr-harga-slider min="100000000" max="5000000000" step="10000000" value="800000000" aria-label="Geser harga rumah" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp100 jt</span><span>Rp800 jt</span><span>Rp5 M</span></div>
+    </div>
+    <div class="fin-grid-2">
+      <InputRupiah label="Harga rumah" name="harga" value="800.000.000" />
+      <InputRupiah label="Uang muka (DP) dalam rupiah" name="dpRp" value="160.000.000" hint="Slider DP% dan rupiah ini saling mengunci." />
+    </div>
+    <div class="gj-slider-wrap">
+      <span class="fin-field-label">Geser DP (%) — <span data-kpr-dp-persen-label>20%</span></span>
+      <input type="range" class="gj-range" data-kpr-dp-slider min="0" max="80" step="1" value="20" aria-label="Geser persen uang muka" />
+      <div class="gj-range-skala" aria-hidden="true"><span>0%</span><span>20%</span><span>80%</span></div>
+    </div>
+    <div class="fin-grid-2">
+      <div class="gj-slider-wrap">
+        <span class="fin-field-label">Tenor (tahun) — <span data-kpr-tenor-label>20 tahun</span></span>
+        <input type="range" class="gj-range" data-kpr-tenor-slider min="5" max="30" step="1" value="20" aria-label="Geser tenor KPR dalam tahun" />
+        <div class="gj-range-skala" aria-hidden="true"><span>5 thn</span><span>20 thn</span><span>30 thn</span></div>
+      </div>
+      <label class="fin-field">
+        <span class="fin-field-label">Tenor persis (tahun)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-kpr-tenor value="20" aria-label="Tenor KPR dalam tahun" />
+      </label>
+    </div>
+    <div class="gj-grid-kustom">
+      <label class="fin-field">
+        <span class="fin-field-label">Bunga fixed (%/tahun, asumsimu)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-kpr-bunga-fixed value="6" aria-label="Bunga fixed persen per tahun" />
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">Lama fixed (tahun)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-kpr-lama-fixed value="3" aria-label="Lama masa bunga fixed dalam tahun" />
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">Asumsi bunga floating (%/tahun)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-kpr-bunga-floating value="11" aria-label="Asumsi bunga floating persen per tahun" />
+        <span class="gj-field-hint">Floating masa depan tidak diketahui siapa pun — ini asumsi yang dapat digeser, bukan ramalan.</span>
+      </label>
+    </div>
+    <p class="fin-note" data-kpr-ltv-note>
+      Patokan LTV Bank Indonesia (PADG 30/2025, 1 Jan–31 Des 2026): bank yang memenuhi persyaratan NPL/NPF boleh membiayai sampai {LTV.memenuhiNplPersen}% nilai properti (DP bisa 0% secara aturan); bank yang tidak memenuhi dibatasi {LTV.tidakMemenuhi.map((r) => `${r.tipe} fasilitas I ${r.fasilitas1}% / II dst. ${r.fasilitas2dst}%`).join(' · ')}. LTV adalah batas atas kebijakan, bukan jaminan DP 0% atau persetujuan — bank tetap menilai kemampuan bayarmu.
+    </p>
+  </section>
+
+  <section class="fin-card" aria-label="Cicilan dan kurva saldo">
+    <h3 class="fin-h">Cicilan fixed, lalu tebing floating-nya</h3>
+    <div class="fin-grid-2">
+      <KartuStat label="Cicilan masa fixed / bulan" name="cicilanFixed" besar note="—" />
+      <KartuStat label="Cicilan floating perkiraan / bulan" name="cicilanFloating" note="—" />
+    </div>
+    <svg class="gj-kurva" data-kpr-kurva viewBox="0 0 640 240" role="img" aria-label="Kurva saldo pinjaman menurun dengan pita masa fixed dan floating"></svg>
+    <p class="fin-note" data-kpr-kurva-note>—</p>
+    <div class="fin-grid-2">
+      <KartuStat label="Plafon pinjaman" name="plafon" note="—" />
+      <KartuStat label="Total bunga selama tenor" name="totalBunga" note="—" />
+    </div>
+    <h3 class="fin-h" style="margin-top:0.8rem">Pokok vs bunga per tahun</h3>
+    <div class="gj-tahun-grid" data-kpr-tahun></div>
+    <p class="fin-note">Hijau = pokok yang benar-benar mengurangi utang; kuning = bunga. Tahun awal didominasi bunga — itulah kenapa saldo turun lambat di awal.</p>
+  </section>
+
+  <section class="fin-card" aria-label="DSR dan biaya awal">
+    <h3 class="fin-h">Rasio cicilan terhadap gaji (DSR)</h3>
+    <div class="fin-grid-2">
+      <InputRupiah label="Gaji bersih per bulan" name="gaji" value="20.000.000" hint="Ambil angka pastinya dari kalkulator gaji bersih." />
+      <KartuStat label="DSR masa floating" name="dsr" note="—" />
+    </div>
+    <div class="gj-dsr-track" role="img" data-kpr-dsr-track aria-label="Meter rasio cicilan terhadap gaji">
+      <div class="gj-dsr-zona" style="width:50%;background:#65a30d"></div>
+      <div class="gj-dsr-zona" style="width:16.7%;background:#eab308"></div>
+      <div class="gj-dsr-zona" style="width:33.3%;background:#dc2626"></div>
+      <div class="gj-dsr-jarum" data-kpr-dsr-jarum style="left:0%"></div>
+    </div>
+    <div class="gj-dsr-skala" aria-hidden="true"><span>0%</span><span>30% ringan</span><span>40% hati-hati</span><span>60%+</span></div>
+    <p class="fin-note" data-kpr-dsr-note>—</p>
+    <h3 class="fin-h" style="margin-top:0.8rem">Dana awal yang disiapkan</h3>
+    <BatangRincian name="awal" label="Batang dana awal: DP, BPHTB estimasi, notaris estimasi, biaya bank" />
+    <div class="fin-grid-2">
+      <KartuStat label="Total dana awal" name="danaAwal" besar note="—" />
+      <div class="gj-grid-kustom" style="align-content:start">
+        <InputRupiah label="NPOPTKP untuk estimasi BPHTB" name="npoptkp" value="80.000.000" hint="Lantai UU HKPD; angka pastinya Perda — hitung persis di kalkulator BPHTB." />
+        <InputRupiah label="Biaya bank/admin (isianmu)" name="biayaBank" value="10.000.000" hint="Provisi, appraisal, asuransi — tanya bank tujuanmu." />
+      </div>
+    </div>
+    <p class="fin-note">BPHTB di sini estimasi cepat 5% × (harga − NPOPTKP). Rincian per daerah + biaya notaris: <a href="/tools/bphtb-pbb/" data-kpr-ke-bphtb>kalkulator BPHTB &amp; PBB</a> · gaji bersihmu: <a href="/tools/gaji-bersih/">kalkulator gaji bersih</a> · jadwal anuitas vs flat generik: <a href="/tools/loan-amortization-calculator/">kalkulator amortisasi pinjaman</a>.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Banding dua penawaran">
+    <h3 class="fin-h">Bandingkan penawaran B</h3>
+    <div class="gj-grid-kustom">
+      <label class="fin-field">
+        <span class="fin-field-label">B: bunga fixed (%/tahun)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-kpr-b-fixed value="5" aria-label="Penawaran B bunga fixed persen per tahun" />
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">B: lama fixed (tahun)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-kpr-b-lama value="5" aria-label="Penawaran B lama fixed dalam tahun" />
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">B: asumsi floating (%/tahun)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-kpr-b-floating value="11" aria-label="Penawaran B asumsi bunga floating persen per tahun" />
+      </label>
+    </div>
+    <p class="fin-note" data-kpr-banding-note>—</p>
+    <button type="button" class="fin-btn gj-tambah" data-kpr-jadwal-toggle aria-pressed="false">Lihat jadwal bulanan lengkap</button>
+    <div class="gj-tabel-wrap" data-kpr-jadwal-wrap hidden>
+      <table class="gj-tabel" data-kpr-jadwal aria-label="Jadwal amortisasi bulanan KPR"></table>
+    </div>
+    <p class="fin-note" data-kpr-jadwal-note>—</p>
+  </section>
+
+  <section class="fin-card" aria-label="Catatan dan provenans">
+    <p class="fin-note"><strong>{DISCLAIMER_KPR}</strong></p>
+    <LabelProvenans teks={labelProvenansKpr()} />
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin ringkasan simulasi" />
+  <p class="fin-note" data-kpr-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    dsrPersen, hitungBphtb, hitungKpr, kprBasi, zonaDsr,
+  } from '../../lib/properti.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const parsePersen = (s: string) => {
+    const v = Number(s.replace(/\s/g, '').replace(',', '.'));
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
+  };
+  const fmtPersen = (v: number) => v.toLocaleString('id-ID', { maximumFractionDigits: 1 });
+
+  function initKpr(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+    const inputRp = (name: string) => root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+    const nilaiRp = (name: string) => {
+      const el = inputRp(name);
+      const v = el ? parseMoneyInput(el.value) : null;
+      return v === null ? 0 : Math.max(0, Math.round(v));
+    };
+    const setRp = (name: string, v: number) => { const el = inputRp(name); if (el) el.value = formatIDRPlain(v); };
+    const angka = (sel: string, fallback: number) => {
+      const el = $<HTMLInputElement>(sel);
+      const v = el ? parsePersen(el.value) : fallback;
+      return v;
+    };
+
+    const S = { dpPersen: 20, jadwalTampil: false };
+    let ringkasan = '';
+
+    if (kprBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => { const c = $('[data-kpr-contoh]'); if (c) c.hidden = true; };
+
+    function render() {
+      const harga = nilaiRp('harga');
+      const tenor = Math.min(30, Math.max(1, Math.round(angka('[data-kpr-tenor]', 20)) || 20));
+      const bungaFixed = angka('[data-kpr-bunga-fixed]', 6);
+      const lamaFixed = Math.min(tenor, Math.max(0, Math.round(angka('[data-kpr-lama-fixed]', 3))));
+      const bungaFloating = angka('[data-kpr-bunga-floating]', 11);
+      const h = hitungKpr({
+        harga, dpPersen: S.dpPersen, tenorTahun: tenor,
+        bungaFixedPersen: bungaFixed, lamaFixedTahun: lamaFixed, bungaFloatingPersen: bungaFloating,
+      });
+      const gaji = nilaiRp('gaji');
+      const cicilanAcuan = h.cicilanFloating ?? h.cicilanFixed;
+      const dsr = dsrPersen(cicilanAcuan, gaji);
+      const bphtb = hitungBphtb({
+        npop: harga, njop: 0, jenis: 'hak-pertama',
+        npoptkpUmum: nilaiRp('npoptkp'), npoptkpWaris: 0, tarifPersen: 5,
+      }).bphtb;
+      const notaris = Math.floor(harga * 0.01 + 0.5);
+      const biayaBank = nilaiRp('biayaBank');
+      const danaAwal = h.dp + bphtb + notaris + biayaBank;
+      const b = hitungKpr({
+        harga, dpPersen: S.dpPersen, tenorTahun: tenor,
+        bungaFixedPersen: angka('[data-kpr-b-fixed]', 5),
+        lamaFixedTahun: Math.min(tenor, Math.max(0, Math.round(angka('[data-kpr-b-lama]', 5)))),
+        bungaFloatingPersen: angka('[data-kpr-b-floating]', 11),
+      });
+
+      set('[data-kpr-dp-persen-label]', `${fmtPersen(S.dpPersen)}% · ${formatIDR(h.dp)}`);
+      set('[data-kpr-tenor-label]', `${tenor} tahun`);
+      const stat = (name: string, v: number, note: string) => {
+        const el = $(`[data-gj-stat="${name}"]`);
+        if (el) countUpRupiah(el, v);
+        set(`[data-gj-stat-note="${name}"]`, note);
+      };
+      stat('cicilanFixed', h.cicilanFixed,
+        `Bunga fixed ${fmtPersen(bungaFixed)}%/tahun selama ${lamaFixed} tahun pertama, plafon ${formatIDR(h.plafon)}.`);
+      stat('cicilanFloating', cicilanAcuan,
+        h.cicilanFloating === null
+          ? 'Fixed menutup seluruh tenor pada asumsi ini — tidak ada masa floating.'
+          : `Asumsi floating ${fmtPersen(bungaFloating)}%/tahun mulai bulan ${lamaFixed * 12 + 1}: ${h.lompatan >= 0 ? 'naik' : 'turun'} ${formatIDR(Math.abs(h.lompatan))}/bulan dari masa fixed.`);
+      stat('plafon', h.plafon, `Harga ${formatIDR(harga)} − DP ${fmtPersen(S.dpPersen)}% (${formatIDR(h.dp)}) · LTV ${fmtPersen(100 - S.dpPersen)}%.`);
+      stat('totalBunga', h.totalBunga, `Total dibayar ${formatIDR(h.totalBayar)} selama ${tenor} tahun pada asumsi bunga ini.`);
+      stat('danaAwal', danaAwal, `DP ${formatIDR(h.dp)} + BPHTB estimasi ${formatIDR(bphtb)} + notaris estimasi 1% ${formatIDR(notaris)} + biaya bank ${formatIDR(biayaBank)}.`);
+      const dsrEl = $('[data-gj-stat="dsr"]');
+      if (dsrEl) {
+        dsrEl.dataset.nilai = dsr === null ? '' : String(Math.round(dsr * 10) / 10);
+        dsrEl.textContent = dsr === null ? '—' : `${fmtPersen(dsr)}%`;
+      }
+      set('[data-gj-stat-note="dsr"]', dsr === null
+        ? 'Isi gaji bersih untuk melihat rasio cicilan terhadap gaji.'
+        : `Cicilan acuan ${formatIDR(cicilanAcuan)} dari gaji ${formatIDR(gaji)} — zona ${zonaDsr(dsr)}.`);
+      const jarum = $('[data-kpr-dsr-jarum]');
+      if (jarum) jarum.style.left = `calc(${dsr === null ? 0 : Math.min(60, dsr) / 60 * 100}% - 2px)`;
+      set('[data-kpr-dsr-note]', dsr === null
+        ? 'Patokan umum, bukan persetujuan bank: cicilan di bawah 30% gaji umumnya ringan, 30–40% hati-hati, di atas 40% berat — bank menilai dengan caranya sendiri.'
+        : `DSR ${fmtPersen(dsr)}% berada di zona ${zonaDsr(dsr)} menurut patokan umum (≤30% ringan, 30–40% hati-hati, >40% berat) — patokan umum, bukan persetujuan bank.`);
+
+      // Kurva saldo SVG: pita fixed (hijau) vs floating (kuning).
+      const svg = $<SVGSVGElement>('[data-kpr-kurva]');
+      if (svg) {
+        const W = 640; const H = 240; const padL = 8; const padR = 8; const padT = 18; const padB = 26;
+        const rows = h.jadwal.rows;
+        const maks = Math.max(h.plafon, 1);
+        const x = (m: number) => padL + (m / Math.max(1, rows.length)) * (W - padL - padR);
+        const y = (v: number) => padT + (1 - v / maks) * (H - padT - padB);
+        const titik = [`${x(0)},${y(h.plafon)}`, ...rows.map((r) => `${x(r.month)},${y(r.balance)}`)].join(' ');
+        const batasFixed = lamaFixed * 12;
+        const xFixed = x(Math.min(batasFixed, rows.length));
+        svg.innerHTML = `
+          <rect x="${padL}" y="${padT}" width="${Math.max(0, xFixed - padL)}" height="${H - padT - padB}" fill="#15803d" opacity="0.10"/>
+          <rect x="${xFixed}" y="${padT}" width="${Math.max(0, W - padR - xFixed)}" height="${H - padT - padB}" fill="#a16207" opacity="0.12"/>
+          <polyline points="${titik}" fill="none" stroke="#15803d" stroke-width="3" stroke-linejoin="round"/>
+          ${batasFixed > 0 && batasFixed < rows.length ? `<line x1="${xFixed}" y1="${padT}" x2="${xFixed}" y2="${H - padB}" stroke="#a16207" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="${W - padR - 2}" y="${padT + 4}" font-size="13" font-weight="700" text-anchor="end" fill="currentColor">floating · ${formatIDR(cicilanAcuan)}/bln</text>` : ''}
+          <text x="${padL + 2}" y="${padT + 4}" font-size="13" font-weight="700" fill="currentColor">fixed ${lamaFixed} thn · ${formatIDR(h.cicilanFixed)}/bln</text>
+          <text x="${padL + 2}" y="${H - 6}" font-size="12" fill="currentColor">bulan 0 · saldo ${formatIDR(h.plafon)}</text>
+          <text x="${W - padR}" y="${H - 6}" font-size="12" text-anchor="end" fill="currentColor">bulan ${rows.length} · saldo Rp0</text>`;
+      }
+      set('[data-kpr-kurva-note]',
+        h.cicilanFloating === null
+          ? `Saldo turun ke Rp0 persis di bulan ${h.jadwal.rows.length} (jadwal integer rupiah).`
+          : `Tebing cicilan di bulan ${lamaFixed * 12 + 1}: dari ${formatIDR(h.cicilanFixed)} menjadi ${formatIDR(cicilanAcuan)} (${h.lompatan >= 0 ? '+' : '−'}${formatIDR(Math.abs(h.lompatan))}) pada asumsi floating ${fmtPersen(bungaFloating)}%. Saldo menutup persis Rp0 di bulan ${h.jadwal.rows.length}.`);
+
+      // Batang pokok vs bunga per tahun.
+      const tahunWrap = $('[data-kpr-tahun]');
+      if (tahunWrap) {
+        tahunWrap.replaceChildren();
+        const maksTahun = Math.max(1, ...h.tahunan.map((t) => t.payment));
+        for (const t of h.tahunan) {
+          const row = document.createElement('div');
+          row.className = 'gj-tahun-row';
+          row.dataset.kprTahun = String(t.year);
+          const label = document.createElement('span');
+          label.className = 'gj-tahun-label';
+          label.textContent = `Thn ${t.year}`;
+          const bar = document.createElement('div');
+          bar.className = 'gj-tahun-bar';
+          const pokok = document.createElement('div');
+          pokok.className = 'gj-tahun-pokok';
+          pokok.style.width = `${(t.principal / maksTahun) * 100}%`;
+          pokok.title = `Pokok ${formatIDR(t.principal)}`;
+          const bunga = document.createElement('div');
+          bunga.className = 'gj-tahun-bunga';
+          bunga.style.width = `${(t.interest / maksTahun) * 100}%`;
+          bunga.title = `Bunga ${formatIDR(t.interest)}`;
+          bar.append(pokok, bunga);
+          const nilai = document.createElement('span');
+          nilai.className = 'gj-tahun-nilai';
+          nilai.textContent = formatIDR(t.payment);
+          row.append(label, bar, nilai);
+          tahunWrap.appendChild(row);
+        }
+      }
+
+      const barAwal = $('[data-gj-bar="awal"]');
+      if (barAwal) renderBatang(barAwal, $('[data-gj-legenda="awal"]'), [
+        { label: 'DP', nilai: h.dp, warna: '#15803d' },
+        { label: 'BPHTB (estimasi cepat)', nilai: bphtb, warna: '#a16207' },
+        { label: 'Notaris/PPAT (estimasi 1%)', nilai: notaris, warna: '#65a30d' },
+        { label: 'Biaya bank/admin', nilai: biayaBank, warna: '#94a3b8' },
+      ], danaAwal);
+
+      const deltaBunga = b.totalBunga - h.totalBunga;
+      set('[data-kpr-banding-note]',
+        `Penawaran A (utama): cicilan fixed ${formatIDR(h.cicilanFixed)}, floating ${formatIDR(cicilanAcuan)}, total bunga ${formatIDR(h.totalBunga)}. `
+        + `Penawaran B: cicilan fixed ${formatIDR(b.cicilanFixed)}, floating ${formatIDR(b.cicilanFloating ?? b.cicilanFixed)}, total bunga ${formatIDR(b.totalBunga)}. `
+        + (deltaBunga === 0 ? 'Total bunga keduanya sama pada asumsi ini.'
+          : `Selisih total bunga ${formatIDR(Math.abs(deltaBunga))} — penawaran ${deltaBunga < 0 ? 'B' : 'A'} lebih hemat bunga pada asumsi ini (biaya awal/provisi belum dibandingkan).`));
+      set('[data-kpr-jadwal-note]',
+        `Jadwal ${h.jadwal.rows.length} bulan integer rupiah: Σ pokok = plafon ${formatIDR(h.plafon)}, saldo akhir Rp0 persis, cicilan terakhir ${formatIDR(h.jadwal.finalPayment)} menyerap residu pembulatan.`);
+      if (S.jadwalTampil) renderJadwal(h, lamaFixed);
+      set('[data-gj-sticky-teks]', `Cicilan fixed ${formatIDR(h.cicilanFixed)} · floating ${formatIDR(cicilanAcuan)}`);
+      const keBphtb = $<HTMLAnchorElement>('[data-kpr-ke-bphtb]');
+      if (keBphtb) keBphtb.href = `/tools/bphtb-pbb/?harga=${harga}`;
+      ringkasan = [
+        `Simulasi KPR (estimasi free-toolkits, bukan penawaran bank)`,
+        `Harga ${formatIDR(harga)} · DP ${fmtPersen(S.dpPersen)}% (${formatIDR(h.dp)}) · plafon ${formatIDR(h.plafon)} · tenor ${tenor} tahun`,
+        `Bunga fixed ${fmtPersen(bungaFixed)}% selama ${lamaFixed} tahun: cicilan ${formatIDR(h.cicilanFixed)}/bulan`,
+        `Asumsi floating ${fmtPersen(bungaFloating)}%: cicilan perkiraan ${formatIDR(cicilanAcuan)}/bulan`,
+        `Total bunga ${formatIDR(h.totalBunga)} · total dibayar ${formatIDR(h.totalBayar)}`,
+        dsr === null ? '' : `DSR floating ${fmtPersen(dsr)}% dari gaji ${formatIDR(gaji)} (patokan umum, bukan persetujuan bank)`,
+        `Dana awal estimasi ${formatIDR(danaAwal)} (DP + BPHTB + notaris + biaya bank)`,
+      ].filter(Boolean).join('\n');
+    }
+
+    function renderJadwal(h: ReturnType<typeof hitungKpr>, lamaFixed: number) {
+      const tabel = $('[data-kpr-jadwal]');
+      if (!tabel) return;
+      const baris = h.jadwal.rows.map((r) => {
+        const tebing = lamaFixed > 0 && r.month === lamaFixed * 12 + 1;
+        return `<tr${tebing ? ' class="tebing"' : ''}><td>${r.month}${tebing ? ' · floating' : ''}</td><td>${formatIDR(r.payment)}</td><td>${formatIDR(r.principal)}</td><td>${formatIDR(r.interest)}</td><td>${formatIDR(r.balance)}</td></tr>`;
+      }).join('');
+      tabel.innerHTML = `<thead><tr><th>Bulan</th><th>Cicilan</th><th>Pokok</th><th>Bunga</th><th>Saldo</th></tr></thead><tbody>${baris}</tbody>`;
+    }
+
+    $<HTMLInputElement>('[data-kpr-harga-slider]')?.addEventListener('input', (ev) => {
+      setRp('harga', Number((ev.target as HTMLInputElement).value));
+      setRp('dpRp', Math.floor(nilaiRp('harga') * S.dpPersen / 100 + 0.5));
+      tandai(); render();
+    });
+    $<HTMLInputElement>('[data-kpr-dp-slider]')?.addEventListener('input', (ev) => {
+      S.dpPersen = Number((ev.target as HTMLInputElement).value);
+      setRp('dpRp', Math.floor(nilaiRp('harga') * S.dpPersen / 100 + 0.5));
+      tandai(); render();
+    });
+    $<HTMLInputElement>('[data-kpr-tenor-slider]')?.addEventListener('input', (ev) => {
+      const el = $<HTMLInputElement>('[data-kpr-tenor]');
+      if (el) el.value = (ev.target as HTMLInputElement).value;
+      tandai(); render();
+    });
+    $('[data-kpr-jadwal-toggle]')?.addEventListener('click', (ev) => {
+      S.jadwalTampil = !S.jadwalTampil;
+      const wrap = $('[data-kpr-jadwal-wrap]');
+      if (wrap) wrap.hidden = !S.jadwalTampil;
+      (ev.target as HTMLElement).setAttribute('aria-pressed', String(S.jadwalTampil));
+      (ev.target as HTMLElement).textContent = S.jadwalTampil ? 'Sembunyikan jadwal bulanan' : 'Lihat jadwal bulanan lengkap';
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.gjInput) {
+        const v = parseMoneyInput(t.value);
+        if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+          const terformat = formatIDRPlain(Math.round(v));
+          if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+        }
+        if (t.dataset.gjInput === 'harga' && v !== null) {
+          const s = $<HTMLInputElement>('[data-kpr-harga-slider]');
+          if (s) s.value = String(Math.min(5000000000, Math.max(100000000, Math.round(v))));
+          setRp('dpRp', Math.floor(Math.round(v) * S.dpPersen / 100 + 0.5));
+        }
+        if (t.dataset.gjInput === 'dpRp' && v !== null) {
+          const harga = nilaiRp('harga');
+          S.dpPersen = harga > 0 ? Math.min(100, Math.round(v) / harga * 100) : 0;
+          const s = $<HTMLInputElement>('[data-kpr-dp-slider]');
+          if (s) s.value = String(Math.min(80, S.dpPersen));
+        }
+      }
+      if (t.hasAttribute('data-kpr-tenor')) {
+        const s = $<HTMLInputElement>('[data-kpr-tenor-slider]');
+        const v = Math.round(angka('[data-kpr-tenor]', 20));
+        if (s && v >= 5 && v <= 30) s.value = String(v);
+      }
+      tandai(); render();
+    });
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      const note = $('[data-kpr-primer-note]');
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        if (note) note.textContent = 'Ringkasan simulasi disalin — tempel ke WhatsApp/catatanmu. Simulasi asumsi, bukan penawaran bank.';
+      } catch {
+        if (note) note.textContent = ringkasan;
+      }
+    });
+
+    const qHarga = Number(new URLSearchParams(location.search).get('harga'));
+    if (Number.isFinite(qHarga) && qHarga > 0) {
+      setRp('harga', Math.round(qHarga));
+      setRp('dpRp', Math.floor(Math.round(qHarga) * S.dpPersen / 100 + 0.5));
+      const s = $<HTMLInputElement>('[data-kpr-harga-slider]');
+      if (s) s.value = String(Math.min(5000000000, Math.max(100000000, Math.round(qHarga))));
+    }
+    render();
+  }
+  function bootKpr() { document.querySelectorAll<HTMLElement>('[data-file-tool="simulasi-kpr"]').forEach(initKpr); }
+  bootKpr();
+  document.addEventListener('astro:page-load', bootKpr);
+</script>

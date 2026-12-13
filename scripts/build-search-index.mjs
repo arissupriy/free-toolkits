@@ -10,6 +10,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { searchTerms } from '../src/lib/search-terms.ts';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SEP = '\x1f';
@@ -42,7 +43,9 @@ for (const file of readdirSync(dir).sort()) {
     subtitle,
     clean(d.category),
     engineLabel(d),
-    clean((d.keywords ?? d.tags ?? []).join(' ')),
+    // Union keywords+tags ter-dedupe (Delta P-2): definisi yang sama
+    // dengan indeks palet SiteNav, bukan lagi keywords ?? tags.
+    clean(searchTerms(d.keywords, d.tags).join(' ')),
     String(rankOf(slug)),
   ].join(SEP));
 }

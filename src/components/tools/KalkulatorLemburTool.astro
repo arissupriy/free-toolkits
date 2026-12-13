@@ -1,0 +1,379 @@
+---
+// kalkulator-lembur (GAJ-4): papan jam per hari stepper >=44px,
+// segmen pengali berwarna per jam (kenapa jam berikutnya lebih
+// mahal), saklar pola 5/6 hari, tarif per jam /173 kartu stat,
+// dataset SKB menandai libur berlabel snapshot, indikator batas jam
+// kuning berlabel aturan, pengali dapat diedit. Mesin
+// lib/id-payroll/thr-lembur.ts (PP 35/2021 Pasal 26/31/32).
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { labelProvenansThrLembur } from '../../lib/id-payroll/thr-lembur.ts';
+import holidays from '../../data/id-holidays.json';
+
+const hariList = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const skb = holidays.years.flatMap((y) => [
+  ...y.national.map((h) => ({ date: h.date, name: h.name })),
+  ...(y as { cutiBersama?: { date: string; name: string }[] }).cutiBersama?.map((h) => ({ date: h.date, name: `${h.name} (cuti bersama)` })) ?? [],
+]);
+---
+<div data-file-tool="kalkulator-lembur" data-lembur-skb={JSON.stringify(skb)} data-lembur-skb-frozen={holidays.meta.frozenAt}>
+  <section class="fin-card" aria-label="Upah dan pola kerja">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Upah sebulan &amp; pola kerja</h3>
+      <span class="gj-badge gj-badge-contoh" data-lembur-contoh>Contoh — ganti dengan angkamu</span>
+    </div>
+    <div class="fin-grid-3">
+      <InputRupiah label="Upah pokok sebulan" name="upahPokok" value="5.000.000" />
+      <InputRupiah label="Tunjangan tetap" name="tunjanganTetap" value="1.000.000" />
+      <InputRupiah label="Tunjangan tidak tetap" name="tunjanganTidakTetap" value="0" hint="Bila pokok + tunjangan tetap di bawah 75% keseluruhan upah, dasar lembur = 75% keseluruhan (PP 35/2021 Pasal 32 ayat 4)." />
+    </div>
+    <div class="gj-slider-wrap">
+      <input type="range" class="gj-range" data-lembur-upah-slider min="0" max="1000" step="1" value="500" aria-label="Geser upah pokok (skala logaritmik Rp1 juta sampai Rp100 juta)" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp1 jt</span><span>Rp10 jt</span><span>Rp100 jt</span></div>
+    </div>
+    <span class="fin-field-label" id="lembur-pola-label">Pola kerja perusahaan</span>
+    <div class="gj-chips" style="grid-template-columns:repeat(2,minmax(0,1fr))" role="group" aria-labelledby="lembur-pola-label">
+      <button type="button" class="gj-chip" data-lembur-pola="5" aria-pressed="true">5 hari kerja (8 jam/hari)</button>
+      <button type="button" class="gj-chip" data-lembur-pola="6" aria-pressed="false">6 hari kerja (7 jam/hari)</button>
+    </div>
+    <KartuStat label="Upah sejam (dasar sebulan ÷ 173)" name="upahSejam" note="—" />
+    <p class="fin-note" data-lembur-dasar-note>—</p>
+  </section>
+
+  <section class="fin-card" aria-label="Papan jam lembur seminggu">
+    <h3 class="fin-h">Papan jam — lembur seminggu ini</h3>
+    <p class="fin-note">Ketuk label jenis hari untuk mengganti Hari kerja → Istirahat/libur resmi{''} (pola 6 hari juga ada Libur di hari terpendek). Blok berwarna adalah pengali tiap jam: <strong>×1,5</strong> jam pertama hari kerja, <strong>×2</strong>, lalu <strong>×3</strong> dan <strong>×4</strong> di hari libur — jam berikutnya memang lebih mahal.</p>
+    <div class="fin-grid-2">
+      <label class="fin-field">
+        <span class="fin-field-label">Senin minggu ini (untuk penanda libur SKB)</span>
+        <input class="gj-date" type="date" data-lembur-senin aria-label="Tanggal Senin minggu ini" />
+      </label>
+      <div class="fin-stack" style="justify-content:flex-end">
+        <button type="button" class="fin-btn" data-lembur-terapkan-skb>Terapkan libur SKB minggu ini</button>
+        <p class="fin-note" data-lembur-skb-note>—</p>
+      </div>
+    </div>
+    <div class="gj-hari-board" data-lembur-board></div>
+    <p class="gj-basi" data-lembur-batas role="alert" hidden></p>
+  </section>
+
+  <section class="fin-card" aria-label="Hasil lembur">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Total upah lembur seminggu</h3>
+      <span class="gj-badge gj-badge-kustom" data-lembur-badge-kustom hidden>Pengali kustom</span>
+    </div>
+    <KartuStat label="Total upah lembur" name="totalLembur" besar note="—" />
+    <dl class="fin-rows" data-lembur-rincian></dl>
+    <p class="fin-note"><strong>Estimasi menurut aturan minimum yang dimodelkan</strong> (PP 35/2021 Pasal 31-32), bukan ketetapan. Golongan jabatan tertentu (pemikir/perencana/pengendali dengan upah lebih tinggi, diatur di perjanjian/peraturan perusahaan) dikecualikan dari kewajiban upah lembur; kebijakan perusahaan yang lebih baik tetap berlaku. Jam libur di luar tangga Pasal 31 diteruskan pengali terakhir ×4 berlabel — aturan tidak mengaturnya. Lembur butuh perintah pengusaha + persetujuan pekerja; lembur ≥4 jam berhak makanan/minuman ≥1.400 kkal yang tidak bisa diganti uang.</p>
+    <details class="fin-details">
+      <summary class="fin-summary">Edit pengali manual (kebijakan perusahaan)</summary>
+      <div class="fin-stack" style="margin-top:0.6rem">
+        <p class="fin-note">Preset adalah tangga PP 35/2021 Pasal 31. Mengubah nilai menandai hasil sebagai <strong>pengali kustom</strong>.</p>
+        <div class="gj-grid-kustom">
+          <label class="fin-field"><span class="fin-field-label">Pengali ×1,5 menjadi</span><input class="gj-angka" data-lembur-kustom="kali15" type="text" inputmode="decimal" value="1,5" aria-label="Pengali 1,5 kustom" /></label>
+          <label class="fin-field"><span class="fin-field-label">Pengali ×2 menjadi</span><input class="gj-angka" data-lembur-kustom="kali2" type="text" inputmode="decimal" value="2" aria-label="Pengali 2 kustom" /></label>
+          <label class="fin-field"><span class="fin-field-label">Pengali ×3 menjadi</span><input class="gj-angka" data-lembur-kustom="kali3" type="text" inputmode="decimal" value="3" aria-label="Pengali 3 kustom" /></label>
+          <label class="fin-field"><span class="fin-field-label">Pengali ×4 menjadi</span><input class="gj-angka" data-lembur-kustom="kali4" type="text" inputmode="decimal" value="4" aria-label="Pengali 4 kustom" /></label>
+        </div>
+        <button type="button" class="fin-btn" data-lembur-reset-pengali>Kembalikan pengali aturan</button>
+      </div>
+    </details>
+    <LabelProvenans teks={labelProvenansThrLembur()} />
+    <p class="fin-note">Lanjut: <a href="/tools/gaji-bersih/">gaji bersih</a> bulan ini, <a href="/tools/slip-gaji/">slip gaji</a>, atau <a href="/tools/kalkulator-thr/">THR</a> menjelang hari raya. Data tidak disimpan dan tidak dikirim.</p>
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin rincian lembur" />
+  <p class="fin-note" data-lembur-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import { hitungLembur, thrLemburBasi, type JenisHariLembur, type PengaliKustom, type PolaKerja } from '../../lib/id-payroll/thr-lembur.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah } from '../../lib/gaji-ui.ts';
+
+  const HARI = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+  const LABEL_JENIS: Record<JenisHariLembur, string> = {
+    kerja: 'Hari kerja', libur: 'Istirahat / libur resmi', liburTerpendek: 'Libur di hari terpendek',
+  };
+  const WARNA_KALI = (kali: number) => kali <= 1.5 ? '#d97706' : kali <= 2 ? '#15803d' : kali <= 3 ? '#ea580c' : '#dc2626';
+  const kaliTeks = (k: number) => `×${String(k).replace('.', ',')}`;
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const parseTanggal = (v: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  };
+
+  function initLembur(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const input = (name: string) => root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+    const skb = new Map((JSON.parse(root.dataset.lemburSkb || '[]') as { date: string; name: string }[])
+      .map((h) => [h.date, h.name]));
+
+    const S = {
+      upahPokok: 5000000, tunjanganTetap: 1000000, tunjanganTidakTetap: 0,
+      pola: 5 as PolaKerja, diubah: false,
+      hari: [
+        { jenis: 'kerja' as JenisHariLembur, jam: 2 }, { jenis: 'kerja' as JenisHariLembur, jam: 1 },
+        { jenis: 'kerja' as JenisHariLembur, jam: 3 }, { jenis: 'kerja' as JenisHariLembur, jam: 0 },
+        { jenis: 'kerja' as JenisHariLembur, jam: 2 }, { jenis: 'libur' as JenisHariLembur, jam: 8 },
+        { jenis: 'libur' as JenisHariLembur, jam: 0 },
+      ],
+    };
+    let hasil: ReturnType<typeof hitungLembur> | null = null;
+    if (thrLemburBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => {
+      if (S.diubah) return; S.diubah = true;
+      const c = $('[data-lembur-contoh]'); if (c) c.hidden = true;
+    };
+
+    // Senin minggu berjalan sebagai awal penanda SKB.
+    const seninInput = $<HTMLInputElement>('[data-lembur-senin]');
+    if (seninInput && !seninInput.value) {
+      const kini = new Date(); kini.setHours(0, 0, 0, 0);
+      const geser = (kini.getDay() + 6) % 7;
+      kini.setDate(kini.getDate() - geser);
+      seninInput.value = iso(kini);
+    }
+    const tanggalHari = (i: number) => {
+      const senin = seninInput ? parseTanggal(seninInput.value) : null;
+      if (!senin) return null;
+      const d = new Date(senin); d.setDate(d.getDate() + i);
+      return d;
+    };
+
+    // Papan jam dibuat JS; gaya .gj-hari-* global (scoped tak menjangkau).
+    const board = $('[data-lembur-board]');
+    const barisEl: { jenisBtn: HTMLButtonElement; nilai: HTMLElement; bloks: HTMLElement; jumlah: HTMLElement; tanggal: HTMLElement; skbBadge: HTMLElement }[] = [];
+    if (board) {
+      HARI.forEach((nama, i) => {
+        const row = document.createElement('div');
+        row.className = 'gj-hari-row';
+        const head = document.createElement('div');
+        head.className = 'gj-hari-head';
+        const namaEl = document.createElement('span');
+        namaEl.className = 'gj-hari-nama'; namaEl.textContent = nama;
+        const tanggal = document.createElement('span');
+        tanggal.className = 'gj-hari-tanggal';
+        const skbBadge = document.createElement('span');
+        skbBadge.className = 'gj-skb-badge'; skbBadge.hidden = true;
+        const jenisBtn = document.createElement('button');
+        jenisBtn.type = 'button'; jenisBtn.className = 'gj-jenis';
+        jenisBtn.dataset.lemburJenis = String(i);
+        jenisBtn.setAttribute('aria-label', `Jenis hari ${nama}, ketuk untuk mengganti`);
+        const stepper = document.createElement('span');
+        stepper.className = 'gj-stepper';
+        const kurang = document.createElement('button');
+        kurang.type = 'button'; kurang.className = 'gj-step-btn'; kurang.textContent = '−';
+        kurang.dataset.lemburStep = `${i}:-1`;
+        kurang.setAttribute('aria-label', `Kurangi jam lembur ${nama}`);
+        const nilai = document.createElement('span');
+        nilai.className = 'gj-step-nilai';
+        const tambah = document.createElement('button');
+        tambah.type = 'button'; tambah.className = 'gj-step-btn'; tambah.textContent = '+';
+        tambah.dataset.lemburStep = `${i}:1`;
+        tambah.setAttribute('aria-label', `Tambah jam lembur ${nama}`);
+        stepper.append(kurang, nilai, tambah);
+        head.append(namaEl, tanggal, skbBadge, jenisBtn, stepper);
+        const bloks = document.createElement('div');
+        bloks.className = 'gj-jam-bloks';
+        const jumlah = document.createElement('div');
+        jumlah.className = 'gj-hari-jumlah';
+        row.append(head, bloks, jumlah);
+        board.appendChild(row);
+        barisEl.push({ jenisBtn, nilai, bloks, jumlah, tanggal, skbBadge });
+      });
+    }
+
+    function bacaKustom(): PengaliKustom {
+      const preset: Record<string, number> = { kali15: 1.5, kali2: 2, kali3: 3, kali4: 4 };
+      const kustom: Record<string, number> = {};
+      root.querySelectorAll<HTMLInputElement>('[data-lembur-kustom]').forEach((el) => {
+        const v = parseMoneyInput(el.value);
+        const key = el.dataset.lemburKustom!;
+        if (v !== null && v > 0 && v !== preset[key]) kustom[key] = v;
+      });
+      return kustom as PengaliKustom;
+    }
+
+    function render() {
+      const h = hitungLembur({
+        upahPokok: S.upahPokok, tunjanganTetap: S.tunjanganTetap,
+        tunjanganTidakTetap: S.tunjanganTidakTetap, pola: S.pola,
+        baris: S.hari, pengaliKustom: bacaKustom(),
+      });
+      hasil = h;
+      const statSejam = $('[data-gj-stat="upahSejam"]');
+      if (statSejam) countUpRupiah(statSejam, h.upahSejamTampil);
+      set('[data-gj-stat-note="upahSejam"]',
+        `Dasar ${formatIDR(h.dasarSebulan)} ÷ 173 — tampilan dibulatkan; jumlah per hari dihitung dari nilai eksak dasar/173.`);
+      set('[data-lembur-dasar-note]', h.pakai75
+        ? `Dasar lembur memakai 75% keseluruhan upah (${formatIDR(h.keseluruhan)} × 75% = ${formatIDR(h.dasarSebulan)}) karena upah pokok + tunjangan tetap (${formatIDR(h.pokokTetap)}) di bawah 75% keseluruhan — PP 35/2021 Pasal 32 ayat (4).`
+        : `Dasar lembur 100% upah pokok + tunjangan tetap (${formatIDR(h.dasarSebulan)}) — PP 35/2021 Pasal 32 ayat (3). Upah harian: sebulan = upah sehari × ${S.pola === 6 ? 25 : 21} untuk pola ${S.pola} hari (Pasal 33 ayat 1), masukkan hasil kalinya sebagai upah pokok.`);
+      const badge = $('[data-lembur-badge-kustom]');
+      if (badge) badge.hidden = !h.tarifKustom;
+
+      let skbMingguIni: string[] = [];
+      barisEl.forEach((el, i) => {
+        const b = h.baris[i];
+        el.jenisBtn.textContent = LABEL_JENIS[b.jenis];
+        el.jenisBtn.dataset.jenis = b.jenis;
+        el.nilai.textContent = `${b.jam} jam`;
+        const tgl = tanggalHari(i);
+        el.tanggal.textContent = tgl ? iso(tgl).slice(5).split('-').reverse().join('/') : '';
+        const namaSkb = tgl ? skb.get(iso(tgl)) : undefined;
+        el.skbBadge.hidden = !namaSkb;
+        if (namaSkb) { el.skbBadge.textContent = `SKB: ${namaSkb}`; skbMingguIni.push(`${HARI[i]} ${namaSkb}`); }
+        el.bloks.replaceChildren();
+        if (!b.jam) {
+          const kosong = document.createElement('span');
+          kosong.className = 'gj-jam-kosong';
+          kosong.textContent = 'Tidak lembur — ketuk + untuk menambah jam.';
+          el.bloks.appendChild(kosong);
+        }
+        b.perJam.forEach((kali, j) => {
+          const blok = document.createElement('div');
+          blok.className = 'gj-jam-blok';
+          blok.style.background = WARNA_KALI(kali);
+          blok.textContent = kaliTeks(kali);
+          blok.title = `${HARI[i]} jam ke-${j + 1}: ${kaliTeks(kali)} upah sejam`;
+          el.bloks.appendChild(blok);
+        });
+        el.jumlah.textContent = b.jam
+          ? `${b.perJam.map(kaliTeks).join(' + ')} = ${String(b.totalKali).replace('.', ',')}× → ${formatIDR(b.jumlah)}`
+          : formatIDR(0);
+      });
+      set('[data-lembur-skb-note]', skbMingguIni.length
+        ? `Libur SKB minggu ini (snapshot ${root.dataset.lemburSkbFrozen}): ${skbMingguIni.join('; ')}. Tombol di atas menandai hari itu sebagai istirahat/libur resmi.`
+        : `Tidak ada libur nasional/cuti bersama SKB minggu ini (snapshot ${root.dataset.lemburSkbFrozen}). Hari istirahat mingguan tetap kamu tandai sendiri lewat label jenis hari.`);
+
+      const batas = $('[data-lembur-batas]');
+      if (batas) {
+        batas.hidden = !h.peringatan.length;
+        batas.innerHTML = h.peringatan.length
+          ? `<strong>Melewati batas jam aturan.</strong> ${h.peringatan.join(' ')}`
+          : '';
+      }
+      const statTotal = $('[data-gj-stat="totalLembur"]');
+      if (statTotal) countUpRupiah(statTotal, h.total);
+      set('[data-gj-stat-note="totalLembur"]',
+        `${h.totalJam} jam lembur (${h.jamHariKerja} jam hari kerja + ${h.jamLibur} jam istirahat/libur) · pola ${S.pola} hari${h.tarifKustom ? ' · pengali kustom' : ''}`);
+      const rincian = $('[data-lembur-rincian]');
+      if (rincian) {
+        rincian.replaceChildren();
+        h.baris.forEach((b, i) => {
+          if (!b.jam) return;
+          const row = document.createElement('div');
+          row.className = 'fin-row';
+          const dt = document.createElement('dt');
+          dt.textContent = `${HARI[i]} — ${LABEL_JENIS[b.jenis].toLowerCase()} ${b.jam} jam (${String(b.totalKali).replace('.', ',')}× upah sejam)`;
+          const dd = document.createElement('dd');
+          dd.textContent = formatIDR(b.jumlah);
+          row.append(dt, dd);
+          rincian.appendChild(row);
+        });
+        const rowTotal = document.createElement('div');
+        rowTotal.className = 'fin-row';
+        const dt = document.createElement('dt');
+        dt.innerHTML = '<strong>Total seminggu</strong>';
+        const dd = document.createElement('dd');
+        dd.textContent = formatIDR(h.total);
+        rowTotal.append(dt, dd);
+        rincian.appendChild(rowTotal);
+      }
+      set('[data-gj-sticky-teks]', `Lembur ${formatIDR(h.total)} · ${h.totalJam} jam`);
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-lembur-pola]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.pola = Number(btn.dataset.lemburPola) as PolaKerja;
+        root.querySelectorAll('[data-lembur-pola]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        if (S.pola === 5) S.hari.forEach((h) => { if (h.jenis === 'liburTerpendek') h.jenis = 'libur'; });
+        tandai(); render();
+      });
+    });
+    board?.addEventListener('click', (ev) => {
+      const t = ev.target as HTMLElement;
+      const step = t.closest<HTMLElement>('[data-lembur-step]');
+      if (step) {
+        const [i, delta] = step.dataset.lemburStep!.split(':').map(Number);
+        S.hari[i].jam = Math.min(16, Math.max(0, S.hari[i].jam + delta));
+        tandai(); render();
+        return;
+      }
+      const jenis = t.closest<HTMLElement>('[data-lembur-jenis]');
+      if (jenis) {
+        const i = Number(jenis.dataset.lemburJenis);
+        const urutan: JenisHariLembur[] = S.pola === 6 ? ['kerja', 'libur', 'liburTerpendek'] : ['kerja', 'libur'];
+        S.hari[i].jenis = urutan[(urutan.indexOf(S.hari[i].jenis) + 1) % urutan.length];
+        tandai(); render();
+      }
+    });
+    seninInput?.addEventListener('change', () => { tandai(); render(); });
+    $('[data-lembur-terapkan-skb]')?.addEventListener('click', () => {
+      let diterapkan = 0;
+      S.hari.forEach((h, i) => {
+        const tgl = tanggalHari(i);
+        if (tgl && skb.has(iso(tgl)) && h.jenis === 'kerja') { h.jenis = 'libur'; diterapkan += 1; }
+      });
+      tandai(); render();
+      set('[data-lembur-primer-note]', diterapkan
+        ? `${diterapkan} hari libur SKB ditandai sebagai istirahat/libur resmi.`
+        : 'Tidak ada hari kerja minggu ini yang jatuh pada libur SKB — tidak ada yang diubah.');
+    });
+    const upahSlider = $<HTMLInputElement>('[data-lembur-upah-slider]');
+    const gajiKeSlider = (g: number) => Math.round(Math.min(1000, Math.max(0, (1000 * Math.log(Math.max(g, 1000000) / 1000000)) / Math.log(100))));
+    upahSlider?.addEventListener('input', () => {
+      S.upahPokok = Math.round((1000000 * 100 ** (Number(upahSlider.value) / 1000)) / 10000) * 10000;
+      const el = input('upahPokok');
+      if (el && document.activeElement !== el) el.value = formatIDRPlain(S.upahPokok);
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.lemburKustom) { tandai(); render(); return; }
+      const name = t.dataset?.gjInput;
+      if (!name) return;
+      const v = parseMoneyInput(t.value);
+      if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+        const terformat = formatIDRPlain(Math.round(v));
+        if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+      }
+      const nilai = v === null ? 0 : Math.round(v);
+      if (name === 'upahPokok') { S.upahPokok = nilai; if (upahSlider) upahSlider.value = String(gajiKeSlider(nilai)); }
+      else if (name === 'tunjanganTetap') S.tunjanganTetap = nilai;
+      else if (name === 'tunjanganTidakTetap') S.tunjanganTidakTetap = nilai;
+      tandai(); render();
+    });
+    $('[data-lembur-reset-pengali]')?.addEventListener('click', () => {
+      const preset: Record<string, string> = { kali15: '1,5', kali2: '2', kali3: '3', kali4: '4' };
+      root.querySelectorAll<HTMLInputElement>('[data-lembur-kustom]').forEach((el) => {
+        el.value = preset[el.dataset.lemburKustom!];
+      });
+      render();
+    });
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      if (!hasil) return;
+      const h = hasil;
+      const barisTeks = h.baris.map((b, i) => b.jam
+        ? `${HARI[i]} (${LABEL_JENIS[b.jenis].toLowerCase()}) ${b.jam} jam: ${b.perJam.map(kaliTeks).join(' + ')} = ${String(b.totalKali).replace('.', ',')}x -> ${formatIDR(b.jumlah)}`
+        : null).filter(Boolean);
+      const teks = `Rincian upah lembur seminggu (estimasi)\nPola ${S.pola} hari kerja · dasar ${formatIDR(h.dasarSebulan)} / 173 = ${formatIDR(h.upahSejamTampil)} per jam\n${barisTeks.join('\n')}\nTotal: ${formatIDR(h.total)} (${h.totalJam} jam)${h.peringatan.length ? `\nCatatan: ${h.peringatan.join(' ')}` : ''}\nDasar: PP 35/2021 Pasal 31-32. Estimasi, bukan ketetapan.`;
+      try {
+        await navigator.clipboard.writeText(teks);
+        set('[data-lembur-primer-note]', 'Rincian lembur tersalin — tempel ke WhatsApp atau catatanmu.');
+      } catch {
+        set('[data-lembur-primer-note]', 'Clipboard tidak tersedia di browser ini — salin manual dari rincian di atas.');
+      }
+    });
+
+    render();
+  }
+  function bootLembur() { document.querySelectorAll<HTMLElement>('[data-file-tool="kalkulator-lembur"]').forEach(initLembur); }
+  bootLembur();
+  document.addEventListener('astro:page-load', bootLembur);
+</script>

@@ -1,0 +1,476 @@
+---
+// gaji-bersih (GAJ-2, jangkar Kategori 14): slider gaji logaritmik +
+// input rupiah menggerakkan batang rincian hidup (bersih / PPh 21 TER
+// / BPJS pekerja), chip PTKP memindahkan kategori TER ber-badge,
+// saklar biaya perusahaan batang pembanding, panel rekalkulasi
+// Desember linimasa 12 bulan, tarif kustom berlabel. Mesin:
+// lib/id-payroll/gaji-bersih.ts; dataset beku lazy hanya di halaman
+// ini (delta D-8). Contoh berlabel Rp10.000.000 TK/0; nol penyimpanan.
+import BatangRincian from '../gaji/BatangRincian.astro';
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { bpjsDefaults, labelProvenans } from '../../lib/id-payroll/index.ts';
+
+const d = bpjsDefaults('sangatRendah');
+const persen = (n: number) => String(n).replace('.', ',');
+const rupiah = (n: number) => new Intl.NumberFormat('id-ID').format(n);
+const statusList = [
+  ['TK/0', 'A'], ['TK/1', 'A'], ['K/0', 'A'], ['TK/2', 'B'],
+  ['K/1', 'B'], ['TK/3', 'B'], ['K/2', 'B'], ['K/3', 'C'],
+] as const;
+const risikoList = [
+  ['sangatRendah', 'Sangat rendah'], ['rendah', 'Rendah'], ['sedang', 'Sedang'],
+  ['tinggi', 'Tinggi'], ['sangatTinggi', 'Sangat tinggi'],
+] as const;
+const kustomPersen = [
+  ['kesehatanPekerjaPersen', 'BPJS Kesehatan — pekerja (%)', d.kesehatanPekerjaPersen],
+  ['kesehatanPemberiKerjaPersen', 'BPJS Kesehatan — perusahaan (%)', d.kesehatanPemberiKerjaPersen],
+  ['jhtPekerjaPersen', 'JHT — pekerja (%)', d.jhtPekerjaPersen],
+  ['jhtPemberiKerjaPersen', 'JHT — perusahaan (%)', d.jhtPemberiKerjaPersen],
+  ['jpPekerjaPersen', 'JP — pekerja (%)', d.jpPekerjaPersen],
+  ['jpPemberiKerjaPersen', 'JP — perusahaan (%)', d.jpPemberiKerjaPersen],
+  ['jkkPemberiKerjaPersen', 'JKK — perusahaan (%)', d.jkkPemberiKerjaPersen],
+  ['jkmPemberiKerjaPersen', 'JKM — perusahaan (%)', d.jkmPemberiKerjaPersen],
+] as const;
+---
+<div data-file-tool="gaji-bersih">
+  <section class="fin-card" aria-label="Input gaji">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Gaji kotor sebulan</h3>
+      <span class="gj-badge gj-badge-contoh" data-gj-contoh>Contoh — ganti dengan angkamu</span>
+    </div>
+    <div class="fin-grid-2">
+      <div class="fin-stack">
+        <InputRupiah label="Gaji pokok sebulan" name="gajiPokok" value="10.000.000" placeholder="mis. 10.000.000" />
+        <div class="gj-slider-wrap">
+          <input type="range" class="gj-range" data-gj-slider min="0" max="1000" step="1" value="500" aria-label="Geser gaji pokok (skala logaritmik Rp1 juta sampai Rp100 juta)" />
+          <div class="gj-range-skala" aria-hidden="true"><span>Rp1 jt</span><span>Rp10 jt</span><span>Rp100 jt</span></div>
+        </div>
+        <p class="fin-note">Slider berskala logaritmik agar gaji umum mudah digeser halus; angka persis selalu bisa diketik, termasuk di atas Rp100 juta.</p>
+      </div>
+      <div class="fin-stack">
+        <span class="fin-field-label" id="gj-ptkp-label">Status PTKP (tidak kawin/kawin + tanggungan)</span>
+        <div class="gj-chips" role="group" aria-labelledby="gj-ptkp-label">
+          {statusList.map(([s, kat]) => (
+            <button type="button" class="gj-chip" data-gj-status={s} data-gj-kat={kat} aria-pressed={s === 'TK/0' ? 'true' : 'false'}>{s}</button>
+          ))}
+        </div>
+        <p class="fin-note">
+          <span class="gj-badge gj-badge-ter" data-gj-badge-ter>TER kategori A</span>
+          <span data-gj-ptkp-note> PTKP Rp54.000.000 setahun.</span>{' '}
+          Status menentukan kategori tarif efektif rata-rata (TER) PPh 21 — ketuk status lain dan lihat potongannya bergerak.
+        </p>
+      </div>
+    </div>
+    <details class="fin-details">
+      <summary class="fin-summary">Tunjangan &amp; iuran lain (opsional)</summary>
+      <div class="fin-grid-3" style="margin-top:0.6rem">
+        <InputRupiah label="Tunjangan tetap sebulan" name="tunjanganTetap" value="0" hint="Kena PPh 21 dan masuk dasar iuran BPJS." />
+        <InputRupiah label="Tunjangan tidak tetap sebulan" name="tunjanganTidakTetap" value="0" hint="Kena PPh 21, tidak masuk dasar iuran BPJS di model ini." />
+        <InputRupiah label="Iuran pensiun dibayar pegawai" name="iuranPensiun" value="0" hint="Memotong gaji bersih dan mengurangi penghasilan neto Desember." />
+      </div>
+    </details>
+    <p class="fin-msg" data-gj-err role="alert"></p>
+  </section>
+
+  <section class="fin-card" aria-label="Hasil gaji bersih">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Rincian sebulan — bruto menjadi bersih</h3>
+      <span class="gj-badge gj-badge-kustom" data-gj-badge-kustom hidden>Tarif kustom</span>
+    </div>
+    <KartuStat label="Gaji bersih (take-home pay) sebulan" name="bersih" besar note="—" />
+    <BatangRincian name="pekerja" label="Batang rincian gaji kotor: gaji bersih, PPh 21, dan potongan BPJS pekerja" />
+    <p class="fin-note" data-gj-pph-note>—</p>
+    <p class="fin-note"><strong>Estimasi, bukan ketetapan pajak</strong> dan bukan pengganti perhitungan payroll perusahaanmu. Kebijakan perusahaan (gross-up, natura, tunjangan lain) dapat mengubah hasil.</p>
+    <LabelProvenans teks={labelProvenans()} />
+  </section>
+
+  <section class="fin-card" aria-label="Biaya perusahaan">
+    <h3 class="fin-h">Sisi perusahaan — berapa biaya total mempekerjakanmu</h3>
+    <button type="button" class="gj-saklar" data-gj-saklar-perusahaan aria-pressed="false">
+      <span class="gj-saklar-track" aria-hidden="true"></span>
+      Tampilkan tanggungan perusahaan
+    </button>
+    <div class="fin-stack" data-gj-panel-perusahaan hidden>
+      <KartuStat label="Biaya total perusahaan sebulan (bruto + BPJS pemberi kerja)" name="biayaPerusahaan" note="—" />
+      <BatangRincian name="perusahaan" label="Batang biaya perusahaan: gaji bruto dan iuran BPJS pemberi kerja" />
+      <label class="fin-field">
+        <span class="fin-field-label">Tingkat risiko kerja (tarif JKK pemberi kerja)</span>
+        <select class="gj-select" data-gj-risiko aria-label="Tingkat risiko kerja untuk tarif JKK">
+          {risikoList.map(([v, label]) => (
+            <option value={v} selected={v === 'sangatRendah'}>{label} — JKK {persen(bpjsDefaults(v).jkkPemberiKerjaPersen)}%</option>
+          ))}
+        </select>
+      </label>
+      <p class="fin-note">JKK dan JKM dibayar penuh perusahaan; JKP tidak menambah iuran (rekomposisi JKK + pemerintah). Iuran pemberi kerja umumnya menjadi penghasilan kena pajak pegawai di payroll nyata — model ini tidak menambahkannya ke bruto, jadi bacalah sebagai perbandingan biaya, bukan slip.</p>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Rekalkulasi Desember">
+    <h3 class="fin-h">Desember — rekalkulasi Pasal 17</h3>
+    <p class="fin-note">Januari–November dipotong TER tiap bulan; masa pajak terakhir dihitung ulang dari penghasilan setahun (Pasal 17) dikurangi yang sudah dipotong. Asumsi panel ini: bruto tetap 12 bulan.</p>
+    <div class="gj-bulan" data-gj-bulan aria-hidden="true"></div>
+    <div class="gj-slider-wrap">
+      <input type="range" class="gj-range" data-gj-bulan-slider min="1" max="12" step="1" value="12" aria-label="Geser bulan pada linimasa rekalkulasi" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Jan</span><span>Jun</span><span>Des</span></div>
+    </div>
+    <p class="fin-note" data-gj-bulan-note>—</p>
+    <dl class="fin-rows gj-rows">
+      <div class="fin-row"><dt>Bruto setahun (12 × bruto sebulan)</dt><dd data-gj-des="brutoSetahun">—</dd></div>
+      <div class="fin-row"><dt>Biaya jabatan (5%, maks Rp500.000/bulan)</dt><dd data-gj-des="biayaJabatan">—</dd></div>
+      <div class="fin-row"><dt>Pengurang lain (JHT + JP pekerja + iuran pensiun, setahun)</dt><dd data-gj-des="pengurang">—</dd></div>
+      <div class="fin-row"><dt>Penghasilan neto setahun</dt><dd data-gj-des="neto">—</dd></div>
+      <div class="fin-row"><dt>PTKP</dt><dd data-gj-des="ptkp">—</dd></div>
+      <div class="fin-row"><dt>Penghasilan kena pajak (bulat bawah ribuan)</dt><dd data-gj-des="pkp">—</dd></div>
+      <div class="fin-row"><dt>PPh 21 terutang setahun (Pasal 17)</dt><dd data-gj-des="pphSetahun">—</dd></div>
+      <div class="fin-row"><dt>Sudah dipotong TER Jan–Nov</dt><dd data-gj-des="sudahDipotong">—</dd></div>
+      <div class="fin-row"><dt><strong>Potongan Desember</strong></dt><dd data-gj-des="pphDesember">—</dd></div>
+    </dl>
+    <p class="fin-note" data-gj-des-note>—</p>
+  </section>
+
+  <section class="fin-card" aria-label="Tarif kustom">
+    <details class="fin-details">
+      <summary class="fin-summary">Edit tarif &amp; plafon manual (tarif kustom)</summary>
+      <div class="fin-stack" style="margin-top:0.6rem">
+        <p class="fin-note">Preset berasal dari dataset beku berlabel provenans di atas. Mengubah nilai apa pun menandai hasil sebagai <strong>tarif kustom</strong> — katup kejujuran bila aturan bergerak lebih cepat dari snapshot.</p>
+        <div class="gj-grid-kustom">
+          {kustomPersen.map(([name, label, v]) => (
+            <label class="fin-field">
+              <span class="fin-field-label">{label}</span>
+              <span class="gj-persen-box">
+                <input class="fin-field-input" data-gj-kustom={name} type="text" inputmode="decimal" autocomplete="off" value={persen(v)} aria-label={label} />
+                <span class="fin-field-affix" aria-hidden="true">%</span>
+              </span>
+            </label>
+          ))}
+          <InputRupiah label="Plafon upah BPJS Kesehatan" name="plafonKesehatan" value={rupiah(d.plafonKesehatan)} />
+          <InputRupiah label="Plafon upah JP" name="plafonJp" value={rupiah(d.plafonJp)} />
+        </div>
+        <button type="button" class="fin-btn" data-gj-reset-tarif>Kembalikan tarif preset</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="fin-card" aria-label="Pembanding dan kejujuran angka">
+    <h3 class="fin-h">Karyawan atau freelance?</h3>
+    <p class="fin-note">
+      Angka bersih di halaman ini adalah sisi karyawan (PPh 21 TER + BPJS dari gaji).
+      Bila kamu membandingkan tawaran gaji dengan kerja lepas, turunkan tarif freelance-mu
+      dari target pendapatan di <a href="/tools/freelance-rate-calculator/">Kalkulator Tarif Freelance</a> —
+      tool itu sengaja tidak menanam tarif pajak, jadi cadangan pajaknya kamu isi sendiri.
+    </p>
+    <p class="fin-note">
+      Data gaji tidak disimpan dan tidak dikirim: seluruh hitungan berjalan lokal di
+      browser, tanpa akun. Tombol di bawah membawa angkamu ke
+      <a href="/tools/slip-gaji/">Generator Slip Gaji</a> lewat parameter lokal —
+      potongannya dihitung mesin yang sama persis, bukan diketik ulang.
+    </p>
+  </section>
+
+  <RingkasanSticky buttonLabel="Buat slip gaji dari angka ini" />
+  <p class="fin-note" data-gj-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import { hitungGajiBersih } from '../../lib/id-payroll/gaji-bersih.ts';
+  import { bpjsDefaults, datasetBasi, type RisikoJkk, type StatusPtkp } from '../../lib/id-payroll/index.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, formatPersen, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const persenFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+  const persenTeks = (n: number) => `${persenFmt.format(n)}%`;
+
+  function initGajiBersih(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const input = (name: string) => root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    const S = {
+      gajiPokok: 10000000, tunjanganTetap: 0, tunjanganTidakTetap: 0, iuranPensiun: 0,
+      status: 'TK/0' as StatusPtkp, risiko: 'sangatRendah' as RisikoJkk,
+      perusahaan: false, bulan: 12, diubah: false,
+    };
+    let hasil: ReturnType<typeof hitungGajiBersih> | null = null;
+    let valid = true;
+
+    // Linimasa 12 bulan (kolom dibuat JS, gaya .gj-bulan-* global).
+    const bulanHost = $('[data-gj-bulan]');
+    const kolom: HTMLElement[] = [];
+    if (bulanHost) {
+      for (const nama of BULAN) {
+        const k = document.createElement('div');
+        k.className = 'gj-bulan-kolom';
+        const bar = document.createElement('div');
+        bar.className = 'gj-bulan-bar' + (nama === 'Des' ? ' des' : '');
+        const lab = document.createElement('span');
+        lab.className = 'gj-bulan-label';
+        lab.textContent = nama;
+        k.append(bar, lab);
+        bulanHost.appendChild(k);
+        kolom.push(bar);
+      }
+    }
+
+    if (datasetBasi()) {
+      const basi = $('[data-gj-basi]');
+      if (basi) basi.hidden = false;
+    }
+
+    function bacaKustom() {
+      const preset = bpjsDefaults(S.risiko) as unknown as Record<string, number>;
+      const kustom: Record<string, number> = {};
+      root.querySelectorAll<HTMLInputElement>('[data-gj-kustom]').forEach((el) => {
+        const v = parseMoneyInput(el.value);
+        const key = el.dataset.gjKustom!;
+        if (v !== null && v >= 0 && v !== preset[key]) kustom[key] = v;
+      });
+      for (const key of ['plafonKesehatan', 'plafonJp']) {
+        const el = input(key);
+        const v = el ? parseMoneyInput(el.value) : null;
+        if (v !== null && v > 0 && v !== preset[key]) kustom[key] = Math.round(v);
+      }
+      return kustom;
+    }
+
+    function tandaiDiubah() {
+      if (S.diubah) return;
+      S.diubah = true;
+      const chip = $('[data-gj-contoh]');
+      if (chip) chip.hidden = true;
+    }
+
+    function render() {
+      const err = $('[data-gj-err]');
+      const bruto = S.gajiPokok + S.tunjanganTetap + S.tunjanganTidakTetap;
+      valid = bruto > 0 && S.gajiPokok >= 0 && S.tunjanganTetap >= 0
+        && S.tunjanganTidakTetap >= 0 && S.iuranPensiun >= 0;
+      if (err) err.textContent = valid ? ''
+        : 'Isi gaji kotor di atas Rp0 (angka negatif tidak dihitung) — rincian muncul lagi begitu angkanya masuk akal.';
+      if (!valid) {
+        hasil = null;
+        set('[data-gj-stat="bersih"]', '—');
+        set('[data-gj-sticky-teks]', 'Gaji bersih: —');
+        return;
+      }
+      const h = hitungGajiBersih({
+        gajiPokok: S.gajiPokok, tunjanganTetap: S.tunjanganTetap,
+        tunjanganTidakTetap: S.tunjanganTidakTetap,
+        iuranPensiunPekerja: S.iuranPensiun,
+        status: S.status, risikoJkk: S.risiko, kustom: bacaKustom(),
+      });
+      hasil = h;
+
+      set('[data-gj-badge-ter]', `TER kategori ${h.kategoriTer} · tarif ${persenTeks(h.tarifTerPersen)}`);
+      set('[data-gj-ptkp-note]', ` PTKP ${formatIDR(h.ptkp)} setahun.`);
+      const badgeKustom = $('[data-gj-badge-kustom]');
+      if (badgeKustom) badgeKustom.hidden = !h.tarifKustom;
+
+      const statBersih = $('[data-gj-stat="bersih"]');
+      if (statBersih) countUpRupiah(statBersih, h.bersih);
+      set('[data-gj-stat-note="bersih"]',
+        `${formatPersen(h.bersih, h.bruto)} dari bruto ${formatIDR(h.bruto)} · total potongan ${formatIDR(h.potonganPekerja)}${h.tarifKustom ? ' · tarif kustom' : ''}`);
+
+      const segPekerja = [
+        { label: 'Gaji bersih', nilai: h.bersih, warna: '#15803d' },
+        { label: `PPh 21 TER ${h.kategoriTer} (${persenTeks(h.tarifTerPersen)})`, nilai: h.pph21, warna: '#a16207' },
+        { label: 'BPJS Kesehatan (pekerja)', nilai: h.bpjs.kesehatan.pekerja, warna: '#0284c7' },
+        { label: 'JHT (pekerja)', nilai: h.bpjs.jht.pekerja, warna: '#0d9488' },
+        { label: 'JP (pekerja)', nilai: h.bpjs.jp.pekerja, warna: '#7c3aed' },
+        ...(h.iuranPensiun > 0
+          ? [{ label: 'Iuran pensiun pegawai', nilai: h.iuranPensiun, warna: '#db2777' }]
+          : []),
+      ];
+      const barPekerja = $('[data-gj-bar="pekerja"]');
+      if (barPekerja) renderBatang(barPekerja, $('[data-gj-legenda="pekerja"]'), segPekerja, h.bruto);
+
+      set('[data-gj-pph-note]', h.tarifTerPersen === 0
+        ? `PPh 21 Rp0 bulan ini: bruto ${formatIDR(h.bruto)} masih di bawah ambang TER kategori ${h.kategoriTer} (${formatIDR(h.ambangTerNol)} sebulan), jadi tarif efektifnya 0% — bukan error. Potongan yang berjalan hanya BPJS pekerja ${formatIDR(h.bpjs.totalPekerja)}.`
+        : `PPh 21 dihitung TER kategori ${h.kategoriTer} tarif ${persenTeks(h.tarifTerPersen)} × bruto ${formatIDR(h.bruto)} = ${formatIDR(h.pph21)}. Dasar iuran BPJS ${formatIDR(h.upahDasarBpjs)} (gaji pokok + tunjangan tetap)${h.bpjs.kesehatan.dasar < h.upahDasarBpjs || h.bpjs.jp.dasar < h.upahDasarBpjs ? ', dengan plafon Kesehatan/JP yang membatasi sebagian iuran' : ''}.`);
+
+      // Sisi perusahaan.
+      const statPerusahaan = $('[data-gj-stat="biayaPerusahaan"]');
+      if (statPerusahaan) countUpRupiah(statPerusahaan, h.biayaPerusahaan);
+      set('[data-gj-stat-note="biayaPerusahaan"]',
+        `Bruto ${formatIDR(h.bruto)} + BPJS pemberi kerja ${formatIDR(h.bpjs.totalPemberiKerja)} (${formatPersen(h.bpjs.totalPemberiKerja, h.bruto)} di atas bruto)`);
+      const segPerusahaan = [
+        { label: 'Gaji bruto', nilai: h.bruto, warna: '#64748b' },
+        { label: 'BPJS Kesehatan (perusahaan)', nilai: h.bpjs.kesehatan.pemberiKerja, warna: '#0284c7' },
+        { label: 'JHT (perusahaan)', nilai: h.bpjs.jht.pemberiKerja, warna: '#0d9488' },
+        { label: 'JP (perusahaan)', nilai: h.bpjs.jp.pemberiKerja, warna: '#7c3aed' },
+        { label: 'JKK (perusahaan)', nilai: h.bpjs.jkk.pemberiKerja, warna: '#d97706' },
+        { label: 'JKM (perusahaan)', nilai: h.bpjs.jkm.pemberiKerja, warna: '#db2777' },
+      ];
+      const barPerusahaan = $('[data-gj-bar="perusahaan"]');
+      if (barPerusahaan) renderBatang(barPerusahaan, $('[data-gj-legenda="perusahaan"]'), segPerusahaan, h.biayaPerusahaan);
+
+      // Desember + linimasa.
+      const des = h.desember;
+      const setDes = (name: string, text: string) => set(`[data-gj-des="${name}"]`, text);
+      setDes('brutoSetahun', formatIDR(des.brutoSetahun));
+      setDes('biayaJabatan', `− ${formatIDR(des.biayaJabatan)}`);
+      setDes('pengurang', `− ${formatIDR(des.pengurangLainSetahun)}`);
+      setDes('neto', formatIDR(des.neto));
+      setDes('ptkp', `− ${formatIDR(des.ptkp)}`);
+      setDes('pkp', formatIDR(des.pkp));
+      setDes('pphSetahun', formatIDR(des.pphSetahun));
+      setDes('sudahDipotong', `− ${formatIDR(des.sudahDipotong)}`);
+      setDes('pphDesember', des.pphMasaTerakhir < 0
+        ? `lebih potong ${formatIDR(-des.pphMasaTerakhir)}`
+        : formatIDR(des.pphMasaTerakhir));
+      set('[data-gj-des-note]', des.pphMasaTerakhir < 0
+        ? `Desember lebih potong ${formatIDR(-des.pphMasaTerakhir)}: TER Jan–Nov melebihi PPh terutang setahun, selisihnya dikembalikan ke pegawai pada masa pajak terakhir.`
+        : des.pphMasaTerakhir > h.pph21
+          ? `Potongan Desember ${formatIDR(des.pphMasaTerakhir)} lebih besar dari potongan TER bulanan ${formatIDR(h.pph21)} — inilah kenapa gaji bersih Desember sering terasa menyusut.`
+          : `Potongan Desember ${formatIDR(des.pphMasaTerakhir)} tidak lebih besar dari potongan TER bulanan ${formatIDR(h.pph21)} pada angka ini.`);
+      const maks = Math.max(h.pph21, Math.abs(des.pphMasaTerakhir), 1);
+      kolom.forEach((bar, i) => {
+        const nilai = i < 11 ? h.pph21 : Math.abs(des.pphMasaTerakhir);
+        bar.style.height = `${Math.max(4, (nilai / maks) * 100)}%`;
+        bar.classList.toggle('aktif', S.bulan === i + 1);
+      });
+      set('[data-gj-bulan-note]', S.bulan < 12
+        ? `${BULAN[S.bulan - 1]}: potongan TER ${formatIDR(h.pph21)} (${persenTeks(h.tarifTerPersen)} × bruto). Geser ke Desember untuk rekalkulasinya.`
+        : `Desember: rekalkulasi Pasal 17 — potongan ${des.pphMasaTerakhir < 0 ? `lebih potong ${formatIDR(-des.pphMasaTerakhir)}` : formatIDR(des.pphMasaTerakhir)}, bukan TER ${formatIDR(h.pph21)} seperti Jan–Nov.`);
+
+      set('[data-gj-sticky-teks]', `Bersih ${formatIDR(h.bersih)} · potongan ${formatIDR(h.potonganPekerja)}`);
+    }
+
+    // Slider logaritmik Rp1jt..Rp100jt <-> gaji pokok.
+    const slider = root.querySelector<HTMLInputElement>('[data-gj-slider]');
+    const gajiKeSlider = (g: number) =>
+      Math.round(Math.min(1000, Math.max(0, (1000 * Math.log(Math.max(g, 1000000) / 1000000)) / Math.log(100))));
+    const sliderKeGaji = (t: number) =>
+      Math.round((1000000 * 100 ** (t / 1000)) / 10000) * 10000;
+    if (slider) {
+      slider.addEventListener('input', () => {
+        S.gajiPokok = sliderKeGaji(Number(slider.value));
+        const el = input('gajiPokok');
+        if (el && document.activeElement !== el) el.value = formatIDRPlain(S.gajiPokok);
+        tandaiDiubah();
+        render();
+      });
+    }
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      const name = t.dataset?.gjInput;
+      if (name) {
+        const v = parseMoneyInput(t.value);
+        // Pemformatan ribuan hidup (spec §2.2): ketik digit -> grup id-ID.
+        if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+          const terformat = formatIDRPlain(Math.round(v));
+          if (terformat !== t.value) {
+            t.value = terformat;
+            try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ }
+          }
+        }
+        const nilai = v === null ? 0 : Math.round(v);
+        if (name === 'gajiPokok') {
+          S.gajiPokok = nilai;
+          if (slider) slider.value = String(gajiKeSlider(nilai));
+        } else if (name === 'tunjanganTetap') S.tunjanganTetap = nilai;
+        else if (name === 'tunjanganTidakTetap') S.tunjanganTidakTetap = nilai;
+        else if (name === 'iuranPensiun') S.iuranPensiun = nilai;
+        tandaiDiubah();
+        render();
+        return;
+      }
+      if (t.dataset?.gjKustom) { tandaiDiubah(); render(); }
+    });
+    // Format ribuan saat selesai mengetik (tidak mengganggu kursor).
+    root.addEventListener('change', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.gjInput) {
+        const v = parseMoneyInput(t.value);
+        if (v !== null && v >= 0) t.value = formatIDRPlain(Math.round(v));
+      }
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-gj-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.status = btn.dataset.gjStatus as StatusPtkp;
+        root.querySelectorAll('[data-gj-status]').forEach((x) =>
+          x.setAttribute('aria-pressed', String(x === btn)));
+        tandaiDiubah();
+        render();
+      });
+    });
+
+    const saklar = $('[data-gj-saklar-perusahaan]');
+    if (saklar) {
+      saklar.addEventListener('click', () => {
+        S.perusahaan = !S.perusahaan;
+        saklar.setAttribute('aria-pressed', String(S.perusahaan));
+        const panel = $('[data-gj-panel-perusahaan]');
+        if (panel) panel.hidden = !S.perusahaan;
+        render();
+      });
+    }
+    const risikoSel = root.querySelector<HTMLSelectElement>('[data-gj-risiko]');
+    if (risikoSel) {
+      risikoSel.addEventListener('change', () => {
+        S.risiko = risikoSel.value as RisikoJkk;
+        // Bidang JKK kustom mengikuti preset risiko baru.
+        const jkk = root.querySelector<HTMLInputElement>('[data-gj-kustom="jkkPemberiKerjaPersen"]');
+        if (jkk) jkk.value = String(bpjsDefaults(S.risiko).jkkPemberiKerjaPersen).replace('.', ',');
+        render();
+      });
+    }
+    const bulanSlider = root.querySelector<HTMLInputElement>('[data-gj-bulan-slider]');
+    if (bulanSlider) {
+      bulanSlider.addEventListener('input', () => {
+        S.bulan = Number(bulanSlider.value);
+        render();
+      });
+    }
+    const reset = $('[data-gj-reset-tarif]');
+    if (reset) {
+      reset.addEventListener('click', () => {
+        const preset = bpjsDefaults(S.risiko) as unknown as Record<string, number>;
+        root.querySelectorAll<HTMLInputElement>('[data-gj-kustom]').forEach((el) => {
+          el.value = String(preset[el.dataset.gjKustom!]).replace('.', ',');
+        });
+        for (const key of ['plafonKesehatan', 'plafonJp']) {
+          const el = input(key);
+          if (el) el.value = formatIDRPlain(preset[key]);
+        }
+        render();
+      });
+    }
+
+    const primer = $('[data-gj-primer]');
+    if (primer) {
+      primer.addEventListener('click', () => {
+        if (!valid || !hasil) {
+          set('[data-gj-primer-note]', 'Isi dulu gaji kotor yang masuk akal, lalu buat slipnya.');
+          return;
+        }
+        // Handoff GAJ-3: angka dibawa ke slip-gaji lewat parameter
+        // lokal URL (tanpa server); slip menghitung potongan dengan
+        // mesin yang sama persis.
+        const q = new URLSearchParams({
+          gajiPokok: String(S.gajiPokok),
+          tunjanganTetap: String(S.tunjanganTetap),
+          tunjanganTidakTetap: String(S.tunjanganTidakTetap),
+          iuranPensiun: String(S.iuranPensiun),
+          status: S.status,
+        });
+        location.href = `/tools/slip-gaji/?${q.toString()}`;
+      });
+    }
+
+    render();
+  }
+
+  function bootGajiBersih() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="gaji-bersih"]').forEach(initGajiBersih);
+  }
+  bootGajiBersih();
+  document.addEventListener('astro:page-load', bootGajiBersih);
+</script>

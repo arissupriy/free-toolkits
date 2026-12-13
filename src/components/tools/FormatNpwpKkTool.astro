@@ -1,0 +1,155 @@
+---
+// Format NPWP & Nomor KK (Sprint KAR-6, spec §2.8): satu slug dua tab.
+// Input memformat dirinya beranimasi; tiga kartu hasil siap salin;
+// validasi digit saja (digit pemeriksa NPWP tidak ditampilkan — rumus
+// resmi tak terverifikasi). FORMAT SAJA, bukan cek DJP/Dukcapil.
+// Nomor hanya di memori halaman: nol simpan/kirim/log.
+// Ketentuan 16 digit terverifikasi pajak.go.id (PMK 136/2023 +
+// PER-06/PJ/2024, berlaku penuh 1 Juli 2024).
+---
+<div class="fk" data-fk>
+  <p class="fk-privacy"><strong>Format saja, bukan cek DJP/Dukcapil.</strong> Tool ini merapikan penulisan NPWP (15/16 digit) dan nomor KK (16 digit) di perangkat ini — tidak bisa memastikan nomor aktif, dan nomormu <strong>tidak dikirim, tidak disimpan, tidak dicatat</strong> di mana pun.</p>
+
+  <div class="fk-tabs" role="tablist" aria-label="Pilih jenis nomor">
+    <button type="button" role="tab" class="fk-tab" data-tab="npwp" aria-selected="true">NPWP</button>
+    <button type="button" role="tab" class="fk-tab" data-tab="kk" aria-selected="false">Nomor KK</button>
+  </div>
+
+  <section data-panel="npwp" aria-label="Pemformat NPWP">
+    <label class="fk-label" for="fk-npwp">NPWP kamu (15 atau 16 digit)</label>
+    <input id="fk-npwp" class="fk-input" data-npwp inputmode="numeric" autocomplete="off"
+      autocapitalize="off" spellcheck="false" maxlength="26" placeholder="Ketik digit NPWP, tanda pisah muncul sendiri">
+    <div class="fk-display" data-npwp-display aria-live="polite">—</div>
+    <p class="fk-note" data-npwp-note role="status"></p>
+    <div class="fk-copies" data-npwp-copies></div>
+  </section>
+
+  <section data-panel="kk" aria-label="Pemformat nomor KK" hidden>
+    <label class="fk-label" for="fk-kk">Nomor KK kamu (16 digit)</label>
+    <input id="fk-kk" class="fk-input" data-kk inputmode="numeric" autocomplete="off"
+      autocapitalize="off" spellcheck="false" maxlength="24" placeholder="Ketik 16 digit nomor KK">
+    <div class="fk-display" data-kk-display aria-live="polite">—</div>
+    <p class="fk-note" data-kk-note role="status"></p>
+    <div class="fk-cards" data-kk-cards></div>
+    <div class="fk-copies" data-kk-copies></div>
+  </section>
+
+  <div class="fk-actions">
+    <button type="button" class="fk-btn" data-example>Isi contoh rekaan</button>
+    <button type="button" class="fk-btn" data-clear>Bersihkan</button>
+  </div>
+  <p class="fk-msg" data-msg role="status"></p>
+  <p class="fk-hint">NPWP 16 digit orang pribadi adalah NIK KTP itu sendiri — urai strukturnya di <a href="/tools/pembaca-nik/">pembaca struktur NIK</a>. Melengkapi berkas lamaran? Ikuti <a href="/tools/checklist-dokumen-seleksi/">checklist dokumen seleksi</a> dan buat <a href="/tools/generator-surat-resmi/">surat resmi</a> bila diminta.</p>
+</div>
+
+<script>
+  import { parseNpwp, parseKk } from '../../lib/karier-pipeline/nik-npwp-kk.ts';
+
+  function initFk() {
+    const root = document.querySelector<HTMLElement>('[data-fk]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = '1';
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    let tab = 'npwp';
+
+    function copyCards(el: HTMLElement, copies: { label: string; value: string }[]) {
+      el.innerHTML = copies.map((c, i) => `
+        <div class="fk-copy">
+          <div><span>${esc(c.label)}</span><strong>${esc(c.value)}</strong></div>
+          <button type="button" class="fk-copybtn${i === 0 ? ' fk-copy-primary' : ''}" data-copy="${esc(c.value)}">Salin</button>
+        </div>`).join('');
+      el.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(b.dataset.copy!); $('[data-msg]').textContent = 'Tersalin — tempel ke formulir tujuan.'; }
+          catch { $('[data-msg]').textContent = 'Clipboard ditolak browser — salin manual dari kartu hasil.'; }
+        }));
+    }
+
+    function paint() {
+      root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
+        b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+      $<HTMLElement>('[data-panel="npwp"]').hidden = tab !== 'npwp';
+      $<HTMLElement>('[data-panel="kk"]').hidden = tab !== 'kk';
+      const npwp = $<HTMLInputElement>('[data-npwp]');
+      const rn = parseNpwp(npwp.value);
+      $('[data-npwp-display]').textContent = rn.display || '—';
+      $('[data-npwp-display]').classList.toggle('fk-bad', rn.kind === 'lebih');
+      $('[data-npwp-note]').textContent = rn.note;
+      copyCards($('[data-npwp-copies]'), rn.copies);
+      const kk = $<HTMLInputElement>('[data-kk]');
+      const rk = parseKk(kk.value);
+      if (kk.value !== rk.digits) kk.value = rk.digits;
+      $('[data-kk-display]').textContent = rk.display || '—';
+      $('[data-kk-display]').classList.toggle('fk-bad', rk.complete && !rk.valid);
+      $('[data-kk-note]').textContent = rk.digits ? rk.summary
+        : 'Nomor KK 16 digit: kode wilayah + tanggal penerbitan + nomor urut, ditampilkan kelompok 4-4-4-4.';
+      $('[data-kk-cards]').innerHTML = rk.digits ? rk.segments.map((s) => `
+        <article class="fk-card fk-${s.state}">
+          <header><span>${esc(s.label)}</span><em>${esc(s.digits || '…')}</em></header>
+          <strong>${esc(s.title)}</strong><p>${esc(s.detail)}</p>
+        </article>`).join('') : '';
+      copyCards($('[data-kk-copies]'), rk.complete ? [
+        { label: 'Kelompok 4-4-4-4 (siap salin)', value: rk.display },
+        { label: 'Digit polos 16 (formulir tanpa tanda pisah)', value: rk.digits },
+      ] : []);
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
+      b.addEventListener('click', () => { tab = b.dataset.tab!; paint(); }));
+    $<HTMLInputElement>('[data-npwp]').addEventListener('input', paint);
+    $<HTMLInputElement>('[data-kk]').addEventListener('input', paint);
+    $('[data-example]').addEventListener('click', () => {
+      $<HTMLInputElement>('[data-npwp]').value = '0123456789012345';
+      $<HTMLInputElement>('[data-kk]').value = '3171011708450001';
+      paint();
+      $('[data-msg]').textContent = 'Contoh rekaan terisi di kedua tab (bukan nomor nyata) — ganti dengan nomormu.';
+    });
+    $('[data-clear]').addEventListener('click', () => {
+      $<HTMLInputElement>('[data-npwp]').value = '';
+      $<HTMLInputElement>('[data-kk]').value = '';
+      paint(); $('[data-msg]').textContent = 'Dibersihkan. Tidak ada yang tersimpan.';
+    });
+    paint();
+  }
+  initFk();
+  document.addEventListener('astro:page-load', initFk);
+</script>
+
+<style>
+  .fk { --fk-accent: #0e7490; display: grid; gap: 1rem; min-width: 0; }
+  .fk-privacy { margin: 0; color: var(--text-ink-2); line-height: 1.55; max-width: 68ch; }
+  .fk-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .fk-tab { min-height: 56px; border-radius: 16px; border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font: 800 1.05rem inherit; cursor: pointer; transition: all .22s ease; }
+  .fk-tab[aria-selected="true"] { background: linear-gradient(135deg, #0e7490, #0f766e); color: #fff; border-color: transparent; }
+  .fk section { display: grid; gap: .8rem; }
+  .fk section[hidden] { display: none; }
+  .fk-label { font-weight: 700; }
+  .fk-input { min-height: 60px; width: 100%; box-sizing: border-box; border: 2px solid var(--border-hairline); border-radius: 16px; padding: .7rem 1rem; background: var(--bg-elevated); color: var(--text-ink); font: 700 1.2rem/1.2 ui-monospace, monospace; letter-spacing: .08em; }
+  .fk-input:focus-visible { outline: 3px solid color-mix(in srgb, var(--fk-accent) 60%, transparent); outline-offset: 2px; border-color: var(--fk-accent); }
+  .fk-display { min-height: 76px; display: grid; place-items: center; text-align: center; border-radius: 18px; padding: .8rem; background: color-mix(in srgb, var(--fk-accent) 10%, var(--bg-surface)); border: 1px solid color-mix(in srgb, var(--fk-accent) 45%, var(--border-hairline)); font: 800 clamp(1.25rem, 5.2vw, 2rem)/1.25 ui-monospace, monospace; letter-spacing: .06em; word-break: break-all; transition: all .25s ease; }
+  .fk-display.fk-bad { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--bg-surface)); }
+  .fk-note { margin: 0; color: var(--text-ink-2); line-height: 1.6; }
+  .fk-copies { display: grid; gap: .6rem; }
+  .fk :global(.fk-copy) { display: flex; align-items: center; justify-content: space-between; gap: .8rem; border: 1px solid var(--border-hairline); border-radius: 16px; padding: .7rem .7rem .7rem 1rem; background: var(--bg-surface); animation: fk-in .32s ease both; }
+  .fk :global(.fk-copy span) { display: block; font-size: .82rem; font-weight: 700; color: var(--text-muted); }
+  .fk :global(.fk-copy strong) { font: 800 1.05rem ui-monospace, monospace; word-break: break-all; }
+  .fk :global(.fk-copybtn) { flex: 0 0 auto; min-height: 52px; min-width: 88px; border-radius: 14px; border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 800; cursor: pointer; }
+  .fk :global(.fk-copy-primary) { background: linear-gradient(135deg, #0e7490, #0f766e); color: #fff; border-color: transparent; }
+  .fk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .7rem; }
+  .fk :global(.fk-card) { border: 1px solid var(--border-hairline); border-top: 4px solid var(--fk-accent); border-radius: 16px; padding: .85rem; background: var(--bg-surface); animation: fk-in .35s ease both; }
+  .fk :global(.fk-card header) { display: flex; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; }
+  .fk :global(.fk-card header span) { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--fk-accent); }
+  .fk :global(.fk-card header em) { font: 800 .95rem ui-monospace, monospace; font-style: normal; color: var(--text-muted); }
+  .fk :global(.fk-card p) { margin: .35rem 0 0; color: var(--text-ink-2); line-height: 1.5; font-size: .93rem; }
+  .fk :global(.fk-bad) { border-color: var(--danger); }
+  .fk :global(.fk-waiting) { opacity: .72; }
+  @keyframes fk-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .fk-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .fk-btn { flex: 1 1 180px; min-height: 56px; border-radius: 16px; border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 700; cursor: pointer; }
+  .fk-msg { margin: 0; color: var(--text-ink-2); min-height: 1.4em; }
+  .fk-hint { margin: 0; color: var(--text-muted); line-height: 1.6; }
+  .fk-hint a { color: var(--fk-accent); font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) {
+    .fk :global(.fk-copy), .fk :global(.fk-card), .fk-tab, .fk-display { animation: none; transition: none; }
+  }
+</style>

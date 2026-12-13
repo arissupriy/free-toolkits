@@ -1,0 +1,461 @@
+---
+// patungan (GAJ-8, spec §4.13): avatar inisial orang + item chip
+// ikut >=44px ketuk, batang bagian per orang hidup menutup persis
+// total integer rupiah sisa pembulatan berlabel penanggung,
+// slider pajak/servis proporsional, saklar bagi rata, mode arisan
+// peserta/iuran/acak urutan animasi/tabel putaran/.ics opsional,
+// primer salin WhatsApp >=52px. Nama tidak disimpan tanpa opt-in
+// (tidak ada penyimpanan sama sekali di v1) dan tidak dikirim.
+import KartuStat from '../gaji/KartuStat.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_PATUNGAN } from '../../lib/patungan.ts';
+---
+<div data-file-tool="patungan">
+  <div class="gj-tabs gj-tabs-2" role="group" aria-label="Mode patungan atau arisan" style="margin-bottom:0.8rem">
+    <button type="button" class="gj-tab" data-pt-tab="patungan" aria-pressed="true">Patungan (split bill)</button>
+    <button type="button" class="gj-tab" data-pt-tab="arisan" aria-pressed="false">Arisan</button>
+  </div>
+
+  <div data-pt-panel="patungan">
+    <section class="fin-card" aria-label="Orang yang patungan">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+        <h3 class="fin-h">Siapa saja yang ikut?</h3>
+        <span class="gj-badge gj-badge-contoh" data-pt-contoh>Contoh hidup — ganti nama &amp; itemnya</span>
+      </div>
+      <div data-pt-orang-list style="display:flex;flex-direction:column;gap:0.6rem"></div>
+      <button type="button" class="gj-tambah" data-pt-tambah-orang style="margin-top:0.7rem">+ Tambah orang</button>
+    </section>
+
+    <section class="fin-card" aria-label="Item tagihan">
+      <h3 class="fin-h">Item tagihan — ketuk siapa yang ikut tiap item</h3>
+      <div data-pt-item-list style="display:flex;flex-direction:column;gap:0.8rem"></div>
+      <button type="button" class="gj-tambah" data-pt-tambah-item style="margin-top:0.7rem">+ Tambah item</button>
+      <div class="fin-grid-2" style="margin-top:0.9rem">
+        <div class="gj-slider-wrap">
+          <span class="fin-field-label">Pajak (%)</span>
+          <input type="range" class="gj-range" data-pt-pajak-slider min="0" max="15" step="0.5" value="10" aria-label="Geser persen pajak tagihan" />
+          <input class="gj-angka" type="text" inputmode="decimal" data-pt-pajak value="10" aria-label="Persen pajak tagihan" />
+        </div>
+        <div class="gj-slider-wrap">
+          <span class="fin-field-label">Servis (%)</span>
+          <input type="range" class="gj-range" data-pt-servis-slider min="0" max="15" step="0.5" value="5" aria-label="Geser persen servis tagihan" />
+          <input class="gj-angka" type="text" inputmode="decimal" data-pt-servis value="5" aria-label="Persen servis tagihan" />
+        </div>
+      </div>
+      <button type="button" class="gj-saklar" data-pt-bagi-rata aria-pressed="false" style="margin-top:0.7rem">
+        <span class="gj-saklar-track" aria-hidden="true"></span>
+        Bagi rata semua orang
+      </button>
+      <p class="fin-note">Pajak + servis dibagi proporsional terhadap bagian item tiap orang. Saklar bagi rata mengabaikan chip peserta item.</p>
+    </section>
+
+    <section class="fin-card" aria-label="Bagian per orang">
+      <h3 class="fin-h">Bagian tiap orang — totalnya persis tagihan</h3>
+      <div data-pt-bagian-list style="display:flex;flex-direction:column;gap:0.8rem"></div>
+      <div class="fin-grid-2" style="margin-top:0.9rem">
+        <KartuStat label="Total tagihan" name="total" besar note="—" />
+        <KartuStat label="Subtotal item" name="subtotal" note="—" />
+      </div>
+      <p class="fin-note" data-pt-sisa-note>—</p>
+    </section>
+  </div>
+
+  <div data-pt-panel="arisan" hidden>
+    <section class="fin-card" aria-label="Peserta dan iuran arisan">
+      <h3 class="fin-h">Peserta arisan &amp; urutan giliran</h3>
+      <div data-pt-arisan-list style="display:flex;flex-direction:column;gap:0.6rem"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:0.7rem">
+        <button type="button" class="gj-tambah" data-pt-tambah-peserta>+ Tambah peserta</button>
+        <button type="button" class="gj-tambah" data-pt-acak>Acak urutan giliran</button>
+      </div>
+      <div class="gj-slider-wrap" style="margin-top:0.9rem">
+        <span class="fin-field-label">Geser iuran per putaran</span>
+        <input type="range" class="gj-range" data-pt-iuran-slider min="10000" max="1000000" step="10000" value="100000" aria-label="Geser iuran arisan per putaran" />
+        <div class="gj-range-skala" aria-hidden="true"><span>Rp10 rb</span><span>Rp100 rb</span><span>Rp1 jt</span></div>
+      </div>
+      <label class="fin-field">
+        <span class="fin-field-label">Iuran per peserta per putaran (Rp)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-pt-iuran value="100.000" aria-label="Iuran arisan per peserta per putaran dalam rupiah" />
+      </label>
+      <div class="fin-grid-2">
+        <KartuStat label="Terkumpul per putaran" name="terkumpul" besar note="—" />
+        <KartuStat label="Jumlah putaran" name="putaran" note="—" />
+      </div>
+      <div class="gj-tabel-wrap" style="margin-top:0.8rem">
+        <table class="gj-tabel" aria-label="Tabel putaran arisan">
+          <thead><tr><th>Putaran</th><th>Penerima</th><th>Terkumpul</th></tr></thead>
+          <tbody data-pt-arisan-tabel></tbody>
+        </table>
+      </div>
+      <button type="button" class="gj-tambah" data-pt-ics style="margin-top:0.8rem">Unduh pengingat arisan (.ics)</button>
+      <p class="fin-note">Pengingat .ics dibuat lokal mulai bulan ini, satu putaran per bulan. Urutan dapat diseret dengan tombol naik/turun pada tiap peserta, atau diacak.</p>
+    </section>
+  </div>
+
+  <section class="fin-card" aria-label="Catatan">
+    <p class="fin-note"><strong>{DISCLAIMER_PATUNGAN}</strong></p>
+    <p class="fin-note">Patungan kos listrik? Hitung kWh-nya di <a href="/tools/token-listrik/">token listrik</a> · buat nota jualannya di <a href="/tools/kwitansi-umkm/">kwitansi UMKM</a> · persen generik di <a href="/tools/percentage-calculator/">kalkulator persentase</a>.</p>
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin untuk WhatsApp" />
+  <p class="fin-note" data-pt-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    hitungPatungan, icsArisan, jadwalArisan, type ItemPatungan,
+  } from '../../lib/patungan.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, kurangiGerak } from '../../lib/gaji-ui.ts';
+
+  const WARNA = ['#15803d', '#a16207', '#65a30d', '#b45309', '#4d7c0f', '#854d0e', '#166534', '#ca8a04'];
+  const parsePersen = (s: string) => {
+    const v = Number(s.replace(/\s/g, '').replace(',', '.'));
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
+  };
+
+  function initPt(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+    const orang: string[] = ['Andi', 'Budi', 'Citra'];
+    const item: ItemPatungan[] = [
+      { nama: 'Nasi + ayam (bertiga)', harga: 135000, peserta: [0, 1, 2] },
+      { nama: 'Kopi Andi & Citra', harga: 50000, peserta: [0, 2] },
+      { nama: 'Es teh Budi', harga: 10000, peserta: [1] },
+    ];
+    const peserta: string[] = ['Andi', 'Budi', 'Citra', 'Dewi'];
+    const S = { tab: 'patungan', bagiRata: false };
+    let ringkasan = '';
+    const tandai = () => { const c = $('[data-pt-contoh]'); if (c) c.hidden = true; };
+    const inisial = (nama: string) => (nama.trim()[0] ?? '?').toUpperCase();
+
+    function renderOrang() {
+      const list = $('[data-pt-orang-list]');
+      if (!list) return;
+      list.replaceChildren();
+      orang.forEach((nama, i) => {
+        const row = document.createElement('div');
+        row.className = 'gj-orang-row';
+        const avatar = document.createElement('span');
+        avatar.className = 'gj-avatar';
+        avatar.style.background = WARNA[i % WARNA.length];
+        avatar.textContent = inisial(nama);
+        avatar.setAttribute('aria-hidden', 'true');
+        const input = document.createElement('input');
+        input.className = 'gj-angka'; input.value = nama;
+        input.setAttribute('aria-label', `Nama orang ${i + 1}`);
+        input.addEventListener('input', () => { orang[i] = input.value; avatar.textContent = inisial(input.value); tandai(); renderItem(); render(); });
+        const hapus = document.createElement('button');
+        hapus.type = 'button'; hapus.className = 'gj-hapus'; hapus.textContent = '×';
+        hapus.setAttribute('aria-label', `Hapus ${nama}`);
+        hapus.addEventListener('click', () => {
+          if (orang.length <= 1) return;
+          orang.splice(i, 1);
+          item.forEach((it) => { it.peserta = it.peserta.filter((p) => p !== i).map((p) => (p > i ? p - 1 : p)); });
+          tandai(); renderOrang(); renderItem(); render();
+        });
+        row.append(avatar, input, hapus);
+        list.appendChild(row);
+      });
+    }
+
+    function renderItem() {
+      const list = $('[data-pt-item-list]');
+      if (!list) return;
+      list.replaceChildren();
+      item.forEach((it, idx) => {
+        const card = document.createElement('div');
+        card.className = 'gj-item-card';
+        const head = document.createElement('div');
+        head.className = 'gj-orang-row';
+        const nama = document.createElement('input');
+        nama.className = 'gj-angka'; nama.value = it.nama;
+        nama.setAttribute('aria-label', `Nama item ${idx + 1}`);
+        nama.addEventListener('input', () => { it.nama = nama.value; tandai(); render(); });
+        const hapus = document.createElement('button');
+        hapus.type = 'button'; hapus.className = 'gj-hapus'; hapus.textContent = '×';
+        hapus.setAttribute('aria-label', `Hapus item ${it.nama}`);
+        hapus.addEventListener('click', () => { item.splice(idx, 1); tandai(); renderItem(); render(); });
+        head.append(nama, hapus);
+        const hargaWrap = document.createElement('label');
+        hargaWrap.className = 'fin-field';
+        hargaWrap.innerHTML = '<span class="fin-field-label">Harga item (Rp)</span>';
+        const harga = document.createElement('input');
+        harga.className = 'gj-angka'; harga.inputMode = 'numeric';
+        harga.value = formatIDRPlain(it.harga);
+        harga.setAttribute('aria-label', `Harga ${it.nama} dalam rupiah`);
+        harga.addEventListener('input', () => {
+          const v = parseMoneyInput(harga.value);
+          it.harga = v === null ? 0 : Math.max(0, Math.round(v));
+          tandai(); render();
+        });
+        hargaWrap.appendChild(harga);
+        const pesertaWrap = document.createElement('div');
+        pesertaWrap.className = 'gj-peserta';
+        pesertaWrap.setAttribute('role', 'group');
+        pesertaWrap.setAttribute('aria-label', `Siapa ikut ${it.nama}`);
+        orang.forEach((namaOrang, p) => {
+          const chip = document.createElement('button');
+          chip.type = 'button'; chip.className = 'gj-peserta-chip';
+          const ikut = it.peserta.includes(p);
+          chip.setAttribute('aria-pressed', String(ikut));
+          if (ikut) chip.style.background = WARNA[p % WARNA.length];
+          chip.textContent = `${inisial(namaOrang)} · ${namaOrang || `Orang ${p + 1}`}`;
+          chip.addEventListener('click', () => {
+            it.peserta = ikut ? it.peserta.filter((x) => x !== p) : [...it.peserta, p];
+            tandai(); renderItem(); render();
+          });
+          pesertaWrap.appendChild(chip);
+        });
+        const note = document.createElement('span');
+        note.className = 'gj-field-hint';
+        note.textContent = it.peserta.length
+          ? `Dibagi ke ${it.peserta.length} orang.`
+          : 'Belum ada yang ditandai — item ini dibagi ke semua orang.';
+        card.append(head, hargaWrap, pesertaWrap, note);
+        list.appendChild(card);
+      });
+    }
+
+    function renderArisan() {
+      const list = $('[data-pt-arisan-list]');
+      if (!list) return;
+      list.replaceChildren();
+      peserta.forEach((nama, i) => {
+        const row = document.createElement('div');
+        row.className = 'gj-orang-row';
+        const avatar = document.createElement('span');
+        avatar.className = 'gj-avatar';
+        avatar.style.background = WARNA[i % WARNA.length];
+        avatar.textContent = inisial(nama);
+        avatar.setAttribute('aria-hidden', 'true');
+        const input = document.createElement('input');
+        input.className = 'gj-angka'; input.value = nama;
+        input.setAttribute('aria-label', `Nama peserta arisan ${i + 1}, giliran ke-${i + 1}`);
+        input.addEventListener('input', () => { peserta[i] = input.value; avatar.textContent = inisial(input.value); tandai(); render(); });
+        const naik = document.createElement('button');
+        naik.type = 'button'; naik.className = 'gj-hapus'; naik.textContent = '↑';
+        naik.setAttribute('aria-label', `Naikkan giliran ${nama}`);
+        naik.addEventListener('click', () => {
+          if (i === 0) return;
+          [peserta[i - 1], peserta[i]] = [peserta[i], peserta[i - 1]];
+          tandai(); renderArisan(); render();
+        });
+        const turun = document.createElement('button');
+        turun.type = 'button'; turun.className = 'gj-hapus'; turun.textContent = '↓';
+        turun.setAttribute('aria-label', `Turunkan giliran ${nama}`);
+        turun.addEventListener('click', () => {
+          if (i >= peserta.length - 1) return;
+          [peserta[i + 1], peserta[i]] = [peserta[i], peserta[i + 1]];
+          tandai(); renderArisan(); render();
+        });
+        const hapus = document.createElement('button');
+        hapus.type = 'button'; hapus.className = 'gj-hapus'; hapus.textContent = '×';
+        hapus.setAttribute('aria-label', `Hapus peserta ${nama}`);
+        hapus.addEventListener('click', () => {
+          if (peserta.length <= 2) return;
+          peserta.splice(i, 1);
+          tandai(); renderArisan(); render();
+        });
+        row.append(avatar, input, naik, turun, hapus);
+        list.appendChild(row);
+      });
+    }
+
+    function render() {
+      const pajakPersen = parsePersen($<HTMLInputElement>('[data-pt-pajak]')?.value ?? '0');
+      const servisPersen = parsePersen($<HTMLInputElement>('[data-pt-servis]')?.value ?? '0');
+      const h = hitungPatungan({ orang, item, pajakPersen, servisPersen, bagiRata: S.bagiRata });
+      const list = $('[data-pt-bagian-list]');
+      if (list) {
+        list.replaceChildren();
+        const maks = Math.max(1, ...h.perOrang.map((p) => p.total));
+        h.perOrang.forEach((p, i) => {
+          const row = document.createElement('div');
+          row.className = 'gj-bagian-row';
+          row.dataset.bagianOrang = String(i);
+          row.dataset.total = String(p.total);
+          const avatar = document.createElement('span');
+          avatar.className = 'gj-avatar';
+          avatar.style.background = WARNA[i % WARNA.length];
+          avatar.textContent = inisial(p.nama);
+          avatar.setAttribute('aria-hidden', 'true');
+          const main = document.createElement('div');
+          main.className = 'gj-bagian-main';
+          const nama = document.createElement('span');
+          nama.className = 'gj-bagian-nama';
+          nama.textContent = `${p.nama || `Orang ${i + 1}`}${p.menanggungSisa ? ' · menanggung sisa pembulatan' : ''}`;
+          const bar = document.createElement('div');
+          bar.className = 'gj-bagian-bar';
+          const skala = (v: number) => `${(v / maks) * 100}%`;
+          const segItem = document.createElement('div');
+          segItem.className = 'gj-bagian-seg'; segItem.style.width = skala(p.item); segItem.style.background = WARNA[i % WARNA.length];
+          const segPajak = document.createElement('div');
+          segPajak.className = 'gj-bagian-seg'; segPajak.style.width = skala(p.pajak); segPajak.style.background = '#a16207';
+          const segServis = document.createElement('div');
+          segServis.className = 'gj-bagian-seg'; segServis.style.width = skala(p.servis); segServis.style.background = '#94a3b8';
+          bar.append(segItem, segPajak, segServis);
+          const rincian = document.createElement('span');
+          rincian.className = 'gj-field-hint';
+          rincian.textContent = `Item ${formatIDR(p.item)} + pajak ${formatIDR(p.pajak)} + servis ${formatIDR(p.servis)}`;
+          main.append(nama, bar, rincian);
+          const nilai = document.createElement('span');
+          nilai.className = 'gj-bagian-nilai';
+          nilai.textContent = formatIDR(p.total);
+          row.append(avatar, main, nilai);
+          list.appendChild(row);
+        });
+      }
+      const stat = (name: string, v: number, note: string) => {
+        const el = $(`[data-gj-stat="${name}"]`);
+        if (el) countUpRupiah(el, v);
+        set(`[data-gj-stat-note="${name}"]`, note);
+      };
+      stat('total', h.totalTagihan, `Subtotal ${formatIDR(h.subtotal)} + pajak ${formatIDR(h.pajak)} + servis ${formatIDR(h.servis)}`);
+      stat('subtotal', h.subtotal, `${item.length} item · ${orang.length} orang${S.bagiRata ? ' · bagi rata' : ' · per item'}`);
+      const penanggung = h.perOrang.filter((p) => p.menanggungSisa).map((p) => p.nama || 'Orang');
+      set('[data-pt-sisa-note]', penanggung.length
+        ? `Sisa pembulatan rupiah ditanggung: ${penanggung.join(', ')} (metode sisa terbesar, deterministik). Jumlah semua bagian = ${formatIDR(h.perOrang.reduce((s, p) => s + p.total, 0))}, persis total tagihan.`
+        : `Pembagian menutup persis tanpa sisa pembulatan. Jumlah semua bagian = ${formatIDR(h.totalTagihan)}.`);
+
+      const iuranEl = $<HTMLInputElement>('[data-pt-iuran]');
+      const iuranV = iuranEl ? parseMoneyInput(iuranEl.value) : null;
+      const iuran = iuranV === null ? 0 : Math.max(0, Math.round(iuranV));
+      const jadwal = jadwalArisan(peserta, iuran);
+      stat('terkumpul', jadwal[0]?.terkumpul ?? 0, `${peserta.length} peserta × iuran ${formatIDR(iuran)}`);
+      const putaranEl = $('[data-gj-stat="putaran"]');
+      if (putaranEl) { putaranEl.dataset.nilai = String(jadwal.length); putaranEl.textContent = `${jadwal.length} putaran`; }
+      set('[data-gj-stat-note="putaran"]', `Satu penerima per putaran, semua kebagian dalam ${jadwal.length} putaran.`);
+      const tbody = $('[data-pt-arisan-tabel]');
+      if (tbody) {
+        tbody.replaceChildren();
+        jadwal.forEach((j) => {
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td'); td1.textContent = String(j.putaran);
+          const td2 = document.createElement('td'); td2.textContent = j.penerima;
+          const td3 = document.createElement('td'); td3.textContent = formatIDR(j.terkumpul);
+          tr.append(td1, td2, td3);
+          tbody.appendChild(tr);
+        });
+      }
+
+      if (S.tab === 'arisan') {
+        set('[data-gj-sticky-teks]', `Arisan ${peserta.length} peserta · terkumpul ${formatIDR(jadwal[0]?.terkumpul ?? 0)}/putaran`);
+        ringkasan = [
+          `Jadwal arisan (free-toolkits)`,
+          `Iuran ${formatIDR(iuran)} per peserta · terkumpul ${formatIDR(jadwal[0]?.terkumpul ?? 0)} per putaran`,
+          ...jadwal.map((j) => `Putaran ${j.putaran}: ${j.penerima}`),
+        ].join('\n');
+      } else {
+        set('[data-gj-sticky-teks]', `Total ${formatIDR(h.totalTagihan)} · ${orang.length} orang`);
+        ringkasan = [
+          `Patungan (free-toolkits)`,
+          ...h.perOrang.map((p) => `${p.nama || 'Orang'}: ${formatIDR(p.total)} (item ${formatIDR(p.item)} + pajak ${formatIDR(p.pajak)} + servis ${formatIDR(p.servis)})${p.menanggungSisa ? ' [sisa pembulatan]' : ''}`),
+          `Total tagihan: ${formatIDR(h.totalTagihan)} (subtotal ${formatIDR(h.subtotal)} + pajak ${formatIDR(h.pajak)} + servis ${formatIDR(h.servis)})`,
+        ].join('\n');
+      }
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-pt-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.tab = btn.dataset.ptTab ?? 'patungan';
+        root.querySelectorAll('[data-pt-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        root.querySelectorAll<HTMLElement>('[data-pt-panel]').forEach((panel) => {
+          panel.hidden = panel.dataset.ptPanel !== S.tab;
+        });
+        const primer = $('[data-gj-primer]');
+        if (primer) primer.textContent = S.tab === 'arisan' ? 'Salin jadwal arisan' : 'Salin untuk WhatsApp';
+        tandai(); render();
+      });
+    });
+    $('[data-pt-tambah-orang]')?.addEventListener('click', () => {
+      orang.push(`Orang ${orang.length + 1}`);
+      tandai(); renderOrang(); renderItem(); render();
+    });
+    $('[data-pt-tambah-item]')?.addEventListener('click', () => {
+      item.push({ nama: `Item ${item.length + 1}`, harga: 0, peserta: orang.map((_, i) => i) });
+      tandai(); renderItem(); render();
+    });
+    $('[data-pt-tambah-peserta]')?.addEventListener('click', () => {
+      peserta.push(`Peserta ${peserta.length + 1}`);
+      tandai(); renderArisan(); render();
+    });
+    $('[data-pt-acak]')?.addEventListener('click', () => {
+      for (let i = peserta.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [peserta[i], peserta[j]] = [peserta[j], peserta[i]];
+      }
+      tandai(); renderArisan(); render();
+      const list = $('[data-pt-arisan-list]');
+      if (list && !kurangiGerak()) {
+        list.classList.remove('gj-acak');
+        void list.offsetWidth;
+        list.classList.add('gj-acak');
+      }
+    });
+    $('[data-pt-bagi-rata]')?.addEventListener('click', (ev) => {
+      S.bagiRata = !S.bagiRata;
+      (ev.currentTarget as HTMLElement).setAttribute('aria-pressed', String(S.bagiRata));
+      tandai(); render();
+    });
+    $('[data-pt-ics]')?.addEventListener('click', () => {
+      const iuranEl = $<HTMLInputElement>('[data-pt-iuran]');
+      const v = iuranEl ? parseMoneyInput(iuranEl.value) : null;
+      const blob = new Blob([icsArisan(peserta, v ?? 0, new Date())], { type: 'text/calendar' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'jadwal-arisan.ics';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    const pasangSlider = (sliderSel: string, inputSel: string) => {
+      $<HTMLInputElement>(sliderSel)?.addEventListener('input', (ev) => {
+        const el = $<HTMLInputElement>(inputSel);
+        if (el) el.value = (ev.target as HTMLInputElement).value.replace('.', ',');
+        tandai(); render();
+      });
+    };
+    pasangSlider('[data-pt-pajak-slider]', '[data-pt-pajak]');
+    pasangSlider('[data-pt-servis-slider]', '[data-pt-servis]');
+    $<HTMLInputElement>('[data-pt-iuran-slider]')?.addEventListener('input', (ev) => {
+      const el = $<HTMLInputElement>('[data-pt-iuran]');
+      if (el) el.value = formatIDRPlain(Number((ev.target as HTMLInputElement).value));
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.hasAttribute('data-pt-pajak')) {
+        const s = $<HTMLInputElement>('[data-pt-pajak-slider]');
+        if (s) s.value = String(Math.min(15, parsePersen(t.value)));
+      }
+      if (t.hasAttribute('data-pt-servis')) {
+        const s = $<HTMLInputElement>('[data-pt-servis-slider]');
+        if (s) s.value = String(Math.min(15, parsePersen(t.value)));
+      }
+      if (t.hasAttribute('data-pt-iuran')) {
+        const v = parseMoneyInput(t.value);
+        const s = $<HTMLInputElement>('[data-pt-iuran-slider]');
+        if (s && v !== null) s.value = String(Math.min(1000000, Math.max(10000, Math.round(v))));
+      }
+      tandai(); render();
+    });
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      const note = $('[data-pt-primer-note]');
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        if (note) note.textContent = S.tab === 'arisan' ? 'Jadwal arisan disalin.' : 'Rincian patungan disalin — tempel ke WhatsApp grupmu.';
+      } catch {
+        if (note) note.textContent = ringkasan;
+      }
+    });
+    renderOrang();
+    renderItem();
+    renderArisan();
+    render();
+  }
+  function bootPt() { document.querySelectorAll<HTMLElement>('[data-file-tool="patungan"]').forEach(initPt); }
+  bootPt();
+  document.addEventListener('astro:page-load', bootPt);
+</script>

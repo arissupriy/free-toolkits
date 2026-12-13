@@ -1,0 +1,293 @@
+---
+// pajak-umkm (GAJ-6, spec §4.8): tabel 12 bulan hidup, batang
+// kumulatif melintasi ambang bebas Rp500jt orang pribadi (bulan
+// terlampaui menyala, pajak hanya atas kelebihan), saklar subjek
+// PP 20/2026 (orang pribadi / perseroan perorangan / koperasi /
+// badan lain bukan subjek), peringatan plafon Rp4,8 miliar,
+// isi cepat slider rata-rata, primer unduh pengingat setor .ics
+// lokal (SKB geser hari libur berlabel). Contoh awal = contoh
+// resmi Tuan R penjelasan PP 55/2022 Pasal 60.
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_PAJAK, labelProvenansPajak } from '../../lib/umkm.ts';
+
+const subjek = [
+  { id: 'orang-pribadi', label: 'Orang pribadi', note: 'Bebas Rp500jt pertama/tahun · tanpa batas waktu' },
+  { id: 'perseroan-perorangan', label: 'Perseroan perorangan', note: 'PT 1 orang · tanpa fasilitas Rp500jt · tanpa batas waktu' },
+  { id: 'koperasi', label: 'Koperasi', note: 'Maks 4 tahun pajak sejak terdaftar' },
+  { id: 'badan-lain', label: 'CV / firma / PT biasa', note: 'Bukan subjek PP 20/2026 (cek peralihan)' },
+];
+---
+<div data-file-tool="pajak-umkm">
+  <section class="fin-card" aria-label="Subjek dan tahun pajak">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Siapa yang memakai tarif 0,5%?</h3>
+      <span class="gj-badge gj-badge-contoh" data-pu-contoh>Contoh resmi Tuan R (penjelasan PP 55/2022)</span>
+    </div>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih subjek wajib pajak">
+      {subjek.map((s) => (
+        <button type="button" class="gj-platform" data-pu-subjek={s.id} aria-pressed={s.id === 'orang-pribadi' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{s.label}</span>
+          <span class="gj-platform-note">{s.note}</span>
+        </button>
+      ))}
+    </div>
+    <p class="fin-note" data-pu-subjek-note>—</p>
+    <div class="fin-grid-2">
+      <label class="fin-field">
+        <span class="fin-field-label">Tahun pajak</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-pu-tahun value="2026" aria-label="Tahun pajak" />
+      </label>
+      <div class="gj-slider-wrap">
+        <span class="fin-field-label">Isi cepat: omzet rata-rata per bulan</span>
+        <input type="range" class="gj-range" data-pu-rata-slider min="0" max="200000000" step="5000000" value="100000000" aria-label="Geser omzet rata-rata bulanan untuk isi cepat" />
+        <div class="gj-range-skala" aria-hidden="true"><span>Rp0</span><span>Rp100 jt</span><span>Rp200 jt/bln</span></div>
+      </div>
+    </div>
+    <div class="fin-grid-2">
+      <InputRupiah label="Omzet rata-rata bulanan (isi cepat)" name="rataRata" value="100.000.000" hint="Estimasi kasar: tombol di samping mengisi 12 bulan sama rata, lalu sunting per bulan." />
+      <button type="button" class="fin-btn gj-tambah" data-pu-isi-cepat style="align-self:end">Isi 12 bulan dari rata-rata</button>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Omzet 12 bulan">
+    <h3 class="fin-h">Omzet 12 bulan — kumulatif &amp; pajaknya</h3>
+    <div class="gj-ambang-wrap" data-pu-ambang-wrap>
+      <div class="gj-ambang-bar" role="img" data-pu-ambang-bar aria-label="Batang kumulatif omzet terhadap ambang bebas Rp500 juta">
+        <div class="gj-ambang-bebas" data-pu-ambang-bebas></div>
+        <div class="gj-ambang-kena" data-pu-ambang-kena></div>
+      </div>
+      <div class="gj-ambang-garis" data-pu-ambang-garis><span>Rp500 jt bebas</span></div>
+    </div>
+    <p class="fin-note" data-pu-ambang-note>—</p>
+    <div class="gj-omzet-grid" data-pu-bulan></div>
+    <p class="fin-note">Omzet = peredaran bruto usaha sebelum potongan penjualan. Untuk orang pribadi, omzet suami-istri dan perseroan perorangan yang kamu dirikan digabung untuk plafon (PP 20/2026 Pasal 58) — masukkan gabungannya. Penghasilan jasa pekerjaan bebas (dokter, konsultan, kreator konten, dll.) tidak termasuk skema final ini.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Hasil PPh final UMKM">
+    <h3 class="fin-h">Total setahun &amp; setor bulan ini</h3>
+    <div class="fin-grid-2">
+      <KartuStat label="Total PPh final setahun" name="totalPph" besar note="—" />
+      <KartuStat label="Setor masa bulan berjalan (estimasi)" name="setorBulanIni" note="—" />
+    </div>
+    <div class="fin-grid-2">
+      <KartuStat label="Total omzet setahun" name="totalOmzet" note="—" />
+      <KartuStat label="Omzet kena pajak" name="totalKena" note="—" />
+    </div>
+    <p class="gj-basi" data-pu-plafon role="alert" hidden></p>
+    <p class="fin-note" data-pu-setor-note>—</p>
+    <p class="fin-note">Jualan lewat marketplace yang ditunjuk DJP dapat dipungut PPh Pasal 22 0,5% (PMK 37/2025) — pungutan itu pelunasan PPh final atas penjualan yang sama, jadi jangan setor dua kali; cocokkan bukti pungutnya. Kode billing setor sendiri di Coretax: KAP-KJS 411128-420.</p>
+    <p class="fin-note"><strong>{DISCLAIMER_PAJAK}</strong></p>
+    <LabelProvenans teks={labelProvenansPajak()} />
+    <p class="fin-note">Lanjut: pasang harga sesudah fee di <a href="/tools/harga-jual-umkm/">kalkulator harga jual UMKM</a>, catat penjualan di <a href="/tools/kwitansi-umkm/">kwitansi &amp; nota UMKM</a>, dan bila naik kelas PKP buat dokumen ber-PPN di <a href="/tools/invoice-receipt-generator/">generator invoice</a>.</p>
+  </section>
+
+  <RingkasanSticky buttonLabel="Unduh pengingat setor (.ics)" />
+  <p class="fin-note" data-pu-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    NAMA_BULAN, buatIcsSetor, hitungPajakUmkm, pajakBasi, tenggatSetor,
+    type HasilPajakUmkm, type SubjekPajak,
+  } from '../../lib/umkm.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah } from '../../lib/gaji-ui.ts';
+  import holidays from '../../data/id-holidays.json';
+
+  const hariLibur = new Set<string>();
+  for (const y of (holidays as any).years ?? []) {
+    for (const h of [...(y.national ?? []), ...(y.cutiBersama ?? [])]) hariLibur.add(h.date);
+  }
+  const CONTOH_TUAN_R = [70, 130, 80, 120, 100, 120, 80, 80, 60, 140, 100, 120].map((x) => x * 1000000);
+
+  function initPajak(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    const S = {
+      subjek: 'orang-pribadi' as SubjekPajak,
+      tahun: 2026,
+      omzet: [...CONTOH_TUAN_R],
+      rataRata: 100000000,
+      diubah: false,
+    };
+    let hasil: HasilPajakUmkm | null = null;
+
+    if (pajakBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => {
+      S.diubah = true;
+      const c = $('[data-pu-contoh]'); if (c) c.hidden = true;
+    };
+
+    function renderBulanRows() {
+      const wrap = $('[data-pu-bulan]');
+      if (!wrap || !hasil) return;
+      wrap.replaceChildren();
+      hasil.bulan.forEach((b, i) => {
+        const row = document.createElement('div');
+        row.className = 'gj-omzet-row' + (b.plafonTerlampaui ? ' plafon' : b.ambangTerlampaui ? ' ambang' : '');
+        row.dataset.puRow = String(i);
+        const label = document.createElement('div');
+        label.className = 'gj-omzet-bulan';
+        label.innerHTML = `${NAMA_BULAN[i]}<small>${b.ambangTerlampaui ? 'ambang terlampaui' : b.plafonTerlampaui ? 'plafon terlampaui' : 'omzet bulan ini'}</small>`;
+        const input = document.createElement('input');
+        input.className = 'gj-omzet-input';
+        input.inputMode = 'numeric';
+        input.value = formatIDRPlain(b.omzet);
+        input.setAttribute('aria-label', `Omzet ${NAMA_BULAN[i]} dalam rupiah`);
+        input.dataset.puOmzet = String(i);
+        input.addEventListener('input', () => {
+          const v = parseMoneyInput(input.value);
+          S.omzet[i] = v === null ? 0 : Math.max(0, Math.round(v));
+          tandai(); render(false);
+        });
+        input.addEventListener('change', () => { input.value = formatIDRPlain(S.omzet[i]); });
+        const meta = document.createElement('div');
+        meta.className = 'gj-omzet-meta';
+        meta.textContent = `kumulatif ${formatIDR(b.kumulatif)} · kena pajak ${formatIDR(b.kenaPajak)} · PPh ${formatIDR(b.pph)}`;
+        row.append(label, input, meta);
+        wrap.appendChild(row);
+      });
+    }
+
+    function render(bangunUlangBaris = true) {
+      hasil = hitungPajakUmkm(S.omzet, S.subjek);
+      const h = hasil;
+      set('[data-pu-subjek-note]',
+        S.subjek === 'orang-pribadi'
+          ? 'Orang pribadi (PP 20/2026): tarif final 0,5% tanpa batas waktu sepanjang omzet gabungan tidak melebihi Rp4,8 miliar/tahun, dan Rp500 juta pertama setiap tahun tidak dikenai pajak (dihitung kumulatif sejak Januari, reset tiap tahun).'
+          : S.subjek === 'perseroan-perorangan'
+            ? 'Perseroan perorangan yang didirikan 1 orang (PP 20/2026): tarif final 0,5% tanpa batas waktu sepanjang memenuhi kriteria, TANPA fasilitas bebas Rp500 juta — pajak sejak rupiah pertama. Perseroan perorangan dari pendiri berkeahlian khusus yang menyerahkan jasa sejenis pekerjaan bebas dikecualikan.'
+            : S.subjek === 'koperasi'
+              ? 'Koperasi (PP 20/2026): tarif final 0,5% paling lama 4 tahun pajak sejak tahun terdaftar (koperasi lama tertentu diperpanjang peralihan sampai 2029), tanpa fasilitas bebas Rp500 juta.'
+              : 'CV, firma, PT biasa, dan BUMDes yang baru terdaftar sejak 22 April 2026 bukan subjek tarif final 0,5% menurut PP 20/2026 — hitungan di bawah hanya ilustrasi skema final. Badan lama yang jangka waktunya belum habis dapat meneruskan sampai habis (ketentuan peralihan Pasal II); sesudah itu tarif umum atas laba bersih.');
+
+      // Batang ambang
+      const skala = Math.max(h.totalOmzet, 500000000);
+      const bebasNilai = S.subjek === 'orang-pribadi' ? Math.min(h.totalOmzet, 500000000) : 0;
+      const bebasEl = $('[data-pu-ambang-bebas]');
+      const kenaEl = $('[data-pu-ambang-kena]');
+      if (bebasEl) bebasEl.style.width = `${(bebasNilai / skala) * 100}%`;
+      if (kenaEl) kenaEl.style.width = `${((h.totalOmzet - bebasNilai) / skala) * 100}%`;
+      const garis = $('[data-pu-ambang-garis]');
+      if (garis) {
+        garis.style.left = `${(500000000 / skala) * 100}%`;
+        garis.style.display = S.subjek === 'orang-pribadi' ? '' : 'none';
+      }
+      const bulanAmbang = h.bulan.findIndex((b) => b.ambangTerlampaui);
+      set('[data-pu-ambang-note]',
+        S.subjek !== 'orang-pribadi'
+          ? `Tanpa fasilitas Rp500 juta untuk subjek ini: seluruh omzet ${formatIDR(h.totalOmzet)} kena tarif 0,5%.`
+          : h.totalOmzet <= 500000000
+            ? `Kumulatif ${formatIDR(h.totalOmzet)} masih di dalam bebas Rp500 juta — sisa kuota bebas ${formatIDR(h.sisaBebas)}, PPh tahun ini Rp0 selama tidak melewati ambang.`
+            : `Ambang Rp500 juta terlampaui di ${NAMA_BULAN[bulanAmbang]} — bulan itu pajak hanya atas kelebihannya, bulan berikutnya atas seluruh omzet bulan tersebut. Total kena pajak ${formatIDR(h.totalKenaPajak)}.`);
+
+      if (bangunUlangBaris) renderBulanRows();
+      else {
+        // Perbarui meta + sorotan tanpa membuang fokus input.
+        root.querySelectorAll<HTMLElement>('[data-pu-row]').forEach((row, i) => {
+          const b = h.bulan[i];
+          row.className = 'gj-omzet-row' + (b.plafonTerlampaui ? ' plafon' : b.ambangTerlampaui ? ' ambang' : '');
+          const meta = row.querySelector('.gj-omzet-meta');
+          if (meta) meta.textContent = `kumulatif ${formatIDR(b.kumulatif)} · kena pajak ${formatIDR(b.kenaPajak)} · PPh ${formatIDR(b.pph)}`;
+          const small = row.querySelector('small');
+          if (small) small.textContent = b.ambangTerlampaui ? 'ambang terlampaui' : b.plafonTerlampaui ? 'plafon terlampaui' : 'omzet bulan ini';
+        });
+      }
+
+      const statPph = $('[data-gj-stat="totalPph"]');
+      if (statPph) countUpRupiah(statPph, h.totalPph);
+      set('[data-gj-stat-note="totalPph"]',
+        `0,5% × omzet kena pajak ${formatIDR(h.totalKenaPajak)}`
+        + (h.bukanSubjek ? ' · ILUSTRASI — subjek ini bukan penerima skema final PP 20/2026' : ''));
+      const bulanIni = new Date().getMonth();
+      const statSetor = $('[data-gj-stat="setorBulanIni"]');
+      if (statSetor) countUpRupiah(statSetor, h.bulan[bulanIni].pph);
+      const tenggat = tenggatSetor(S.tahun, bulanIni, hariLibur);
+      set('[data-gj-stat-note="setorBulanIni"]',
+        `Masa ${NAMA_BULAN[bulanIni]} ${S.tahun}: omzet kena pajak ${formatIDR(h.bulan[bulanIni].kenaPajak)}, tenggat ${tenggat.tanggal.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}${tenggat.digeser ? ' (digeser dari akhir pekan/hari libur SKB)' : ''}.`);
+      const statOmzet = $('[data-gj-stat="totalOmzet"]');
+      if (statOmzet) countUpRupiah(statOmzet, h.totalOmzet);
+      set('[data-gj-stat-note="totalOmzet"]', h.melewatiPlafon
+        ? 'Melewati plafon kelayakan Rp4,8 miliar — lihat peringatan di bawah.'
+        : `Plafon kelayakan Rp4.800.000.000 · sisa ruang ${formatIDR(Math.max(0, 4800000000 - h.totalOmzet))}.`);
+      const statKena = $('[data-gj-stat="totalKena"]');
+      if (statKena) countUpRupiah(statKena, h.totalKenaPajak);
+      set('[data-gj-stat-note="totalKena"]', S.subjek === 'orang-pribadi'
+        ? 'Sesudah dikurangi bebas Rp500 juta pertama (kumulatif).'
+        : 'Seluruh omzet, tanpa fasilitas bebas Rp500 juta.');
+
+      const plafon = $('[data-pu-plafon]');
+      if (plafon) {
+        plafon.hidden = !h.melewatiPlafon;
+        if (h.melewatiPlafon) {
+          plafon.innerHTML = `<strong>Omzet melewati plafon Rp4,8 miliar.</strong> Menurut penjelasan PP 55/2022 Pasal 61, tahun pajak ini tetap dikenai tarif final 0,5% sampai akhir tahun; tahun pajak berikutnya memakai ketentuan umum (tarif Pasal 17 atas laba bersih) dan skema final tidak dapat dipakai lagi (PP 20/2026 Pasal 57 ayat 4). Siapkan pembukuan dan konsultasikan ke KPP/konsultan pajak — tool ini tidak menentukan statusmu.`;
+        }
+      }
+      set('[data-pu-setor-note]',
+        `Setor sendiri setiap bulan paling lambat tanggal 15 bulan berikutnya (PMK 164/2023); pengingat .ics menggeser tenggat yang jatuh akhir pekan/hari libur SKB (dataset libur snapshot) ke hari kerja berikutnya — ketentuan resmi tetap milik DJP. Laporkan rincian peredaran bruto di lampiran SPT Tahunan.`);
+      set('[data-gj-sticky-teks]', `PPh setahun ${formatIDR(h.totalPph)} · omzet ${formatIDR(h.totalOmzet)}`);
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-pu-subjek]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.subjek = btn.dataset.puSubjek as SubjekPajak;
+        root.querySelectorAll('[data-pu-subjek]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        tandai(); render();
+      });
+    });
+    $<HTMLInputElement>('[data-pu-tahun]')?.addEventListener('input', (ev) => {
+      const v = Number((ev.target as HTMLInputElement).value.replace(/\D/g, ''));
+      if (v >= 2000 && v <= 2100) { S.tahun = v; tandai(); render(false); }
+    });
+    $<HTMLInputElement>('[data-pu-rata-slider]')?.addEventListener('input', (ev) => {
+      S.rataRata = Number((ev.target as HTMLInputElement).value);
+      const el = root.querySelector<HTMLInputElement>('[data-gj-input="rataRata"]');
+      if (el) el.value = formatIDRPlain(S.rataRata);
+      tandai();
+    });
+    $('[data-pu-isi-cepat]')?.addEventListener('click', () => {
+      S.omzet = Array.from({ length: 12 }, () => S.rataRata);
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.gjInput !== 'rataRata') return;
+      const v = parseMoneyInput(t.value);
+      if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+        const terformat = formatIDRPlain(Math.round(v));
+        if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+      }
+      S.rataRata = v === null ? 0 : Math.round(v);
+      const s = $<HTMLInputElement>('[data-pu-rata-slider]');
+      if (s) s.value = String(Math.min(200000000, S.rataRata));
+      tandai();
+    });
+
+    $('[data-gj-primer]')?.addEventListener('click', () => {
+      if (!hasil) return;
+      const note = $('[data-pu-primer-note]');
+      const ics = buatIcsSetor(S.tahun, hasil, hariLibur);
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pengingat-setor-pph-umkm-${S.tahun}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      if (note) note.textContent = `Pengingat setor ${S.tahun} (.ics) diunduh — 12 tenggat tanggal 15 bulan berikutnya, digeser dari akhir pekan/hari libur SKB. Impor ke kalender HP-mu; estimasi per bulan ikut tertulis di tiap acara.`;
+    });
+
+    render();
+  }
+  function bootPajak() { document.querySelectorAll<HTMLElement>('[data-file-tool="pajak-umkm"]').forEach(initPajak); }
+  bootPajak();
+  document.addEventListener('astro:page-load', bootPajak);
+</script>

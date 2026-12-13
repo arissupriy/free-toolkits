@@ -49,7 +49,7 @@ function search(q, limit = 12) {
 }
 {
   const r = search('kompers foto');
-  check('kompers foto (typo) -> top image-compressor', r.hits[0]?.id === 'image-compressor', JSON.stringify(r.hits.slice(0, 3)));
+  check('kompers foto (typo) -> top kompres-target-kb (KAR-2: judul memuat Kompres Foto)', r.hits[0]?.id === 'kompres-target-kb', JSON.stringify(r.hits.slice(0, 3)));
 }
 {
   const r = search('hapus metadata');
@@ -61,10 +61,16 @@ function search(q, limit = 12) {
 }
 {
   // Dulu "gabung pdf" dipakai sebagai kueri tanpa hit kuat (tool-nya belum
-  // ada). Sejak Kategori 2, merge-pdf HARUS jadi hit teratas yang kuat.
+  // ada). Sejak Kategori 2 merge-pdf hit teratas; sejak KAR-5
+  // gabung-berkas-lamaran seri skor persis (judul memuat "Gabung",
+  // keyword memuat "pdf") dan menang tie-break alfabet — keduanya
+  // harus tetap dua teratas berkalimat pembeda + tautan silang.
   const r = search('gabung pdf');
   check('gabung pdf -> tanpa crash', Array.isArray(r.hits));
-  check('gabung pdf -> top merge-pdf (kuat)', r.hits[0]?.id === 'merge-pdf' && r.hits[0].score >= 40, JSON.stringify(r.hits.slice(0, 3)));
+  check('gabung pdf -> gabung-berkas-lamaran + merge-pdf seri dua teratas (kuat)',
+    r.hits[0]?.id === 'gabung-berkas-lamaran' && r.hits[1]?.id === 'merge-pdf'
+    && r.hits[0].score === r.hits[1].score && r.hits[0].score >= 40,
+    JSON.stringify(r.hits.slice(0, 3)));
   const none = search('gabung video');
   check('gabung video -> tidak ada hit kuat', none.hits.length === 0 || none.hits[0].score < 40, JSON.stringify(none.hits.slice(0, 3)));
 }

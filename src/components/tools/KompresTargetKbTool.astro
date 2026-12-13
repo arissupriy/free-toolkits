@@ -1,0 +1,414 @@
+---
+// Kompres ke Target KB (Sprint KAR-2, spec §2.2): meter jendela hidup
+// min-maks beranimasi, chip preset portal bertanggal + bisa diedit
+// (SSCASN 80-200 KB terverifikasi riset; preset belum terverifikasi
+// sumber resmi tidak dimuat, U-6), batch per-baris meter sendiri +
+// ZIP fflate, peringatan keterbacaan, PDF satu halaman via pdfjs
+// dilabeli hasil gambar, mustahil-masuk-jendela dinyatakan + jalan
+// keluar. Kompresi di Worker (fondasi KAR-1), scan tidak diunggah.
+import { PORTAL_PRESETS } from '../../lib/karier-pipeline/portal-presets.ts';
+---
+<div class="kt" data-kt>
+  <p class="kt-privacy">Scan KTP, ijazah, dan dokumenmu diproses sepenuhnya di perangkat ini — <strong>tidak pernah diunggah</strong>. Masuk jendela KB tidak menjamin lolos verifikasi berkas instansi; selalu cocokkan pengumuman resmi.</p>
+
+  <section class="kt-panel" aria-label="Jendela ukuran target">
+    <div class="kt-chips" role="group" aria-label="Preset portal">
+      {PORTAL_PRESETS.map((p) => <button type="button" class="kt-chip" data-preset={p.id} aria-pressed={p.id === 'sscasn' ? 'true' : 'false'}>{p.label} · {p.minKb}–{p.maxKb} KB</button>)}
+    </div>
+    <p class="kt-note" data-presetnote>{PORTAL_PRESETS[0].note}</p>
+    <div class="kt-window" aria-hidden="true">
+      <div class="kt-window-band" data-band></div>
+      <div class="kt-window-marker" data-marker hidden></div>
+    </div>
+    <div class="kt-scale" aria-hidden="true"><span>0</span><span data-scalemin>80 KB</span><span data-scalemax>200 KB</span></div>
+    <div class="kt-inputs">
+      <label>Minimum (KB)<input type="number" data-min min="1" max="5000" value="80" inputmode="numeric"></label>
+      <label>Maksimum (KB)<input type="number" data-max min="2" max="10000" value="200" inputmode="numeric"></label>
+    </div>
+    <label class="kt-slider">Geser batas maksimum <input type="range" data-maxrange min="50" max="1000" step="10" value="200"><span class="kt-val" data-maxval>200 KB</span></label>
+    <p class="kt-meter" data-meter aria-live="polite">Jatuhkan berkas untuk melihat meter jendelanya hidup.</p>
+  </section>
+
+  <label class="kt-drop" data-drop>
+    <strong>Jatuhkan foto / scan / PDF satu halaman di sini</strong>
+    <span>atau ketuk untuk memilih — bisa banyak berkas sekaligus (JPG, PNG, WebP, PDF)</span>
+    <input type="file" data-file accept="image/*,application/pdf,.pdf" multiple hidden>
+  </label>
+  <div class="kt-actions">
+    <button type="button" class="kt-btn" data-example>Contoh scan ijazah</button>
+    <button type="button" class="kt-btn" data-clear hidden>Bersihkan</button>
+  </div>
+  <p class="kt-msg" data-msg role="status"></p>
+
+  <div class="kt-rows" data-rows></div>
+
+  <section class="kt-preview" data-preview hidden aria-label="Pratinjau keterbacaan">
+    <h3>Periksa keterbacaan</h3>
+    <div class="kt-ba">
+      <img data-ba-before alt="Berkas asli">
+      <img data-ba-after class="kt-ba-after" alt="Hasil kompres">
+    </div>
+    <label class="kt-slider">Asli <input type="range" data-ba-range min="0" max="100" value="50" aria-label="Geser perbandingan asli dan hasil"> Hasil</label>
+    <div class="kt-actions">
+      <button type="button" class="kt-btn" data-zoomfit aria-pressed="true">Pas layar</button>
+      <button type="button" class="kt-btn" data-zoom100 aria-pressed="false">Zoom 100%</button>
+    </div>
+    <p class="kt-warn" data-readwarn hidden></p>
+  </section>
+
+  <div class="kt-downloads">
+    <button type="button" class="kt-primary" data-dl-zip disabled>Unduh Semua (ZIP)</button>
+    <p class="kt-hint">Pasangan portal: <a href="/tools/pas-foto/">Pembuat Pas Foto</a> untuk foto berlatar merah/biru. Kontrol kualitas bebas tanpa jendela: <a href="/tools/image-compressor/">Image Compressor</a> · perkecil PDF tetap PDF: <a href="/tools/compress-pdf/">Compress PDF</a>.</p>
+  </div>
+</div>
+
+<script>
+  import { PORTAL_PRESETS, applyPreset, windowState } from '../../lib/karier-pipeline/portal-presets.ts';
+  import { encodeToWindow } from '../../lib/karier-pipeline/target-kb.ts';
+
+  interface Item {
+    id: number; name: string; origSize: number; bitmap: ImageBitmap;
+    thumbUrl: string; blob: Blob | null; status: string; quality: number;
+    scale: number; lowQuality: boolean; note: string; row: HTMLElement;
+  }
+
+  function initKompres() {
+    const root = document.querySelector<HTMLElement>('[data-kt]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = '1';
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const rowsEl = $('[data-rows]'), msg = $('[data-msg]');
+    let minKb = 80, maxKb = 200, seq = 0, runToken = 0;
+    const items: Item[] = [];
+    let selected: Item | null = null;
+    const fmtKb = (b: number) => b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+    // Worker target-KB + fallback main thread bila Worker gagal.
+    let worker: Worker | null = null;
+    const pending = new Map<number, (v: any) => void>();
+    try {
+      worker = new Worker(new URL('../../workers/target-kb-worker.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e) => { pending.get(e.data.id)?.(e.data); pending.delete(e.data.id); };
+      worker.onerror = () => { worker = null; };
+    } catch { worker = null; }
+    async function compress(item: Item) {
+      const minBytes = minKb * 1024, maxBytes = maxKb * 1024;
+      if (worker) {
+        const bmp = await createImageBitmap(item.bitmap);
+        const res: any = await new Promise((resolve) => {
+          const id = ++seq; pending.set(id, resolve);
+          worker!.postMessage({ id, bitmap: bmp, minBytes, maxBytes }, [bmp as any]);
+        });
+        if (res.ok) return res;
+      }
+      const enc = async (q: number, s: number) => {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(item.bitmap.width * s)); c.height = Math.max(1, Math.round(item.bitmap.height * s));
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(item.bitmap, 0, 0, c.width, c.height);
+        const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', q));
+        return { size: blob.size, payload: blob };
+      };
+      const r = await encodeToWindow(enc, { minBytes, maxBytes });
+      return { blob: r.payload, size: r.size, status: r.status, quality: r.quality, scale: r.scale, lowQuality: r.lowQuality };
+    }
+
+    function paintWindow(markerKb: number | null) {
+      const scaleMax = Math.max(maxKb * 1.4, (markerKb ?? 0) * 1.15, 10);
+      const band = $('[data-band]') as HTMLElement;
+      band.style.left = (minKb / scaleMax) * 100 + '%';
+      band.style.width = ((maxKb - minKb) / scaleMax) * 100 + '%';
+      $('[data-scalemin]').textContent = minKb + ' KB';
+      $('[data-scalemax]').textContent = Math.round(scaleMax) + ' KB';
+      const marker = $('[data-marker]') as HTMLElement;
+      if (markerKb == null) { marker.hidden = true; return; }
+      marker.hidden = false;
+      marker.style.left = Math.min(99, (markerKb / scaleMax) * 100) + '%';
+      marker.dataset.state = windowState(markerKb, minKb, maxKb);
+    }
+    function paintRow(item: Item) {
+      const kb = item.blob ? item.blob.size / 1024 : 0;
+      const state = item.blob ? windowState(kb, minKb, maxKb) : 'out';
+      const statusText = !item.blob ? 'memproses…'
+        : item.status === 'in-window' ? `✓ di dalam jendela ${minKb}–${maxKb} KB`
+        : item.status === 'below-min' ? `di bawah minimum ${minKb} KB — portal bisa menolak; naikkan resolusi sumber atau turunkan minimum bila pengumuman mengizinkan`
+        : `di atas maksimum ${maxKb} KB — mustahil masuk jendela tanpa menghancurkan gambar; potong area kosong atau naikkan maksimum`;
+      item.row.innerHTML = `
+        <img class="kt-thumb" src="${item.thumbUrl}" alt="">
+        <div class="kt-rowmain">
+          <strong>${esc(item.name)}</strong>
+          <span class="kt-sizes">${fmtKb(item.origSize)} → <b>${item.blob ? fmtKb(item.blob.size) : '…'}</b>${item.blob ? ` · kualitas ${Math.round(item.quality * 100)}%${item.scale < 1 ? ` · dimensi ${Math.round(item.scale * 100)}%` : ''}` : ''}${item.note ? ` · ${esc(item.note)}` : ''}</span>
+          <span class="kt-minimeter"><span class="kt-miniband" style="left:${(minKb / (maxKb * 1.4)) * 100}%;width:${((maxKb - minKb) / (maxKb * 1.4)) * 100}%"></span><span class="kt-minimark" data-state="${state}" style="left:${Math.min(99, (kb / (maxKb * 1.4)) * 100)}%"></span></span>
+          <span class="kt-status" data-state="${state}">${statusText}</span>
+          ${item.lowQuality || item.scale < 1 ? '<span class="kt-readwarn">⚠ Kompresi agresif — teks kecil mungkin tak terbaca. Periksa pratinjau zoom di bawah sebelum unduh.</span>' : ''}
+        </div>
+        <div class="kt-rowbtns">
+          <button type="button" class="kt-rowbtn" data-act="preview">Periksa</button>
+          <button type="button" class="kt-rowbtn kt-rowdl" data-act="dl" ${item.blob ? '' : 'disabled'}>Unduh${item.blob ? ' (' + fmtKb(item.blob.size) + ')' : ''}</button>
+        </div>`;
+      item.row.querySelector('[data-act="dl"]')?.addEventListener('click', () => download(item));
+      item.row.querySelector('[data-act="preview"]')?.addEventListener('click', () => select(item));
+    }
+    function download(item: Item) {
+      if (!item.blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(item.blob);
+      a.download = item.name.replace(/\.[^.]+$/, '') + `-${Math.round(item.blob.size / 1024)}kb.jpg`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    function select(item: Item) {
+      selected = item;
+      const prev = $('[data-preview]') as HTMLElement;
+      prev.hidden = false;
+      ($('[data-ba-before]') as HTMLImageElement).src = item.thumbUrl;
+      if (item.blob) ($('[data-ba-after]') as HTMLImageElement).src = URL.createObjectURL(item.blob);
+      const warn = $('[data-readwarn]') as HTMLElement;
+      if (item.lowQuality || item.scale < 1) {
+        warn.hidden = false;
+        warn.textContent = `Peringatan keterbacaan untuk ${item.name}: kualitas JPEG ${Math.round(item.quality * 100)}%${item.scale < 1 ? ` dan dimensi diturunkan ke ${Math.round(item.scale * 100)}%` : ''} demi masuk jendela. Teks kecil mungkin tak terbaca — periksa pada zoom 100%.`;
+      } else warn.hidden = true;
+      paintWindow(item.blob ? item.blob.size / 1024 : null);
+      $('[data-meter]').textContent = item.blob
+        ? `${item.name}: ${fmtKb(item.blob.size)} — ${item.status === 'in-window' ? `di dalam jendela ${minKb}–${maxKb} KB ✓` : 'di luar jendela, lihat keterangan barisnya'}.`
+        : 'Memproses…';
+    }
+    async function recomputeAll() {
+      const my = ++runToken;
+      if (!(minKb >= 1) || !(maxKb > minKb)) {
+        msg.textContent = 'Jendela tidak valid: maksimum harus lebih besar dari minimum (dan minimum ≥ 1 KB).';
+        paintWindow(null); return;
+      }
+      msg.textContent = '';
+      paintWindow(selected?.blob ? selected.blob.size / 1024 : null);
+      for (const item of items) {
+        const r = await compress(item);
+        if (my !== runToken) return;
+        item.blob = r.blob; item.status = r.status; item.quality = r.quality;
+        item.scale = r.scale; item.lowQuality = r.lowQuality;
+        paintRow(item);
+      }
+      const zipBtn = $<HTMLButtonElement>('[data-dl-zip]');
+      const done = items.filter((i) => i.blob);
+      zipBtn.disabled = done.length === 0;
+      if (done.length) {
+        const total = done.reduce((a, i) => a + i.blob!.size, 0);
+        const inWin = done.filter((i) => i.status === 'in-window').length;
+        zipBtn.textContent = `Unduh Semua ZIP (${done.length} berkas, ${fmtKb(total)} — ${inWin}/${done.length} di dalam jendela)`;
+      }
+      if (selected) select(selected);
+      else if (items.length) select(items[0]);
+    }
+    let timer = 0;
+    const schedule = () => { clearTimeout(timer); timer = window.setTimeout(recomputeAll, 150); };
+
+    async function addBitmap(name: string, origSize: number, bitmap: ImageBitmap, note: string) {
+      const c = document.createElement('canvas');
+      const k = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
+      c.width = Math.round(bitmap.width * k); c.height = Math.round(bitmap.height * k);
+      c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height);
+      const row = document.createElement('div');
+      row.className = 'kt-row';
+      rowsEl.appendChild(row);
+      const item: Item = {
+        id: ++seq, name, origSize, bitmap, thumbUrl: c.toDataURL('image/jpeg', 0.85),
+        blob: null, status: '', quality: 0, scale: 1, lowQuality: false, note, row,
+      };
+      items.push(item); paintRow(item);
+      ($('[data-clear]') as HTMLElement).hidden = false;
+    }
+    async function addFiles(files: FileList | File[]) {
+      for (const f of [...files]) {
+        try {
+          if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+            const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+            const opened = await openPdf(await f.arrayBuffer());
+            try {
+              const page = await opened.doc.getPage(1);
+              const vp = page.getViewport({ scale: 2.5 });
+              const c = document.createElement('canvas');
+              c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+              await page.render({ canvas: c, viewport: vp } as any).promise;
+              const bmp = await createImageBitmap(c);
+              await addBitmap(f.name, f.size, bmp, `PDF ${opened.doc.numPages} halaman — halaman 1 dirender, hasil berupa gambar JPG (bukan PDF)`);
+            } finally { await opened.destroy(); }
+          } else if (f.type.startsWith('image/')) {
+            await addBitmap(f.name, f.size, await createImageBitmap(f), '');
+          } else {
+            msg.textContent = `${f.name}: format tidak didukung — pakai JPG/PNG/WebP atau PDF satu halaman.`;
+          }
+        } catch {
+          msg.textContent = `${f.name}: berkas rusak, terenkripsi, atau tidak bisa dibaca browser. Berkas lain tetap diproses.`;
+        }
+      }
+      if (items.length) recomputeAll();
+    }
+    $<HTMLInputElement>('[data-file]').addEventListener('change', (e) => {
+      const fs = (e.target as HTMLInputElement).files;
+      if (fs?.length) addFiles(fs);
+    });
+    const drop = $('[data-drop]');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('kt-dragover'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('kt-dragover'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault(); drop.classList.remove('kt-dragover');
+      if (e.dataTransfer?.files.length) addFiles(e.dataTransfer.files);
+    });
+    $('[data-example]').addEventListener('click', async () => {
+      const c = document.createElement('canvas'); c.width = 1654; c.height = 2339;
+      const x = c.getContext('2d')!;
+      x.fillStyle = '#fdfcf7'; x.fillRect(0, 0, 1654, 2339);
+      x.strokeStyle = '#94a3b8'; x.lineWidth = 6; x.strokeRect(70, 70, 1514, 2199);
+      x.fillStyle = '#0f172a'; x.textAlign = 'center';
+      x.font = '700 84px Georgia, serif'; x.fillText('IJAZAH', 827, 300);
+      x.font = '44px Georgia, serif'; x.fillText('Contoh dokumen — bukan ijazah asli', 827, 400);
+      x.font = '52px Georgia, serif'; x.fillText('Nama Contoh Pelamar', 827, 640);
+      x.font = '38px Georgia, serif';
+      for (let i = 0; i < 16; i++) x.fillText('Baris teks kecil contoh untuk uji keterbacaan hasil kompres nomor ' + (i + 1), 827, 820 + i * 78);
+      // Noise agar ukuran awal besar seperti scan nyata.
+      for (let i = 0; i < 26000; i++) { x.fillStyle = `rgba(100,116,139,${Math.random() * 0.25})`; x.fillRect(Math.random() * 1654, Math.random() * 2339, 3, 3); }
+      const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.95));
+      await addBitmap('contoh-scan-ijazah.jpg', blob.size, await createImageBitmap(blob), 'contoh');
+      recomputeAll();
+    });
+    $('[data-clear]').addEventListener('click', () => {
+      items.forEach((i) => { i.bitmap.close(); i.row.remove(); });
+      items.length = 0; selected = null;
+      ($('[data-preview]') as HTMLElement).hidden = true;
+      ($('[data-clear]') as HTMLElement).hidden = true;
+      ($<HTMLButtonElement>('[data-dl-zip]')).disabled = true;
+      $('[data-meter]').textContent = 'Jatuhkan berkas untuk melihat meter jendelanya hidup.';
+      paintWindow(null);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      const preset = PORTAL_PRESETS.find((p) => p.id === b.dataset.preset)!;
+      ({ minKb, maxKb } = applyPreset(preset));
+      root.querySelectorAll('[data-preset]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      $('[data-presetnote]').textContent = preset.note;
+      ($('[data-min]') as HTMLInputElement).value = String(minKb);
+      ($('[data-max]') as HTMLInputElement).value = String(maxKb);
+      ($('[data-maxrange]') as HTMLInputElement).value = String(Math.min(1000, maxKb));
+      $('[data-maxval]').textContent = maxKb + ' KB';
+      schedule();
+    }));
+    const manual = () => {
+      minKb = Number(($('[data-min]') as HTMLInputElement).value);
+      maxKb = Number(($('[data-max]') as HTMLInputElement).value);
+      $('[data-presetnote]').textContent = 'Nilai manual — preset tidak mengunci; cocokkan angka ini dengan pengumuman resmi yang kamu ikuti.';
+      root.querySelectorAll('[data-preset]').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+      schedule();
+    };
+    $<HTMLInputElement>('[data-min]').addEventListener('input', manual);
+    $<HTMLInputElement>('[data-max]').addEventListener('input', manual);
+    $<HTMLInputElement>('[data-maxrange]').addEventListener('input', (e) => {
+      maxKb = Number((e.target as HTMLInputElement).value);
+      ($('[data-max]') as HTMLInputElement).value = String(maxKb);
+      $('[data-maxval]').textContent = maxKb + ' KB';
+      schedule();
+    });
+    $<HTMLInputElement>('[data-ba-range]').addEventListener('input', (e) => {
+      const v = Number((e.target as HTMLInputElement).value);
+      ($('[data-ba-after]') as HTMLElement).style.clipPath = `inset(0 0 0 ${v}%)`;
+    });
+    const setZoomMode = (full: boolean) => {
+      root.querySelector('.kt-ba')?.classList.toggle('kt-ba-full', full);
+      $('[data-zoomfit]').setAttribute('aria-pressed', String(!full));
+      $('[data-zoom100]').setAttribute('aria-pressed', String(full));
+    };
+    $('[data-zoomfit]').addEventListener('click', () => setZoomMode(false));
+    $('[data-zoom100]').addEventListener('click', () => setZoomMode(true));
+    $('[data-dl-zip]').addEventListener('click', async () => {
+      const { zipSync } = await import('fflate');
+      const entries: Record<string, Uint8Array> = {};
+      for (const item of items) {
+        if (!item.blob) continue;
+        entries[item.name.replace(/\.[^.]+$/, '') + `-${Math.round(item.blob.size / 1024)}kb.jpg`] =
+          new Uint8Array(await item.blob.arrayBuffer());
+      }
+      const zipped = zipSync(entries);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([zipped as any], { type: 'application/zip' }));
+      a.download = `kompres-target-${minKb}-${maxKb}kb.zip`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    paintWindow(null);
+  }
+  initKompres();
+  document.addEventListener('astro:page-load', initKompres);
+</script>
+
+<style>
+  .kt { --kt-accent: #0e7490; display: grid; gap: 1rem; min-width: 0; }
+  .kt > * { min-width: 0; }
+  .kt-privacy { margin: 0; color: var(--text-ink-2); line-height: 1.55; max-width: 66ch; }
+  .kt-panel { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); }
+  .kt-chips { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; scrollbar-width: none; }
+  .kt-chip { flex: 0 0 auto; min-height: 44px; padding: .5rem 1rem; border-radius: 999px; border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 600; cursor: pointer; }
+  .kt-chip[aria-pressed="true"] { border-color: var(--kt-accent); background: color-mix(in srgb, var(--kt-accent) 14%, var(--bg-surface)); }
+  .kt-note { margin: .5rem 0 0; color: var(--text-muted); font-size: .88rem; line-height: 1.5; }
+  .kt-window { position: relative; height: 26px; border-radius: 999px; background: var(--bg-elevated); margin-top: 1rem; overflow: hidden; }
+  .kt-window-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, #059669 45%, transparent); border-inline: 2px solid #059669; transition: left .3s ease, width .3s ease; }
+  .kt-window-marker { position: absolute; top: 2px; bottom: 2px; width: 6px; margin-left: -3px; border-radius: 999px; background: #059669; transition: left .45s cubic-bezier(.2,.8,.2,1), background .2s ease; }
+  .kt-window-marker[data-state="near"] { background: #d97706; }
+  .kt-window-marker[data-state="out"] { background: #d70015; }
+  .kt-scale { display: flex; justify-content: space-between; font: 600 .75rem "JetBrains Mono", monospace; color: var(--text-muted); margin-top: .35rem; }
+  .kt-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .8rem; }
+  .kt-inputs label { display: grid; gap: .35rem; font-size: .88rem; color: var(--text-ink-2); font-weight: 600; }
+  .kt-inputs input { min-height: 48px; border: 1.5px solid var(--border-hairline); border-radius: 12px; padding: .5rem .8rem; background: var(--bg-elevated); color: var(--text-ink); font: 600 1rem "JetBrains Mono", monospace; width: 100%; box-sizing: border-box; }
+  .kt-slider { display: flex; align-items: center; gap: .6rem; min-height: 44px; font-size: .9rem; color: var(--text-ink-2); }
+  .kt-slider input[type="range"] { flex: 1; min-height: 44px; min-width: 0; }
+  .kt-val { font: 600 .85rem "JetBrains Mono", monospace; min-width: 4em; text-align: right; }
+  .kt-meter { margin: .4rem 0 0; font-weight: 600; line-height: 1.5; }
+  .kt-drop { display: grid; gap: .3rem; place-items: center; text-align: center; border: 2px dashed var(--border-hairline); border-radius: 18px; padding: 1.6rem 1rem; cursor: pointer; color: var(--text-ink-2); transition: border-color .15s ease, background .15s ease; }
+  .kt-drop span { color: var(--text-muted); font-size: .9rem; }
+  .kt-drop.kt-dragover { border-color: var(--kt-accent); background: color-mix(in srgb, var(--kt-accent) 8%, transparent); }
+  .kt-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .kt-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 14px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-ink); font-weight: 600; cursor: pointer; }
+  .kt-btn[aria-pressed="true"] { border-color: var(--kt-accent); background: color-mix(in srgb, var(--kt-accent) 12%, var(--bg-surface)); }
+  .kt-msg { margin: 0; min-height: 1.2em; color: var(--danger); line-height: 1.5; }
+  .kt-rows { display: grid; gap: .7rem; }
+  /* Baris dibuat JS: gaya harus :global berjangkar root (scoped Astro tak sampai). */
+  .kt :global(.kt-row) { display: flex; gap: .9rem; align-items: center; border: 1px solid var(--border-hairline); border-radius: 16px; padding: .8rem; background: var(--bg-surface); animation: kt-in .3s ease; }
+  @keyframes kt-in { from { opacity: 0; transform: translateY(6px); } }
+  .kt :global(.kt-thumb) { width: 56px; height: 72px; object-fit: cover; border-radius: 10px; flex: 0 0 auto; background: var(--bg-elevated); }
+  .kt :global(.kt-rowmain) { display: grid; gap: .25rem; flex: 1; min-width: 0; }
+  .kt :global(.kt-rowmain strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kt :global(.kt-sizes) { color: var(--text-ink-2); font-size: .9rem; }
+  .kt :global(.kt-minimeter) { position: relative; display: block; height: 10px; border-radius: 999px; background: var(--bg-elevated); overflow: hidden; }
+  .kt :global(.kt-miniband) { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, #059669 45%, transparent); }
+  .kt :global(.kt-minimark) { position: absolute; top: 1px; bottom: 1px; width: 5px; margin-left: -2px; border-radius: 999px; background: #059669; transition: left .4s ease; }
+  .kt :global(.kt-minimark[data-state="near"]) { background: #d97706; }
+  .kt :global(.kt-minimark[data-state="out"]) { background: #d70015; }
+  .kt :global(.kt-status) { font-size: .88rem; line-height: 1.45; color: var(--text-ink-2); }
+  .kt :global(.kt-status[data-state="in"]) { color: #059669; font-weight: 700; }
+  .kt :global(.kt-status[data-state="out"]) { color: var(--danger); }
+  .kt :global(.kt-readwarn) { font-size: .86rem; color: #b45309; line-height: 1.45; }
+  .kt :global(.kt-rowbtns) { display: grid; gap: .45rem; flex: 0 0 auto; }
+  .kt :global(.kt-rowbtn) { min-height: 44px; padding: .45rem .9rem; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 600; cursor: pointer; }
+  .kt :global(.kt-rowdl) { background: linear-gradient(135deg, #0e7490, #115e59); color: #fff; border: 0; }
+  .kt :global(.kt-rowbtn:disabled) { opacity: .45; cursor: not-allowed; }
+  @media (max-width: 560px) {
+    .kt :global(.kt-row) { flex-wrap: wrap; }
+    .kt :global(.kt-rowbtns) { grid-template-columns: 1fr 1fr; width: 100%; }
+  }
+  .kt-preview { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); }
+  .kt-preview h3 { margin: 0 0 .8rem; }
+  .kt-ba { position: relative; max-width: 520px; margin-inline: auto; border-radius: 14px; overflow: hidden; background: var(--bg-elevated); }
+  .kt-ba img { display: block; width: 100%; height: auto; }
+  .kt-ba-after { position: absolute; inset: 0; height: 100%; object-fit: cover; clip-path: inset(0 0 0 50%); }
+  .kt-ba-full { max-width: none; overflow: auto; max-height: 70vh; }
+  .kt-ba-full img { width: auto; max-width: none; }
+  .kt-warn { background: color-mix(in srgb, #d97706 14%, var(--bg-surface)); border: 1px solid #d97706; border-radius: 12px; padding: .7rem .9rem; line-height: 1.5; }
+  .kt-downloads { display: grid; gap: .6rem; position: sticky; bottom: calc(5.2rem + env(safe-area-inset-bottom)); background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 18px; padding: .8rem; }
+  @media (min-width: 900px) { .kt-downloads { position: static; } }
+  .kt-primary { min-height: 56px; border: 0; border-radius: 16px; background: linear-gradient(135deg, #0e7490, #115e59); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; padding: .8rem 1rem; box-shadow: var(--shadow-card); }
+  .kt-primary:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .kt-hint { margin: 0; color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
+  .kt-hint a { color: var(--kt-accent); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) {
+    .kt-window-band, .kt-window-marker, .kt :global(.kt-minimark) { transition: none; }
+    .kt :global(.kt-row) { animation: none; }
+  }
+</style>

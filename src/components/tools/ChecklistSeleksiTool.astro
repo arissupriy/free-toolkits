@@ -1,0 +1,373 @@
+---
+// Checklist Dokumen Seleksi (Sprint KAR-5, spec §2.9 + gerbang
+// dataset U-6): chip seleksi memuat kartu dokumen berketentuan +
+// tombol aksi ke tool pembuat (hub workflow kategori), cincin
+// progres hidup, tenggat hitung mundur + ekspor teks/PDF/.ics,
+// centang lokal per seleksi dapat direset, butir dapat
+// disunting/ditambah/dihapus, pita kedaluwarsa dataset. Daftar
+// terverifikasi dibekukan bertanggal dari sumber resmi; PPPK/LPDP
+// daftar awal generik berlabel (belum ada dataset resmi tunggal).
+import { SELECTIONS } from '../../lib/karier-pipeline/checklist-seleksi.ts';
+---
+<div class="cl" data-cl>
+  <p class="cl-privacy">Checklist ini alat bantu susun, <strong>bukan pengumuman resmi</strong>. Setiap daftar berlabel sumber + tanggal dicek; bila berbeda dengan pengumuman instansi/program yang kamu ikuti, pengumuman resmi yang menang — sunting butirnya di sini. Centang &amp; tenggat tersimpan hanya di browser ini.</p>
+
+  <div class="cl-chips" role="group" aria-label="Pilih seleksi">
+    {SELECTIONS.map((s, i) => <button type="button" class="cl-chip" data-sel={s.id} aria-pressed={i === 0 ? 'true' : 'false'}>{s.label}</button>)}
+  </div>
+
+  <div class="cl-ribbon" data-ribbon role="status"></div>
+
+  <section class="cl-head" aria-label="Progres dan tenggat">
+    <div class="cl-ringwrap">
+      <svg class="cl-ring" viewBox="0 0 96 96" role="img" aria-label="Cincin progres dokumen">
+        <circle class="cl-ring-bg" cx="48" cy="48" r="41"></circle>
+        <circle class="cl-ring-fg" data-ring cx="48" cy="48" r="41"></circle>
+      </svg>
+      <div class="cl-ringtext"><strong data-pct>0%</strong><span data-count>0/0 siap</span></div>
+    </div>
+    <div class="cl-headmain">
+      <p class="cl-season" data-season></p>
+      <p class="cl-remaining" data-remaining aria-live="polite"></p>
+      <label class="cl-deadline">Tenggat penutupan
+        <input type="date" data-deadline>
+      </label>
+      <p class="cl-countdown" data-countdown aria-live="polite"></p>
+    </div>
+  </section>
+
+  <div class="cl-items" data-items></div>
+
+  <form class="cl-add" data-addform>
+    <label>Tambah dokumen sendiri
+      <input type="text" data-addtitle placeholder="mis. Sertifikat TOEFL sesuai pengumuman instansi" maxlength="120">
+    </label>
+    <button type="submit" class="cl-btn">Tambah butir</button>
+  </form>
+
+  <div class="cl-complete" data-complete hidden>
+    <strong>Semua dokumen tercentang siap.</strong>
+    <span>Satukan berkasnya jadi satu PDF berurutan rapi, atau periksa sekali lagi terhadap pengumuman resmi sebelum submit.</span>
+    <a class="cl-cta" href="/tools/gabung-berkas-lamaran/">Gabungkan berkas lamaran →</a>
+  </div>
+
+  <div class="cl-exports">
+    <button type="button" class="cl-primary" data-export-pdf>Unduh Checklist (PDF)</button>
+    <div class="cl-exportrow">
+      <button type="button" class="cl-btn" data-copy-text>Salin teks</button>
+      <button type="button" class="cl-btn" data-export-ics>Pengingat .ics</button>
+      <button type="button" class="cl-btn" data-reset>Reset centang</button>
+    </div>
+    <p class="cl-msg" data-msg role="status"></p>
+    <p class="cl-hint">Hub workflow kategori ini: <a href="/tools/pas-foto/">pas foto</a> · <a href="/tools/kompres-target-kb/">kompres target KB</a> · <a href="/tools/cv-ats/">CV &amp; surat lamaran</a> · <a href="/tools/generator-surat-resmi/">surat resmi</a> · <a href="/tools/tanda-tangan/">tanda tangan</a> · <a href="/tools/gabung-berkas-lamaran/">gabung berkas lamaran</a> · <a href="/tools/pembaca-nik/">pembaca struktur NIK</a> · <a href="/tools/format-npwp-kk/">format NPWP &amp; KK</a> · <a href="/tools/label-pengiriman/">label pengiriman</a>.</p>
+  </div>
+</div>
+
+<script>
+  import {
+    SELECTIONS, selectionById, progress, expiryState, daysUntil,
+    buildIcs, checklistText, type ChecklistItem,
+  } from '../../lib/karier-pipeline/checklist-seleksi.ts';
+  import { indonesianDate } from '../../lib/karier-pipeline/a4.ts';
+
+  const STORE_KEY = 'free.checklist-dokumen-seleksi.v1';
+  interface SelState { checked: string[]; items: ChecklistItem[] | null; deadline: string }
+
+  function initChecklist() {
+    const root = document.querySelector<HTMLElement>('[data-cl]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = '1';
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const msg = $('[data-msg]');
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const todayISO = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+
+    let store: Record<string, SelState> = {};
+    try { store = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch { store = {}; }
+    let selId = SELECTIONS[0].id;
+    let editingId: string | null = null;
+
+    const state = (): SelState => {
+      if (!store[selId]) store[selId] = { checked: [], items: null, deadline: '' };
+      return store[selId];
+    };
+    const items = (): ChecklistItem[] => state().items ?? selectionById(selId).items;
+    const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* penyimpanan penuh: tetap jalan sesi ini */ } };
+
+    function paint() {
+      const sel = selectionById(selId);
+      const st = state();
+      const list = items();
+      const checked = new Set(st.checked);
+      const p = progress(list, checked);
+
+      root.querySelectorAll<HTMLButtonElement>('[data-sel]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.sel === selId)));
+
+      const ribbon = $('[data-ribbon]');
+      const expiry = expiryState(sel, todayISO());
+      const checkedLabel = indonesianDate(new Date(sel.checkedDate + 'T00:00:00'));
+      const sourceLink = sel.sourceUrl
+        ? ` <a href="${sel.sourceUrl}" target="_blank" rel="noopener noreferrer">Sumber resmi ↗</a>` : '';
+      if (expiry === 'expired') {
+        ribbon.className = 'cl-ribbon cl-ribbon-expired';
+        ribbon.innerHTML = `<strong>Dataset kedaluwarsa.</strong> Daftar ini dibekukan dari ${esc(sel.sourceLabel)} (dicek ${checkedLabel}) dan musimnya sudah lewat — cek pengumuman terbaru sebelum memakai daftar ini.${sourceLink}`;
+      } else if (expiry === 'unverified') {
+        ribbon.className = 'cl-ribbon cl-ribbon-unverified';
+        ribbon.innerHTML = `<strong>Daftar awal generik — belum dataset resmi.</strong> ${esc(sel.note)} (${esc(sel.sourceLabel)}, ${checkedLabel}.)${sourceLink}`;
+      } else {
+        ribbon.className = 'cl-ribbon cl-ribbon-ok';
+        ribbon.innerHTML = `<strong>Dibekukan dari sumber resmi.</strong> ${esc(sel.sourceLabel)}, dicek ${checkedLabel}. ${esc(sel.note)}${sourceLink}`;
+      }
+
+      const circumference = 2 * Math.PI * 41;
+      const ring = $('[data-ring]') as unknown as SVGCircleElement;
+      ring.style.strokeDasharray = String(circumference);
+      ring.style.strokeDashoffset = String(circumference * (1 - p.pct / 100));
+      $('[data-pct]').textContent = p.pct + '%';
+      $('[data-count]').textContent = `${p.done}/${p.total} siap`;
+      $('[data-season]').textContent = sel.season;
+      const remaining = list.filter((i) => !checked.has(i.id));
+      $('[data-remaining]').textContent = list.length === 0
+        ? 'Belum ada butir — tambahkan dokumenmu sendiri di bawah.'
+        : remaining.length === 0
+          ? 'Semua dokumen siap ✓'
+          : `Sisa ${remaining.length} dokumen: ${remaining.slice(0, 3).map((i) => i.title).join(' · ')}${remaining.length > 3 ? ' · …' : ''}`;
+
+      const deadlineInput = $<HTMLInputElement>('[data-deadline]');
+      if (deadlineInput.value !== st.deadline) deadlineInput.value = st.deadline;
+      const cd = $('[data-countdown]');
+      if (!st.deadline) {
+        cd.textContent = 'Isi tenggat untuk hitung mundur + pengingat .ics.';
+      } else {
+        const days = daysUntil(st.deadline, todayISO());
+        const label = indonesianDate(new Date(st.deadline + 'T00:00:00'));
+        cd.textContent = days > 1 ? `⏳ ${days} hari lagi menuju ${label}.`
+          : days === 1 ? `⏳ Besok tenggatnya (${label}) — selesaikan sisa dokumen hari ini.`
+          : days === 0 ? `⏳ Hari ini tenggatnya (${label}).`
+          : `Tenggat ${label} sudah lewat ${-days} hari — perbarui tanggalnya bila musim berikutnya.`;
+      }
+
+      $('[data-items]').innerHTML = list.map((item) => {
+        const done = checked.has(item.id);
+        if (editingId === item.id) return `
+        <article class="cl-item cl-editing" data-id="${item.id}">
+          <label>Nama dokumen<input type="text" data-edit-title value="${esc(item.title)}" maxlength="120"></label>
+          <label>Ketentuan / catatan<textarea data-edit-detail rows="3" maxlength="400">${esc(item.detail)}</textarea></label>
+          <div class="cl-itemrow">
+            <button type="button" class="cl-btn cl-btn-primary" data-act="save-edit">Simpan</button>
+            <button type="button" class="cl-btn" data-act="cancel-edit">Batal</button>
+          </div>
+        </article>`;
+        return `
+        <article class="cl-item ${done ? 'cl-done' : ''}" data-id="${item.id}" role="checkbox" aria-checked="${done}" tabindex="0" aria-label="${esc(item.title)}${done ? ' (siap)' : ''}">
+          <span class="cl-check" aria-hidden="true">${done ? '✓' : ''}</span>
+          <div class="cl-itemmain">
+            <strong>${esc(item.title)}${item.conditional ? ' <em class="cl-cond">bila relevan</em>' : ''}</strong>
+            ${item.detail ? `<span class="cl-detail">${esc(item.detail)}</span>` : ''}
+            <div class="cl-itemrow">
+              ${item.action ? `<a class="cl-action" href="${item.action.href}">${esc(item.action.label)} →</a>` : ''}
+              <button type="button" class="cl-smallbtn" data-act="edit">Sunting</button>
+              <button type="button" class="cl-smallbtn" data-act="del" aria-label="Hapus butir ${esc(item.title)}">Hapus</button>
+            </div>
+          </div>
+        </article>`;
+      }).join('');
+
+      root.querySelectorAll<HTMLElement>('.cl-item').forEach((card) => {
+        const id = card.dataset.id!;
+        const toggle = () => {
+          const st2 = state();
+          st2.checked = st2.checked.includes(id)
+            ? st2.checked.filter((x) => x !== id)
+            : [...st2.checked, id];
+          save(); paint();
+        };
+        card.addEventListener('click', (e) => {
+          if ((e.target as HTMLElement).closest('a,button,input,textarea,select,label')) return;
+          toggle();
+        });
+        card.addEventListener('keydown', (e) => {
+          if ((e.key === ' ' || e.key === 'Enter') && e.target === card) { e.preventDefault(); toggle(); }
+        });
+        card.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const st2 = state();
+            if (btn.dataset.act === 'del') {
+              st2.items = items().filter((i) => i.id !== id);
+              st2.checked = st2.checked.filter((x) => x !== id);
+            }
+            if (btn.dataset.act === 'edit') editingId = id;
+            if (btn.dataset.act === 'cancel-edit') editingId = null;
+            if (btn.dataset.act === 'save-edit') {
+              const title = (card.querySelector('[data-edit-title]') as HTMLInputElement).value.trim();
+              const detail = (card.querySelector('[data-edit-detail]') as HTMLTextAreaElement).value.trim();
+              if (!title) { msg.textContent = 'Nama dokumen tidak boleh kosong.'; return; }
+              st2.items = items().map((i) => (i.id === id ? { ...i, title, detail } : i));
+              editingId = null;
+            }
+            save(); paint();
+          });
+        });
+      });
+
+      ($('[data-complete]') as HTMLElement).hidden = !(list.length > 0 && p.done === p.total);
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-sel]').forEach((b) =>
+      b.addEventListener('click', () => { selId = b.dataset.sel!; editingId = null; msg.textContent = ''; paint(); }));
+
+    $<HTMLInputElement>('[data-deadline]').addEventListener('change', (e) => {
+      state().deadline = (e.target as HTMLInputElement).value;
+      save(); paint();
+    });
+    $<HTMLFormElement>('[data-addform]').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $<HTMLInputElement>('[data-addtitle]');
+      const title = input.value.trim();
+      if (!title) { msg.textContent = 'Tulis nama dokumennya dulu.'; return; }
+      const st = state();
+      st.items = [...items(), { id: `custom-${Date.now()}`, title, detail: 'Butir tambahanmu — sesuaikan ketentuannya dengan pengumuman resmi.' }];
+      input.value = '';
+      save(); paint();
+    });
+    $('[data-reset]').addEventListener('click', () => {
+      const st = state();
+      st.checked = [];
+      save(); paint();
+      msg.textContent = `Centang ${selectionById(selId).label} direset. Suntingan butir dan tenggat tetap tersimpan.`;
+    });
+    $('[data-copy-text]').addEventListener('click', async () => {
+      const sel = selectionById(selId);
+      const text = checklistText(sel, items(), new Set(state().checked), state().deadline);
+      try {
+        await navigator.clipboard.writeText(text);
+        msg.textContent = 'Checklist tersalin sebagai teks — tempel ke catatan atau chat-mu.';
+      } catch {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+        a.download = `checklist-${selId}.txt`;
+        a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        msg.textContent = 'Clipboard tidak tersedia di browser ini — checklist diunduh sebagai berkas teks.';
+      }
+    });
+    $('[data-export-ics]').addEventListener('click', () => {
+      const sel = selectionById(selId);
+      const st = state();
+      if (!st.deadline) { msg.textContent = 'Isi tanggal tenggat dulu, baru ekspor pengingat .ics.'; return; }
+      const p = progress(items(), new Set(st.checked));
+      const ics = buildIcs({
+        title: `Tenggat ${sel.label} — checklist dokumen`,
+        deadlineISO: st.deadline,
+        description: `${p.done}/${p.total} dokumen siap. Sisa: ${items().filter((i) => !st.checked.includes(i.id)).map((i) => i.title).join('; ') || 'tidak ada'}. Pengumuman resmi selalu menjadi acuan utama.`,
+        uid: `checklist-${selId}-${st.deadline}@free-toolkits`,
+        nowISO: new Date().toISOString(),
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+      a.download = `tenggat-${selId}.ics`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      msg.textContent = 'Pengingat .ics terunduh — impor ke aplikasi kalendermu (alarm H-1).';
+    });
+    $('[data-export-pdf]').addEventListener('click', async () => {
+      const sel = selectionById(selId);
+      const st = state();
+      const { renderA4Pdf } = await import('../../lib/karier-pipeline/a4.ts');
+      const { checklistBlocks } = await import('../../lib/karier-pipeline/checklist-seleksi.ts');
+      const bytes = await renderA4Pdf(
+        checklistBlocks(sel, items(), new Set(st.checked), st.deadline),
+        { title: `Checklist Dokumen ${sel.label}` },
+      );
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes as any], { type: 'application/pdf' }));
+      a.download = `checklist-${selId}.pdf`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      msg.textContent = `Checklist ${sel.label} terunduh sebagai PDF teks (${Math.max(1, Math.round(bytes.length / 1024))} KB).`;
+    });
+
+    paint();
+  }
+  initChecklist();
+  document.addEventListener('astro:page-load', initChecklist);
+</script>
+
+<style>
+  .cl { --cl-accent: #0f766e; display: grid; gap: 1rem; min-width: 0; }
+  .cl > * { min-width: 0; }
+  .cl-privacy { margin: 0; color: var(--text-ink-2); line-height: 1.55; max-width: 66ch; }
+  .cl-chips { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; scrollbar-width: none; }
+  .cl-chip { flex: 0 0 auto; min-height: 48px; padding: .55rem 1.05rem; border-radius: 999px; border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 700; cursor: pointer; }
+  .cl-chip[aria-pressed="true"] { border-color: var(--cl-accent); background: color-mix(in srgb, var(--cl-accent) 14%, var(--bg-surface)); }
+  .cl-ribbon { border-radius: 14px; padding: .8rem 1rem; line-height: 1.55; border: 1px solid var(--border-hairline); background: var(--bg-surface); }
+  .cl-ribbon a { color: var(--cl-accent); font-weight: 700; white-space: nowrap; }
+  .cl-ribbon-ok { border-color: color-mix(in srgb, #059669 55%, var(--border-hairline)); background: color-mix(in srgb, #059669 8%, var(--bg-surface)); }
+  .cl-ribbon-unverified { border-color: #d97706; background: color-mix(in srgb, #d97706 12%, var(--bg-surface)); }
+  .cl-ribbon-expired { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 9%, var(--bg-surface)); }
+  .cl-head { display: flex; gap: 1.1rem; align-items: center; border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); position: sticky; top: .6rem; z-index: 2; }
+  .cl-ringwrap { position: relative; width: 96px; height: 96px; flex: 0 0 auto; }
+  .cl-ring { width: 96px; height: 96px; transform: rotate(-90deg); }
+  .cl-ring circle { fill: none; stroke-width: 9; }
+  .cl-ring-bg { stroke: var(--bg-elevated); }
+  .cl-ring-fg { stroke: var(--cl-accent); stroke-linecap: round; transition: stroke-dashoffset .55s cubic-bezier(.2,.8,.2,1); }
+  .cl-ringtext { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  .cl-ringtext strong { font-size: 1.25rem; line-height: 1.1; }
+  .cl-ringtext span { color: var(--text-muted); font-size: .78rem; font-weight: 600; }
+  .cl-headmain { display: grid; gap: .35rem; flex: 1; min-width: 0; }
+  .cl-season { margin: 0; font-weight: 700; line-height: 1.45; }
+  .cl-remaining { margin: 0; color: var(--text-ink-2); line-height: 1.5; }
+  .cl-deadline { display: flex; align-items: center; gap: .6rem; font-weight: 600; font-size: .92rem; flex-wrap: wrap; }
+  .cl-deadline input { min-height: 48px; border: 1.5px solid var(--border-hairline); border-radius: 12px; padding: .45rem .7rem; background: var(--bg-elevated); color: var(--text-ink); font: inherit; }
+  .cl-countdown { margin: 0; color: var(--text-muted); line-height: 1.5; }
+  @media (max-width: 560px) {
+    .cl-head { align-items: flex-start; }
+    .cl-ringwrap, .cl-ring { width: 80px; height: 80px; }
+  }
+  .cl-items { display: grid; gap: .7rem; }
+  /* Kartu dibuat JS: gaya :global berjangkar root. */
+  .cl :global(.cl-item) { display: flex; gap: .85rem; align-items: flex-start; min-height: 52px; border: 1px solid var(--border-hairline); border-radius: 16px; padding: .85rem; background: var(--bg-surface); cursor: pointer; animation: cl-in .3s ease; transition: background .25s ease, border-color .25s ease; }
+  @keyframes cl-in { from { opacity: 0; transform: translateY(6px); } }
+  .cl :global(.cl-item:focus-visible) { outline: 3px solid color-mix(in srgb, var(--cl-accent) 60%, transparent); outline-offset: 2px; }
+  .cl :global(.cl-done) { background: color-mix(in srgb, #059669 9%, var(--bg-surface)); border-color: color-mix(in srgb, #059669 45%, var(--border-hairline)); }
+  .cl :global(.cl-check) { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 auto; margin-top: .15rem; border-radius: 11px; border: 2px solid var(--border-hairline); background: var(--bg-elevated); color: #fff; font-weight: 800; font-size: 1.05rem; transition: background .2s ease, transform .2s ease; }
+  .cl :global(.cl-done .cl-check) { background: #059669; border-color: #059669; transform: scale(1.06); }
+  .cl :global(.cl-itemmain) { display: grid; gap: .3rem; flex: 1; min-width: 0; }
+  .cl :global(.cl-cond) { font-style: normal; font-size: .78rem; font-weight: 700; color: #b45309; background: color-mix(in srgb, #d97706 16%, var(--bg-surface)); border-radius: 999px; padding: .12rem .55rem; white-space: nowrap; }
+  .cl :global(.cl-detail) { color: var(--text-ink-2); line-height: 1.55; font-size: .93rem; }
+  .cl :global(.cl-done .cl-detail) { color: var(--text-muted); }
+  .cl :global(.cl-itemrow) { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .25rem; }
+  .cl :global(.cl-action) { display: inline-flex; align-items: center; min-height: 44px; padding: .45rem .95rem; border-radius: 12px; background: linear-gradient(135deg, #0f766e, #115e59); color: #fff; font-weight: 700; text-decoration: none; font-size: .92rem; }
+  .cl :global(.cl-smallbtn) { min-height: 44px; padding: .45rem .9rem; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 600; cursor: pointer; }
+  .cl :global(.cl-editing) { cursor: default; display: grid; }
+  .cl :global(.cl-editing label) { display: grid; gap: .35rem; font-size: .88rem; font-weight: 600; color: var(--text-ink-2); }
+  .cl :global(.cl-editing input), .cl :global(.cl-editing textarea) { min-height: 48px; border: 1.5px solid var(--border-hairline); border-radius: 12px; padding: .55rem .8rem; background: var(--bg-elevated); color: var(--text-ink); font: inherit; width: 100%; box-sizing: border-box; }
+  .cl-add { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; }
+  .cl-add label { display: grid; gap: .35rem; flex: 1; min-width: 220px; font-size: .88rem; font-weight: 600; color: var(--text-ink-2); }
+  .cl-add input { min-height: 48px; border: 1.5px solid var(--border-hairline); border-radius: 12px; padding: .55rem .8rem; background: var(--bg-elevated); color: var(--text-ink); font: inherit; width: 100%; box-sizing: border-box; }
+  .cl-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 14px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-ink); font-weight: 600; cursor: pointer; }
+  .cl :global(.cl-btn-primary) { background: linear-gradient(135deg, #0f766e, #115e59); color: #fff; border: 0; }
+  .cl-complete { display: grid; gap: .45rem; border: 1px solid color-mix(in srgb, #059669 55%, var(--border-hairline)); background: color-mix(in srgb, #059669 10%, var(--bg-surface)); border-radius: 18px; padding: 1rem; line-height: 1.55; animation: cl-in .35s ease; }
+  .cl-cta { display: inline-flex; align-items: center; min-height: 52px; padding: .65rem 1.2rem; border-radius: 14px; background: linear-gradient(135deg, #0369a1, #155e75); color: #fff; font-weight: 700; text-decoration: none; width: fit-content; }
+  .cl-exports { display: grid; gap: .6rem; position: sticky; bottom: calc(5.2rem + env(safe-area-inset-bottom)); background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 18px; padding: .8rem; z-index: 2; }
+  @media (min-width: 900px) { .cl-exports { position: static; } }
+  @media (max-width: 899px) {
+    .cl-hint { display: none; }
+    .cl-msg { min-height: 0; }
+    .cl-msg:empty { display: none; }
+    .cl-exportrow { flex-wrap: nowrap; }
+    .cl-exportrow .cl-btn { padding-inline: .4rem; font-size: .9rem; }
+  }
+  .cl-primary { min-height: 56px; border: 0; border-radius: 16px; background: linear-gradient(135deg, #0f766e, #115e59); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; padding: .8rem 1rem; box-shadow: var(--shadow-card); }
+  .cl-exportrow { display: flex; flex-wrap: wrap; gap: .55rem; }
+  .cl-exportrow .cl-btn { flex: 1; }
+  .cl-msg { margin: 0; min-height: 1.2em; color: var(--text-ink-2); line-height: 1.55; }
+  .cl-hint { margin: 0; color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
+  .cl-hint a { color: var(--cl-accent); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) {
+    .cl-ring-fg { transition: none; }
+    .cl :global(.cl-item), .cl-complete { animation: none; }
+    .cl :global(.cl-check) { transition: none; }
+  }
+</style>

@@ -1,0 +1,152 @@
+---
+// Pembaca Struktur NIK (Sprint KAR-6, spec §2.7): 16 sel digit hidup +
+// pita segmen berwarna menyala mengikuti ketikan, kartu uraian per
+// segmen, aturan +40 perempuan, mode banding NIK kedua, salin uraian.
+// FORMAT SAJA — bukan cek Dukcapil. NIK hanya di memori halaman:
+// nol penyimpanan, nol riwayat, nol jaringan, nol log.
+---
+<div class="nk" data-nk>
+  <p class="nk-privacy"><strong>Format saja, bukan cek Dukcapil.</strong> Tool ini mengurai struktur 16 digit NIK milikmu di perangkat ini — tidak terhubung ke database pemerintah, tidak bisa memastikan NIK terdaftar/aktif, dan nomormu <strong>tidak dikirim, tidak disimpan, tidak dicatat</strong> di mana pun. Dataset kode wilayah: Kepmendagri 300.2.2-2138/2025, dibekukan 13 Desember 2026.</p>
+
+  <label class="nk-label" for="nk-input">NIK kamu (16 digit)</label>
+  <input id="nk-input" class="nk-input" data-input inputmode="numeric" autocomplete="off"
+    autocapitalize="off" spellcheck="false" maxlength="24" placeholder="Ketik atau tempel 16 digit NIK">
+  <div class="nk-cells" data-cells aria-hidden="true"></div>
+  <div class="nk-ribbon" data-ribbon aria-hidden="true"></div>
+  <p class="nk-summary" data-summary role="status" aria-live="polite"></p>
+  <div class="nk-cards" data-cards></div>
+
+  <div class="nk-actions">
+    <button type="button" class="nk-primary" data-copy disabled>Salin Uraian</button>
+    <button type="button" class="nk-btn" data-example>Isi contoh rekaan</button>
+    <button type="button" class="nk-btn" data-clear>Bersihkan</button>
+  </div>
+  <p class="nk-msg" data-msg role="status"></p>
+
+  <section class="nk-compare" aria-label="Banding NIK kedua">
+    <h2>Banding dengan NIK anggota keluarga</h2>
+    <p>Tempel NIK kedua (mis. dari KK yang sama) untuk memeriksa konsistensi tanggal lahir dan kode wilayah. Sama-sama hanya di memori halaman ini.</p>
+    <label class="nk-label" for="nk-input2">NIK kedua (opsional)</label>
+    <input id="nk-input2" class="nk-input" data-input2 inputmode="numeric" autocomplete="off"
+      autocapitalize="off" spellcheck="false" maxlength="24" placeholder="16 digit NIK kedua">
+    <p class="nk-compare-out" data-compare role="status" aria-live="polite"></p>
+  </section>
+
+  <p class="nk-hint">NPWP orang pribadi sekarang adalah NIK itu sendiri — rapikan penulisannya di <a href="/tools/format-npwp-kk/">format NPWP &amp; nomor KK</a>. Menyiapkan berkas seleksi? Lihat <a href="/tools/checklist-dokumen-seleksi/">checklist dokumen seleksi</a> lalu <a href="/tools/gabung-berkas-lamaran/">gabungkan berkas lamaran</a> jadi satu PDF.</p>
+</div>
+
+<script>
+  import { parseNik, nikSummaryText, compareNik, digitsOnly } from '../../lib/karier-pipeline/nik-npwp-kk.ts';
+
+  const SEG_COLORS = ['#0284c7', '#0369a1', '#0e7490', '#0f766e', '#059669', '#65a30d', '#b45309'];
+  const SEG_SPANS: [string, number, number][] = [
+    ['Prov', 0, 2], ['Kab', 2, 4], ['Kec', 4, 6], ['Tgl', 6, 8],
+    ['Bln', 8, 10], ['Thn', 10, 12], ['Urut', 12, 16],
+  ];
+
+  function initNik() {
+    const root = document.querySelector<HTMLElement>('[data-nk]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = '1';
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const input = $<HTMLInputElement>('[data-input]');
+    const input2 = $<HTMLInputElement>('[data-input2]');
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+    function paint() {
+      const r = parseNik(input.value);
+      if (input.value !== r.digits) input.value = r.digits;
+      const active = Math.min(r.digits.length, 15);
+      $('[data-cells]').innerHTML = Array.from({ length: 16 }, (_, i) => {
+        const segIdx = SEG_SPANS.findIndex(([, a, b]) => i >= a && i < b);
+        const filled = i < r.digits.length;
+        return `<span class="nk-cell${filled ? ' nk-filled' : ''}${i === active && !r.complete ? ' nk-active' : ''}" style="--c:${SEG_COLORS[segIdx]}">${filled ? r.digits[i] : '·'}</span>`;
+      }).join('');
+      $('[data-ribbon]').innerHTML = SEG_SPANS.map(([label, a, b], i) => {
+        const state = r.digits.length >= b ? ' nk-seg-done' : r.digits.length > a ? ' nk-seg-live' : '';
+        return `<span class="nk-seg${state}" style="--c:${SEG_COLORS[i]};flex:${b - a}">${label}</span>`;
+      }).join('');
+      const summary = $('[data-summary]');
+      summary.textContent = r.digits ? r.summary
+        : 'Enam belas sel di atas terisi satu-satu; pita segmen menyala mengikuti digit yang kamu ketik.';
+      summary.className = 'nk-summary' + (r.valid ? ' nk-ok' : r.complete ? ' nk-bad' : '');
+      $('[data-cards]').innerHTML = r.digits ? r.segments.map((s, i) => `
+        <article class="nk-card nk-${s.state}" style="--c:${SEG_COLORS[i]}">
+          <header><span class="nk-card-label">${esc(s.label)}</span><span class="nk-card-digits">${esc(s.digits || '…')}</span></header>
+          <strong>${esc(s.title)}</strong><p>${esc(s.detail)}</p>
+        </article>`).join('') : '';
+      $<HTMLButtonElement>('[data-copy]').disabled = !r.digits;
+      const r2 = parseNik(input2.value);
+      if (input2.value !== r2.digits) input2.value = r2.digits;
+      $('[data-compare]').textContent = r2.digits ? compareNik(r, r2) : '';
+    }
+    input.addEventListener('input', paint);
+    input2.addEventListener('input', paint);
+    $('[data-example]').addEventListener('click', () => {
+      input.value = '3171015708450001'; // contoh rekaan: Gambir, perempuan 17-08-..45, urut 1
+      input2.value = '3171011708450002';
+      paint();
+      $('[data-msg]').textContent = 'Contoh rekaan terisi (bukan NIK orang nyata) — ganti dengan NIK milikmu.';
+    });
+    $('[data-clear]').addEventListener('click', () => {
+      input.value = ''; input2.value = ''; paint();
+      $('[data-msg]').textContent = 'Dibersihkan. Tidak ada yang tersimpan.';
+      input.focus();
+    });
+    $('[data-copy]').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(nikSummaryText(parseNik(input.value)));
+        $('[data-msg]').textContent = 'Uraian tersalin (tanpa nomor NIK utuh).';
+      } catch { $('[data-msg]').textContent = 'Clipboard ditolak browser — salin manual dari kartu uraian.'; }
+    });
+    paint();
+  }
+  initNik();
+  document.addEventListener('astro:page-load', initNik);
+</script>
+
+<style>
+  .nk { --nk-accent: #0284c7; display: grid; gap: 1rem; min-width: 0; }
+  .nk-privacy { margin: 0; color: var(--text-ink-2); line-height: 1.55; max-width: 68ch; }
+  .nk-label { font-weight: 700; color: var(--text-ink); }
+  .nk-input { min-height: 60px; width: 100%; box-sizing: border-box; border: 2px solid var(--border-hairline); border-radius: 16px; padding: .7rem 1rem; background: var(--bg-elevated); color: var(--text-ink); font: 700 1.25rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; }
+  .nk-input:focus-visible { outline: 3px solid color-mix(in srgb, var(--nk-accent) 60%, transparent); outline-offset: 2px; border-color: var(--nk-accent); }
+  .nk-cells { display: grid; grid-template-columns: repeat(16, 1fr); gap: 4px; }
+  .nk :global(.nk-cell) { display: grid; place-items: center; min-height: 52px; border-radius: 10px; border: 1.5px dashed var(--border-hairline); color: var(--text-muted); font: 800 1.05rem ui-monospace, monospace; transition: all .22s ease; }
+  .nk :global(.nk-filled) { border-style: solid; border-color: var(--c); color: var(--text-ink); background: color-mix(in srgb, var(--c) 16%, var(--bg-surface)); transform: translateY(-2px); }
+  .nk :global(.nk-active) { border-color: var(--nk-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--nk-accent) 30%, transparent); }
+  .nk-ribbon { display: flex; gap: 4px; position: sticky; top: .6rem; z-index: 2; }
+  .nk :global(.nk-seg) { text-align: center; padding: .45rem .1rem; border-radius: 999px; font-size: .72rem; font-weight: 800; color: var(--text-muted); background: var(--bg-elevated); border: 1px solid var(--border-hairline); transition: all .25s ease; overflow: hidden; white-space: nowrap; }
+  .nk :global(.nk-seg-live) { color: #fff; background: var(--c); transform: scale(1.04); }
+  .nk :global(.nk-seg-done) { color: var(--c); border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, var(--bg-surface)); }
+  .nk-summary { margin: 0; font-weight: 700; line-height: 1.5; color: var(--text-ink-2); }
+  .nk-summary.nk-ok { color: #047857; } .nk-summary.nk-bad { color: var(--danger); }
+  .nk-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .7rem; }
+  .nk :global(.nk-card) { border: 1px solid var(--border-hairline); border-top: 4px solid var(--c); border-radius: 16px; padding: .85rem; background: var(--bg-surface); animation: nk-in .35s ease both; }
+  .nk :global(.nk-card header) { display: flex; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; }
+  .nk :global(.nk-card-label) { font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--c); }
+  .nk :global(.nk-card-digits) { font: 800 .95rem ui-monospace, monospace; color: var(--text-muted); }
+  .nk :global(.nk-card strong) { display: block; line-height: 1.35; }
+  .nk :global(.nk-card p) { margin: .35rem 0 0; color: var(--text-ink-2); line-height: 1.5; font-size: .93rem; }
+  .nk :global(.nk-bad) { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--bg-surface)); }
+  .nk :global(.nk-waiting) { opacity: .72; }
+  @keyframes nk-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .nk-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .nk-primary { flex: 1 1 220px; min-height: 56px; border: 0; border-radius: 16px; background: linear-gradient(135deg, #0284c7, #0e7490); color: #fff; font: 800 1.05rem inherit; cursor: pointer; }
+  .nk-primary:disabled { opacity: .45; cursor: not-allowed; }
+  .nk-btn { min-height: 56px; padding: .6rem 1.1rem; border-radius: 16px; border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 700; cursor: pointer; }
+  .nk-msg, .nk-compare-out { margin: 0; color: var(--text-ink-2); line-height: 1.55; min-height: 1.4em; }
+  .nk-compare { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); display: grid; gap: .7rem; }
+  .nk-compare h2 { margin: 0; font-size: 1.1rem; } .nk-compare p { margin: 0; color: var(--text-ink-2); line-height: 1.55; }
+  .nk-hint { margin: 0; color: var(--text-muted); line-height: 1.6; }
+  .nk-hint a { color: var(--nk-accent); font-weight: 700; }
+  @media (max-width: 640px) {
+    .nk-cells { grid-template-columns: repeat(8, 1fr); }
+    .nk :global(.nk-cell) { min-height: 48px; }
+    .nk :global(.nk-seg) { font-size: .62rem; }
+    .nk-input { font-size: 1.05rem; letter-spacing: .06em; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nk :global(.nk-card), .nk :global(.nk-cell), .nk :global(.nk-seg) { animation: none; transition: none; }
+  }
+</style>

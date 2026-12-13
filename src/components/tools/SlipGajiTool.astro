@@ -1,0 +1,667 @@
+---
+// slip-gaji (GAJ-3, spec §4.5): pratinjau dokumen hidup A5/A4 adalah
+// workspace-nya — kertas slip me-render ulang setiap ketukan (badan
+// yang sama dengan dokumen cetak, buildSlipBodyHtml). Baris komponen
+// tambah/hapus/urut seret + naik/turun ≥44px; saklar potongan
+// otomatis memakai mesin gaji-bersih yang sama persis vs manual
+// penuh; batch CSV v1 dengan galat per baris; profil perusahaan
+// opt-in free.slip-gaji-profil.v1 (nama+alamat saja, dapat dihapus);
+// cetak→PDF vektor pola invoice. Anti-pemalsuan mengikat: peringatan
+// workspace + kaki cetak, tanpa stempel/tanda tangan palsu. Contoh
+// berlabel CONTOH hidup; menerima angka gaji-bersih via parameter
+// lokal URL (tanpa server). Data karyawan tidak dikirim/disimpan.
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { labelProvenans } from '../../lib/id-payroll/index.ts';
+import { PERINGATAN_SLIP } from '../../lib/id-payroll/slip-gaji.ts';
+
+const statusList = ['TK/0', 'TK/1', 'K/0', 'TK/2', 'K/1', 'TK/3', 'K/2', 'K/3'] as const;
+const contohCsv = [
+  'nama,jabatan,nik,status_ptkp,gaji_pokok,tunjangan_tetap,tunjangan_tidak_tetap,potongan_lain',
+  'Budi Santoso,Staff Operasional,001,TK/0,10.000.000,500.000,0,0',
+  'Sari Dewi,Manager,002,K/3,15.000.000,0,1.000.000,25.000',
+].join('\n');
+---
+<div data-file-tool="slip-gaji">
+  <section class="fin-card gj-peringatan" aria-label="Peringatan anti-pemalsuan">
+    <h3 class="fin-h">Baca dulu — slip ini bukan dokumen resmi</h3>
+    <p class="fin-note">{PERINGATAN_SLIP}</p>
+    <p class="fin-note">Data karyawan tidak dikirim ke mana pun dan tidak disimpan, kecuali profil perusahaan (nama + alamat saja) bila kamu menyalakan opt-in-nya di bawah.</p>
+  </section>
+
+  <div class="gj-slip-layout">
+    <div class="fin-stack gj-slip-editor">
+      <section class="fin-card" aria-label="Identitas slip">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+          <h3 class="fin-h">Perusahaan &amp; karyawan</h3>
+          <span class="gj-badge gj-badge-contoh" data-sg-contoh>Contoh — ganti dengan datamu</span>
+        </div>
+        <p class="fin-note" data-sg-handoff hidden></p>
+        <div class="fin-grid-2">
+          <label class="fin-field">
+            <span class="fin-field-label">Nama perusahaan</span>
+            <input class="fin-field-input gj-teks" data-sg-field="perusahaan" type="text" autocomplete="off" value="PT Contoh Sejahtera" aria-label="Nama perusahaan" />
+          </label>
+          <label class="fin-field">
+            <span class="fin-field-label">Periode gaji</span>
+            <input class="fin-field-input gj-teks" data-sg-field="periode" type="text" autocomplete="off" value="" aria-label="Periode gaji" />
+          </label>
+          <label class="fin-field">
+            <span class="fin-field-label">Alamat perusahaan (opsional)</span>
+            <input class="fin-field-input gj-teks" data-sg-field="alamatPerusahaan" type="text" autocomplete="off" value="Jl. Contoh No. 1, Jakarta" aria-label="Alamat perusahaan" />
+          </label>
+          <label class="fin-field">
+            <span class="fin-field-label">Nama karyawan</span>
+            <input class="fin-field-input gj-teks" data-sg-field="karyawan" type="text" autocomplete="off" value="Budi Santoso" aria-label="Nama karyawan" />
+          </label>
+          <label class="fin-field">
+            <span class="fin-field-label">Jabatan (opsional)</span>
+            <input class="fin-field-input gj-teks" data-sg-field="jabatan" type="text" autocomplete="off" value="Staff Operasional" aria-label="Jabatan karyawan" />
+          </label>
+          <label class="fin-field">
+            <span class="fin-field-label">NIK/ID karyawan (opsional)</span>
+            <input class="fin-field-input gj-teks" data-sg-field="nik" type="text" autocomplete="off" value="001" aria-label="NIK atau ID karyawan" />
+          </label>
+        </div>
+        <div class="fin-stack">
+          <button type="button" class="gj-saklar" data-sg-profil aria-pressed="false">
+            <span class="gj-saklar-track" aria-hidden="true"></span>
+            Simpan profil perusahaan di perangkat ini (opt-in)
+          </button>
+          <p class="fin-note" data-sg-profil-note>Hanya nama + alamat perusahaan yang disimpan lokal; data karyawan dan gaji tidak pernah ikut. Matikan saklar untuk menghapusnya.</p>
+        </div>
+      </section>
+
+      <section class="fin-card" aria-label="Komponen gaji">
+        <h3 class="fin-h">Penghasilan &amp; potongan</h3>
+        <button type="button" class="gj-saklar" data-sg-otomatis aria-pressed="true">
+          <span class="gj-saklar-track" aria-hidden="true"></span>
+          Hitung potongan otomatis (PPh 21 TER + BPJS)
+        </button>
+        <p class="fin-note" data-sg-otomatis-note>Potongan dihitung mesin yang sama persis dengan <a href="/tools/gaji-bersih/">Kalkulator Gaji Bersih</a> — satu sumber tarif. Matikan untuk mode manual penuh.</p>
+        <LabelProvenans teks={labelProvenans()} />
+
+        <div data-sg-panel-otomatis class="fin-stack">
+          <div class="fin-grid-2">
+            <label class="fin-field">
+              <span class="fin-field-label">Gaji pokok sebulan</span>
+              <span class="fin-field-box gj-rupiah-box"><span class="fin-field-affix" aria-hidden="true">Rp</span>
+                <input class="fin-field-input" data-sg-angka="gajiPokok" type="text" inputmode="numeric" autocomplete="off" value="10.000.000" aria-label="Gaji pokok sebulan" /></span>
+            </label>
+            <label class="fin-field">
+              <span class="fin-field-label">Tunjangan tetap sebulan</span>
+              <span class="fin-field-box gj-rupiah-box"><span class="fin-field-affix" aria-hidden="true">Rp</span>
+                <input class="fin-field-input" data-sg-angka="tunjanganTetap" type="text" inputmode="numeric" autocomplete="off" value="0" aria-label="Tunjangan tetap sebulan" /></span>
+              <span class="gj-field-hint">Kena PPh 21 dan masuk dasar iuran BPJS.</span>
+            </label>
+            <label class="fin-field">
+              <span class="fin-field-label">Tunjangan tidak tetap sebulan</span>
+              <span class="fin-field-box gj-rupiah-box"><span class="fin-field-affix" aria-hidden="true">Rp</span>
+                <input class="fin-field-input" data-sg-angka="tunjanganTidakTetap" type="text" inputmode="numeric" autocomplete="off" value="0" aria-label="Tunjangan tidak tetap sebulan" /></span>
+              <span class="gj-field-hint">Kena PPh 21, tidak masuk dasar iuran BPJS di model ini.</span>
+            </label>
+            <label class="fin-field">
+              <span class="fin-field-label">Iuran pensiun dibayar pegawai</span>
+              <span class="fin-field-box gj-rupiah-box"><span class="fin-field-affix" aria-hidden="true">Rp</span>
+                <input class="fin-field-input" data-sg-angka="iuranPensiun" type="text" inputmode="numeric" autocomplete="off" value="0" aria-label="Iuran pensiun dibayar pegawai" /></span>
+            </label>
+          </div>
+          <span class="fin-field-label" id="sg-ptkp-label">Status PTKP karyawan</span>
+          <div class="gj-chips" role="group" aria-labelledby="sg-ptkp-label">
+            {statusList.map((s) => (
+              <button type="button" class="gj-chip" data-sg-status={s} aria-pressed={s === 'TK/0' ? 'true' : 'false'}>{s}</button>
+            ))}
+          </div>
+          <p class="fin-note" data-sg-ter-note>—</p>
+        </div>
+
+        <div data-sg-panel-manual class="fin-stack" hidden>
+          <h4 class="fin-h">Baris penghasilan</h4>
+          <div class="fin-stack" data-sg-baris="penghasilan"></div>
+          <button type="button" class="fin-btn gj-tambah" data-sg-tambah="penghasilan">+ Tambah baris penghasilan</button>
+          <h4 class="fin-h">Baris potongan</h4>
+          <div class="fin-stack" data-sg-baris="potongan"></div>
+          <button type="button" class="fin-btn gj-tambah" data-sg-tambah="potongan">+ Tambah baris potongan</button>
+          <p class="fin-note">Seret pegangan ⠿ untuk mengurutkan, atau pakai tombol naik/turun. Beralih ke otomatis akan menghitung ulang potongan dari gaji pokok baris pertama.</p>
+        </div>
+        <p class="fin-msg" data-sg-err role="alert"></p>
+      </section>
+
+      <section class="fin-card" aria-label="Batch CSV banyak karyawan">
+        <h3 class="fin-h">Batch CSV — banyak karyawan sekaligus</h3>
+        <p class="fin-note">
+          Tempel atau unggah CSV dengan header <code>nama,gaji_pokok</code> (opsional:
+          <code>jabatan, nik, status_ptkp, tunjangan_tetap, tunjangan_tidak_tetap, potongan_lain</code>).
+          Pemisah koma/titik koma/tab terdeteksi; angka boleh <code>10.000.000</code>.
+          Potongan tiap karyawan dihitung otomatis. Baris bermasalah ditandai, tidak dibuang diam-diam.
+          Berkas dibaca lokal, tidak diunggah.
+        </p>
+        <label class="fin-field">
+          <span class="fin-field-label">Isi CSV</span>
+          <textarea class="fin-field-input gj-csv" data-sg-csv rows="6" spellcheck="false" aria-label="Isi CSV karyawan" placeholder={contohCsv}></textarea>
+        </label>
+        <div style="display:flex;flex-wrap:wrap;gap:0.6rem">
+          <button type="button" class="fin-btn gj-tambah" data-sg-csv-contoh>Isi contoh CSV</button>
+          <label class="fin-btn gj-tambah gj-unggah">
+            Unggah berkas .csv
+            <input type="file" accept=".csv,text/csv,text/plain" data-sg-csv-file hidden aria-label="Unggah berkas CSV" />
+          </label>
+        </div>
+        <div data-sg-batch-hasil></div>
+        <button type="button" class="gj-primer gj-primer-batch" data-sg-cetak-batch hidden>Cetak semua slip batch</button>
+      </section>
+
+      <section class="fin-card" aria-label="Dokumen usaha lain">
+        <h3 class="fin-h">Dokumen usaha lain</h3>
+        <p class="fin-note">
+          Perlu memeriksa angka bersihnya dulu? <a href="/tools/gaji-bersih/">Kalkulator Gaji Bersih</a>
+          memakai mesin tarif yang sama. Untuk tagihan ke pelanggan, pakai
+          <a href="/tools/invoice-receipt-generator/">Generator Invoice &amp; Kwitansi</a> —
+          dokumen komersial, bukan slip gaji. Untuk nota kasir warung/toko, pakai <a href="/tools/kwitansi-umkm/">Kwitansi &amp; Nota UMKM</a> (thermal 58/80 mm, tanpa PPN); menghadapi PHK, hitung estimasinya di <a href="/tools/kalkulator-pesangon/">Kalkulator Pesangon</a>.
+        </p>
+      </section>
+    </div>
+
+    <div class="gj-slip-preview-wrap">
+      <section class="fin-card gj-slip-preview-card" aria-label="Pratinjau slip gaji">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+          <h3 class="fin-h">Pratinjau hidup</h3>
+          <div class="gj-kertas" role="group" aria-label="Ukuran kertas">
+            <button type="button" class="gj-chip gj-chip-kertas" data-sg-kertas="A5" aria-pressed="true">A5</button>
+            <button type="button" class="gj-chip gj-chip-kertas" data-sg-kertas="A4" aria-pressed="false">A4</button>
+          </div>
+        </div>
+        <div class="gj-slip-kertas kertas-a5" data-sg-preview></div>
+        <p class="fin-note">Yang kamu lihat persis yang tercetak, termasuk kaki peringatan anti-pemalsuan. Primer di bawah membuka dialog cetak — pilih “Save as PDF” untuk berkas PDF vektor.</p>
+      </section>
+    </div>
+  </div>
+
+  <RingkasanSticky buttonLabel="Cetak / Simpan PDF" />
+  <p class="fin-note" data-sg-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    barisPotonganOtomatis, buildSlipBodyHtml, buildSlipDocument,
+    clearProfilPerusahaan, hitungSlip, loadProfilPerusahaan,
+    parseBatchCsv, saveProfilPerusahaan, slipDariBatch,
+    type BarisSlip, type HasilBatch, type SlipModel,
+  } from '../../lib/id-payroll/slip-gaji.ts';
+  import { datasetBasi, type StatusPtkp } from '../../lib/id-payroll/index.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+
+  const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const STATUS = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'];
+
+  function initSlipGaji(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const field = (name: string) => root.querySelector<HTMLInputElement>(`[data-sg-field="${name}"]`);
+    const angka = (name: string) => root.querySelector<HTMLInputElement>(`[data-sg-angka="${name}"]`);
+
+    const kini = new Date();
+    const S = {
+      contoh: true,
+      otomatis: true,
+      status: 'TK/0' as StatusPtkp,
+      kertas: 'A5' as 'A5' | 'A4',
+      gajiPokok: 10000000, tunjanganTetap: 0, tunjanganTidakTetap: 0, iuranPensiun: 0,
+      penghasilan: [{ label: 'Gaji pokok', jumlah: 10000000 }] as BarisSlip[],
+      potongan: [] as BarisSlip[],
+      batch: null as HasilBatch | null,
+      batchAktif: -1,
+    };
+
+    const periodeEl = field('periode');
+    if (periodeEl && !periodeEl.value) {
+      periodeEl.value = `${BULAN[kini.getMonth()]} ${kini.getFullYear()}`;
+    }
+    if (datasetBasi()) {
+      const basi = $('[data-gj-basi]');
+      if (basi) basi.hidden = false;
+    }
+
+    // Profil perusahaan opt-in: dimuat hanya bila pernah disimpan.
+    const profilBtn = $('[data-sg-profil]');
+    const profilNote = $('[data-sg-profil-note]');
+    let profilAktif = false;
+    try {
+      const profil = loadProfilPerusahaan(localStorage);
+      if (profil) {
+        profilAktif = true;
+        const p = field('perusahaan'); if (p) p.value = profil.perusahaan;
+        const a = field('alamatPerusahaan'); if (a) a.value = profil.alamatPerusahaan;
+        if (profilNote) profilNote.textContent = 'Profil perusahaan tersimpan di perangkat ini (nama + alamat saja). Matikan saklar untuk menghapusnya.';
+      }
+    } catch { /* localStorage tidak tersedia: tanpa penyimpanan */ }
+    if (profilBtn) profilBtn.setAttribute('aria-pressed', String(profilAktif));
+
+    function simpanProfilBilaAktif() {
+      if (!profilAktif) return;
+      try {
+        saveProfilPerusahaan(localStorage, {
+          perusahaan: field('perusahaan')?.value ?? '',
+          alamatPerusahaan: field('alamatPerusahaan')?.value ?? '',
+        });
+      } catch { /* abaikan */ }
+    }
+    profilBtn?.addEventListener('click', () => {
+      profilAktif = !profilAktif;
+      profilBtn.setAttribute('aria-pressed', String(profilAktif));
+      try {
+        if (profilAktif) simpanProfilBilaAktif();
+        else clearProfilPerusahaan(localStorage);
+      } catch { /* abaikan */ }
+      if (profilNote) {
+        profilNote.textContent = profilAktif
+          ? 'Profil perusahaan disimpan di perangkat ini (nama + alamat saja, tanpa data karyawan). Matikan saklar untuk menghapusnya.'
+          : 'Profil perusahaan dihapus dari perangkat ini. Tidak ada data yang disimpan.';
+      }
+    });
+
+    // Handoff gaji-bersih: parameter lokal URL, tanpa server.
+    const params = new URLSearchParams(location.search);
+    const paramAngka = (k: string) => {
+      const v = params.get(k);
+      if (v === null) return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+    };
+    const handoffGaji = paramAngka('gajiPokok');
+    if (handoffGaji !== null && handoffGaji > 0) {
+      S.gajiPokok = handoffGaji;
+      S.tunjanganTetap = paramAngka('tunjanganTetap') ?? 0;
+      S.tunjanganTidakTetap = paramAngka('tunjanganTidakTetap') ?? 0;
+      S.iuranPensiun = paramAngka('iuranPensiun') ?? 0;
+      const st = params.get('status');
+      if (st && STATUS.includes(st)) S.status = st as StatusPtkp;
+      S.contoh = false;
+      for (const [name, v] of [
+        ['gajiPokok', S.gajiPokok], ['tunjanganTetap', S.tunjanganTetap],
+        ['tunjanganTidakTetap', S.tunjanganTidakTetap], ['iuranPensiun', S.iuranPensiun],
+      ] as const) {
+        const el = angka(name);
+        if (el) el.value = formatIDRPlain(v);
+      }
+      root.querySelectorAll('[data-sg-status]').forEach((x) =>
+        x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.sgStatus === S.status)));
+      const note = $('[data-sg-handoff]');
+      if (note) {
+        note.hidden = false;
+        note.textContent = 'Angka dibawa dari Kalkulator Gaji Bersih lewat parameter lokal di alamat halaman ini — tidak dikirim ke server. Isi nama perusahaan dan karyawan, lalu cetak.';
+      }
+    }
+
+    function tandaiDiubah() {
+      if (!S.contoh) return;
+      S.contoh = false;
+      const chip = $('[data-sg-contoh]');
+      if (chip) chip.hidden = true;
+    }
+    if (!S.contoh) {
+      const chip = $('[data-sg-contoh]');
+      if (chip) chip.hidden = true;
+    }
+
+    function modelSaatIni(): SlipModel {
+      if (S.batch && S.batchAktif >= 0 && S.batch.karyawan[S.batchAktif]) {
+        const m = slipDariBatch(
+          S.batch.karyawan[S.batchAktif],
+          field('perusahaan')?.value ?? '',
+          field('alamatPerusahaan')?.value ?? '',
+          field('periode')?.value ?? '',
+          S.kertas,
+        );
+        return { ...m, contoh: S.contoh };
+      }
+      let penghasilan: BarisSlip[];
+      let potongan: BarisSlip[];
+      if (S.otomatis) {
+        penghasilan = [
+          { label: 'Gaji pokok', jumlah: S.gajiPokok },
+          ...(S.tunjanganTetap > 0 ? [{ label: 'Tunjangan tetap', jumlah: S.tunjanganTetap }] : []),
+          ...(S.tunjanganTidakTetap > 0 ? [{ label: 'Tunjangan tidak tetap', jumlah: S.tunjanganTidakTetap }] : []),
+        ];
+        potongan = barisPotonganOtomatis({
+          gajiPokok: S.gajiPokok, tunjanganTetap: S.tunjanganTetap,
+          tunjanganTidakTetap: S.tunjanganTidakTetap,
+          iuranPensiunPekerja: S.iuranPensiun, status: S.status,
+        }).baris;
+      } else {
+        penghasilan = S.penghasilan;
+        potongan = S.potongan;
+      }
+      return {
+        perusahaan: field('perusahaan')?.value ?? '',
+        alamatPerusahaan: field('alamatPerusahaan')?.value ?? '',
+        karyawan: field('karyawan')?.value ?? '',
+        jabatan: field('jabatan')?.value ?? '',
+        nik: field('nik')?.value ?? '',
+        periode: field('periode')?.value ?? '',
+        penghasilan, potongan, contoh: S.contoh, kertas: S.kertas,
+      };
+    }
+
+    function render() {
+      const model = modelSaatIni();
+      const t = hitungSlip(model);
+      const preview = $('[data-sg-preview]');
+      if (preview) {
+        preview.innerHTML = buildSlipBodyHtml(model);
+        preview.className = `gj-slip-kertas kertas-${S.kertas.toLowerCase()}`;
+        preview.dataset.bersih = String(t.bersih);
+        preview.dataset.totalPenghasilan = String(t.totalPenghasilan);
+        preview.dataset.totalPotongan = String(t.totalPotongan);
+      }
+      const sticky = $('[data-gj-sticky-teks]');
+      if (sticky) {
+        sticky.textContent = `Bersih ${formatIDR(t.bersih)} · potongan ${formatIDR(t.totalPotongan)}${S.contoh ? ' · CONTOH' : ''}`;
+      }
+      if (S.otomatis) {
+        const { hasil } = barisPotonganOtomatis({
+          gajiPokok: S.gajiPokok, tunjanganTetap: S.tunjanganTetap,
+          tunjanganTidakTetap: S.tunjanganTidakTetap,
+          iuranPensiunPekerja: S.iuranPensiun, status: S.status,
+        });
+        const note = $('[data-sg-ter-note]');
+        if (note) {
+          note.textContent = hasil.tarifTerPersen === 0
+            ? `PPh 21 Rp0: bruto ${formatIDR(hasil.bruto)} di bawah ambang TER kategori ${hasil.kategoriTer} (${formatIDR(hasil.ambangTerNol)}/bulan) — bukan error. BPJS pekerja ${formatIDR(hasil.bpjs.totalPekerja)}.`
+            : `TER kategori ${hasil.kategoriTer} tarif ${String(hasil.tarifTerPersen).replace('.', ',')}% × bruto ${formatIDR(hasil.bruto)} = PPh 21 ${formatIDR(hasil.pph21)}; BPJS pekerja ${formatIDR(hasil.bpjs.totalPekerja)} (dasar iuran ${formatIDR(hasil.upahDasarBpjs)}).`;
+        }
+      }
+      const err = $('[data-sg-err]');
+      if (err) {
+        err.textContent = t.totalPenghasilan <= 0
+          ? 'Total penghasilan masih Rp0 — isi gaji pokok atau baris penghasilan agar slipnya bermakna.'
+          : t.bersih < 0
+            ? 'Potongan melebihi penghasilan: gaji bersih negatif. Periksa baris potonganmu.'
+            : '';
+      }
+    }
+
+    // ---- Editor baris manual ----
+    function renderBaris(jenis: 'penghasilan' | 'potongan') {
+      const host = $(`[data-sg-baris="${jenis}"]`);
+      if (!host) return;
+      host.replaceChildren();
+      S[jenis].forEach((baris, i) => {
+        const row = document.createElement('div');
+        row.className = 'gj-baris-row';
+        row.draggable = true;
+        row.dataset.sgRow = `${jenis}:${i}`;
+        const pegangan = document.createElement('span');
+        pegangan.className = 'gj-pegangan';
+        pegangan.textContent = '⠿';
+        pegangan.title = 'Seret untuk mengurutkan';
+        pegangan.setAttribute('aria-hidden', 'true');
+        const label = document.createElement('input');
+        label.className = 'fin-field-input gj-teks gj-baris-label';
+        label.type = 'text';
+        label.value = baris.label;
+        label.setAttribute('aria-label', `Label baris ${jenis} ${i + 1}`);
+        label.addEventListener('input', () => { baris.label = label.value; tandaiDiubah(); render(); });
+        const jumlah = document.createElement('input');
+        jumlah.className = 'fin-field-input gj-baris-jumlah';
+        jumlah.type = 'text';
+        jumlah.inputMode = 'numeric';
+        jumlah.value = formatIDRPlain(baris.jumlah);
+        jumlah.setAttribute('aria-label', `Jumlah baris ${jenis} ${i + 1} (rupiah)`);
+        jumlah.addEventListener('input', () => {
+          const v = parseMoneyInput(jumlah.value);
+          baris.jumlah = v === null ? 0 : Math.max(0, Math.round(v));
+          if (v !== null && /^[0-9.]+$/.test(jumlah.value.trim())) {
+            const f = formatIDRPlain(baris.jumlah);
+            if (f !== jumlah.value) jumlah.value = f;
+          }
+          tandaiDiubah(); render();
+        });
+        const mkBtn = (teks: string, labelBtn: string, fn: () => void) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'gj-baris-btn';
+          b.textContent = teks;
+          b.setAttribute('aria-label', labelBtn);
+          b.addEventListener('click', fn);
+          return b;
+        };
+        const naik = mkBtn('↑', `Naikkan baris ${jenis} ${i + 1}`, () => {
+          if (i === 0) return;
+          [S[jenis][i - 1], S[jenis][i]] = [S[jenis][i], S[jenis][i - 1]];
+          tandaiDiubah(); renderBaris(jenis); render();
+        });
+        const turun = mkBtn('↓', `Turunkan baris ${jenis} ${i + 1}`, () => {
+          if (i >= S[jenis].length - 1) return;
+          [S[jenis][i + 1], S[jenis][i]] = [S[jenis][i], S[jenis][i + 1]];
+          tandaiDiubah(); renderBaris(jenis); render();
+        });
+        const hapus = mkBtn('✕', `Hapus baris ${jenis} ${i + 1}`, () => {
+          S[jenis].splice(i, 1);
+          tandaiDiubah(); renderBaris(jenis); render();
+        });
+        row.append(pegangan, label, jumlah, naik, turun, hapus);
+        row.addEventListener('dragstart', (ev) => {
+          ev.dataTransfer?.setData('text/plain', `${jenis}:${i}`);
+        });
+        row.addEventListener('dragover', (ev) => ev.preventDefault());
+        row.addEventListener('drop', (ev) => {
+          ev.preventDefault();
+          const dari = ev.dataTransfer?.getData('text/plain') ?? '';
+          const [jDari, iDariRaw] = dari.split(':');
+          if (jDari !== jenis) return;
+          const iDari = Number(iDariRaw);
+          if (!Number.isInteger(iDari) || iDari === i) return;
+          const [pindah] = S[jenis].splice(iDari, 1);
+          S[jenis].splice(i, 0, pindah);
+          tandaiDiubah(); renderBaris(jenis); render();
+        });
+        host.appendChild(row);
+      });
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-sg-tambah]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const jenis = btn.dataset.sgTambah as 'penghasilan' | 'potongan';
+        S[jenis].push({ label: jenis === 'penghasilan' ? 'Tunjangan lain' : 'Potongan lain', jumlah: 0 });
+        tandaiDiubah(); renderBaris(jenis); render();
+      });
+    });
+
+    // ---- Saklar otomatis/manual ----
+    const saklar = $('[data-sg-otomatis]');
+    saklar?.addEventListener('click', () => {
+      if (S.otomatis) {
+        // Otomatis -> manual: baris turunan menjadi baris bebas.
+        const m = modelSaatIni();
+        S.penghasilan = m.penghasilan.map((b) => ({ ...b }));
+        S.potongan = m.potongan.map((b) => ({ ...b }));
+        S.otomatis = false;
+        renderBaris('penghasilan'); renderBaris('potongan');
+      } else {
+        S.otomatis = true;
+        S.gajiPokok = S.penghasilan[0]?.jumlah ?? 0;
+        const el = angka('gajiPokok');
+        if (el) el.value = formatIDRPlain(S.gajiPokok);
+      }
+      saklar.setAttribute('aria-pressed', String(S.otomatis));
+      const panelO = $('[data-sg-panel-otomatis]');
+      const panelM = $('[data-sg-panel-manual]');
+      if (panelO) panelO.hidden = !S.otomatis;
+      if (panelM) panelM.hidden = S.otomatis;
+      tandaiDiubah(); render();
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-sg-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.status = btn.dataset.sgStatus as StatusPtkp;
+        root.querySelectorAll('[data-sg-status]').forEach((x) =>
+          x.setAttribute('aria-pressed', String(x === btn)));
+        tandaiDiubah(); render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-sg-kertas]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.kertas = btn.dataset.sgKertas as 'A5' | 'A4';
+        root.querySelectorAll('[data-sg-kertas]').forEach((x) =>
+          x.setAttribute('aria-pressed', String(x === btn)));
+        render();
+      });
+    });
+
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.sgField) {
+        tandaiDiubah();
+        if (t.dataset.sgField === 'perusahaan' || t.dataset.sgField === 'alamatPerusahaan') {
+          simpanProfilBilaAktif();
+        }
+        render();
+        return;
+      }
+      const name = t.dataset?.sgAngka;
+      if (name) {
+        const v = parseMoneyInput(t.value);
+        if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+          const f = formatIDRPlain(Math.round(v));
+          if (f !== t.value) t.value = f;
+        }
+        const nilai = v === null ? 0 : Math.max(0, Math.round(v));
+        if (name === 'gajiPokok') S.gajiPokok = nilai;
+        else if (name === 'tunjanganTetap') S.tunjanganTetap = nilai;
+        else if (name === 'tunjanganTidakTetap') S.tunjanganTidakTetap = nilai;
+        else if (name === 'iuranPensiun') S.iuranPensiun = nilai;
+        tandaiDiubah(); render();
+      }
+    });
+
+    // ---- Batch CSV ----
+    const csvEl = root.querySelector<HTMLTextAreaElement>('[data-sg-csv]');
+    const batchHost = $('[data-sg-batch-hasil]');
+    const cetakBatchBtn = $('[data-sg-cetak-batch]') as HTMLButtonElement | null;
+    function renderBatch() {
+      if (!batchHost) return;
+      batchHost.replaceChildren();
+      if (!S.batch) { if (cetakBatchBtn) cetakBatchBtn.hidden = true; return; }
+      const { karyawan, galat } = S.batch;
+      const ringkas = document.createElement('p');
+      ringkas.className = 'fin-note';
+      ringkas.dataset.sgBatchRingkas = '';
+      ringkas.textContent = `${karyawan.length} karyawan valid siap cetak${galat.length ? ` · ${galat.length} baris bermasalah (tidak ikut dicetak)` : ''}. Ketuk nama untuk pratinjau slipnya.`;
+      batchHost.appendChild(ringkas);
+      if (galat.length) {
+        const ul = document.createElement('ul');
+        ul.className = 'gj-galat';
+        ul.dataset.sgGalat = '';
+        for (const g of galat) {
+          const li = document.createElement('li');
+          li.textContent = `Baris ${g.baris}: ${g.pesan}`;
+          ul.appendChild(li);
+        }
+        batchHost.appendChild(ul);
+      }
+      const tabel = document.createElement('div');
+      tabel.className = 'gj-batch-tabel';
+      karyawan.forEach((k, i) => {
+        const m = slipDariBatch(k, '', '', '', S.kertas);
+        const t = hitungSlip(m);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'gj-batch-row';
+        b.dataset.sgBatchRow = String(i);
+        b.setAttribute('aria-pressed', String(S.batchAktif === i));
+        const nama = document.createElement('span');
+        nama.className = 'gj-batch-nama';
+        nama.textContent = `${k.nama}${k.jabatan ? ` · ${k.jabatan}` : ''} (${k.status})`;
+        const nilai = document.createElement('span');
+        nilai.className = 'gj-batch-nilai';
+        nilai.textContent = `bersih ${formatIDR(t.bersih)}`;
+        b.append(nama, nilai);
+        b.addEventListener('click', () => {
+          S.batchAktif = S.batchAktif === i ? -1 : i;
+          renderBatch(); render();
+        });
+        tabel.appendChild(b);
+      });
+      batchHost.appendChild(tabel);
+      if (cetakBatchBtn) {
+        cetakBatchBtn.hidden = karyawan.length === 0;
+        cetakBatchBtn.textContent = `Cetak ${karyawan.length} slip batch berurutan`;
+      }
+    }
+    let csvTimer = 0;
+    csvEl?.addEventListener('input', () => {
+      clearTimeout(csvTimer);
+      csvTimer = window.setTimeout(() => {
+        const teks = csvEl.value.trim();
+        S.batch = teks ? parseBatchCsv(teks) : null;
+        S.batchAktif = -1;
+        if (teks) tandaiDiubah();
+        renderBatch(); render();
+      }, 250);
+    });
+    $('[data-sg-csv-contoh]')?.addEventListener('click', () => {
+      if (!csvEl) return;
+      csvEl.value = csvEl.placeholder;
+      csvEl.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const fileEl = root.querySelector<HTMLInputElement>('[data-sg-csv-file]');
+    fileEl?.addEventListener('change', async () => {
+      const f = fileEl.files?.[0];
+      if (!f || !csvEl) return;
+      csvEl.value = await f.text();
+      csvEl.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    // ---- Cetak pola invoice (blob + iframe 1px + print) ----
+    function cetak(models: SlipModel[]) {
+      const note = $('[data-sg-primer-note]');
+      const blob = new Blob([buildSlipDocument(models)], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.dataset.sgPrintFrame = '';
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;visibility:hidden;';
+      iframe.src = url;
+      iframe.addEventListener('load', () => {
+        requestAnimationFrame(() => {
+          try {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            if (note) {
+              note.textContent = models.length > 1
+                ? `Dialog cetak dibuka untuk ${models.length} slip berurutan — pilih “Save as PDF” sebagai tujuan.`
+                : 'Dialog cetak dibuka — pilih “Save as PDF” sebagai tujuan.';
+            }
+          } catch (e) {
+            if (note) note.textContent = `Gagal membuka dialog cetak: ${(e as Error).message}`;
+          }
+          setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
+        });
+      });
+      document.body.append(iframe);
+    }
+    $('[data-gj-primer]')?.addEventListener('click', () => cetak([modelSaatIni()]));
+    cetakBatchBtn?.addEventListener('click', () => {
+      if (!S.batch || S.batch.karyawan.length === 0) return;
+      cetak(S.batch.karyawan.map((k) => ({
+        ...slipDariBatch(
+          k,
+          field('perusahaan')?.value ?? '',
+          field('alamatPerusahaan')?.value ?? '',
+          field('periode')?.value ?? '',
+          S.kertas,
+        ),
+        contoh: S.contoh,
+      })));
+    });
+
+    render();
+  }
+
+  function bootSlipGaji() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="slip-gaji"]').forEach(initSlipGaji);
+  }
+  bootSlipGaji();
+  document.addEventListener('astro:page-load', bootSlipGaji);
+</script>

@@ -1,0 +1,674 @@
+---
+// CV ATS + Surat Lamaran (Sprint KAR-3, spec §2.3): satu slug dua tab
+// CV | Surat Lamaran berbagi satu profil. Pratinjau A4 hidup dari model
+// layout yang sama dengan PDF (fondasi KAR-1 layoutA4/renderA4Pdf),
+// kartu pengalaman/pendidikan diseret + tombol naik/turun, cek format
+// & kata kunci berlabel jujur (bukan skor lolos ATS), 3 template ATS +
+// 1 visual bukan-ATS, PDF teks asli + uji ekstrak teks pdfjs, draf
+// lokal free.cv-ats.v1 dapat dihapus. Data tidak pernah diunggah.
+import { CV_TEMPLATES } from '../../lib/karier-pipeline/cv-ats.ts';
+---
+<div class="cv" data-cv data-mtab="isi">
+  <p class="cv-privacy">Data CV dan surat lamaranmu diproses sepenuhnya di perangkat ini — <strong>tidak diunggah</strong>, tanpa akun, tanpa watermark. Draf tersimpan hanya di browser ini (<code>free.cv-ats.v1</code>) dan bisa dihapus kapan saja. Cek di sini adalah <em>cek format &amp; kata kunci</em>, bukan skor lolos ATS — tidak ada yang tahu algoritma penyaring perusahaan tertentu.</p>
+
+  <div class="cv-banner" data-banner>
+    <span data-banner-text>Ini <strong>data contoh</strong> agar pratinjau langsung terlihat. Ganti dengan datamu, atau kosongkan untuk mulai dari nol.</span>
+    <span class="cv-banner-actions">
+      <button type="button" class="cv-mini" data-clear> Kosongkan</button>
+      <button type="button" class="cv-mini" data-wipe hidden>Hapus draf</button>
+    </span>
+  </div>
+
+  <div class="cv-tabs" role="tablist" aria-label="Dokumen">
+    <button type="button" role="tab" class="cv-tab" data-tab="cv" aria-selected="true">CV</button>
+    <button type="button" role="tab" class="cv-tab" data-tab="surat" aria-selected="false">Surat Lamaran</button>
+  </div>
+
+  <section class="cv-templates" aria-label="Pilih template">
+    <div class="cv-tpl-row">
+      {CV_TEMPLATES.map((t) => (
+        <button type="button" class="cv-tpl" data-template={t.id} aria-pressed={t.id === 'klasik' ? 'true' : 'false'}>
+          <span class={`cv-tpl-sheet cv-tpl-${t.id}`} aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="cv-tpl-label">{t.label}{t.ats ? '' : ' · bukan ATS'}</span>
+        </button>
+      ))}
+    </div>
+    <p class="cv-tpl-note" data-tpl-note>{CV_TEMPLATES[0].note} Berganti template tidak menghilangkan data.</p>
+  </section>
+
+  <div class="cv-layout">
+    <div class="cv-formcol" data-panel="isi">
+      <form class="cv-form" data-form-cv autocomplete="off">
+        <h2 class="cv-sr">Isi CV</h2>
+        <section class="cv-group" aria-label="Profil">
+          <h3>Profil</h3>
+          <div class="cv-grid2">
+            <label>Nama lengkap<input data-field="name" type="text" placeholder="Nama kamu"></label>
+            <label>Jabatan target<input data-field="headline" type="text" placeholder="mis. Staf Administrasi"></label>
+            <label>Email<input data-field="email" type="email" placeholder="nama@email.com"></label>
+            <label>Nomor HP / WhatsApp<input data-field="phone" type="tel" placeholder="08xx-xxxx-xxxx"></label>
+            <label>Kota domisili<input data-field="city" type="text" placeholder="mis. Yogyakarta"></label>
+            <label>Tautan (LinkedIn/portofolio)<input data-field="link" type="text" placeholder="linkedin.com/in/nama"></label>
+          </div>
+          <label class="cv-wide">Ringkasan profil <span class="cv-count" data-summary-count></span>
+            <textarea data-field="summary" rows="3" placeholder="2–3 kalimat: pengalaman, kekuatan utama, dan nilai yang kamu bawa."></textarea>
+          </label>
+        </section>
+
+        <section class="cv-group" aria-label="Pengalaman kerja">
+          <div class="cv-group-head"><h3>Pengalaman kerja</h3>
+            <button type="button" class="cv-mini" data-add-exp>+ Tambah</button></div>
+          <p class="cv-hint">Seret kartu lewat pegangan ⠿ untuk mengurutkan, atau pakai tombol ↑ ↓. Fresh graduate: isi magang, organisasi, atau kerja paruh waktu.</p>
+          <div data-exp-list></div>
+        </section>
+
+        <section class="cv-group" aria-label="Pendidikan">
+          <div class="cv-group-head"><h3>Pendidikan</h3>
+            <button type="button" class="cv-mini" data-add-edu>+ Tambah</button></div>
+          <div data-edu-list></div>
+        </section>
+
+        <section class="cv-group" aria-label="Keterampilan dan sertifikasi">
+          <h3>Keterampilan &amp; sertifikasi</h3>
+          <label class="cv-wide">Keterampilan (pisahkan dengan koma)
+            <textarea data-field="skills" rows="2" placeholder="Microsoft Excel, Pengarsipan, Layanan Pelanggan"></textarea>
+          </label>
+          <label class="cv-wide">Sertifikasi &amp; bahasa (satu per baris)
+            <textarea data-field="extra" rows="2" placeholder="Sertifikat …&#10;Bahasa Inggris (dasar)"></textarea>
+          </label>
+        </section>
+      </form>
+
+      <form class="cv-form" data-form-surat autocomplete="off" hidden>
+        <h2 id="surat-lamaran" class="cv-letter-h">Surat Lamaran Kerja</h2>
+        <p class="cv-hint">Nama dan kontak diambil otomatis dari profil CV. Susun paragraf dari profil, lalu sunting sesukamu.</p>
+        <section class="cv-group" aria-label="Tujuan surat lamaran">
+          <div class="cv-grid2">
+            <label>Posisi yang dilamar<input data-lfield="position" type="text" placeholder="mis. Staf Administrasi"></label>
+            <label>Nama perusahaan<input data-lfield="company" type="text" placeholder="PT …"></label>
+            <label>Kota perusahaan<input data-lfield="companyCity" type="text" placeholder="mis. Yogyakarta"></label>
+            <label>Sumber lowongan<input data-lfield="source" type="text" placeholder="mis. situs lowongan kerja"></label>
+            <label>Tanggal surat<input data-lfield="date" type="text" placeholder="12 Desember 2026"></label>
+          </div>
+          <button type="button" class="cv-btn" data-draft-letter>Susun paragraf dari profil</button>
+        </section>
+        <section class="cv-group" aria-label="Isi surat lamaran">
+          <label class="cv-wide">Paragraf pembuka<textarea data-lfield="opening" rows="4"></textarea></label>
+          <label class="cv-wide">Paragraf isi<textarea data-lfield="body" rows="5"></textarea></label>
+          <label class="cv-wide">Paragraf penutup<textarea data-lfield="closing" rows="3"></textarea></label>
+        </section>
+      </form>
+      <p class="cv-links">Butuh pas foto untuk berkas lamaran? Buat di <a href="/tools/pas-foto/">Pembuat Pas Foto</a> — untuk mengecilkan berkas ke batas KB portal, pakai <a href="/tools/kompres-target-kb/">Kompres ke Target KB</a>, dan buat <a href="/tools/tanda-tangan/">tanda tangan PNG transparan</a> untuk surat lamaranmu. Semuanya juga tanpa upload.</p>
+    </div>
+
+    <div class="cv-sidecol">
+      <section class="cv-preview" data-panel="pratinjau" aria-label="Pratinjau A4">
+        <div class="cv-preview-head">
+          <span class="cv-pagechip" data-pagechip>1 halaman</span>
+          <span class="cv-zoom" role="group" aria-label="Zoom pratinjau">
+            <button type="button" data-zoom="-1" aria-label="Perkecil pratinjau">−</button>
+            <span data-zoomval>100%</span>
+            <button type="button" data-zoom="1" aria-label="Perbesar pratinjau">+</button>
+          </span>
+        </div>
+        <div class="cv-sheets" data-sheets></div>
+        <p class="cv-hint">Cubit lembar untuk zoom di layar sentuh, atau pakai tombol −/+.</p>
+        <div class="cv-downloads">
+          <button type="button" class="cv-primary" data-download="cv">Unduh CV (PDF)</button>
+          <button type="button" class="cv-primary cv-primary2" data-download="surat">Unduh Surat Lamaran (PDF)</button>
+          <button type="button" class="cv-btn" data-extract>Uji ekstrak teks PDF</button>
+        </div>
+        <p class="cv-msg" data-msg role="status"></p>
+        <div class="cv-extract" data-extract-panel hidden>
+          <h3>Teks hasil ekstraksi</h3>
+          <p class="cv-hint" data-extract-note></p>
+          <pre data-extract-text tabindex="0"></pre>
+        </div>
+      </section>
+
+      <section class="cv-check" data-panel="cek" aria-label="Cek format dan kata kunci">
+        <h3>Cek format &amp; kata kunci</h3>
+        <p class="cv-hint">Tempel teks lowongan di sini — kata kunci yang sudah ada di CV menyala hijau di pratinjau, yang belum ada ditandai. Ini pencocokan teks sederhana, bukan penilaian kualitas dan bukan skor lolos ATS.</p>
+        <label class="cv-wide">Teks lowongan
+          <textarea data-job rows="4" placeholder="Tempel deskripsi lowongan di sini…"></textarea>
+        </label>
+        <div class="cv-kw" data-kw></div>
+        <ul class="cv-checklist" data-checklist></ul>
+      </section>
+    </div>
+  </div>
+
+  <div class="cv-mobilebar">
+    <button type="button" class="cv-primary" data-download-mobile>Unduh CV (PDF)</button>
+    <nav class="cv-mtabs" aria-label="Bagian workspace">
+      <button type="button" data-mtab-btn="isi" aria-pressed="true">Isi</button>
+      <button type="button" data-mtab-btn="pratinjau" aria-pressed="false">Pratinjau</button>
+      <button type="button" data-mtab-btn="cek" aria-pressed="false">Cek</button>
+    </nav>
+  </div>
+</div>
+
+<script>
+  import {
+    CV_TEMPLATES, templateById, exampleCv, emptyCv, newId,
+    cvToBlocks, letterToBlocks, draftLetter, cvPlainText,
+    matchKeywords, checkCv, previewPages, indonesianDate,
+  } from '../../lib/karier-pipeline/cv-ats.ts';
+  import { A4 } from '../../lib/karier-pipeline/a4.ts';
+
+  const root = document.querySelector('[data-cv]');
+  if (root) {
+    const $ = (s) => root.querySelector(s);
+    const $$ = (s) => [...root.querySelectorAll(s)];
+    const STORE_KEY = 'free.cv-ats.v1';
+    let data = exampleCv();
+    let templateId = 'klasik';
+    let tab = 'cv';
+    let isExample = true;
+    let zoom = 1;
+    let jobText = '';
+    let pdfCache = { cv: null, surat: null };
+    let presentTerms = [];
+
+    // Pulihkan draf lokal bila ada (spec: draf dapat dihapus, berlabel).
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved && saved.data && saved.data.letter) {
+          data = saved.data;
+          templateId = saved.templateId || 'klasik';
+          isExample = false;
+        }
+      }
+    } catch { /* draf rusak: mulai dari contoh, jangan kehilangan apa pun */ }
+    if (!data.letter.date) data.letter.date = indonesianDate(new Date());
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const msg = (t) => { $('[data-msg]').textContent = t; };
+
+    function banner() {
+      $('[data-wipe]').hidden = isExample;
+      $('[data-clear]').hidden = !isExample;
+      $('[data-banner-text]').innerHTML = isExample
+        ? 'Ini <strong>data contoh</strong> agar pratinjau langsung terlihat. Ganti dengan datamu, atau kosongkan untuk mulai dari nol.'
+        : 'Draf tersimpan <strong>hanya di browser ini</strong> (<code>free.cv-ats.v1</code>) — tidak diunggah ke mana pun.';
+    }
+
+    let saveTimer = 0;
+    function saveDraft() {
+      if (isExample) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify({ data, templateId })); } catch { /* penyimpanan penuh: draf sesi tetap hidup */ }
+      }, 400);
+    }
+    function touched() {
+      if (isExample) { isExample = false; banner(); }
+      pdfCache = { cv: null, surat: null };
+      saveDraft();
+      scheduleRender();
+    }
+
+    // ---- formulir statis <-> data ----
+    function fillStatic() {
+      $$('[data-field]').forEach((el) => { el.value = data[el.dataset.field] ?? ''; });
+      $$('[data-lfield]').forEach((el) => { el.value = data.letter[el.dataset.lfield] ?? ''; });
+    }
+    root.addEventListener('input', (ev) => {
+      const el = ev.target;
+      if (el.dataset.field) { data[el.dataset.field] = el.value; touched(); }
+      else if (el.dataset.lfield) { data.letter[el.dataset.lfield] = el.value; touched(); }
+      else if (el.hasAttribute('data-job')) { jobText = el.value; scheduleRender(); }
+      else if (el.dataset.expField || el.dataset.eduField) {
+        const list = el.dataset.expField ? data.experience : data.education;
+        const item = list.find((x) => x.id === el.closest('[data-card]').dataset.card);
+        if (item) { item[el.dataset.expField || el.dataset.eduField] = el.value; updateCardTitle(el.closest('[data-card]')); touched(); }
+      }
+    });
+
+    // ---- kartu pengalaman / pendidikan (seret + naik/turun) ----
+    function cardHtml(kind, item, idx, total) {
+      const f = kind === 'exp' ? 'data-exp-field' : 'data-edu-field';
+      const title = kind === 'exp'
+        ? (item.role || item.company || `Pengalaman ${idx + 1}`)
+        : (item.school || item.major || `Pendidikan ${idx + 1}`);
+      const fields = kind === 'exp' ? `
+        <div class="cv-grid2">
+          <label>Jabatan<input ${f}="role" type="text" value="${esc(item.role)}" placeholder="mis. Staf Administrasi"></label>
+          <label>Perusahaan<input ${f}="company" type="text" value="${esc(item.company)}" placeholder="PT …"></label>
+          <label>Kota<input ${f}="city" type="text" value="${esc(item.city)}"></label>
+          <label>Periode<input ${f}="period" type="text" value="${esc(item.period)}" placeholder="Jan 2023 – Sekarang"></label>
+        </div>
+        <label class="cv-wide">Poin hasil kerja (satu per baris, sertakan angka bila ada)
+          <textarea ${f}="points" rows="3" placeholder="Mengelola arsip 1.200+ dokumen…">${esc(item.points)}</textarea></label>`
+      : `
+        <div class="cv-grid2">
+          <label>Sekolah / kampus<input ${f}="school" type="text" value="${esc(item.school)}"></label>
+          <label>Jurusan<input ${f}="major" type="text" value="${esc(item.major)}"></label>
+          <label>Periode<input ${f}="period" type="text" value="${esc(item.period)}" placeholder="2018 – 2021"></label>
+        </div>
+        <label class="cv-wide">Catatan (prestasi, IPK, organisasi)
+          <textarea ${f}="note" rows="2">${esc(item.note)}</textarea></label>`;
+      return `<article class="cv-card" data-card="${item.id}" data-kind="${kind}">
+        <header class="cv-card-head">
+          <button type="button" class="cv-handle" data-handle aria-label="Seret untuk mengurutkan ${esc(title)}" title="Seret untuk mengurutkan">⠿</button>
+          <strong data-card-title>${esc(title)}</strong>
+          <span class="cv-card-actions">
+            <button type="button" data-move="-1" aria-label="Naikkan ${esc(title)}" ${idx === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" data-move="1" aria-label="Turunkan ${esc(title)}" ${idx === total - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" data-remove aria-label="Hapus ${esc(title)}">✕</button>
+          </span>
+        </header>
+        <div class="cv-card-body">${fields}</div>
+      </article>`;
+    }
+    function updateCardTitle(card) {
+      const list = card.dataset.kind === 'exp' ? data.experience : data.education;
+      const item = list.find((x) => x.id === card.dataset.card);
+      if (!item) return;
+      card.querySelector('[data-card-title]').textContent =
+        card.dataset.kind === 'exp' ? (item.role || item.company || 'Pengalaman') : (item.school || item.major || 'Pendidikan');
+    }
+    function renderCards() {
+      $('[data-exp-list]').innerHTML = data.experience.map((e, i) => cardHtml('exp', e, i, data.experience.length)).join('');
+      $('[data-edu-list]').innerHTML = data.education.map((e, i) => cardHtml('edu', e, i, data.education.length)).join('');
+    }
+    root.addEventListener('click', (ev) => {
+      const addExp = ev.target.closest('[data-add-exp]');
+      const addEdu = ev.target.closest('[data-add-edu]');
+      if (addExp) { data.experience.push({ id: newId(), role: '', company: '', city: '', period: '', points: '' }); renderCards(); touched(); return; }
+      if (addEdu) { data.education.push({ id: newId(), school: '', major: '', period: '', note: '' }); renderCards(); touched(); return; }
+      const move = ev.target.closest('[data-move]');
+      const remove = ev.target.closest('[data-remove]');
+      if (move || remove) {
+        const card = ev.target.closest('[data-card]');
+        const list = card.dataset.kind === 'exp' ? data.experience : data.education;
+        const i = list.findIndex((x) => x.id === card.dataset.card);
+        if (remove) list.splice(i, 1);
+        else {
+          const j = i + Number(move.dataset.move);
+          if (j < 0 || j >= list.length) return;
+          [list[i], list[j]] = [list[j], list[i]];
+        }
+        renderCards(); touched();
+      }
+    });
+    // Seret urutan: pegangan mengaktifkan draggable kartu.
+    let dragId = null;
+    root.addEventListener('pointerdown', (ev) => {
+      const handle = ev.target.closest('[data-handle]');
+      if (handle) handle.closest('[data-card]').draggable = true;
+    });
+    root.addEventListener('dragstart', (ev) => {
+      const card = ev.target.closest('[data-card]');
+      if (!card) return;
+      dragId = card.dataset.card;
+      card.classList.add('cv-dragging');
+      ev.dataTransfer.effectAllowed = 'move';
+    });
+    root.addEventListener('dragend', (ev) => {
+      const card = ev.target.closest('[data-card]');
+      if (card) { card.classList.remove('cv-dragging'); card.draggable = false; }
+      dragId = null;
+    });
+    root.addEventListener('dragover', (ev) => {
+      const over = ev.target.closest('[data-card]');
+      if (!over || !dragId || over.dataset.card === dragId) return;
+      ev.preventDefault();
+      const list = over.dataset.kind === 'exp' ? data.experience : data.education;
+      const from = list.findIndex((x) => x.id === dragId);
+      const to = list.findIndex((x) => x.id === over.dataset.card);
+      if (from < 0 || to < 0) return;
+      const [item] = list.splice(from, 1);
+      list.splice(to, 0, item);
+      renderCards();
+      const moved = root.querySelector(`[data-card="${dragId}"]`);
+      if (moved) { moved.classList.add('cv-dragging'); moved.draggable = true; }
+      touched();
+    });
+
+    // ---- pratinjau A4 hidup dari model layout yang sama dengan PDF ----
+    function highlight(text) {
+      let out = esc(text);
+      for (const term of presentTerms) {
+        const re = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+        out = out.replace(re, '<mark>$1</mark>');
+      }
+      return out;
+    }
+    function renderPreview() {
+      const t = templateById(templateId);
+      const blocks = tab === 'cv' ? cvToBlocks(data, t) : letterToBlocks(data, t);
+      const pages = previewPages(blocks, t);
+      const sheets = $('[data-sheets]');
+      sheets.style.setProperty('--cv-zoom', String(zoom));
+      sheets.innerHTML = pages.map((page, pi) => {
+        const lines = page.lines.filter((l) => l.text).map((l) => {
+          const left = (l.x / A4.width) * 100;
+          const top = ((A4.height - l.y) / A4.height) * 100;
+          const size = (l.size / A4.width) * 100;
+          const color = l.color ? `color:rgb(${l.color.map((c) => Math.round(c * 255)).join(',')});` : '';
+          return `<span class="cv-line" style="left:${left}%;top:${top}%;font-size:${size}cqw;${l.bold ? 'font-weight:700;' : ''}${color}">${highlight(l.text)}</span>`;
+        }).join('');
+        const rules = page.rules.map((r) => {
+          const top = ((A4.height - r.y) / A4.height) * 100;
+          const m = (t.margin / A4.width) * 100;
+          const color = r.color ? `background:rgb(${r.color.map((c) => Math.round(c * 255)).join(',')});` : '';
+          return `<span class="cv-rule" style="top:${top}%;left:${m}%;right:${m}%;${color}"></span>`;
+        }).join('');
+        return `<div class="cv-sheet ${t.fontFamily === 'times' ? 'cv-serif' : ''} ${pi > 0 ? 'cv-sheet-over' : ''}" role="img" aria-label="Pratinjau halaman ${pi + 1} dari ${pages.length}">${rules}${lines}<span class="cv-pageno">${pi + 1} / ${pages.length}</span></div>`;
+      }).join('');
+      const chip = $('[data-pagechip]');
+      const n = pages.length;
+      chip.textContent = tab === 'surat'
+        ? (n === 1 ? 'Surat 1 halaman' : `Surat ${n} halaman — pangkas paragrafnya`)
+        : (n === 1 ? '1 halaman — ideal' : n === 2 ? '2 halaman — meluber dari 1, pertimbangkan memangkas' : `${n} halaman — terlalu panjang, pangkas`);
+      chip.dataset.state = n === 1 ? 'ok' : 'warn';
+      return pages.length;
+    }
+
+    function renderCheck(pageCount) {
+      const t = templateById(templateId);
+      const matches = jobText.trim() ? matchKeywords(jobText, cvPlainText(data)) : [];
+      presentTerms = matches.filter((m) => m.present).map((m) => m.term);
+      const kw = $('[data-kw]');
+      if (!matches.length) {
+        kw.innerHTML = jobText.trim()
+          ? '<p class="cv-hint">Tidak ada kata kunci yang bisa diambil dari teks itu — tempel deskripsi lowongan yang lebih lengkap.</p>'
+          : '';
+      } else {
+        const hit = matches.filter((m) => m.present).length;
+        kw.innerHTML = `<p class="cv-kw-sum"><strong>${hit} dari ${matches.length}</strong> kata kunci lowongan sudah ada di CV-mu.</p>` +
+          matches.map((m) => `<span class="cv-kwchip" data-state="${m.present ? 'hit' : 'miss'}">${m.present ? '✓' : '+'} ${esc(m.term)}</span>`).join('');
+      }
+      $('[data-checklist]').innerHTML = checkCv(data, t, pageCount).map((c) => `
+        <li data-state="${c.ok ? 'ok' : 'warn'}">
+          <span class="cv-check-icon" aria-hidden="true">${c.ok ? '✓' : '!'}</span>
+          <span><strong>${esc(c.label)}</strong><small>${esc(c.detail)}</small></span>
+        </li>`).join('');
+      const sum = data.summary.trim().length;
+      $('[data-summary-count]').textContent = sum ? `(${sum} karakter)` : '';
+    }
+
+    let renderTimer = 0;
+    function scheduleRender() {
+      clearTimeout(renderTimer);
+      renderTimer = setTimeout(() => {
+        // Kata kunci dulu (untuk highlight), lalu pratinjau, lalu cek.
+        const matches = jobText.trim() ? matchKeywords(jobText, cvPlainText(data)) : [];
+        presentTerms = matches.filter((m) => m.present).map((m) => m.term);
+        const pageCount = renderPreview();
+        renderCheck(pageCount);
+        schedulePdfSize();
+      }, 100);
+    }
+
+    // ---- PDF teks asli (pdf-lib dimuat dinamis saat dibutuhkan) ----
+    async function buildPdf(which) {
+      if (pdfCache[which]) return pdfCache[which];
+      const { renderA4Pdf } = await import('../../lib/karier-pipeline/a4.ts');
+      const t = templateById(templateId);
+      const blocks = which === 'cv' ? cvToBlocks(data, t) : letterToBlocks(data, t);
+      const bytes = await renderA4Pdf(blocks, {
+        fontFamily: t.fontFamily, margin: t.margin, lineHeight: 1.42,
+        title: which === 'cv' ? `CV ${data.name}` : `Surat Lamaran ${data.name}`,
+      });
+      pdfCache[which] = bytes;
+      return bytes;
+    }
+    const kb = (bytes) => `${Math.max(1, Math.round(bytes.length / 1024))} KB`;
+    let sizeTimer = 0;
+    function schedulePdfSize() {
+      clearTimeout(sizeTimer);
+      sizeTimer = setTimeout(async () => {
+        try {
+          const bytes = await buildPdf(tab);
+          const label = tab === 'cv' ? `Unduh CV (PDF, ${kb(bytes)})` : `Unduh Surat Lamaran (PDF, ${kb(bytes)})`;
+          $$(`[data-download="${tab}"]`).forEach((b) => { b.textContent = label; });
+          $('[data-download-mobile]').textContent = label;
+        } catch { /* label tanpa ukuran tetap jujur */ }
+      }, 900);
+    }
+    async function download(which) {
+      try {
+        msg('Menyiapkan PDF teks asli…');
+        const bytes = await buildPdf(which);
+        const name = (data.name || 'Kamu').trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'Kamu';
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = which === 'cv' ? `CV-${name}.pdf` : `Surat-Lamaran-${name}.pdf`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        msg(`PDF ${which === 'cv' ? 'CV' : 'surat lamaran'} terunduh (${kb(bytes)}), berisi teks asli — bukan gambar.`);
+      } catch (err) {
+        msg('Gagal membuat PDF di perangkat ini. Drafmu tetap aman — coba lagi atau ganti template.');
+      }
+    }
+    $$('[data-download]').forEach((b) => b.addEventListener('click', () => download(b.dataset.download)));
+    $('[data-download-mobile]').addEventListener('click', () => download(tab));
+
+    $('[data-extract]').addEventListener('click', async () => {
+      const panel = $('[data-extract-panel]');
+      panel.hidden = false;
+      $('[data-extract-note]').textContent = 'Mengekstrak teks dari PDF yang baru dibuat…';
+      $('[data-extract-text]').textContent = '';
+      try {
+        const bytes = await buildPdf(tab);
+        const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+        const opened = await openPdf(bytes.slice().buffer);
+        let text = '';
+        for (let p = 1; p <= opened.doc.numPages; p++) {
+          const page = await opened.doc.getPage(p);
+          const content = await page.getTextContent();
+          text += content.items.map((it) => it.str).join(' ') + '\n';
+        }
+        await opened.destroy();
+        $('[data-extract-text]').textContent = text.trim();
+        $('[data-extract-note]').textContent =
+          `Terekstrak ${text.trim().length} karakter teks asli dari ${opened.doc.numPages} halaman — inilah yang dibaca mesin penyaring. Bila namamu dan pengalamanmu ada di sini, PDF-mu terbaca mesin.`;
+      } catch {
+        $('[data-extract-note]').textContent = 'Ekstraksi gagal di perangkat ini — PDF tetap bisa kamu unduh dan periksa dengan memilih teksnya di pembaca PDF.';
+      }
+    });
+
+    // ---- tab dokumen, template, zoom, tab mobile ----
+    function setTab(next) {
+      tab = next;
+      $$('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+      $('[data-form-cv]').hidden = tab !== 'cv';
+      $('[data-form-surat]').hidden = tab !== 'surat';
+      $('[data-download-mobile]').textContent = tab === 'cv' ? 'Unduh CV (PDF)' : 'Unduh Surat Lamaran (PDF)';
+      scheduleRender();
+    }
+    $$('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+      setTab(b.dataset.tab);
+      if (b.dataset.tab === 'surat') history.replaceState(null, '', '#surat-lamaran');
+    }));
+    if (location.hash === '#surat-lamaran') setTab('surat');
+    addEventListener('hashchange', () => { if (location.hash === '#surat-lamaran') setTab('surat'); });
+
+    $$('[data-template]').forEach((b) => b.addEventListener('click', () => {
+      templateId = b.dataset.template;
+      $$('[data-template]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      const t = templateById(templateId);
+      $('[data-tpl-note]').textContent = `${t.note} Berganti template tidak menghilangkan data.`;
+      const sheets = $('[data-sheets]');
+      sheets.classList.remove('cv-fade');
+      void sheets.offsetWidth;
+      sheets.classList.add('cv-fade');
+      touched();
+    }));
+    $$('[data-template]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.template === templateId)));
+    $('[data-tpl-note]').textContent = `${templateById(templateId).note} Berganti template tidak menghilangkan data.`;
+
+    function setZoom(z) {
+      zoom = Math.min(2.2, Math.max(0.6, z));
+      $('[data-zoomval]').textContent = `${Math.round(zoom * 100)}%`;
+      $('[data-sheets]').style.setProperty('--cv-zoom', String(zoom));
+    }
+    $$('[data-zoom]').forEach((b) => b.addEventListener('click', () => setZoom(zoom + Number(b.dataset.zoom) * 0.2)));
+    // Cubit-zoom pada lembar (alternatif tombol −/+ selalu ada).
+    const pointers = new Map();
+    let pinchDist = 0;
+    const sheetsEl = $('[data-sheets]');
+    sheetsEl.addEventListener('pointerdown', (ev) => { pointers.set(ev.pointerId, ev); });
+    sheetsEl.addEventListener('pointermove', (ev) => {
+      if (!pointers.has(ev.pointerId)) return;
+      pointers.set(ev.pointerId, ev);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (pinchDist) setZoom(zoom * (d / pinchDist));
+        pinchDist = d;
+      }
+    });
+    const endPointer = (ev) => { pointers.delete(ev.pointerId); if (pointers.size < 2) pinchDist = 0; };
+    sheetsEl.addEventListener('pointerup', endPointer);
+    sheetsEl.addEventListener('pointercancel', endPointer);
+
+    $$('[data-mtab-btn]').forEach((b) => b.addEventListener('click', () => {
+      root.dataset.mtab = b.dataset.mtabBtn;
+      $$('[data-mtab-btn]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+
+    $('[data-draft-letter]').addEventListener('click', () => {
+      const has = data.letter.opening || data.letter.body || data.letter.closing;
+      if (has && !confirm('Paragraf surat yang ada akan diganti susunan baru dari profil. Lanjutkan?')) return;
+      Object.assign(data.letter, draftLetter(data));
+      fillStatic();
+      touched();
+      msg('Paragraf surat disusun dari profilmu — sunting bebas sebelum diunduh.');
+    });
+    $('[data-clear]').addEventListener('click', () => {
+      data = emptyCv();
+      data.letter.date = indonesianDate(new Date());
+      isExample = false;
+      fillStatic(); renderCards(); banner(); touched();
+      msg('Formulir dikosongkan. Isi datamu — draf tersimpan lokal di browser ini.');
+    });
+    $('[data-wipe]').addEventListener('click', () => {
+      try { localStorage.removeItem(STORE_KEY); } catch { /* abaikan */ }
+      data = exampleCv();
+      data.letter.date = indonesianDate(new Date());
+      isExample = true;
+      fillStatic(); renderCards(); banner();
+      pdfCache = { cv: null, surat: null };
+      scheduleRender();
+      msg('Draf lokal dihapus. Yang tampil sekarang data contoh.');
+    });
+
+    fillStatic();
+    renderCards();
+    banner();
+    scheduleRender();
+  }
+</script>
+<style>
+  .cv { --cv-accent: #0369a1; --cv-accent2: #0f766e; }
+  .cv-privacy { margin: 0 0 1rem; color: var(--text-ink-2); line-height: 1.55; max-width: 68ch; }
+  .cv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .cv-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; border: 1px solid color-mix(in srgb, var(--cv-accent) 45%, var(--border-hairline)); background: color-mix(in srgb, var(--cv-accent) 9%, var(--bg-surface)); border-radius: 14px; padding: .7rem .9rem; margin-bottom: 1rem; line-height: 1.5; }
+  .cv-banner-actions { margin-left: auto; display: flex; gap: .5rem; }
+  .cv-mini { min-height: 44px; padding: .5rem .9rem; border-radius: 999px; border: 1.5px solid var(--cv-accent); background: var(--bg-surface); color: var(--cv-accent); font-weight: 700; cursor: pointer; }
+  .cv-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; background: var(--bg-elevated); border: 1px solid var(--border-hairline); border-radius: 16px; padding: .4rem; margin-bottom: 1rem; }
+  .cv-tab { min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: var(--text-ink-2); font-size: 1rem; font-weight: 700; cursor: pointer; transition: background .2s ease, color .2s ease; }
+  .cv-tab[aria-selected="true"] { background: linear-gradient(135deg, var(--cv-accent), var(--cv-accent2)); color: #fff; box-shadow: var(--shadow-card); }
+  .cv-templates { margin-bottom: 1.1rem; }
+  .cv-tpl-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+  .cv-tpl { display: grid; justify-items: center; gap: .45rem; min-height: 52px; padding: .7rem .4rem .6rem; border-radius: 16px; border: 1.5px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-ink); font-weight: 700; cursor: pointer; transition: border-color .18s ease, transform .15s ease; }
+  .cv-tpl:active { transform: scale(.97); }
+  .cv-tpl[aria-pressed="true"] { border-color: var(--cv-accent); background: color-mix(in srgb, var(--cv-accent) 10%, var(--bg-surface)); }
+  .cv-tpl-sheet { display: grid; gap: 3px; width: 34px; aspect-ratio: 210/297; background: #fff; border: 1px solid #cbd5e1; border-radius: 3px; padding: 5px 4px; align-content: start; box-shadow: 0 2px 6px rgba(15,23,42,.12); }
+  .cv-tpl-sheet i { display: block; height: 3px; border-radius: 2px; background: #94a3b8; }
+  .cv-tpl-sheet i:first-child { height: 5px; background: #334155; width: 72%; }
+  .cv-tpl-formal i:first-child { margin-inline: auto; }
+  .cv-tpl-visual i:first-child { background: var(--cv-accent); }
+  .cv-tpl-visual i:nth-child(2) { background: var(--cv-accent2); }
+  .cv-tpl-label { font-size: .82rem; text-align: center; line-height: 1.25; }
+  .cv-tpl-note { margin: .55rem 0 0; color: var(--text-muted); font-size: .88rem; }
+  .cv-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+  .cv-formcol, .cv-form, .cv-group { min-width: 0; }
+  @media (min-width: 1024px) {
+    .cv-layout { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+    .cv-sidecol { position: sticky; top: 1rem; }
+  }
+  .cv-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .cv-group { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .cv-group h3, .cv-check h3, .cv-extract h3 { margin: 0; font-size: .98rem; }
+  .cv-group-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+  .cv-letter-h { margin: 0; font-size: 1.15rem; }
+  .cv :global(.cv-grid2) { display: grid; gap: .8rem; }
+  @media (min-width: 640px) { .cv :global(.cv-grid2) { grid-template-columns: 1fr 1fr; } }
+  .cv :global(label) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; font-size: .88rem; font-weight: 600; color: var(--text-ink-2); min-width: 0; }
+  .cv :global(input[type="text"]), .cv :global(input[type="email"]), .cv :global(input[type="tel"]), .cv :global(textarea) {
+    width: 100%; box-sizing: border-box; min-height: 48px; padding: .65rem .8rem; border-radius: 12px;
+    border: 1.5px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink);
+    font: inherit; font-size: 1rem; font-weight: 400; line-height: 1.45;
+  }
+  .cv :global(textarea) { resize: vertical; }
+  .cv :global(input:focus), .cv :global(textarea:focus) { outline: 2px solid var(--cv-accent); outline-offset: 1px; border-color: var(--cv-accent); }
+  .cv-count { color: var(--text-muted); font-weight: 400; }
+  .cv-hint { margin: 0; color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
+  .cv-links { color: var(--text-ink-2); line-height: 1.6; }
+  .cv-links a { color: var(--cv-accent); font-weight: 700; }
+  .cv-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: .6rem 1.1rem; border-radius: 14px; border: 1.5px solid var(--cv-accent); background: var(--bg-surface); color: var(--cv-accent); font-weight: 700; cursor: pointer; }
+  /* kartu dinamis: :global karena dibuat JS (CSS scoped Astro tidak menjangkau) */
+  .cv :global(.cv-card) { border: 1px solid var(--border-hairline); border-radius: 16px; background: var(--bg-elevated); padding: .8rem; margin-bottom: .8rem; transition: box-shadow .18s ease, opacity .18s ease; }
+  .cv :global(.cv-card.cv-dragging) { opacity: .55; box-shadow: var(--shadow-card); }
+  .cv :global(.cv-card-head) { display: flex; align-items: center; gap: .5rem; margin-bottom: .7rem; }
+  .cv :global(.cv-card-head strong) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cv :global(.cv-handle) { width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-muted); font-size: 1.05rem; cursor: grab; touch-action: none; }
+  .cv :global(.cv-card-actions) { display: flex; gap: .4rem; }
+  .cv :global(.cv-card-actions button) { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-ink); font-size: 1rem; cursor: pointer; }
+  .cv :global(.cv-card-actions button:disabled) { opacity: .35; cursor: not-allowed; }
+  .cv :global(.cv-card-body) { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .cv-sidecol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+  .cv-preview, .cv-check { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); display: grid; gap: .8rem; min-width: 0; }
+  .cv-preview-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
+  .cv-pagechip { display: inline-flex; align-items: center; min-height: 36px; padding: .35rem .8rem; border-radius: 999px; font-weight: 700; font-size: .88rem; background: color-mix(in srgb, #059669 16%, var(--bg-surface)); color: #047857; border: 1px solid #059669; transition: background .25s ease, color .25s ease; }
+  .cv-pagechip[data-state="warn"] { background: color-mix(in srgb, #d97706 16%, var(--bg-surface)); color: #b45309; border-color: #d97706; }
+  .cv-zoom { display: inline-flex; align-items: center; gap: .45rem; font: 600 .88rem "JetBrains Mono", monospace; }
+  .cv-zoom button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-size: 1.2rem; cursor: pointer; }
+  .cv-sheets { overflow: auto; border-radius: 14px; background: color-mix(in srgb, var(--text-muted) 14%, var(--bg-elevated)); padding: .8rem; display: grid; gap: .9rem; justify-items: center; touch-action: pan-x pan-y; }
+  .cv-sheets.cv-fade { animation: cvfade .35s ease; }
+  @keyframes cvfade { from { opacity: .25; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .cv :global(.cv-sheet) { position: relative; flex: none; width: calc(min(100%, 520px) * var(--cv-zoom, 1)); aspect-ratio: 210/297; background: #fff; color: #17171c; border-radius: 4px; box-shadow: 0 6px 22px rgba(15,23,42,.20); container-type: inline-size; font-family: Helvetica, Arial, sans-serif; overflow: hidden; }
+  .cv :global(.cv-sheet.cv-serif) { font-family: "Times New Roman", Times, serif; }
+  .cv :global(.cv-sheet-over) { outline: 2px dashed #d97706; outline-offset: -2px; }
+  .cv :global(.cv-line) { position: absolute; transform: translateY(-88%); white-space: nowrap; line-height: 1.42; }
+  .cv :global(.cv-line mark) { background: #bbf7d0; color: inherit; border-radius: 2px; padding: 0 1px; }
+  .cv :global(.cv-rule) { position: absolute; height: 1.5px; background: #17171c; }
+  .cv :global(.cv-pageno) { position: absolute; bottom: 2.2%; left: 0; right: 0; text-align: center; font-size: 2.6cqw; color: #8a8a94; }
+  .cv-downloads { display: grid; gap: .6rem; }
+  .cv-primary { min-height: 56px; border: 0; border-radius: 16px; background: linear-gradient(135deg, var(--cv-accent), var(--cv-accent2)); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; padding: .8rem 1rem; box-shadow: var(--shadow-card); }
+  .cv-primary2 { background: var(--bg-surface); color: var(--cv-accent); border: 1.5px solid var(--cv-accent); box-shadow: none; }
+  .cv-msg { margin: 0; min-height: 1.4em; color: var(--text-ink-2); line-height: 1.5; }
+  .cv-extract pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--bg-elevated); border: 1px solid var(--border-hairline); border-radius: 12px; padding: .8rem; font: .85rem/1.55 "JetBrains Mono", monospace; color: var(--text-ink); }
+  .cv-kw { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .cv-kw-sum { flex-basis: 100%; margin: 0 0 .2rem; color: var(--text-ink-2); }
+  .cv :global(.cv-kwchip) { display: inline-flex; align-items: center; min-height: 36px; padding: .3rem .75rem; border-radius: 999px; font-weight: 600; font-size: .88rem; border: 1px solid; }
+  .cv :global(.cv-kwchip[data-state="hit"]) { background: color-mix(in srgb, #059669 15%, var(--bg-surface)); border-color: #059669; color: #047857; }
+  .cv :global(.cv-kwchip[data-state="miss"]) { background: color-mix(in srgb, #d97706 13%, var(--bg-surface)); border-color: #d97706; color: #b45309; }
+  .cv-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+  .cv :global(.cv-checklist li) { display: flex; gap: .65rem; align-items: flex-start; border: 1px solid var(--border-hairline); border-radius: 14px; padding: .65rem .8rem; background: var(--bg-elevated); line-height: 1.45; }
+  .cv :global(.cv-checklist small) { display: block; color: var(--text-muted); margin-top: .15rem; }
+  .cv :global(.cv-check-icon) { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; background: #059669; margin-top: .1rem; }
+  .cv :global(.cv-checklist li[data-state="warn"] .cv-check-icon) { background: #d97706; }
+  .cv-mobilebar { display: none; }
+  @media (max-width: 1023px) {
+    .cv[data-mtab="isi"] [data-panel="pratinjau"], .cv[data-mtab="isi"] [data-panel="cek"],
+    .cv[data-mtab="pratinjau"] [data-panel="isi"], .cv[data-mtab="pratinjau"] [data-panel="cek"],
+    .cv[data-mtab="cek"] [data-panel="isi"], .cv[data-mtab="cek"] [data-panel="pratinjau"] { display: none; }
+    .cv-mobilebar { display: grid; gap: .5rem; position: sticky; bottom: calc(5.2rem + env(safe-area-inset-bottom)); margin-top: 1rem; background: color-mix(in srgb, var(--bg-surface) 92%, transparent); backdrop-filter: blur(8px); border: 1px solid var(--border-hairline); border-radius: 18px; padding: .6rem; box-shadow: var(--shadow-card); z-index: 5; }
+    .cv-mtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+    .cv-mtabs button { min-height: 48px; border: 0; border-radius: 12px; background: var(--bg-elevated); color: var(--text-ink-2); font-weight: 700; font-size: .95rem; cursor: pointer; }
+    .cv-mtabs button[aria-pressed="true"] { background: linear-gradient(135deg, var(--cv-accent), var(--cv-accent2)); color: #fff; }
+  }
+  @media (max-width: 480px) { .cv-tpl-row { grid-template-columns: repeat(2, 1fr); } }
+  @media (prefers-reduced-motion: reduce) {
+    .cv-tab, .cv-tpl, .cv-pagechip { transition: none; }
+    .cv-sheets.cv-fade { animation: none; }
+  }
+</style>

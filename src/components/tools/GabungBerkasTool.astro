@@ -1,0 +1,492 @@
+---
+// Gabung Berkas Lamaran (Sprint KAR-5, spec §2.6): meja susun visual
+// kartu thumbnail berlabel jenis, seret + naik/turun, urutan saran
+// satu ketuk, meter halaman + ukuran hidup, sampul + daftar isi
+// nomor halaman dihitung ulang hidup, gambar jadi halaman A4
+// bermargin berlabel, rotasi per kartu, kompres target MB (raster,
+// dilabeli hasil gambar), kartu error rusak/terenkripsi dapat
+// dihapus tanpa membatalkan lain, cap memori berlabel. KTP/ijazah
+// tidak pernah meninggalkan perangkat.
+import { DOC_KINDS } from '../../lib/karier-pipeline/gabung-berkas.ts';
+---
+<div class="gb" data-gb>
+  <p class="gb-privacy">KTP, ijazah, dan seluruh berkas lamaranmu disusun <strong>sepenuhnya di perangkat ini — tidak pernah diunggah</strong>. Urutan saran di sini kebiasaan umum, bukan aturan instansi: pengumuman resmi lowongan/seleksi yang kamu ikuti selalu menang.</p>
+
+  <label class="gb-drop" data-drop>
+    <strong>Jatuhkan berkas lamaran di sini</strong>
+    <span>atau ketuk untuk memilih — PDF, JPG, PNG, bisa banyak sekaligus</span>
+    <input type="file" data-file accept="application/pdf,.pdf,image/jpeg,image/png,image/webp" multiple hidden>
+  </label>
+  <div class="gb-actions">
+    <button type="button" class="gb-btn" data-example>Contoh berkas lamaran</button>
+    <button type="button" class="gb-btn" data-suggest disabled>Urutan saran satu ketuk</button>
+    <button type="button" class="gb-btn" data-clear hidden>Bersihkan meja</button>
+  </div>
+
+  <div class="gb-empty" data-empty>
+    <p>Meja kosong. Urutan yang umum diminta pengumuman:</p>
+    <ol class="gb-slots">
+      {DOC_KINDS.filter((k) => k.id !== 'lainnya').map((k, i) => <li><span>{i + 1}</span>{k.label}</li>)}
+    </ol>
+  </div>
+
+  <div class="gb-cards" data-cards></div>
+  <p class="gb-msg" data-msg role="status"></p>
+  <p class="gb-capwarn" data-capwarn hidden></p>
+
+  <section class="gb-panel" aria-label="Sampul, daftar isi, dan kompres">
+    <label class="gb-toggle"><input type="checkbox" data-cover checked> <span>Sampul + daftar isi bernomor halaman</span></label>
+    <div class="gb-coverfields" data-coverfields>
+      <label>Nama pelamar<input type="text" data-name placeholder="Nama Contoh Pelamar" autocomplete="name"></label>
+      <label>Posisi / formasi dilamar<input type="text" data-position placeholder="mis. Staf Administrasi — PT Contoh"></label>
+      <div class="gb-toc" data-toc aria-label="Pratinjau daftar isi">
+        <strong>Daftar Isi</strong>
+        <ol data-toclist><li class="gb-tocempty">Tambahkan berkas — nomor halaman muncul dan berubah hidup mengikuti urutan kartu.</li></ol>
+      </div>
+    </div>
+    <label class="gb-toggle"><input type="checkbox" data-compress> <span>Kompres hasil ke target MB</span></label>
+    <div class="gb-compressfields" data-compressfields hidden>
+      <label class="gb-slider">Target maksimum
+        <input type="range" data-targetmb min="0.5" max="10" step="0.5" value="5" aria-label="Target ukuran maksimum dalam MB">
+        <span class="gb-val" data-targetval>5 MB</span>
+      </label>
+      <p class="gb-warn">Kompres merender ulang setiap halaman menjadi gambar JPEG: teks asli hilang (tidak bisa dicari/disalin) dan kualitas scan menurun. Hanya aktif bila hasil gabungan melebihi target; ukuran hasil sebenarnya selalu dilaporkan.</p>
+    </div>
+  </section>
+
+  <div class="gb-downloads">
+    <p class="gb-meter" data-meter aria-live="polite">Belum ada berkas di meja.</p>
+    <button type="button" class="gb-primary" data-download disabled>Unduh PDF Gabungan</button>
+    <p class="gb-hint">Belum punya dokumennya? Buat <a href="/tools/cv-ats/">CV &amp; surat lamaran</a>, <a href="/tools/pas-foto/">pas foto</a>, kecilkan scan per berkas di <a href="/tools/kompres-target-kb/">Kompres Target KB</a>, cek kelengkapannya di <a href="/tools/checklist-dokumen-seleksi/">Checklist Dokumen Seleksi</a>. Gabung PDF generik tanpa label lamaran: <a href="/tools/merge-pdf/">Merge PDF</a>.</p>
+  </div>
+</div>
+
+<script>
+  import {
+    DOC_KINDS, guessKind, kindLabel, suggestedOrder, tocEntries, totalPages,
+    estimateBytes, coverPageCount, classifyPdfError, MAX_TOTAL_BYTES, MAX_FILES,
+    type BundleItem, type DocKind,
+  } from '../../lib/karier-pipeline/gabung-berkas.ts';
+
+  interface Entry extends BundleItem {
+    bytes: Uint8Array;
+    imageType?: 'jpg' | 'png';
+    thumbUrl: string;
+  }
+
+  function initGabung() {
+    const root = document.querySelector<HTMLElement>('[data-gb]');
+    if (!root || root.dataset.ready) return;
+    root.dataset.ready = '1';
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const cardsEl = $('[data-cards]'), msg = $('[data-msg]');
+    let entries: Entry[] = [];
+    let seq = 0;
+    const fmt = (b: number) => b >= 1048576
+      ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB'
+      : Math.max(1, Math.round(b / 1024)) + ' KB';
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    const coverOn = () => ($('[data-cover]') as HTMLInputElement).checked;
+    const compressOn = () => ($('[data-compress]') as HTMLInputElement).checked;
+    const targetMb = () => Number(($('[data-targetmb]') as HTMLInputElement).value);
+    const nameVal = () => ($('[data-name]') as HTMLInputElement).value;
+    const posVal = () => ($('[data-position]') as HTMLInputElement).value;
+    const okEntries = () => entries.filter((e) => !e.error);
+    const coverPages = () => (coverOn() && okEntries().length ? coverPageCount(nameVal(), posVal(), okEntries()) : 0);
+
+    function paint() {
+      ($('[data-empty]') as HTMLElement).hidden = entries.length > 0;
+      ($('[data-clear]') as HTMLElement).hidden = entries.length === 0;
+      ($<HTMLButtonElement>('[data-suggest]')).disabled = okEntries().length < 2;
+      cardsEl.innerHTML = entries.map((e, i) => e.error ? `
+        <article class="gb-card gb-card-error" data-id="${e.id}">
+          <div class="gb-thumb gb-thumb-error" aria-hidden="true">!</div>
+          <div class="gb-main">
+            <strong>${esc(e.name)}</strong>
+            <span class="gb-errtext">${esc(e.error)}</span>
+          </div>
+          <div class="gb-cardbtns">
+            <button type="button" class="gb-iconbtn" data-act="del" aria-label="Hapus kartu error ${esc(e.name)}">Hapus</button>
+          </div>
+        </article>` : `
+        <article class="gb-card" data-id="${e.id}">
+          <span class="gb-pos" aria-hidden="true">${okEntries().indexOf(e) + 1}</span>
+          <img class="gb-thumb" src="${e.thumbUrl}" alt="" style="transform:rotate(${e.rotation}deg)">
+          <div class="gb-main">
+            <strong>${esc(e.name)}</strong>
+            <span class="gb-meta">${e.type === 'pdf' ? `${e.pages} halaman PDF` : 'gambar → 1 halaman A4'} · ${fmt(e.size)}${e.rotation ? ` · diputar ${e.rotation}°` : ''}</span>
+            <label class="gb-kind">Jenis
+              <select data-kind aria-label="Jenis dokumen ${esc(e.name)}">
+                ${DOC_KINDS.map((k) => `<option value="${k.id}" ${k.id === e.kind ? 'selected' : ''}>${k.label}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+          <div class="gb-cardbtns">
+            <button type="button" class="gb-iconbtn gb-handle" data-act="drag" aria-label="Seret untuk mengurutkan ${esc(e.name)}" title="Seret untuk mengurutkan">⠿</button>
+            <button type="button" class="gb-iconbtn" data-act="up" aria-label="Naikkan ${esc(e.name)}" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" class="gb-iconbtn" data-act="down" aria-label="Turunkan ${esc(e.name)}" ${i === entries.length - 1 ? 'disabled' : ''}>↓</button>
+            <button type="button" class="gb-iconbtn" data-act="rotate" aria-label="Putar ${esc(e.name)} 90 derajat">⟳</button>
+            <button type="button" class="gb-iconbtn" data-act="del" aria-label="Hapus ${esc(e.name)}">✕</button>
+          </div>
+        </article>`).join('');
+
+      cardsEl.querySelectorAll<HTMLElement>('.gb-card').forEach((card) => {
+        const entry = entries.find((e) => e.id === Number(card.dataset.id))!;
+        card.querySelector('[data-kind]')?.addEventListener('change', (ev) => {
+          entry.kind = (ev.target as HTMLSelectElement).value as DocKind;
+          paint();
+        });
+        card.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => {
+          if (btn.dataset.act === 'drag') { attachDrag(btn, card, entry); return; }
+          btn.addEventListener('click', () => {
+            const i = entries.indexOf(entry);
+            if (btn.dataset.act === 'del') entries.splice(i, 1);
+            if (btn.dataset.act === 'up' && i > 0) [entries[i - 1], entries[i]] = [entries[i], entries[i - 1]];
+            if (btn.dataset.act === 'down' && i < entries.length - 1) [entries[i + 1], entries[i]] = [entries[i], entries[i + 1]];
+            if (btn.dataset.act === 'rotate') entry.rotation = ((entry.rotation + 90) % 360) as Entry['rotation'];
+            paint();
+          });
+        });
+      });
+
+      // Daftar isi hidup + meter.
+      const toc = tocEntries(okEntries(), coverPages());
+      $('[data-toclist]').innerHTML = toc.length
+        ? toc.map((t) => `<li><span>${esc(t.label)}</span><span class="gb-tocdots"></span><b>hlm. ${t.startPage}${t.pages > 1 ? '–' + (t.startPage + t.pages - 1) : ''}</b></li>`).join('')
+        : '<li class="gb-tocempty">Tambahkan berkas — nomor halaman muncul dan berubah hidup mengikuti urutan kartu.</li>';
+      ($('[data-coverfields]') as HTMLElement).hidden = !coverOn();
+      ($('[data-compressfields]') as HTMLElement).hidden = !compressOn();
+      const pages = totalPages(okEntries(), coverPages());
+      const est = estimateBytes(okEntries(), coverOn(), compressOn() ? targetMb() : null);
+      const inputTotal = entries.reduce((a, e) => a + e.size, 0);
+      const cap = $('[data-capwarn]') as HTMLElement;
+      if (inputTotal > MAX_TOTAL_BYTES) {
+        cap.hidden = false;
+        cap.textContent = `Peringatan cap memori: total masukan ${fmt(inputTotal)} melewati batas aman ${fmt(MAX_TOTAL_BYTES)} untuk browser. Proses bisa gagal atau sangat lambat — kompres scan besar dulu per berkas, atau kurangi jumlah berkas.`;
+      } else cap.hidden = true;
+      const dl = $<HTMLButtonElement>('[data-download]');
+      dl.disabled = okEntries().length === 0;
+      dl.textContent = okEntries().length
+        ? `Unduh PDF Gabungan (${pages} halaman, ±${fmt(est)})`
+        : 'Unduh PDF Gabungan';
+      $('[data-meter]').textContent = okEntries().length
+        ? `${okEntries().length} dokumen · ${pages} halaman${coverOn() ? ' termasuk sampul' : ''} · perkiraan hasil ±${fmt(est)}${compressOn() ? ` (target maks ${String(targetMb()).replace('.', ',')} MB)` : ''}${entries.some((e) => e.error) ? ` · ${entries.filter((e) => e.error).length} berkas error tidak ikut digabung` : ''}`
+        : 'Belum ada berkas di meja.';
+    }
+
+    // Seret urutan: pointer pada handle (sentuh + mouse), kartu lain
+    // bergeser hidup; tombol naik/turun tetap alternatif non-gesture.
+    function attachDrag(handle: HTMLElement, card: HTMLElement, entry: Entry) {
+      handle.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        handle.setPointerCapture(ev.pointerId);
+        card.classList.add('gb-dragging');
+        const move = (e: PointerEvent) => {
+          const cards = [...cardsEl.querySelectorAll<HTMLElement>('.gb-card')];
+          const target = cards.find((c) => {
+            if (c === card) return false;
+            const r = c.getBoundingClientRect();
+            return e.clientY >= r.top && e.clientY <= r.bottom;
+          });
+          if (!target) return;
+          const targetEntry = entries.find((x) => x.id === Number(target.dataset.id))!;
+          const from = entries.indexOf(entry);
+          const to = entries.indexOf(targetEntry);
+          if (from === to) return;
+          entries.splice(from, 1);
+          entries.splice(to, 0, entry);
+          // Pindahkan node DOM tanpa render ulang agar pointer capture utuh.
+          if (to > from) target.after(card); else target.before(card);
+        };
+        const up = () => {
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', up);
+          handle.removeEventListener('pointercancel', up);
+          paint();
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', up);
+        handle.addEventListener('pointercancel', up);
+      });
+    }
+
+    async function addPdf(name: string, bytes: Uint8Array) {
+      const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      const opened = await openPdf(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+      try {
+        const page = await opened.doc.getPage(1);
+        const vp = page.getViewport({ scale: 0.35 });
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
+        await page.render({ canvas: c, viewport: vp } as any).promise;
+        entries.push({
+          id: ++seq, name, kind: guessKind(name), type: 'pdf',
+          pages: opened.doc.numPages, size: bytes.length, rotation: 0,
+          bytes, thumbUrl: c.toDataURL('image/jpeg', 0.8),
+        });
+      } finally { await opened.destroy(); }
+    }
+    async function addImage(name: string, blob: Blob) {
+      const bmp = await createImageBitmap(blob);
+      const c = document.createElement('canvas');
+      const k = Math.min(1, 240 / Math.max(bmp.width, bmp.height));
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+      let bytes = new Uint8Array(await blob.arrayBuffer());
+      let imageType: 'jpg' | 'png' = blob.type === 'image/png' ? 'png' : 'jpg';
+      if (blob.type !== 'image/jpeg' && blob.type !== 'image/png') {
+        // WebP/lainnya: konversi JPEG agar bisa disematkan pdf-lib.
+        const full = document.createElement('canvas');
+        full.width = bmp.width; full.height = bmp.height;
+        const ctx = full.getContext('2d')!;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, full.width, full.height);
+        ctx.drawImage(bmp, 0, 0);
+        const jpg = await new Promise<Blob>((r) => full.toBlob((b) => r(b!), 'image/jpeg', 0.92));
+        bytes = new Uint8Array(await jpg.arrayBuffer());
+        imageType = 'jpg';
+      }
+      bmp.close();
+      entries.push({
+        id: ++seq, name, kind: guessKind(name), type: 'image', pages: 1,
+        size: bytes.length, rotation: 0, bytes, imageType,
+        thumbUrl: c.toDataURL('image/jpeg', 0.8),
+      });
+    }
+    async function addFiles(files: FileList | File[]) {
+      msg.textContent = '';
+      for (const f of [...files]) {
+        if (entries.length >= MAX_FILES) {
+          msg.textContent = `Batas ${MAX_FILES} berkas per gabungan tercapai — berkas selebihnya tidak ditambahkan.`;
+          break;
+        }
+        try {
+          if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+            await addPdf(f.name, new Uint8Array(await f.arrayBuffer()));
+          } else if (f.type.startsWith('image/')) {
+            await addImage(f.name, f);
+          } else {
+            entries.push({
+              id: ++seq, name: f.name, kind: guessKind(f.name), type: 'pdf', pages: 0,
+              size: f.size, rotation: 0, bytes: new Uint8Array(), thumbUrl: '',
+              error: 'Format tidak didukung — pakai PDF, JPG, atau PNG.',
+            });
+          }
+        } catch (err) {
+          entries.push({
+            id: ++seq, name: f.name, kind: guessKind(f.name), type: 'pdf', pages: 0,
+            size: f.size, rotation: 0, bytes: new Uint8Array(), thumbUrl: '',
+            error: classifyPdfError(err),
+          });
+        }
+        paint();
+      }
+    }
+    $<HTMLInputElement>('[data-file]').addEventListener('change', (e) => {
+      const fs = (e.target as HTMLInputElement).files;
+      if (fs?.length) addFiles(fs);
+      (e.target as HTMLInputElement).value = '';
+    });
+    const drop = $('[data-drop]');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('gb-dragover'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('gb-dragover'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault(); drop.classList.remove('gb-dragover');
+      if (e.dataTransfer?.files.length) addFiles(e.dataTransfer.files);
+    });
+    $('[data-suggest]').addEventListener('click', () => {
+      const ok = suggestedOrder(okEntries());
+      const errs = entries.filter((e) => e.error);
+      entries = [...ok, ...errs];
+      msg.textContent = 'Urutan saran diterapkan: surat lamaran → CV → ijazah → transkrip → KTP → pas foto → sertifikat. Sesuaikan lagi bila pengumuman meminta urutan lain.';
+      paint();
+    });
+    $('[data-clear]').addEventListener('click', () => { entries = []; msg.textContent = ''; paint(); });
+    for (const sel of ['[data-cover]', '[data-compress]']) {
+      $<HTMLInputElement>(sel).addEventListener('change', paint);
+    }
+    for (const sel of ['[data-name]', '[data-position]']) {
+      $<HTMLInputElement>(sel).addEventListener('input', paint);
+    }
+    $<HTMLInputElement>('[data-targetmb]').addEventListener('input', (e) => {
+      $('[data-targetval]').textContent = String((e.target as HTMLInputElement).value).replace('.', ',') + ' MB';
+      paint();
+    });
+
+    $('[data-example]').addEventListener('click', async () => {
+      msg.textContent = 'Menyiapkan contoh berkas…';
+      const { renderA4Pdf } = await import('../../lib/karier-pipeline/a4.ts');
+      const docPdf = (title: string, lines: string[]) => renderA4Pdf([
+        { kind: 'heading', text: title, size: 16, align: 'center', spaceAfter: 12 },
+        ...lines.map((text) => ({ kind: 'paragraph' as const, text, size: 11.5, spaceAfter: 7 })),
+      ]);
+      const imgBlob = async (w: number, h: number, draw: (x: CanvasRenderingContext2D) => void) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        draw(c.getContext('2d')!);
+        return new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.92));
+      };
+      // Sengaja acak urutannya agar urutan saran terlihat bekerja.
+      await addImage('contoh-ktp.jpg', await imgBlob(1012, 638, (x) => {
+        x.fillStyle = '#dbeafe'; x.fillRect(0, 0, 1012, 638);
+        x.fillStyle = '#1e3a8a'; x.font = '700 52px sans-serif'; x.fillText('KTP CONTOH', 60, 110);
+        x.font = '38px sans-serif'; x.fillStyle = '#0f172a';
+        x.fillText('Nama Contoh Pelamar', 60, 220); x.fillText('NIK contoh — bukan data asli', 60, 300);
+        x.fillStyle = '#93c5fd'; x.fillRect(720, 150, 220, 290);
+      }));
+      await addPdf('contoh-ijazah.pdf', await docPdf('IJAZAH CONTOH', [
+        'Diberikan kepada Nama Contoh Pelamar.', 'Contoh dokumen — bukan ijazah asli.',
+        'Program studi contoh, lulus dengan predikat contoh.',
+      ]));
+      await addImage('contoh-pas-foto.jpg', await imgBlob(472, 709, (x) => {
+        x.fillStyle = '#b91c1c'; x.fillRect(0, 0, 472, 709);
+        x.fillStyle = '#fde68a'; x.beginPath(); x.arc(236, 280, 110, 0, 7); x.fill();
+        x.fillStyle = '#1f2937'; x.fillRect(96, 470, 280, 239);
+      }));
+      await addPdf('contoh-cv.pdf', await docPdf('Nama Contoh Pelamar — CV', [
+        'Staf administrasi dengan pengalaman contoh tiga tahun.',
+        'Keahlian: pengarsipan, spreadsheet, layanan pelanggan.',
+        'Pendidikan: S1 contoh. Contoh CV — bukan data asli.',
+      ]));
+      await addPdf('contoh-surat-lamaran.pdf', await docPdf('Surat Lamaran Contoh', [
+        'Yth. Bapak/Ibu Pimpinan, dengan hormat saya mengajukan lamaran.',
+        'Contoh surat lamaran — ganti dengan suratmu sendiri.',
+        'Hormat saya, Nama Contoh Pelamar.',
+      ]));
+      ($('[data-name]') as HTMLInputElement).value = 'Nama Contoh Pelamar';
+      ($('[data-position]') as HTMLInputElement).value = 'Staf Administrasi — PT Contoh';
+      msg.textContent = 'Contoh terisi dalam urutan acak — coba tombol "Urutan saran satu ketuk", seret kartu, atau naik/turun.';
+      paint();
+    });
+
+    $('[data-download]').addEventListener('click', async () => {
+      const dl = $<HTMLButtonElement>('[data-download]');
+      dl.disabled = true;
+      const original = dl.textContent;
+      dl.textContent = 'Menyusun PDF…';
+      try {
+        const { assemblePdf, compressBudgetPerPage, jpegsToPdf } =
+          await import('../../lib/karier-pipeline/gabung-berkas.ts');
+        let bytes = await assemblePdf(
+          okEntries().map((e) => ({ item: e, bytes: e.bytes, imageType: e.imageType })),
+          { cover: coverOn(), name: nameVal(), position: posVal() },
+        );
+        let note = 'teks asli halaman PDF dipertahankan';
+        const targetBytes = Math.round(targetMb() * 1048576);
+        if (compressOn() && bytes.length > targetBytes) {
+          dl.textContent = 'Mengompres halaman…';
+          const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+          const { encodeToWindow } = await import('../../lib/karier-pipeline/target-kb.ts');
+          const opened = await openPdf(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+          try {
+            const budget = compressBudgetPerPage(targetMb(), opened.doc.numPages);
+            const jpegs: Uint8Array[] = [];
+            for (let p = 1; p <= opened.doc.numPages; p++) {
+              const page = await opened.doc.getPage(p);
+              const enc = async (q: number, s: number) => {
+                const vp = page.getViewport({ scale: 2.2 * s });
+                const c = document.createElement('canvas');
+                c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+                const ctx = c.getContext('2d')!;
+                ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+                await page.render({ canvas: c, viewport: vp } as any).promise;
+                const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', q));
+                return { size: blob.size, payload: new Uint8Array(await blob.arrayBuffer()) };
+              };
+              const r = await encodeToWindow(enc, { minBytes: 8000, maxBytes: budget });
+              jpegs.push(r.payload);
+            }
+            bytes = await jpegsToPdf(jpegs, 'Berkas Lamaran (hasil kompres gambar)');
+            note = bytes.length <= targetBytes
+              ? 'hasil kompres berupa gambar per halaman — teks asli hilang, periksa keterbacaan scan'
+              : `hasil kompres berupa gambar dan masih di atas target ${String(targetMb()).replace('.', ',')} MB — turunkan target atau kompres scan sumber per berkas`;
+          } finally { await opened.destroy(); }
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([bytes as any], { type: 'application/pdf' }));
+        a.download = 'berkas-lamaran.pdf';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        msg.textContent = `PDF gabungan terunduh: ${totalPages(okEntries(), coverPages())} halaman, ${fmt(bytes.length)} — ${note}.`;
+      } catch (err) {
+        msg.textContent = 'Gagal menyusun PDF: ' + classifyPdfError(err);
+      } finally {
+        dl.disabled = okEntries().length === 0;
+        dl.textContent = original;
+        paint();
+      }
+    });
+
+    paint();
+  }
+  initGabung();
+  document.addEventListener('astro:page-load', initGabung);
+</script>
+
+<style>
+  .gb { --gb-accent: #0369a1; display: grid; gap: 1rem; min-width: 0; }
+  .gb > * { min-width: 0; }
+  .gb-privacy { margin: 0; color: var(--text-ink-2); line-height: 1.55; max-width: 66ch; }
+  .gb-drop { display: grid; gap: .3rem; place-items: center; text-align: center; border: 2px dashed var(--border-hairline); border-radius: 18px; padding: 1.6rem 1rem; cursor: pointer; color: var(--text-ink-2); transition: border-color .15s ease, background .15s ease; }
+  .gb-drop span { color: var(--text-muted); font-size: .9rem; }
+  .gb-drop.gb-dragover { border-color: var(--gb-accent); background: color-mix(in srgb, var(--gb-accent) 8%, transparent); }
+  .gb-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .gb-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 14px; border: 1px solid var(--border-hairline); background: var(--bg-surface); color: var(--text-ink); font-weight: 600; cursor: pointer; }
+  .gb-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .gb-empty { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); }
+  .gb-empty p { margin: 0 0 .7rem; color: var(--text-ink-2); }
+  .gb-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .gb-slots li { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: .4rem .8rem .4rem .45rem; border: 1.5px dashed var(--border-hairline); border-radius: 999px; color: var(--text-muted); font-weight: 600; font-size: .9rem; }
+  .gb-slots span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: color-mix(in srgb, var(--gb-accent) 16%, var(--bg-surface)); color: var(--gb-accent); font-size: .8rem; }
+  .gb-cards { display: grid; gap: .7rem; }
+  /* Kartu dibuat JS: gaya :global berjangkar root (scoped Astro tak sampai). */
+  .gb :global(.gb-card) { display: flex; gap: .85rem; align-items: center; border: 1px solid var(--border-hairline); border-radius: 16px; padding: .75rem; background: var(--bg-surface); animation: gb-in .3s ease; }
+  @keyframes gb-in { from { opacity: 0; transform: translateY(6px); } }
+  .gb :global(.gb-dragging) { border-color: var(--gb-accent); box-shadow: var(--shadow-card); opacity: .92; }
+  .gb :global(.gb-pos) { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border-radius: 999px; background: linear-gradient(135deg, #0369a1, #155e75); color: #fff; font-weight: 700; font-size: .88rem; }
+  .gb :global(.gb-thumb) { width: 54px; height: 70px; object-fit: cover; border-radius: 9px; flex: 0 0 auto; background: var(--bg-elevated); border: 1px solid var(--border-hairline); transition: transform .25s ease; }
+  .gb :global(.gb-thumb-error) { display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--bg-surface)); }
+  .gb :global(.gb-card-error) { border-color: color-mix(in srgb, var(--danger) 55%, var(--border-hairline)); }
+  .gb :global(.gb-main) { display: grid; gap: .3rem; flex: 1; min-width: 0; }
+  .gb :global(.gb-main strong) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gb :global(.gb-meta) { color: var(--text-muted); font-size: .88rem; }
+  .gb :global(.gb-errtext) { color: var(--danger); font-size: .9rem; line-height: 1.5; }
+  .gb :global(.gb-kind) { display: inline-flex; align-items: center; gap: .5rem; font-size: .88rem; font-weight: 600; color: var(--text-ink-2); }
+  .gb :global(.gb-kind select) { min-height: 44px; border: 1.5px solid var(--border-hairline); border-radius: 999px; padding: .4rem .9rem; background: color-mix(in srgb, var(--gb-accent) 10%, var(--bg-surface)); color: var(--text-ink); font-weight: 700; cursor: pointer; max-width: 100%; }
+  .gb :global(.gb-cardbtns) { display: flex; gap: .35rem; flex: 0 0 auto; }
+  .gb :global(.gb-iconbtn) { min-width: 44px; min-height: 44px; padding: .4rem .55rem; border-radius: 12px; border: 1px solid var(--border-hairline); background: var(--bg-elevated); color: var(--text-ink); font-weight: 700; cursor: pointer; }
+  .gb :global(.gb-iconbtn:disabled) { opacity: .35; cursor: not-allowed; }
+  .gb :global(.gb-handle) { touch-action: none; cursor: grab; font-size: 1.05rem; }
+  @media (max-width: 640px) {
+    .gb :global(.gb-card) { flex-wrap: wrap; }
+    .gb :global(.gb-cardbtns) { width: 100%; justify-content: space-between; }
+    .gb :global(.gb-iconbtn) { flex: 1; }
+  }
+  .gb-msg { margin: 0; min-height: 1.2em; color: var(--text-ink-2); line-height: 1.55; }
+  .gb-capwarn, .gb-warn { margin: 0; background: color-mix(in srgb, #d97706 14%, var(--bg-surface)); border: 1px solid #d97706; border-radius: 12px; padding: .7rem .9rem; line-height: 1.55; }
+  .gb-panel { border: 1px solid var(--border-hairline); border-radius: 18px; padding: 1rem; background: var(--bg-surface); display: grid; gap: .9rem; }
+  .gb-toggle { display: flex; align-items: center; gap: .65rem; min-height: 44px; font-weight: 700; cursor: pointer; }
+  .gb-toggle input { width: 24px; height: 24px; accent-color: var(--gb-accent); flex: 0 0 auto; }
+  .gb-coverfields, .gb-compressfields { display: grid; gap: .8rem; }
+  .gb-coverfields label { display: grid; gap: .35rem; font-size: .88rem; font-weight: 600; color: var(--text-ink-2); }
+  .gb-coverfields input { min-height: 48px; border: 1.5px solid var(--border-hairline); border-radius: 12px; padding: .5rem .8rem; background: var(--bg-elevated); color: var(--text-ink); font: inherit; width: 100%; box-sizing: border-box; }
+  .gb-toc { border: 1px solid var(--border-hairline); border-radius: 14px; padding: .9rem 1rem; background: var(--bg-elevated); max-width: 480px; }
+  .gb-toc strong { display: block; margin-bottom: .5rem; }
+  .gb-toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+  .gb-toc li { display: flex; align-items: baseline; gap: .5rem; line-height: 1.45; }
+  .gb-toc :global(.gb-tocdots) { flex: 1; border-bottom: 2px dotted var(--border-hairline); }
+  .gb-toc :global(.gb-tocempty) { color: var(--text-muted); font-size: .9rem; }
+  .gb-slider { display: flex; align-items: center; gap: .6rem; min-height: 44px; font-weight: 600; }
+  .gb-slider input[type="range"] { flex: 1; min-height: 44px; min-width: 0; }
+  .gb-val { font: 600 .9rem "JetBrains Mono", monospace; min-width: 3.6em; text-align: right; }
+  .gb-downloads { display: grid; gap: .6rem; position: sticky; bottom: calc(5.2rem + env(safe-area-inset-bottom)); background: var(--bg-surface); border: 1px solid var(--border-hairline); border-radius: 18px; padding: .8rem; z-index: 2; }
+  @media (min-width: 900px) { .gb-downloads { position: static; } }
+  @media (max-width: 899px) { .gb-hint { display: none; } }
+  .gb-meter { margin: 0; font-weight: 700; line-height: 1.5; }
+  .gb-primary { min-height: 56px; border: 0; border-radius: 16px; background: linear-gradient(135deg, #0369a1, #155e75); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; padding: .8rem 1rem; box-shadow: var(--shadow-card); }
+  .gb-primary:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .gb-hint { margin: 0; color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
+  .gb-hint a { color: var(--gb-accent); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) {
+    .gb :global(.gb-card) { animation: none; }
+    .gb :global(.gb-thumb) { transition: none; }
+  }
+</style>

@@ -1,6 +1,6 @@
 // Pembangun JSON-LD (schema.org) — semua URL dari SITE, semua teks jujur.
 // Tidak ada SearchAction: pencarian situs bersifat client-side.
-import { BRAND, SITE, canonicalUrl } from './site';
+import { BRAND, SITE, canonicalUrl } from './site.ts';
 
 export interface Crumb { name: string; path: string }
 
@@ -75,4 +75,23 @@ export function collectionJsonLd(opts: { name: string; description: string; path
       })),
     },
   ];
+}
+
+export interface FaqItem { q: string; a: string }
+
+// FAQPage JSON-LD (Delta P-1 ekspansi). Teks persis deklarasi
+// registry — blok FAQ terlihat di ToolLayout merender data yang
+// sama, tidak ada FAQ siluman. Kosong -> null: tool tanpa FAQ
+// tidak mengeluarkan schema FAQ sama sekali.
+export function faqJsonLd(faq: FaqItem[] | undefined) {
+  if (!faq || faq.length === 0) return null;
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: { '@type': 'Answer', text: item.a },
+    })),
+  };
 }

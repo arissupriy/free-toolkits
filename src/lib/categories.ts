@@ -24,6 +24,8 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Matematika, Statistik & Konversi': ['#4f46e5', '#d946ef'], // indigo-600 -> fuchsia-500 (delta 09-03; BUKAN kunci konsep lama 'Matematika' yang berduplikat dengan exif-viewer)
   'Keuangan, Bisnis & Produktivitas': ['#059669', '#0f766e'], // emerald-600 -> teal-700 (delta 10-03; BUKAN pasangan kunci konsep lama 'Keuangan' #14b8a6 -> #059669)
   'Audio, Video & Media Lokal': ['#8b5cf6', '#db2777'], // violet-500 -> pink-600 (delta 11-03; BUKAN kunci konsep lama 'Audio & Media' #8b5cf6 -> #9333ea)
+  'Karier & Administrasi Indonesia': ['#0284c7', '#0f766e'], // sky-600 -> teal-700 (Fase 1 ekspansi; tampil bersama tool pertama KAR-2)
+  'Kalkulator Gaji, Pajak & UMKM': ['#15803d', '#a16207'], // green-700 -> yellow-700 (Fase 2 ekspansi GAJ-2; pasangan ter-audit bebas tabrakan dua arah)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -222,6 +224,29 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'screen-webcam-recorder': ['#f43f5e', '#be123c'], // rose-500 -> rose-700 (delta 11-22)
   'video-metadata-inspector': ['#9333ea', '#db2777'], // purple-600 -> pink-600 (delta 11-22)
   'tone-noise-generator': ['#f472b6', '#db2777'], // pink-400 -> pink-600 (delta 11-22)
+  'pas-foto': ['#0284c7', '#0369a1'], // sky-600 -> sky-700 (KAR-2; pasangan ter-audit bebas tabrakan dua arah)
+  'cv-ats': ['#0369a1', '#0f766e'], // sky-700 -> teal-700 (KAR-3; pasangan ter-audit bebas tabrakan dua arah)
+  'kompres-target-kb': ['#0e7490', '#115e59'], // cyan-700 -> teal-800 (KAR-2; pasangan ter-audit bebas tabrakan dua arah)
+  'generator-surat-resmi': ['#0e7490', '#0369a1'], // cyan-700 -> sky-700 (KAR-4; pasangan ter-audit bebas tabrakan dua arah)
+  'tanda-tangan': ['#155e75', '#134e4a'], // cyan-800 -> teal-900 (KAR-4; pasangan ter-audit bebas tabrakan dua arah)
+  'gabung-berkas-lamaran': ['#0369a1', '#155e75'], // sky-700 -> cyan-800 (KAR-5; pasangan ter-audit bebas tabrakan dua arah)
+  'checklist-dokumen-seleksi': ['#0f766e', '#115e59'], // teal-700 -> teal-800 (KAR-5; pasangan ter-audit bebas tabrakan dua arah)
+  'pembaca-nik': ['#0284c7', '#0e7490'], // sky-600 -> cyan-700 (KAR-6; pasangan ter-audit bebas tabrakan dua arah)
+  'format-npwp-kk': ['#0e7490', '#0f766e'], // cyan-700 -> teal-700 (KAR-6; pasangan ter-audit bebas tabrakan dua arah)
+  'label-pengiriman': ['#0284c7', '#115e59'], // sky-600 -> teal-800 (KAR-7; pasangan ter-audit bebas tabrakan dua arah)
+  'gaji-bersih': ['#16a34a', '#a16207'], // green-600 -> yellow-700 (GAJ-2 jangkar kategori; pasangan ter-audit bebas tabrakan dua arah)
+  'slip-gaji': ['#15803d', '#65a30d'], // green-700 -> lime-600 (GAJ-3; pasangan ter-audit bebas tabrakan dua arah)
+  'kalkulator-thr': ['#65a30d', '#a16207'], // lime-600 -> yellow-700 (GAJ-4; pasangan ter-audit bebas tabrakan dua arah)
+  'kalkulator-lembur': ['#166534', '#65a30d'], // green-800 -> lime-600 (GAJ-4; pasangan ter-audit bebas tabrakan dua arah)
+  'kalkulator-pesangon': ['#166534', '#a16207'], // green-800 -> yellow-700 (GAJ-5; pasangan ter-audit bebas tabrakan dua arah)
+  'kwitansi-umkm': ['#15803d', '#84cc16'], // green-700 -> lime-500 (GAJ-5; pasangan ter-audit bebas tabrakan dua arah)
+  'harga-jual-umkm': ['#65a30d', '#84cc16'], // lime-600 -> lime-500 (GAJ-6; pasangan ter-audit bebas tabrakan dua arah)
+  'pajak-umkm': ['#4d7c0f', '#a16207'], // lime-700 -> yellow-700 (GAJ-6; pasangan ter-audit bebas tabrakan dua arah)
+  'bphtb-pbb': ['#166534', '#84cc16'], // green-800 -> lime-500 (GAJ-7; pasangan ter-audit bebas tabrakan dua arah)
+  'simulasi-kpr': ['#14532d', '#a16207'], // green-900 -> yellow-700 (GAJ-7; pasangan ter-audit bebas tabrakan dua arah)
+  'pajak-kendaraan': ['#166534', '#eab308'], // green-800 -> yellow-500 (GAJ-8; pasangan ter-audit bebas tabrakan dua arah)
+  'token-listrik': ['#14532d', '#84cc16'], // green-900 -> lime-500 (GAJ-8; pasangan ter-audit bebas tabrakan dua arah)
+  'patungan': ['#15803d', '#f59e0b'], // green-700 -> amber-500 (GAJ-8; pasangan ter-audit bebas tabrakan dua arah)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -301,6 +326,19 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
     'Delapan tool gratis untuk audio, video, dan media yang berjalan langsung di browser: potong audio pada waveform dengan fade dan pratinjau loop; naikkan dan normalkan volume dengan pengukuran peak, RMS, dan loudness yang dibedakan dengan jujur; ubah kecepatan dan pitch — terkait lewat resample atau independen lewat time-stretch; rekam layar, webcam, atau audio saja tanpa server; ekstrak frame video sebagai gambar atau filmstrip; periksa metadata dan codec media sedalam MediaInfo; konversi subtitle SRT↔VTT dengan koreksi drift dua jangkar; dan hasilkan nada murni, sweep, nada binaural, serta noise white, pink, dan brown.',
     'Semua tool di kategori ini diproses sepenuhnya lokal di perangkatmu dengan JavaScript dan API media browser — tanpa ffmpeg dan tanpa unggahan: berkas audio, video, dan rekamanmu tidak pernah meninggalkan perangkat. Satu-satunya WebAssembly di kategori ini adalah MediaInfo pada tool inspektur metadata, yang berjalan di Web Worker dan hanya dimuat di halaman tool itu. Format hasil selalu dinyatakan apa adanya sesuai kemampuan browser-mu — opsi yang tidak didukung browser tidak ditampilkan — dan setiap tool menegakkan batas ukuran/durasi berlabel sebelum pekerjaan berat dimulai.',
   ],
+  'Karier & Administrasi Indonesia': [
+    'Tool gratis untuk urusan karier dan administrasi Indonesia yang berjalan langsung di browser: buat pas foto ukuran 2x3, 3x4, dan 4x6 berlatar merah, biru, atau putih; kompres foto dan dokumen ke jendela ukuran KB yang diminta portal seleksi; susun CV ramah ATS dan surat lamaran; buat surat resmi dan tanda tangan digital gambar; gabung berkas lamaran menjadi satu PDF bersampul; baca struktur NIK serta format NPWP dan nomor KK; ikuti checklist dokumen seleksi; dan cetak label pengiriman ukuran thermal.',
+    'Semua tool di kategori ini diproses sepenuhnya lokal di perangkatmu dengan JavaScript — foto, CV, dan dokumenmu tidak pernah diunggah ke server mana pun, tanpa akun. Tool pemeriksa nomor hanya memeriksa format, bukan mengecek database Dukcapil atau DJP, dan tidak ada tool di sini yang menjanjikan berkasmu pasti diterima instansi mana pun.',
+  ],
+  'Kalkulator Gaji, Pajak & UMKM': [
+    'Hitung gaji, pajak, dan usaha Indonesia tanpa mengunggah data gaji atau omzetmu ke siapa pun. Kategori ini dibuka dengan kalkulator gaji bersih — PPh 21 metode TER per status PTKP, potongan BPJS karyawan dan biaya perusahaan, sampai rekalkulasi Desember — dan menyusul bertahap: kalkulator THR, lembur, dan pesangon, generator slip gaji, kwitansi dan nota UMKM, harga jual setelah fee marketplace, pajak UMKM PPh final, BPHTB dan PBB, simulasi KPR, pajak kendaraan dan pembaca plat nomor, token listrik PLN, serta patungan dan arisan.',
+    'Semua tool di kategori ini dihitung sepenuhnya lokal di perangkatmu dengan JavaScript — tanpa akun dan tanpa unggahan. Tarif yang ditanam berasal dari dataset beku berlabel tanggal berlaku dan sumber resmi, setiap preset dapat diedit manual sebagai tarif kustom, dan banner peringatan tampil bila snapshot melewati tanggal berlaku berikutnya. Hasilnya selalu estimasi untuk membantumu memeriksa dan merencanakan, bukan ketetapan pajak, slip resmi perusahaan, atau tagihan Samsat dan PLN.',
+  ],
+};
+
+/** Judul <title> SEO khusus per kategori bila spec menetapkannya. */
+export const CATEGORY_SEO_TITLES: Record<string, string> = {
+  'Kalkulator Gaji, Pajak & UMKM': 'Kalkulator Gaji, Pajak & UMKM Indonesia — Gratis, Tanpa Upload',
 };
 
 /** "Gambar & Grafik" -> "gambar-grafik" (id rak & tautan chip). */

@@ -6,6 +6,9 @@ const tools = defineCollection({
   loader: glob({ pattern: '**/*.json', base: './src/content/tools' }),
   schema: z.object({
     title: z.string(),
+    // Judul <title> SEO bila berbeda dari H1/title kartu (spec ekspansi:
+    // title intent-spesifik, H1 ringkas). Kosong = title + brand.
+    seoTitle: z.string().optional(),
     description: z.string(),
     category: z.string(),
     compiler: z.enum(['tinygo', 'go', 'js', 'hybrid']),
@@ -43,7 +46,16 @@ const tools = defineCollection({
     }).optional(),
     component: z.string(),
     keywords: z.array(z.string()).default([]),
+    // Delta P-2 ekspansi: tags mengalir ke t.data agar palet SiteNav
+    // melihatnya (62 entri lama tag-only). Pencarian memakai union
+    // keywords+tags (src/lib/search-terms.ts); tool baru menulis
+    // keduanya identik.
+    tags: z.array(z.string()).default([]),
     howTo: z.array(z.string()).default([]),
+    // Delta P-1 ekspansi: FAQ per tool. Teks yang sama dirender
+    // sebagai blok FAQ terlihat + FAQPage JSON-LD (tidak ada FAQ
+    // siluman). Kosong = tidak ada schema/blok FAQ.
+    faq: z.array(z.object({ q: z.string(), a: z.string() })).default([]),
   }),
 });
 

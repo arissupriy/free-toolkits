@@ -1,0 +1,335 @@
+---
+// pajak-kendaraan (GAJ-8, spec §4.11): plat nomor yang digambar
+// adalah workspace-nya — kotak karakter ketuk, huruf wilayah
+// lengkap -> daerah registrasi muncul + preset tarif Perda
+// terpasang berlabel (DKI 1/2024, Jawa Barat 9/2023; plat B lintas
+// provinsi tidak auto-preset, provinsi lain manual "isi dari Perda
+// daerahmu" delta D-5). Slider NJKB (panduan STNK/SKPD) menggerakkan
+// batang PKB/opsen/SWDKLLJ/denda, chip kepemilikan progresif,
+// linimasa denda 24 bulan, saklar pemutihan berlabel. Bukan
+// tagihan Samsat; plat tidak dikirim.
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import BatangRincian from '../gaji/BatangRincian.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_PKB, PRESET_PKB, SWDKLLJ, labelProvenansPkb } from '../../lib/kendaraan.ts';
+---
+<div data-file-tool="pajak-kendaraan">
+  <section class="fin-card" aria-label="Plat nomor dan daerah registrasi">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Ketik plat nomormu</h3>
+      <span class="gj-badge gj-badge-contoh" data-pk-contoh>Contoh hidup — ketik platmu sendiri</span>
+    </div>
+    <div class="gj-plat" role="group" aria-label="Kotak plat nomor: kode wilayah, nomor, seri huruf">
+      <input class="gj-plat-kode" data-pk-plat-kode value="D" maxlength="2" autocomplete="off" aria-label="Kode wilayah plat, satu atau dua huruf" />
+      <input class="gj-plat-nomor" data-pk-plat-nomor value="1234" maxlength="4" inputmode="numeric" autocomplete="off" aria-label="Nomor registrasi plat, satu sampai empat angka" />
+      <input class="gj-plat-seri" data-pk-plat-seri value="ABC" maxlength="3" autocomplete="off" aria-label="Seri huruf plat, sampai tiga huruf" />
+    </div>
+    <p class="gj-plat-wilayah" data-pk-wilayah aria-live="polite">—</p>
+    <p class="fin-note" data-pk-wilayah-note>—</p>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih preset provinsi" style="margin-top:0.7rem">
+      {PRESET_PKB.map((p) => (
+        <button type="button" class="gj-platform" data-pk-preset={p.id} aria-pressed={p.id === 'jawa-barat' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{p.nama}</span>
+          <span class="gj-platform-note">Preset terverifikasi · {p.perda.split(' tentang')[0]}</span>
+        </button>
+      ))}
+      <button type="button" class="gj-platform" data-pk-preset="manual" aria-pressed="false">
+        <span class="gj-platform-label">Provinsi lain (manual)</span>
+        <span class="gj-platform-note">Isi tarif progresif dari Perda daerahmu</span>
+      </button>
+    </div>
+    <p class="fin-note" data-pk-preset-note>—</p>
+    <span class="gj-badge gj-badge-kustom" data-pk-kustom hidden>Tarif manual/kustom — bukan preset Perda</span>
+  </section>
+
+  <section class="fin-card" aria-label="NJKB dan rincian pajak tahunan">
+    <h3 class="fin-h">NJKB menggerakkan batang pajak tahunan</h3>
+    <div class="gj-slider-wrap">
+      <span class="fin-field-label">Geser NJKB (lihat di STNK/SKPD, kolom dasar pengenaan)</span>
+      <input type="range" class="gj-range" data-pk-njkb-slider min="2000000" max="500000000" step="500000" value="20000000" aria-label="Geser NJKB kendaraan" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp2 jt</span><span>Rp20 jt</span><span>Rp500 jt</span></div>
+    </div>
+    <div class="fin-grid-2">
+      <InputRupiah label="NJKB (dari STNK/SKPD)" name="njkb" value="20.000.000" hint="Nilai jual kendaraan menurut penetapan pemerintah, bukan harga pasar bekas." />
+      <label class="fin-field">
+        <span class="fin-field-label">Bobot kendaraan</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-pk-bobot value="1,00" aria-label="Bobot kendaraan pengali NJKB" />
+        <span class="gj-field-hint">Koefisien kerusakan jalan per jenis kendaraan, diatur peraturan gubernur — contoh 1,00, sesuaikan dari SKPD-mu.</span>
+      </label>
+    </div>
+    <span class="fin-field-label">Kepemilikan ke- (tarif progresif orang pribadi)</span>
+    <div class="gj-chips" style="grid-template-columns:repeat(5,minmax(0,1fr))" role="group" aria-label="Pilih urutan kepemilikan kendaraan">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button type="button" class="gj-chip" data-pk-milik={n} aria-pressed={n === 1 ? 'true' : 'false'}>{n === 5 ? '5+' : n}</button>
+      ))}
+    </div>
+    <span class="fin-field-label" style="margin-top:0.7rem">Jenis kendaraan (SWDKLLJ PMK 16/2017)</span>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih jenis kendaraan untuk SWDKLLJ">
+      {SWDKLLJ.jenis.map((j) => (
+        <button type="button" class="gj-platform" data-pk-jenis={j.id} aria-pressed={j.id === 'motor' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{j.label}</span>
+          <span class="gj-platform-note">SWDKLLJ Rp{(j.iuran + SWDKLLJ.kartuDana).toLocaleString('id-ID')} incl. kartu dana</span>
+        </button>
+      ))}
+    </div>
+    <BatangRincian name="pkb" label="Batang rincian PKB pokok, opsen, SWDKLLJ, dan denda" />
+    <div class="fin-grid-2">
+      <KartuStat label="Total estimasi bayar setahun" name="total" besar note="—" />
+      <KartuStat label="PKB pokok" name="pkb" note="—" />
+    </div>
+    <div class="gj-grid-kustom">
+      <label class="fin-field">
+        <span class="fin-field-label">Tarif PKB kepemilikan ini (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-pk-tarif value="1,12" aria-label="Tarif PKB dalam persen" />
+        <span class="gj-field-hint">Preset Perda; sunting = tarif kustom. Batas UU: pertama maks 1,2%, progresif maks 6% (Jakarta 2%/10%).</span>
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">Opsen PKB (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-pk-opsen value="66" aria-label="Opsen PKB dalam persen dari PKB" />
+        <span class="gj-field-hint">66% dari PKB terutang untuk kabupaten/kota (UU HKPD); Jakarta tanpa opsen terpisah.</span>
+      </label>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Keterlambatan dan denda">
+    <h3 class="fin-h">Telat bayar? Denda tumbuh per bulan</h3>
+    <div class="fin-grid-2">
+      <label class="fin-field">
+        <span class="fin-field-label">Tanggal jatuh tempo pajak</span>
+        <input class="gj-angka" type="date" data-pk-jatuh-tempo aria-label="Tanggal jatuh tempo pajak kendaraan" />
+        <span class="gj-field-hint">Tanggal pengesahan STNK tahunanmu; kosongkan bila belum telat.</span>
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">Atau bulan terlambat</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-pk-bulan-telat value="0" aria-label="Jumlah bulan terlambat membayar pajak" />
+        <span class="gj-field-hint">Bagian bulan dihitung penuh 1 bulan (PP 35/2023).</span>
+      </label>
+    </div>
+    <div class="gj-denda-grid" data-pk-denda-grid role="img" aria-label="Linimasa bunga sanksi per bulan terlambat sampai 24 bulan"></div>
+    <p class="fin-note" data-pk-denda-note>—</p>
+    <button type="button" class="gj-saklar" data-pk-pemutihan aria-pressed="false">
+      <span class="gj-saklar-track" aria-hidden="true"></span>
+      Ada pemutihan di daerahku
+    </button>
+    <p class="fin-note">Saklar pemutihan mengosongkan bunga + denda <strong>hanya bila daerahmu sedang pemutihan</strong> — periksa pengumuman resmi Bapenda/pemprov setempat; tool ini tidak mengklaim sedang ada pemutihan.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Catatan dan provenans">
+    <p class="fin-note"><strong>{DISCLAIMER_PKB}</strong></p>
+    <p class="fin-note">Pajak daerah lain: <a href="/tools/bphtb-pbb/">BPHTB &amp; PBB properti</a> · anggaran tahunan dari <a href="/tools/gaji-bersih/">gaji bersihmu</a>.</p>
+    <LabelProvenans teks={labelProvenansPkb()} />
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin rincian pajak kendaraan" />
+  <p class="fin-note" data-pk-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    PRESET_PKB, SWDKLLJ, hitungPkb, pkbBasi, swdklljJenis, tarifPreset, uraiPlat,
+  } from '../../lib/kendaraan.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const parsePersen = (s: string) => {
+    const v = Number(s.replace(/\s/g, '').replace(',', '.'));
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
+  };
+  const fmtPersen = (v: number) => String(v).replace('.', ',');
+
+  function initPk(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+    const nilaiRp = (name: string) => {
+      const el = root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+      const v = el ? parseMoneyInput(el.value) : null;
+      return v === null ? 0 : Math.max(0, Math.round(v));
+    };
+    const S = { preset: 'jawa-barat', milik: 1, jenis: 'motor', kustom: false, pemutihan: false };
+    let ringkasan = '';
+    if (pkbBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => { const c = $('[data-pk-contoh]'); if (c) c.hidden = true; };
+
+    // Linimasa denda 24 bulan (dibuat JS -> gaya global .gj-denda-*).
+    const grid = $('[data-pk-denda-grid]');
+    const kolom: HTMLElement[] = [];
+    if (grid) {
+      for (let m = 1; m <= 24; m++) {
+        const wrap = document.createElement('div');
+        wrap.className = 'gj-denda-kolom';
+        const bar = document.createElement('div');
+        bar.className = 'gj-denda-bar';
+        bar.style.height = `${8 + (m / 24) * 52}px`;
+        const label = document.createElement('span');
+        label.className = 'gj-denda-label';
+        label.textContent = m % 6 === 0 || m === 1 ? String(m) : '';
+        wrap.append(bar, label);
+        grid.appendChild(wrap);
+        kolom.push(bar);
+      }
+    }
+
+    function terapkanPreset(id: string, dariPlat = false) {
+      S.preset = id;
+      S.kustom = id === 'manual';
+      const p = PRESET_PKB.find((x) => x.id === id);
+      const tarifEl = $<HTMLInputElement>('[data-pk-tarif]');
+      const opsenEl = $<HTMLInputElement>('[data-pk-opsen]');
+      if (p) {
+        if (tarifEl) tarifEl.value = fmtPersen(tarifPreset(id, S.milik) ?? p.tarifPersen[0]);
+        if (opsenEl) opsenEl.value = fmtPersen(p.opsenPersen);
+      } else if (!dariPlat) {
+        if (tarifEl) tarifEl.value = '1,2';
+        if (opsenEl) opsenEl.value = '66';
+      }
+      root.querySelectorAll('[data-pk-preset]').forEach((x) =>
+        x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.pkPreset === id)));
+    }
+
+    function render() {
+      const kode = $<HTMLInputElement>('[data-pk-plat-kode]')?.value ?? '';
+      const nomor = $<HTMLInputElement>('[data-pk-plat-nomor]')?.value ?? '';
+      const seri = $<HTMLInputElement>('[data-pk-plat-seri]')?.value ?? '';
+      const plat = uraiPlat(`${kode}${nomor}${seri}`);
+      set('[data-pk-wilayah]', plat.wilayah
+        ? `Plat ${plat.kode} — ${plat.wilayah}`
+        : kode.trim() ? `Kode "${kode.trim().toUpperCase()}" tidak ada di dataset plat` : 'Ketik kode wilayah platmu');
+      set('[data-pk-wilayah-note]', plat.wilayah
+        ? `${plat.lingkup}. Kode menunjukkan wilayah registrasi kendaraan, bukan domisili pemilik sekarang.${plat.presetPkb === 'lintas' ? ' Plat B lintas provinsi (Jakarta/Depok/Bekasi/Tangerang) — pilih preset provinsi sesuai STNK-mu, tidak dipasang otomatis.' : ''}`
+        : 'Periksa lagi huruf awal platmu; seri huruf belakang alokasinya per Kapolda dan tidak diuraikan di sini.');
+
+      const preset = PRESET_PKB.find((x) => x.id === S.preset);
+      set('[data-pk-preset-note]', preset
+        ? `${preset.nama}: ${preset.perda}. Tarif progresif ${preset.tarifPersen.map(fmtPersen).join(' / ')}% (ke-1 s.d. ke-5+). ${preset.catatanOpsen}`
+        : 'Mode manual: angka awal tarif 1,2% adalah batas atas UU HKPD untuk kepemilikan pertama dan opsen 66% — BUKAN tarif nasional. Isi tarif progresif dari Perda provinsi daerahmu sebelum memakai hasilnya.');
+      const kustom = $('[data-pk-kustom]');
+      if (kustom) kustom.hidden = !S.kustom;
+
+      const njkb = nilaiRp('njkb');
+      const bobot = parsePersen($<HTMLInputElement>('[data-pk-bobot]')?.value ?? '1');
+      const tarif = parsePersen($<HTMLInputElement>('[data-pk-tarif]')?.value ?? '0');
+      const opsenPersen = parsePersen($<HTMLInputElement>('[data-pk-opsen]')?.value ?? '0');
+      const jenis = SWDKLLJ.jenis.find((j) => j.id === S.jenis) ?? SWDKLLJ.jenis[0];
+
+      let hariTelat = Math.max(0, Math.round(Number(($<HTMLInputElement>('[data-pk-bulan-telat]')?.value ?? '0').replace(/\D/g, '')) || 0)) * 30;
+      const jt = $<HTMLInputElement>('[data-pk-jatuh-tempo]')?.value;
+      if (jt) {
+        const selisih = Math.floor((Date.now() - new Date(`${jt}T00:00:00+07:00`).getTime()) / 86400000);
+        if (Number.isFinite(selisih)) hariTelat = Math.max(0, selisih);
+      }
+      const h = hitungPkb({
+        njkb, bobot, tarifPersen: tarif, opsenPersen,
+        swdkllj: swdklljJenis(S.jenis), iuranSwdkllj: jenis.iuran,
+        hariTelat, pemutihan: S.pemutihan,
+      });
+
+      const bar = $('[data-gj-bar="pkb"]');
+      if (bar) renderBatang(bar, $('[data-gj-legenda="pkb"]'), [
+        { label: `PKB pokok (${fmtPersen(tarif)}% kepemilikan ke-${S.milik === 5 ? '5+' : S.milik})`, nilai: h.pkb, warna: '#15803d' },
+        { label: `Opsen PKB (${fmtPersen(opsenPersen)}% dari PKB)`, nilai: h.opsen, warna: '#65a30d' },
+        { label: 'SWDKLLJ + kartu dana', nilai: h.swdkllj, warna: '#a16207' },
+        { label: 'Bunga sanksi keterlambatan', nilai: h.bunga, warna: '#b45309' },
+        { label: 'Denda SWDKLLJ', nilai: h.dendaSwdkllj, warna: '#94a3b8' },
+      ], h.total);
+      const stat = (name: string, v: number, note: string) => {
+        const el = $(`[data-gj-stat="${name}"]`);
+        if (el) countUpRupiah(el, v);
+        set(`[data-gj-stat-note="${name}"]`, note);
+      };
+      stat('total', h.total, `PKB ${formatIDR(h.pkb)} + opsen ${formatIDR(h.opsen)} + SWDKLLJ ${formatIDR(h.swdkllj)}${h.bunga + h.dendaSwdkllj ? ` + denda ${formatIDR(h.bunga + h.dendaSwdkllj)}` : ''}${S.kustom ? ' · tarif manual/kustom' : ''}`);
+      stat('pkb', h.pkb, `${fmtPersen(tarif)}% × dasar ${formatIDR(h.dasar)} (NJKB ${formatIDR(njkb)} × bobot ${fmtPersen(bobot)})`);
+
+      kolom.forEach((barEl, i) => {
+        barEl.classList.toggle('kena', i < h.bulanBunga && !S.pemutihan);
+        barEl.classList.toggle('aktif', i === h.bulanBunga - 1 && !S.pemutihan);
+      });
+      set('[data-pk-denda-note]', hariTelat <= 0
+        ? 'Belum terlambat: bunga sanksi dan denda SWDKLLJ Rp0. Batang linimasa menunjukkan bunga 1% per bulan sampai 24 bulan bila kamu telat.'
+        : S.pemutihan
+          ? `Terlambat ${hariTelat} hari, tetapi saklar pemutihan menyala: bunga + denda dikosongkan hanya bila daerahmu benar sedang pemutihan — periksa pengumuman resmi.`
+          : `Terlambat ${hariTelat} hari (${h.bulanBunga} bulan bunga): bunga sanksi 1%/bulan × ${h.bulanBunga} × (PKB+opsen) = ${formatIDR(h.bunga)}, denda SWDKLLJ tangga hari = ${formatIDR(h.dendaSwdkllj)}.`);
+      set('[data-gj-sticky-teks]', `Total estimasi ${formatIDR(h.total)} · PKB ${formatIDR(h.pkb)} + opsen ${formatIDR(h.opsen)}`);
+      ringkasan = [
+        `Rincian pajak kendaraan (estimasi free-toolkits)`,
+        `Plat ${plat.kode} ${plat.nomor} ${plat.seri} — ${plat.wilayah ?? 'wilayah tidak dikenal'}`,
+        `Daerah tarif: ${preset ? `${preset.nama} (${preset.perda})` : 'manual — tarif dari Perda daerah sendiri'}${S.kustom && preset ? ' · tarif disunting manual' : ''}`,
+        `NJKB ${formatIDR(njkb)} x bobot ${fmtPersen(bobot)} = dasar ${formatIDR(h.dasar)}`,
+        `PKB ${fmtPersen(tarif)}% (kepemilikan ke-${S.milik === 5 ? '5+' : S.milik}) = ${formatIDR(h.pkb)} · opsen ${fmtPersen(opsenPersen)}% = ${formatIDR(h.opsen)}`,
+        `SWDKLLJ (${jenis.label}) = ${formatIDR(h.swdkllj)}`,
+        ...(hariTelat > 0 ? [`Terlambat ${hariTelat} hari: bunga ${formatIDR(h.bunga)} + denda SWDKLLJ ${formatIDR(h.dendaSwdkllj)}${S.pemutihan ? ' (pemutihan dinyatakan pengguna)' : ''}`] : []),
+        `Total estimasi bayar: ${formatIDR(h.total)}`,
+        `Estimasi, bukan tagihan Samsat. Nilai resmi dari SKPD.`,
+      ].join('\n');
+    }
+
+    const platKode = $<HTMLInputElement>('[data-pk-plat-kode]');
+    platKode?.addEventListener('input', () => {
+      platKode.value = platKode.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+      const plat = uraiPlat(platKode.value + '1');
+      if (plat.presetPkb === 'jawa-barat') terapkanPreset('jawa-barat', true);
+      else if (plat.wilayah && plat.presetPkb !== 'lintas') terapkanPreset('manual', true);
+      tandai(); render();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-pk-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => { tandai(); terapkanPreset(btn.dataset.pkPreset ?? 'manual'); render(); });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-pk-milik]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.milik = Number(btn.dataset.pkMilik);
+        root.querySelectorAll('[data-pk-milik]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        if (!S.kustom) terapkanPreset(S.preset, true);
+        tandai(); render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-pk-jenis]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.jenis = btn.dataset.pkJenis ?? 'motor';
+        root.querySelectorAll('[data-pk-jenis]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        tandai(); render();
+      });
+    });
+    $<HTMLInputElement>('[data-pk-njkb-slider]')?.addEventListener('input', (ev) => {
+      const el = root.querySelector<HTMLInputElement>('[data-gj-input="njkb"]');
+      if (el) el.value = formatIDRPlain(Number((ev.target as HTMLInputElement).value));
+      tandai(); render();
+    });
+    $('[data-pk-pemutihan]')?.addEventListener('click', (ev) => {
+      S.pemutihan = !S.pemutihan;
+      (ev.currentTarget as HTMLElement).setAttribute('aria-pressed', String(S.pemutihan));
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.gjInput === 'njkb') {
+        const v = parseMoneyInput(t.value);
+        if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+          const terformat = formatIDRPlain(Math.round(v));
+          if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+        }
+        const s = $<HTMLInputElement>('[data-pk-njkb-slider]');
+        if (s && v !== null) s.value = String(Math.min(500000000, Math.max(2000000, Math.round(v))));
+      }
+      if (t.hasAttribute('data-pk-tarif') || t.hasAttribute('data-pk-opsen')) S.kustom = true;
+      if (t.hasAttribute('data-pk-plat-nomor')) t.value = t.value.replace(/\D/g, '').slice(0, 4);
+      if (t.hasAttribute('data-pk-plat-seri')) t.value = t.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+      tandai(); render();
+    });
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      const note = $('[data-pk-primer-note]');
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        if (note) note.textContent = 'Rincian pajak kendaraan disalin — tempel ke WhatsApp/catatanmu. Estimasi, bukan tagihan Samsat.';
+      } catch {
+        if (note) note.textContent = ringkasan;
+      }
+    });
+    render();
+  }
+  function bootPk() { document.querySelectorAll<HTMLElement>('[data-file-tool="pajak-kendaraan"]').forEach(initPk); }
+  bootPk();
+  document.addEventListener('astro:page-load', bootPk);
+</script>

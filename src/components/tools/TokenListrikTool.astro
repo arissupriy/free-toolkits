@@ -1,0 +1,389 @@
+---
+// token-listrik (GAJ-8, spec §4.12): chip nominal token + slider
+// bebas -> kWh count-up + batang potongan PPJ/materai-admin,
+// kartu golongan tarif daya mengubah batang, mode target
+// kWh/hari -> rupiah minggu/bulan, daftar alat preset watt +
+// kustom slider jam/hari batang biaya terurut total hidup.
+// Tarif Permen ESDM 7/2024 Triwulan IV 2026 (validUntil akhir
+// triwulan + banner basi), PPJ preset DKI 2,4% saja, daerah lain
+// manual berlabel, tarif manual selalu tersedia.
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import BatangRincian from '../gaji/BatangRincian.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_PLN, GOLONGAN_PLN, PPJ, labelProvenansPln } from '../../lib/listrik.ts';
+
+const nominalChip = [20000, 50000, 100000, 200000, 500000];
+const alatPreset = [
+  { nama: 'AC 1 PK', watt: 840 }, { nama: 'Kulkas', watt: 100 },
+  { nama: 'Mesin cuci', watt: 350 }, { nama: 'Lampu LED', watt: 10 },
+  { nama: 'TV', watt: 80 }, { nama: 'Pompa air', watt: 250 },
+];
+const fmtTarif = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+---
+<div data-file-tool="token-listrik">
+  <section class="fin-card" aria-label="Nominal token dan golongan tarif">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Token berapa rupiah?</h3>
+      <span class="gj-badge gj-badge-contoh" data-tl-contoh>Contoh hidup — ketuk &amp; geser bebas</span>
+    </div>
+    <div class="gj-chips" style="grid-template-columns:repeat(5,minmax(0,1fr))" role="group" aria-label="Pilih nominal token">
+      {nominalChip.map((n) => (
+        <button type="button" class="gj-chip" data-tl-nominal={n} aria-pressed={n === 100000 ? 'true' : 'false'}>{n / 1000} rb</button>
+      ))}
+    </div>
+    <div class="gj-slider-wrap">
+      <span class="fin-field-label">Atau geser nominal bebas</span>
+      <input type="range" class="gj-range" data-tl-nominal-slider min="20000" max="1000000" step="5000" value="100000" aria-label="Geser nominal token listrik" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp20 rb</span><span>Rp100 rb</span><span>Rp1 jt</span></div>
+    </div>
+    <div class="fin-grid-2">
+      <InputRupiah label="Nominal token" name="nominal" value="100.000" hint="Nominal yang kamu bayar untuk tokennya." />
+      <label class="fin-field">
+        <span class="fin-field-label">Tarif per kWh manual (Rp)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-tl-tarif value="1.444,70" aria-label="Tarif listrik per kWh dalam rupiah" />
+        <span class="gj-field-hint">Terisi dari kartu golongan; sunting = tarif kustom berlabel.</span>
+      </label>
+    </div>
+    <span class="fin-field-label">Golongan tarif dayamu</span>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih golongan tarif listrik">
+      {GOLONGAN_PLN.map((g) => (
+        <button type="button" class="gj-platform" data-tl-golongan={g.id} aria-pressed={g.id === 'r1-1300' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{g.label}</span>
+          <span class="gj-platform-note">Rp{fmtTarif(g.tarifPerKwh)}/kWh</span>
+        </button>
+      ))}
+    </div>
+    <div class="gj-grid-kustom" style="margin-top:0.7rem">
+      <label class="fin-field">
+        <span class="fin-field-label">PPJ daerahmu (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-tl-ppj value="2,4" aria-label="PPJ dalam persen" />
+        <span class="gj-field-hint">Preset DKI Jakarta 2,4% (Perda 1/2024); daerah lain isi dari Perda daerahmu (maks UU 10%).</span>
+      </label>
+      <InputRupiah label="Biaya admin kanal" name="admin" value="0" hint="Berbeda per kanal pembelian; isi dari strukmu." />
+      <InputRupiah label="Materai (bila ada)" name="materai" value="0" hint="Hanya bila kanal/ketentuan mengenakannya." />
+    </div>
+    <span class="gj-badge gj-badge-kustom" data-tl-kustom hidden>Tarif/PPJ kustom — bukan preset dataset</span>
+  </section>
+
+  <section class="fin-card" aria-label="Hasil kWh token">
+    <h3 class="fin-h">kWh yang kamu terima</h3>
+    <p class="gj-kwh-besar"><span data-tl-kwh>—</span> <span style="font-size:0.45em">kWh</span></p>
+    <p class="fin-note" data-tl-kwh-note>—</p>
+    <BatangRincian name="token" label="Batang potongan token: nilai energi, PPJ, admin, materai" />
+    <div class="fin-grid-2">
+      <KartuStat label="Nilai energi bersih" name="energi" besar note="—" />
+      <KartuStat label="Total potongan" name="potongan" note="—" />
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Target pemakaian dan biaya alat">
+    <div class="gj-tabs gj-tabs-2" role="group" aria-label="Mode target atau alat">
+      <button type="button" class="gj-tab" data-tl-tab="target" aria-pressed="true">Target kWh/hari</button>
+      <button type="button" class="gj-tab" data-tl-tab="alat" aria-pressed="false">Biaya per alat</button>
+    </div>
+    <div data-tl-panel="target">
+      <div class="gj-slider-wrap">
+        <span class="fin-field-label">Target pemakaian per hari</span>
+        <input type="range" class="gj-range" data-tl-target-slider min="1" max="30" step="0.5" value="5" aria-label="Geser target pemakaian kWh per hari" />
+        <div class="gj-range-skala" aria-hidden="true"><span>1 kWh</span><span>5 kWh</span><span>30 kWh</span></div>
+      </div>
+      <label class="fin-field">
+        <span class="fin-field-label">Target kWh per hari</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-tl-target value="5" aria-label="Target pemakaian dalam kWh per hari" />
+      </label>
+      <div class="fin-grid-2">
+        <KartuStat label="Rupiah token per minggu" name="targetMinggu" besar note="—" />
+        <KartuStat label="Rupiah token per bulan (30 hari)" name="targetBulan" note="—" />
+      </div>
+      <p class="fin-note" data-tl-target-note>—</p>
+    </div>
+    <div data-tl-panel="alat" hidden>
+      <span class="fin-field-label">Tambah alat preset (watt contoh, dapat disunting)</span>
+      <div class="gj-peserta" role="group" aria-label="Tambah alat elektronik preset">
+        {alatPreset.map((a) => (
+          <button type="button" class="gj-peserta-chip" data-tl-alat-preset={a.nama} data-watt={a.watt} aria-pressed="false">+ {a.nama} {a.watt}W</button>
+        ))}
+        <button type="button" class="gj-peserta-chip" data-tl-alat-preset="Alat kustom" data-watt="100" aria-pressed="false">+ Alat kustom</button>
+      </div>
+      <div data-tl-alat-list style="display:flex;flex-direction:column;gap:0.8rem;margin-top:0.8rem"></div>
+      <div class="fin-grid-2" style="margin-top:0.8rem">
+        <KartuStat label="Estimasi biaya semua alat per bulan" name="alatBulan" besar note="—" />
+        <KartuStat label="Estimasi per hari" name="alatHari" note="—" />
+      </div>
+      <p class="fin-note" data-tl-alat-note>—</p>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Catatan dan provenans">
+    <p class="fin-note"><strong>{DISCLAIMER_PLN}</strong></p>
+    <p class="fin-note">Kos patungan listrik? Bagi tagihannya di <a href="/tools/patungan/">patungan</a> · anggaran dari <a href="/tools/gaji-bersih/">gaji bersih</a> · biaya operasional UMKM di <a href="/tools/harga-jual-umkm/">harga jual UMKM</a>.</p>
+    <LabelProvenans teks={labelProvenansPln()} />
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin rincian token" />
+  <p class="fin-note" data-tl-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    GOLONGAN_PLN, hitungAlat, hitungToken, plnBasi, rupiahUntukKwh, type AlatListrik,
+  } from '../../lib/listrik.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, kurangiGerak, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const parseAngka = (s: string) => {
+    const v = Number(s.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(v) ? v : 0;
+  };
+  const fmtKwh = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtTarif = (v: number) => v.toLocaleString('id-ID', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+
+  function initTl(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+    const nilaiRp = (name: string) => {
+      const el = root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+      const v = el ? parseMoneyInput(el.value) : null;
+      return v === null ? 0 : Math.max(0, Math.round(v));
+    };
+    const S = { golongan: 'r1-1300', kustom: false, tab: 'target' };
+    const alat: AlatListrik[] = [
+      { nama: 'AC 1 PK', watt: 840, jamPerHari: 8 },
+      { nama: 'Kulkas', watt: 100, jamPerHari: 24 },
+      { nama: 'Lampu LED', watt: 10, jamPerHari: 12 },
+    ];
+    let ringkasan = '';
+    let kwhAnim = 0;
+    if (plnBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => { const c = $('[data-tl-contoh]'); if (c) c.hidden = true; };
+
+    function renderAlatEditor() {
+      const list = $('[data-tl-alat-list]');
+      if (!list) return;
+      list.replaceChildren();
+      alat.forEach((a, i) => {
+        const card = document.createElement('div');
+        card.className = 'gj-item-card';
+        const head = document.createElement('div');
+        head.className = 'gj-orang-row';
+        const nama = document.createElement('input');
+        nama.className = 'gj-angka'; nama.value = a.nama;
+        nama.setAttribute('aria-label', `Nama alat ${i + 1}`);
+        nama.addEventListener('input', () => { a.nama = nama.value; tandai(); render(); });
+        const hapus = document.createElement('button');
+        hapus.type = 'button'; hapus.className = 'gj-hapus'; hapus.textContent = '×';
+        hapus.setAttribute('aria-label', `Hapus alat ${a.nama}`);
+        hapus.addEventListener('click', () => { alat.splice(i, 1); tandai(); renderAlatEditor(); render(); });
+        head.append(nama, hapus);
+        const grid = document.createElement('div');
+        grid.className = 'fin-grid-2';
+        const wattWrap = document.createElement('label');
+        wattWrap.className = 'fin-field';
+        wattWrap.innerHTML = '<span class="fin-field-label">Watt</span>';
+        const watt = document.createElement('input');
+        watt.className = 'gj-angka'; watt.inputMode = 'numeric'; watt.value = String(a.watt);
+        watt.setAttribute('aria-label', `Watt ${a.nama}`);
+        watt.addEventListener('input', () => { a.watt = Math.max(0, parseAngka(watt.value)); tandai(); render(); });
+        wattWrap.appendChild(watt);
+        const jamWrap = document.createElement('label');
+        jamWrap.className = 'fin-field';
+        jamWrap.innerHTML = `<span class="fin-field-label">Jam per hari: <span data-jam-label>${a.jamPerHari}</span></span>`;
+        const jam = document.createElement('input');
+        jam.type = 'range'; jam.className = 'gj-range'; jam.min = '0'; jam.max = '24'; jam.step = '0.5';
+        jam.value = String(a.jamPerHari);
+        jam.setAttribute('aria-label', `Geser jam pemakaian ${a.nama} per hari`);
+        jam.addEventListener('input', () => {
+          a.jamPerHari = Number(jam.value);
+          const l = jamWrap.querySelector('[data-jam-label]'); if (l) l.textContent = jam.value.replace('.', ',');
+          tandai(); render();
+        });
+        jamWrap.appendChild(jam);
+        grid.append(wattWrap, jamWrap);
+        const hasil = document.createElement('div');
+        hasil.dataset.alatHasil = String(i);
+        card.append(head, grid, hasil);
+        list.appendChild(card);
+      });
+    }
+
+    function render() {
+      const nominal = nilaiRp('nominal');
+      const tarif = Math.max(0, parseAngka($<HTMLInputElement>('[data-tl-tarif]')?.value ?? '0'));
+      const ppj = Math.min(100, Math.max(0, parseAngka($<HTMLInputElement>('[data-tl-ppj]')?.value ?? '0')));
+      const admin = nilaiRp('admin');
+      const materai = nilaiRp('materai');
+      const h = hitungToken({ nominal, tarifPerKwh: tarif, ppjPersen: ppj, admin, materai });
+      const golongan = GOLONGAN_PLN.find((g) => g.id === S.golongan);
+
+      const kwhEl = $('[data-tl-kwh]');
+      if (kwhEl) {
+        cancelAnimationFrame(kwhAnim);
+        const dari = Number(kwhEl.dataset.nilai ?? '0');
+        kwhEl.dataset.nilai = String(h.kwh);
+        if (kurangiGerak() || dari === h.kwh) kwhEl.textContent = fmtKwh(h.kwh);
+        else {
+          const mulai = performance.now();
+          const langkah = (t: number) => {
+            const p = Math.min(1, (t - mulai) / 420);
+            kwhEl.textContent = fmtKwh(dari + (h.kwh - dari) * (1 - (1 - p) ** 3));
+            if (p < 1) kwhAnim = requestAnimationFrame(langkah);
+            else kwhEl.textContent = fmtKwh(h.kwh);
+          };
+          kwhAnim = requestAnimationFrame(langkah);
+        }
+      }
+      set('[data-tl-kwh-note]', tarif > 0
+        ? `Token ${formatIDR(nominal)} pada ${golongan?.label ?? 'tarif manual'} (Rp${fmtTarif(tarif)}/kWh): energi bersih ${formatIDR(h.nilaiEnergi)} ÷ tarif = ${fmtKwh(h.kwh)} kWh. Tanpa potongan, nominal yang sama setara ${fmtKwh(nominal / tarif)} kWh — selisihnya PPJ/admin/materai di batang bawah.`
+        : 'Tarif per kWh masih Rp0 — pilih kartu golongan atau isi tarif manual.');
+      const bar = $('[data-gj-bar="token"]');
+      if (bar) renderBatang(bar, $('[data-gj-legenda="token"]'), [
+        { label: 'Nilai energi (jadi kWh)', nilai: h.nilaiEnergi, warna: '#15803d' },
+        { label: `PPJ ${String(ppj).replace('.', ',')}%`, nilai: h.ppj, warna: '#a16207' },
+        { label: 'Biaya admin kanal', nilai: h.admin, warna: '#65a30d' },
+        { label: 'Materai', nilai: h.materai, warna: '#94a3b8' },
+      ], h.nominal);
+      const stat = (name: string, v: number, note: string) => {
+        const el = $(`[data-gj-stat="${name}"]`);
+        if (el) countUpRupiah(el, v);
+        set(`[data-gj-stat-note="${name}"]`, note);
+      };
+      stat('energi', h.nilaiEnergi, `${formatIDR(h.nominal)} − potongan ${formatIDR(h.nominal - h.nilaiEnergi)}`);
+      stat('potongan', h.nominal - h.nilaiEnergi, `PPJ ${formatIDR(h.ppj)} + admin ${formatIDR(h.admin)} + materai ${formatIDR(h.materai)}`);
+      const kustom = $('[data-tl-kustom]');
+      if (kustom) kustom.hidden = !S.kustom;
+
+      const target = Math.max(0, parseAngka($<HTMLInputElement>('[data-tl-target]')?.value ?? '0'));
+      const perMinggu = rupiahUntukKwh({ kwh: target * 7, tarifPerKwh: tarif, ppjPersen: ppj, admin, materai });
+      const perBulan = rupiahUntukKwh({ kwh: target * 30, tarifPerKwh: tarif, ppjPersen: ppj, admin, materai });
+      stat('targetMinggu', perMinggu, `${fmtKwh(target * 7)} kWh seminggu incl. PPJ/admin/materai sekali beli`);
+      stat('targetBulan', perBulan, `${fmtKwh(target * 30)} kWh sebulan incl. PPJ/admin/materai sekali beli`);
+      set('[data-tl-target-note]', `Target ${fmtKwh(target)} kWh/hari pada tarif Rp${fmtTarif(tarif)}/kWh + PPJ ${String(ppj).replace('.', ',')}%. Beli token mingguan/bulanan sekali jalan menghemat biaya admin kanal per transaksi.`);
+
+      const hasilAlat = hitungAlat(alat, tarif, ppj);
+      const maks = Math.max(1, ...hasilAlat.baris.map((b) => b.rupiahPerBulan));
+      hasilAlat.baris.forEach((b) => {
+        const idx = alat.findIndex((a) => a.nama === b.nama && a.watt === b.watt);
+        const slot = root.querySelector<HTMLElement>(`[data-alat-hasil="${idx}"]`);
+        if (!slot) return;
+        slot.replaceChildren();
+        const row = document.createElement('div');
+        row.className = 'gj-alat-row';
+        const label = document.createElement('span');
+        label.className = 'gj-bagian-nama';
+        label.textContent = `${b.nama} — ${fmtKwh(b.kwhPerHari)} kWh/hari`;
+        const nilai = document.createElement('span');
+        nilai.className = 'gj-bagian-nilai';
+        nilai.textContent = `${formatIDR(b.rupiahPerBulan)}/bln`;
+        const wrap = document.createElement('div');
+        wrap.className = 'gj-alat-bar-wrap';
+        const batang = document.createElement('div');
+        batang.className = 'gj-alat-bar';
+        batang.style.width = `${(b.rupiahPerBulan / maks) * 100}%`;
+        wrap.appendChild(batang);
+        row.append(label, nilai, wrap);
+        slot.appendChild(row);
+      });
+      stat('alatBulan', hasilAlat.rupiahPerBulan, `${fmtKwh(hasilAlat.kwhPerHari)} kWh/hari semua alat, tarif + PPJ`);
+      stat('alatHari', hasilAlat.rupiahPerHari, hasilAlat.baris[0] ? `Termahal: ${hasilAlat.baris[0].nama} ${formatIDR(hasilAlat.baris[0].rupiahPerBulan)}/bulan` : 'Tambah alat untuk melihat biayanya.');
+      set('[data-tl-alat-note]', 'Watt preset adalah contoh umum, bukan label alatmu — sesuaikan dengan nameplate. Kulkas dihitung jam kompresor menyala; estimasi tagihan pascabayar memakai tarif per kWh yang sama (blok subsidi/rekening minimum tidak dimodelkan rinci).');
+
+      set('[data-gj-sticky-teks]', `Token ${formatIDR(nominal)} = ${fmtKwh(h.kwh)} kWh · alat ${formatIDR(hasilAlat.rupiahPerBulan)}/bln`);
+      ringkasan = [
+        `Rincian token listrik (estimasi free-toolkits)`,
+        `Golongan: ${golongan?.label ?? 'manual'} · tarif Rp${fmtTarif(tarif)}/kWh${S.kustom ? ' (kustom)' : ''}`,
+        `Token ${formatIDR(nominal)} - PPJ ${String(ppj).replace('.', ',')}% ${formatIDR(h.ppj)} - admin ${formatIDR(h.admin)} - materai ${formatIDR(h.materai)} = energi ${formatIDR(h.nilaiEnergi)}`,
+        `kWh diterima: ${fmtKwh(h.kwh)} kWh`,
+        `Target ${fmtKwh(target)} kWh/hari: sekitar ${formatIDR(perMinggu)}/minggu, ${formatIDR(perBulan)}/bulan`,
+        `Biaya alat terdaftar: ${formatIDR(hasilAlat.rupiahPerBulan)}/bulan (${fmtKwh(hasilAlat.kwhPerHari)} kWh/hari)`,
+        `Estimasi; kWh aktual mengikuti tarif + PPJ saat pembelian.`,
+      ].join('\n');
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-tl-nominal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const n = Number(btn.dataset.tlNominal);
+        const el = root.querySelector<HTMLInputElement>('[data-gj-input="nominal"]');
+        if (el) el.value = formatIDRPlain(n);
+        const s = $<HTMLInputElement>('[data-tl-nominal-slider]');
+        if (s) s.value = String(n);
+        root.querySelectorAll('[data-tl-nominal]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        tandai(); render();
+      });
+    });
+    $<HTMLInputElement>('[data-tl-nominal-slider]')?.addEventListener('input', (ev) => {
+      const el = root.querySelector<HTMLInputElement>('[data-gj-input="nominal"]');
+      if (el) el.value = formatIDRPlain(Number((ev.target as HTMLInputElement).value));
+      tandai(); render();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-tl-golongan]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.golongan = btn.dataset.tlGolongan ?? 'r1-1300';
+        const g = GOLONGAN_PLN.find((x) => x.id === S.golongan);
+        const tarifEl = $<HTMLInputElement>('[data-tl-tarif]');
+        if (g && tarifEl) tarifEl.value = fmtTarif(g.tarifPerKwh);
+        S.kustom = false;
+        root.querySelectorAll('[data-tl-golongan]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        tandai(); render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-tl-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.tab = btn.dataset.tlTab ?? 'target';
+        root.querySelectorAll('[data-tl-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        root.querySelectorAll<HTMLElement>('[data-tl-panel]').forEach((panel) => {
+          panel.hidden = panel.dataset.tlPanel !== S.tab;
+        });
+        tandai(); render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-tl-alat-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        alat.push({ nama: btn.dataset.tlAlatPreset ?? 'Alat', watt: Number(btn.dataset.watt ?? 100), jamPerHari: 4 });
+        tandai(); renderAlatEditor(); render();
+      });
+    });
+    $<HTMLInputElement>('[data-tl-target-slider]')?.addEventListener('input', (ev) => {
+      const el = $<HTMLInputElement>('[data-tl-target]');
+      if (el) el.value = (ev.target as HTMLInputElement).value.replace('.', ',');
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.gjInput) {
+        const v = parseMoneyInput(t.value);
+        if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+          const terformat = formatIDRPlain(Math.round(v));
+          if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+        }
+        if (t.dataset.gjInput === 'nominal') {
+          const s = $<HTMLInputElement>('[data-tl-nominal-slider]');
+          if (s && v !== null) s.value = String(Math.min(1000000, Math.max(20000, Math.round(v))));
+        }
+      }
+      if (t.hasAttribute('data-tl-tarif') || t.hasAttribute('data-tl-ppj')) S.kustom = true;
+      if (t.hasAttribute('data-tl-target')) {
+        const s = $<HTMLInputElement>('[data-tl-target-slider]');
+        if (s) s.value = String(Math.min(30, Math.max(1, parseAngka(t.value))));
+      }
+      tandai(); render();
+    });
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      const note = $('[data-tl-primer-note]');
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        if (note) note.textContent = 'Rincian token disalin — tempel ke WhatsApp/catatanmu.';
+      } catch {
+        if (note) note.textContent = ringkasan;
+      }
+    });
+    renderAlatEditor();
+    render();
+  }
+  function bootTl() { document.querySelectorAll<HTMLElement>('[data-file-tool="token-listrik"]').forEach(initTl); }
+  bootTl();
+  document.addEventListener('astro:page-load', bootTl);
+</script>

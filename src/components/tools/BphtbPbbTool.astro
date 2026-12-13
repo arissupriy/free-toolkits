@@ -1,0 +1,362 @@
+---
+// bphtb-pbb (GAJ-7, spec §4.9): slider harga menggerakkan batang
+// total biaya peralihan (harga rumah vs dana yang benar-benar
+// disiapkan = dua angka), chip preset Perda terverifikasi (DKI
+// 1/2024 + Kota Bogor 11/2023 jo. 4/2025) + manual berlabel
+// "isi dari Perda daerahmu" (delta D-5), tab BPHTB | PBB | Total,
+// visualisasi ambang NPOP vs NPOPTKP, saklar jenis perolehan
+// (hak pertama / bukan pertama / waris-hibah wasiat / hibah),
+// biaya notaris kisaran estimasi persen dapat diedit (bukan tarif
+// resmi), mode PBB luas x NJOP/m2 + batang NJOP->NJOPTKP->dasar.
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import BatangRincian from '../gaji/BatangRincian.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import { DISCLAIMER_BPHTB, PRESET_DAERAH, labelProvenansBphtb } from '../../lib/properti.ts';
+
+const jenis = [
+  { id: 'hak-pertama', label: 'Jual beli · hak pertama', note: 'NPOPTKP umum daerah berlaku' },
+  { id: 'bukan-pertama', label: 'Jual beli · bukan pertama', note: 'Tanpa NPOPTKP (kecuali Perda mengatur lain)' },
+  { id: 'waris-hibah-wasiat', label: 'Waris / hibah wasiat', note: 'NPOPTKP khusus keluarga sedarah 1 derajat' },
+  { id: 'hibah', label: 'Hibah biasa', note: 'Nilai pasar; NPOPTKP khusus tidak berlaku' },
+];
+---
+<div data-file-tool="bphtb-pbb">
+  <section class="fin-card" aria-label="Daerah dan jenis perolehan">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Di daerah mana propertinya?</h3>
+      <span class="gj-badge gj-badge-contoh" data-bp-contoh>Contoh hidup — geser &amp; sunting bebas</span>
+    </div>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih preset daerah">
+      {PRESET_DAERAH.map((p) => (
+        <button type="button" class="gj-platform" data-bp-preset={p.id} aria-pressed={p.id === 'dki-jakarta' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{p.nama}</span>
+          <span class="gj-platform-note">Preset terverifikasi · {p.perda.split(' tentang')[0]}</span>
+        </button>
+      ))}
+      <button type="button" class="gj-platform" data-bp-preset="manual" aria-pressed="false">
+        <span class="gj-platform-label">Daerah lain (manual)</span>
+        <span class="gj-platform-note">Isi NPOPTKP/NJOPTKP/tarif dari Perda daerahmu</span>
+      </button>
+    </div>
+    <p class="fin-note" data-bp-preset-note>—</p>
+    <span class="gj-badge gj-badge-kustom" data-bp-kustom hidden>Parameter manual/kustom — bukan preset Perda</span>
+    <div class="gj-platform-grid" role="group" aria-label="Pilih jenis perolehan hak" style="margin-top:0.7rem">
+      {jenis.map((j) => (
+        <button type="button" class="gj-platform" data-bp-jenis={j.id} aria-pressed={j.id === 'hak-pertama' ? 'true' : 'false'}>
+          <span class="gj-platform-label">{j.label}</span>
+          <span class="gj-platform-note">{j.note}</span>
+        </button>
+      ))}
+    </div>
+    <div class="gj-tabs" role="group" aria-label="Mode hitungan" style="margin-top:0.7rem">
+      <button type="button" class="gj-tab" data-bp-tab="bphtb" aria-pressed="true">BPHTB</button>
+      <button type="button" class="gj-tab" data-bp-tab="pbb" aria-pressed="false">PBB tahunan</button>
+      <button type="button" class="gj-tab" data-bp-tab="total" aria-pressed="false">Total peralihan</button>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Harga dan BPHTB" data-bp-panel="bphtb">
+    <h3 class="fin-h">Harga transaksi vs dana yang disiapkan</h3>
+    <div class="gj-slider-wrap">
+      <span class="fin-field-label">Geser harga transaksi / nilai perolehan (NPOP)</span>
+      <input type="range" class="gj-range" data-bp-harga-slider min="50000000" max="5000000000" step="10000000" value="1000000000" aria-label="Geser harga transaksi properti" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp50 jt</span><span>Rp1 M</span><span>Rp5 M</span></div>
+    </div>
+    <div class="fin-grid-2">
+      <InputRupiah label="Harga transaksi / NPOP" name="harga" value="1.000.000.000" hint="Jual beli = harga transaksi; waris/hibah = nilai pasar." />
+      <InputRupiah label="NJOP PBB tahun perolehan (dari SPPT)" name="njop" value="850.000.000" hint="Bila NPOP lebih rendah dari NJOP, dasar BPHTB memakai NJOP (UU HKPD Pasal 46)." />
+    </div>
+    <div class="gj-ambang-wrap">
+      <div class="gj-ambang-bar" role="img" data-bp-ambang-bar aria-label="Batang dasar pengenaan terhadap ambang NPOPTKP">
+        <div class="gj-ambang-bebas" data-bp-ambang-bebas></div>
+        <div class="gj-ambang-kena" data-bp-ambang-kena></div>
+      </div>
+      <div class="gj-ambang-garis" data-bp-ambang-garis><span>NPOPTKP</span></div>
+    </div>
+    <p class="fin-note" data-bp-ambang-note>—</p>
+    <div class="fin-grid-2">
+      <KartuStat label="BPHTB terutang (estimasi)" name="bphtb" besar note="—" />
+      <KartuStat label="Dasar pengenaan" name="dasar" note="—" />
+    </div>
+    <div class="gj-grid-kustom">
+      <InputRupiah label="NPOPTKP umum" name="npoptkp" value="250.000.000" hint="Preset Perda; sunting = parameter kustom berlabel." />
+      <InputRupiah label="NPOPTKP waris/hibah wasiat" name="npoptkpWaris" value="1.000.000.000" hint="Khusus keluarga sedarah 1 derajat + suami/istri." />
+      <label class="fin-field">
+        <span class="fin-field-label">Tarif BPHTB (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-bp-tarif value="5" aria-label="Tarif BPHTB dalam persen" />
+        <span class="gj-field-hint">Plafon UU HKPD 5%; angka pastinya Perda.</span>
+      </label>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="PBB tahunan" data-bp-panel="pbb" hidden>
+    <h3 class="fin-h">PBB-P2 setahun dari NJOP</h3>
+    <div class="fin-grid-2">
+      <label class="fin-field">
+        <span class="fin-field-label">Luas bumi/tanah (m²)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-bp-luas-bumi value="120" aria-label="Luas bumi dalam meter persegi" />
+      </label>
+      <InputRupiah label="NJOP bumi per m² (dari SPPT)" name="njopBumiM2" value="5.000.000" />
+      <label class="fin-field">
+        <span class="fin-field-label">Luas bangunan (m²)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-bp-luas-bangunan value="90" aria-label="Luas bangunan dalam meter persegi" />
+      </label>
+      <InputRupiah label="NJOP bangunan per m² (dari SPPT)" name="njopBangunanM2" value="3.000.000" />
+    </div>
+    <BatangRincian name="pbb" label="Batang NJOP total, NJOPTKP, dan dasar pengenaan PBB" />
+    <div class="fin-grid-2">
+      <KartuStat label="PBB-P2 setahun (estimasi)" name="pbb" besar note="—" />
+      <KartuStat label="NJOP total (bumi + bangunan)" name="njopTotal" note="—" />
+    </div>
+    <div class="gj-grid-kustom">
+      <InputRupiah label="NJOPTKP" name="njoptkp" value="60.000.000" hint="Hanya satu objek per wajib pajak per daerah/tahun." />
+      <label class="fin-field">
+        <span class="fin-field-label">Tarif PBB-P2 (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-bp-tarif-pbb value="0,5" aria-label="Tarif PBB dalam persen" />
+        <span class="gj-field-hint">Plafon UU HKPD 0,5%; angka pastinya Perda.</span>
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">Persentase NJOP untuk perhitungan (%)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-bp-persen-njop value="100" aria-label="Persentase NJOP untuk perhitungan PBB" />
+        <span class="gj-field-hint">20–100% diatur kepala daerah — isi dari SPPT-mu; 100% adalah batas atas, bukan janji daerahmu.</span>
+      </label>
+    </div>
+    <p class="fin-note" data-bp-pbb-note>—</p>
+  </section>
+
+  <section class="fin-card" aria-label="Total biaya peralihan" data-bp-panel="total" hidden>
+    <h3 class="fin-h">Total dana yang benar-benar disiapkan</h3>
+    <BatangRincian name="total" label="Batang total biaya peralihan: harga, BPHTB, notaris, lain-lain" />
+    <div class="fin-grid-2">
+      <KartuStat label="Total dana disiapkan" name="totalDana" besar note="—" />
+      <KartuStat label="Biaya di luar harga" name="biayaLuar" note="—" />
+    </div>
+    <div class="gj-grid-kustom">
+      <label class="fin-field">
+        <span class="fin-field-label">Biaya notaris/PPAT (% dari harga, estimasi)</span>
+        <input class="gj-angka" type="text" inputmode="decimal" data-bp-notaris-persen value="1" aria-label="Biaya notaris estimasi dalam persen dari harga" />
+        <span class="gj-field-hint">Kisaran estimasi yang dapat diedit — bukan tarif resmi; tanya PPAT-mu.</span>
+      </label>
+      <InputRupiah label="Biaya lain (balik nama, cek sertifikat, dll.)" name="lain" value="5.000.000" hint="Isianmu sendiri; kosongkan bila belum tahu." />
+    </div>
+    <p class="fin-note">BPHTB dibayar pihak yang memperoleh hak (pembeli/penerima), bukan penjual. PBB tahun berjalan di tab PBB tidak ikut total peralihan ini. Lanjut cicilannya di <a href="/tools/simulasi-kpr/" data-bp-ke-kpr>simulasi KPR</a> (harga properti ikut terbawa), cek kesiapan dana dari <a href="/tools/gaji-bersih/">gaji bersihmu</a>, atau jadwal pinjaman generik di <a href="/tools/loan-amortization-calculator/">kalkulator amortisasi pinjaman</a>.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Catatan dan provenans">
+    <p class="fin-note"><strong>{DISCLAIMER_BPHTB}</strong></p>
+    <LabelProvenans teks={labelProvenansBphtb()} />
+  </section>
+
+  <RingkasanSticky buttonLabel="Salin rincian biaya" />
+  <p class="fin-note" data-bp-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    PRESET_DAERAH, bphtbBasi, hitungBphtb, hitungPbb, type JenisPerolehan,
+  } from '../../lib/properti.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { countUpRupiah, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const MANUAL = { npoptkp: 80000000, npoptkpWaris: 300000000, tarif: 5, njoptkp: 10000000, tarifPbb: 0.2 };
+  const parsePersen = (s: string) => {
+    const v = Number(s.replace(/\s/g, '').replace(',', '.'));
+    return Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0;
+  };
+  const fmtPersen = (v: number) => String(v).replace('.', ',');
+
+  function initBp(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+    const inputRp = (name: string) => root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+    const nilaiRp = (name: string) => {
+      const el = inputRp(name);
+      const v = el ? parseMoneyInput(el.value) : null;
+      return v === null ? 0 : Math.max(0, Math.round(v));
+    };
+    const setRp = (name: string, v: number) => { const el = inputRp(name); if (el) el.value = formatIDRPlain(v); };
+
+    const S = {
+      preset: 'dki-jakarta', jenis: 'hak-pertama' as JenisPerolehan, tab: 'bphtb',
+      harga: 1000000000, kustom: false,
+    };
+    let ringkasan = '';
+
+    if (bphtbBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => { const c = $('[data-bp-contoh]'); if (c) c.hidden = true; };
+
+    function terapkanPreset(id: string) {
+      S.preset = id;
+      S.kustom = id === 'manual';
+      const p = PRESET_DAERAH.find((x) => x.id === id);
+      if (p) {
+        setRp('npoptkp', p.npoptkp); setRp('npoptkpWaris', p.npoptkpWaris);
+        setRp('njoptkp', p.njoptkp);
+        const t = $<HTMLInputElement>('[data-bp-tarif]'); if (t) t.value = fmtPersen(p.bphtbTarifPersen);
+        const tp = $<HTMLInputElement>('[data-bp-tarif-pbb]'); if (tp) tp.value = fmtPersen(p.pbbTarifPersen);
+      } else {
+        setRp('npoptkp', MANUAL.npoptkp); setRp('npoptkpWaris', MANUAL.npoptkpWaris);
+        setRp('njoptkp', MANUAL.njoptkp);
+        const t = $<HTMLInputElement>('[data-bp-tarif]'); if (t) t.value = fmtPersen(MANUAL.tarif);
+        const tp = $<HTMLInputElement>('[data-bp-tarif-pbb]'); if (tp) tp.value = fmtPersen(MANUAL.tarifPbb);
+      }
+      root.querySelectorAll('[data-bp-preset]').forEach((x) =>
+        x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.bpPreset === id)));
+    }
+
+    function render() {
+      const harga = nilaiRp('harga');
+      const njop = nilaiRp('njop');
+      const tarif = parsePersen($<HTMLInputElement>('[data-bp-tarif]')?.value ?? '5');
+      const b = hitungBphtb({
+        npop: harga, njop, jenis: S.jenis,
+        npoptkpUmum: nilaiRp('npoptkp'), npoptkpWaris: nilaiRp('npoptkpWaris'),
+        tarifPersen: tarif,
+      });
+      const luasBumi = Math.max(0, Number(($<HTMLInputElement>('[data-bp-luas-bumi]')?.value ?? '0').replace(/\D/g, '')) || 0);
+      const luasBangunan = Math.max(0, Number(($<HTMLInputElement>('[data-bp-luas-bangunan]')?.value ?? '0').replace(/\D/g, '')) || 0);
+      const tarifPbb = parsePersen($<HTMLInputElement>('[data-bp-tarif-pbb]')?.value ?? '0,5');
+      const persenNjop = parsePersen($<HTMLInputElement>('[data-bp-persen-njop]')?.value ?? '100');
+      const p = hitungPbb({
+        njopBumi: luasBumi * nilaiRp('njopBumiM2'),
+        njopBangunan: luasBangunan * nilaiRp('njopBangunanM2'),
+        njoptkp: nilaiRp('njoptkp'), persenNjop, tarifPersen: tarifPbb,
+      });
+      const notarisPersen = parsePersen($<HTMLInputElement>('[data-bp-notaris-persen]')?.value ?? '1');
+      const notaris = Math.floor(harga * notarisPersen / 100 + 0.5);
+      const lain = nilaiRp('lain');
+      const totalDana = harga + b.bphtb + notaris + lain;
+
+      const preset = PRESET_DAERAH.find((x) => x.id === S.preset);
+      set('[data-bp-preset-note]', preset
+        ? `${preset.nama}: ${preset.perda}. BPHTB ${fmtPersen(preset.bphtbTarifPersen)}%, NPOPTKP ${formatIDR(preset.npoptkp)} (waris ${formatIDR(preset.npoptkpWaris)}), PBB-P2 ${fmtPersen(preset.pbbTarifPersen)}%, NJOPTKP ${formatIDR(preset.njoptkp)}. ${preset.persenNjopCatatan}`
+        : `Mode manual: angka awal adalah lantai/batas UU HKPD (NPOPTKP Rp80 jt/waris Rp300 jt, NJOPTKP Rp10 jt, tarif BPHTB batas atas 5%) dan contoh tarif PBB 0,2% — BUKAN tarif nasional. Isi dari Perda daerahmu sebelum memakai hasilnya.`);
+      const kustom = $('[data-bp-kustom]');
+      if (kustom) kustom.hidden = !S.kustom;
+
+      // Ambang NPOPTKP
+      const skala = Math.max(b.dasar, b.npoptkpDipakai, 1);
+      const bebasEl = $('[data-bp-ambang-bebas]');
+      const kenaEl = $('[data-bp-ambang-kena]');
+      if (bebasEl) bebasEl.style.width = `${(Math.min(b.dasar, b.npoptkpDipakai) / skala) * 100}%`;
+      if (kenaEl) kenaEl.style.width = `${(b.kenaPajak / skala) * 100}%`;
+      const garis = $('[data-bp-ambang-garis]');
+      if (garis) garis.style.left = `${(b.npoptkpDipakai / skala) * 100}%`;
+      set('[data-bp-ambang-note]',
+        b.kenaPajak === 0
+          ? `Dasar ${formatIDR(b.dasar)} masih di dalam NPOPTKP ${formatIDR(b.npoptkpDipakai)} — BPHTB Rp0 untuk perolehan ini (pengecualian/fasilitas lain tetap periksa ke Bapenda).`
+          : `NPOPTKP ${formatIDR(b.npoptkpDipakai)} bebas pajak; sisanya ${formatIDR(b.kenaPajak)} kena tarif ${fmtPersen(tarif)}%.${b.dasarDariNjop ? ' Dasar memakai NJOP karena NPOP lebih rendah dari NJOP.' : ''}`);
+
+      const stat = (name: string, v: number, note: string) => {
+        const el = $(`[data-gj-stat="${name}"]`);
+        if (el) countUpRupiah(el, v);
+        set(`[data-gj-stat-note="${name}"]`, note);
+      };
+      stat('bphtb', b.bphtb, `${fmtPersen(tarif)}% × (${formatIDR(b.dasar)} − NPOPTKP ${formatIDR(b.npoptkpDipakai)})${S.kustom ? ' · parameter manual/kustom' : ''}`);
+      stat('dasar', b.dasar, b.dasarDariNjop
+        ? `NJOP ${formatIDR(njop)} dipakai karena lebih tinggi dari NPOP ${formatIDR(harga)}.`
+        : `NPOP ${formatIDR(harga)} (NJOP pembanding ${formatIDR(njop)}).`);
+      stat('pbb', p.pbb, `${fmtPersen(tarifPbb)}% × ${fmtPersen(persenNjop)}% × (${formatIDR(p.njopTotal)} − NJOPTKP ${formatIDR(nilaiRp('njoptkp'))})`);
+      stat('njopTotal', p.njopTotal, `Bumi ${luasBumi} m² × ${formatIDR(nilaiRp('njopBumiM2'))} + bangunan ${luasBangunan} m² × ${formatIDR(nilaiRp('njopBangunanM2'))}.`);
+      stat('totalDana', totalDana, `Harga ${formatIDR(harga)} + biaya di luar harga ${formatIDR(totalDana - harga)}.`);
+      stat('biayaLuar', totalDana - harga, `BPHTB ${formatIDR(b.bphtb)} + notaris estimasi ${formatIDR(notaris)} + lain-lain ${formatIDR(lain)}.`);
+
+      const barPbb = $('[data-gj-bar="pbb"]');
+      if (barPbb) renderBatang(barPbb, $('[data-gj-legenda="pbb"]'), [
+        { label: 'NJOPTKP (bebas)', nilai: Math.min(p.njopTotal, nilaiRp('njoptkp')), warna: '#65a30d' },
+        { label: 'Dasar pengenaan sesudah persentase NJOP', nilai: p.dasarPengenaan, warna: '#a16207' },
+        { label: 'Sisa NJOP di luar dasar (persentase <100%)', nilai: Math.max(0, p.sesudahNjoptkp - p.dasarPengenaan), warna: '#94a3b8' },
+      ], p.njopTotal);
+      const barTotal = $('[data-gj-bar="total"]');
+      if (barTotal) renderBatang(barTotal, $('[data-gj-legenda="total"]'), [
+        { label: 'Harga properti', nilai: harga, warna: '#15803d' },
+        { label: 'BPHTB', nilai: b.bphtb, warna: '#a16207' },
+        { label: 'Notaris/PPAT (estimasi)', nilai: notaris, warna: '#65a30d' },
+        { label: 'Biaya lain', nilai: lain, warna: '#94a3b8' },
+      ], totalDana);
+      set('[data-bp-pbb-note]',
+        `PBB-P2 dipungut berdasarkan penetapan (SPPT), bukan hitungan sendiri — angka ini estimasi dari NJOP yang kamu isi. NJOPTKP hanya untuk satu objek per wajib pajak di daerah ini per tahun.${preset ? ` ${preset.persenNjopCatatan}` : ''}`);
+      set('[data-gj-sticky-teks]', `BPHTB ${formatIDR(b.bphtb)} · total dana ${formatIDR(totalDana)}`);
+      const keKpr = $<HTMLAnchorElement>('[data-bp-ke-kpr]');
+      if (keKpr) keKpr.href = `/tools/simulasi-kpr/?harga=${harga}`;
+      ringkasan = [
+        `Rincian biaya peralihan properti (estimasi free-toolkits)`,
+        `Daerah: ${preset ? `${preset.nama} (${preset.perda})` : 'manual — parameter dari Perda daerah sendiri'}${S.kustom && preset ? ' · parameter disunting manual' : ''}`,
+        `Harga/NPOP: ${formatIDR(harga)} · NJOP: ${formatIDR(njop)} · dasar: ${formatIDR(b.dasar)}`,
+        `BPHTB ${fmtPersen(tarif)}% x (${formatIDR(b.dasar)} - NPOPTKP ${formatIDR(b.npoptkpDipakai)}) = ${formatIDR(b.bphtb)}`,
+        `Notaris/PPAT estimasi ${fmtPersen(notarisPersen)}%: ${formatIDR(notaris)} · lain-lain: ${formatIDR(lain)}`,
+        `Total dana disiapkan: ${formatIDR(totalDana)}`,
+        `PBB-P2 setahun (estimasi): ${formatIDR(p.pbb)} dari NJOP total ${formatIDR(p.njopTotal)}`,
+        `Estimasi, bukan ketetapan Bapenda/PPAT.`,
+      ].join('\n');
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-bp-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => { tandai(); terapkanPreset(btn.dataset.bpPreset ?? 'manual'); render(); });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-bp-jenis]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.jenis = btn.dataset.bpJenis as JenisPerolehan;
+        root.querySelectorAll('[data-bp-jenis]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        tandai(); render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-bp-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.tab = btn.dataset.bpTab ?? 'bphtb';
+        root.querySelectorAll('[data-bp-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        root.querySelectorAll<HTMLElement>('[data-bp-panel]').forEach((panel) => {
+          panel.hidden = panel.dataset.bpPanel !== S.tab;
+        });
+        tandai(); render();
+      });
+    });
+    $<HTMLInputElement>('[data-bp-harga-slider]')?.addEventListener('input', (ev) => {
+      S.harga = Number((ev.target as HTMLInputElement).value);
+      setRp('harga', S.harga);
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      if (t.dataset?.gjInput) {
+        const v = parseMoneyInput(t.value);
+        if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+          const terformat = formatIDRPlain(Math.round(v));
+          if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+        }
+        if (t.dataset.gjInput === 'harga') {
+          const s = $<HTMLInputElement>('[data-bp-harga-slider]');
+          if (s && v !== null) s.value = String(Math.min(5000000000, Math.max(50000000, Math.round(v))));
+        }
+        if (['npoptkp', 'npoptkpWaris', 'njoptkp'].includes(t.dataset.gjInput)) S.kustom = true;
+      }
+      if (t.hasAttribute('data-bp-tarif') || t.hasAttribute('data-bp-tarif-pbb')) S.kustom = true;
+      tandai(); render();
+    });
+    $('[data-gj-primer]')?.addEventListener('click', async () => {
+      const note = $('[data-bp-primer-note]');
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        if (note) note.textContent = 'Rincian biaya disalin — tempel ke WhatsApp/catatanmu. Estimasi, bukan ketetapan Bapenda/PPAT.';
+      } catch {
+        if (note) note.textContent = ringkasan;
+      }
+    });
+
+    // Harga dari simulasi-kpr (?harga=) bila ada.
+    const qHarga = Number(new URLSearchParams(location.search).get('harga'));
+    if (Number.isFinite(qHarga) && qHarga > 0) {
+      setRp('harga', Math.round(qHarga));
+      const s = $<HTMLInputElement>('[data-bp-harga-slider]');
+      if (s) s.value = String(Math.min(5000000000, Math.max(50000000, Math.round(qHarga))));
+    }
+    render();
+  }
+  function bootBp() { document.querySelectorAll<HTMLElement>('[data-file-tool="bphtb-pbb"]').forEach(initBp); }
+  bootBp();
+  document.addEventListener('astro:page-load', bootBp);
+</script>

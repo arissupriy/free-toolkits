@@ -1,0 +1,391 @@
+---
+// kalkulator-pesangon (GAJ-5, spec §4.4): linimasa masa kerja
+// bertahun menggerakkan batang UP/UPMK/UPH berlabel ambang + tangga
+// bulan upah, kartu alasan PHK Pasal 41-57 mengubah faktor terlihat,
+// slider upah, baris UPH tambah (sisa cuti, ongkos pulang), total
+// kotor/PPh final/bersih + terbilang, primer unduh rincian PDF cetak
+// vektor. Nada tenang: estimasi, bukan nasihat hukum; arahan
+// bipartit/Disnaker/PHI dekat hasil. Contoh berlabel masa 10 tahun
+// upah Rp8.000.000 efisiensi mencegah kerugian; nol penyimpanan.
+import BatangRincian from '../gaji/BatangRincian.astro';
+import KartuStat from '../gaji/KartuStat.astro';
+import LabelProvenans from '../gaji/LabelProvenans.astro';
+import InputRupiah from '../gaji/InputRupiah.astro';
+import RingkasanSticky from '../gaji/RingkasanSticky.astro';
+import {
+  ALASAN_PHK, DISCLAIMER_PESANGON, labelFaktor, labelProvenansPesangon,
+} from '../../lib/id-payroll/pesangon.ts';
+
+const tanggaUp = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+---
+<div data-file-tool="kalkulator-pesangon">
+  <section class="fin-card" aria-label="Masa kerja">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem;justify-content:space-between">
+      <h3 class="fin-h">Masa kerja</h3>
+      <span class="gj-badge gj-badge-contoh" data-ps-contoh>Contoh — ganti dengan angkamu</span>
+    </div>
+    <div class="fin-grid-2">
+      <label class="fin-field">
+        <span class="fin-field-label">Tanggal masuk kerja</span>
+        <input class="gj-date" type="date" data-ps-masuk value="2016-12-13" aria-label="Tanggal masuk kerja" />
+      </label>
+      <label class="fin-field">
+        <span class="fin-field-label">Tanggal PHK / berhenti</span>
+        <input class="gj-date" type="date" data-ps-phk value="2026-12-13" aria-label="Tanggal PHK" />
+      </label>
+    </div>
+    <div class="gj-linimasa" aria-hidden="true">
+      <div class="gj-linimasa-penanda" data-ps-penanda="36" style="left:12.5%"><span>3 thn · UPMK mulai</span></div>
+      <div class="gj-linimasa-penanda" data-ps-penanda="96" style="left:33.33%"><span>8 thn · UP 9×</span></div>
+      <div class="gj-linimasa-penanda" data-ps-penanda="288" style="left:100%"><span style="left:auto;right:0;transform:none">24 thn · UPMK 10×</span></div>
+      <div class="gj-linimasa-track"><div class="gj-linimasa-isi" data-ps-isi></div></div>
+    </div>
+    <div class="fin-grid-2">
+      <div class="gj-slider-wrap">
+        <input type="range" class="gj-range" data-ps-masa-slider min="0" max="360" step="1" value="120" aria-label="Geser masa kerja dalam bulan (0 sampai 30 tahun)" />
+        <div class="gj-range-skala" aria-hidden="true"><span>0</span><span>10 thn</span><span>20 thn</span><span>30 thn</span></div>
+      </div>
+      <label class="fin-field">
+        <span class="fin-field-label">Masa kerja (bulan)</span>
+        <input class="gj-angka" type="text" inputmode="numeric" data-ps-masa value="120" aria-label="Masa kerja dalam bulan" />
+      </label>
+    </div>
+    <p class="fin-note" data-ps-masa-teks>—</p>
+    <span class="fin-field-label" id="ps-tangga-label">Tangga uang pesangon (PP 35/2021 Pasal 40 ayat 2) — bulan upah per tahun masa kerja</span>
+    <div class="gj-tangga" role="img" aria-labelledby="ps-tangga-label" data-ps-tangga>
+      {tanggaUp.map((b, i) => (
+        <div class="gj-tangga-kolom">
+          <div class="gj-tangga-bar" data-ps-tangga-bar={i} style={`height:${(b / 9) * 52}px`}></div>
+          <span class="gj-tangga-label">{i === 8 ? '≥8 thn' : `${i} thn`}<br />{b}×</span>
+        </div>
+      ))}
+    </div>
+    <p class="fin-note">Masa kerja dari tanggal dihitung bulan kalender penuh + pecahan bulan berjalan (konvensi tool ini); tangga UP/UPMK memakai ambang tahun penuh peraturan. Menggeser slider mengubah masa kerja manual tanpa mengubah tanggal.</p>
+    <p class="fin-msg" data-ps-err role="alert"></p>
+  </section>
+
+  <section class="fin-card" aria-label="Alasan PHK">
+    <h3 class="fin-h">Alasan PHK — faktor pengalinya</h3>
+    <p class="fin-note">Pilih alasan yang paling sesuai dengan keadaanmu. Setiap kartu menunjukkan faktor UP dan UPMK menurut pasalnya — tool ini tidak menentukan alasanmu, dan alasan yang diperselisihkan diselesaikan lewat bipartit lalu Disnaker/PHI.</p>
+    <div class="gj-alasan-grid" role="group" aria-label="Alasan PHK menurut PP 35/2021 Pasal 41 sampai 57">
+      {ALASAN_PHK.map((a) => (
+        <button type="button" class="gj-alasan" data-ps-alasan={a.id} aria-pressed={a.id === 'efisiensi-cegah-rugi' ? 'true' : 'false'}>
+          <span class="gj-alasan-label">{a.label}</span>
+          <span class="gj-alasan-faktor">{a.pasal} · UP {labelFaktor(a.faktorUp)} · UPMK {labelFaktor(a.faktorUpmk)}{a.uangPisah ? ' · + uang pisah PK/PP/PKB' : ' · + UPH'}</span>
+        </button>
+      ))}
+    </div>
+    <p class="fin-note" data-ps-alasan-note>—</p>
+    <details class="fin-details">
+      <summary class="fin-summary">Faktor kustom (perjanjian bersama dapat lebih baik)</summary>
+      <div class="gj-faktor-grid" style="margin-top:0.6rem">
+        <label class="fin-field">
+          <span class="fin-field-label">Faktor UP (mis. 1 atau 0,5)</span>
+          <input class="gj-angka" type="text" inputmode="decimal" data-ps-faktor-up value="1" aria-label="Faktor pengali uang pesangon" />
+        </label>
+        <label class="fin-field">
+          <span class="fin-field-label">Faktor UPMK (mis. 1)</span>
+          <input class="gj-angka" type="text" inputmode="decimal" data-ps-faktor-upmk value="1" aria-label="Faktor pengali UPMK" />
+        </label>
+      </div>
+      <p class="fin-note">Mengubah faktor menandai hasil sebagai <strong>faktor kustom</strong> — bukan lagi bunyi peraturan. Kembalikan ke faktor kartu alasan untuk hitungan minimum resmi.</p>
+    </details>
+  </section>
+
+  <section class="fin-card" aria-label="Upah dan uang penggantian hak">
+    <h3 class="fin-h">Upah sebulan &amp; uang penggantian hak (UPH)</h3>
+    <div class="fin-grid-2">
+      <InputRupiah label="Upah pokok sebulan" name="upahPokok" value="7.000.000" />
+      <InputRupiah label="Tunjangan tetap sebulan" name="tunjanganTetap" value="1.000.000" hint="Dasar pesangon/UPMK: upah pokok + tunjangan tetap (PP 36/2021 Pasal 66). Tanpa tunjangan: upah tanpa tunjangan. Pokok + tunjangan tidak tetap: pokok saja." />
+    </div>
+    <div class="gj-slider-wrap">
+      <input type="range" class="gj-range" data-ps-upah-slider min="0" max="1000" step="1" value="500" aria-label="Geser upah pokok (skala logaritmik Rp1 juta sampai Rp100 juta)" />
+      <div class="gj-range-skala" aria-hidden="true"><span>Rp1 jt</span><span>Rp10 jt</span><span>Rp100 jt</span></div>
+    </div>
+    <span class="fin-field-label">Baris UPH (Pasal 40 ayat 4)</span>
+    <div class="fin-stack" data-ps-uph-baris></div>
+    <div style="display:flex;flex-wrap:wrap;gap:0.6rem">
+      <button type="button" class="fin-btn gj-tambah" data-ps-uph-tambah="cuti">+ Sisa cuti belum diambil</button>
+      <button type="button" class="fin-btn gj-tambah" data-ps-uph-tambah="ongkos">+ Ongkos pulang</button>
+      <button type="button" class="fin-btn gj-tambah" data-ps-uph-tambah="lain">+ Lainnya (PK/PP/PKB)</button>
+    </div>
+    <div data-ps-pisah-wrap hidden>
+      <InputRupiah label="Uang pisah menurut PK/PP/PKB" name="uangPisah" value="0" hint="Besarannya diatur perjanjian kerja, peraturan perusahaan, atau PKB perusahaanmu — peraturan tidak menetapkan angka nasional. Isi dari dokumenmu; kosongkan bila tidak diatur." />
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Hasil estimasi pesangon">
+    <h3 class="fin-h">Estimasi hakmu — kotor, pajak, bersih</h3>
+    <KartuStat label="Total bersih diterima (sesudah PPh 21 final)" name="bersih" besar note="—" />
+    <BatangRincian name="pesangon" label="Batang rincian pesangon: UP, UPMK, UPH, dan uang pisah" />
+    <p class="fin-note" data-ps-terbilang>—</p>
+    <p class="fin-note" data-ps-pph-note>—</p>
+    <p class="fin-note"><strong>{DISCLAIMER_PESANGON}</strong></p>
+    <p class="fin-note">Catatan yang tidak dimodelkan: usaha mikro dan kecil besarannya berdasarkan kesepakatan pengusaha–pekerja (Pasal 59), bukan tangga ini; iuran program pensiun yang dibayar pengusaha dapat diperhitungkan sebagai bagian pemenuhan UP/UPMK/uang pisah dan selisihnya dibayar pengusaha (Pasal 58).</p>
+    <LabelProvenans teks={labelProvenansPesangon()} />
+    <p class="fin-note">Lanjut: cek <a href="/tools/gaji-bersih/">gaji bersih</a> bulananmu, hak <a href="/tools/kalkulator-thr/">THR</a> tahun berjalan, atau buat <a href="/tools/slip-gaji/">slip gaji</a> terakhir. Data tidak disimpan dan tidak dikirim.</p>
+  </section>
+
+  <RingkasanSticky buttonLabel="Unduh rincian pesangon (PDF)" />
+  <p class="fin-note" data-ps-primer-note aria-live="polite"></p>
+</div>
+
+<script>
+  import {
+    ALASAN_PHK, alasanById, buildPesangonDocument, hitungPesangon,
+    labelFaktor, pesangonBasi, type BarisUph, type HasilPesangon,
+  } from '../../lib/id-payroll/pesangon.ts';
+  import { masaKerjaBulan } from '../../lib/id-payroll/masa-kerja.ts';
+  import { formatIDR, formatIDRPlain, parseMoneyInput } from '../../lib/finance-pipeline/money.ts';
+  import { kapitalAwal } from '../../lib/finance-pipeline/terbilang.ts';
+  import { countUpRupiah, formatPersen, renderBatang } from '../../lib/gaji-ui.ts';
+
+  const parseTanggal = (v: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  };
+  const parseFaktor = (v: string) => {
+    const n = Number(v.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+
+  function initPesangon(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const input = (name: string) => root.querySelector<HTMLInputElement>(`[data-gj-input="${name}"]`);
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    const S = {
+      masa: 120, alasanId: 'efisiensi-cegah-rugi',
+      upahPokok: 7000000, tunjanganTetap: 1000000, uangPisah: 0,
+      faktorUp: 1, faktorUpmk: 1,
+      uph: [{ label: 'Sisa cuti belum diambil', jumlah: 0 }] as BarisUph[],
+      diubah: false,
+    };
+    let hasil: HasilPesangon | null = null;
+
+    if (pesangonBasi()) { const b = $('[data-gj-basi]'); if (b) b.hidden = false; }
+    const tandai = () => {
+      if (S.diubah) return; S.diubah = true;
+      const c = $('[data-ps-contoh]'); if (c) c.hidden = true;
+    };
+    const masaTeks = () => {
+      const tahun = Math.floor(S.masa / 12);
+      const bulan = Math.round(S.masa - tahun * 12);
+      return tahun > 0 ? `${tahun} tahun${bulan ? ` ${bulan} bulan` : ''}` : `${bulan} bulan`;
+    };
+
+    function renderUphRows() {
+      const wrap = $('[data-ps-uph-baris]');
+      if (!wrap) return;
+      wrap.replaceChildren();
+      S.uph.forEach((baris, i) => {
+        const row = document.createElement('div');
+        row.className = 'gj-uph-row';
+        const label = document.createElement('input');
+        label.className = 'fin-field-input gj-teks gj-baris-label';
+        label.value = baris.label;
+        label.setAttribute('aria-label', `Label baris UPH ${i + 1}`);
+        label.addEventListener('input', () => { S.uph[i].label = label.value; tandai(); render(); });
+        const jumlah = document.createElement('input');
+        jumlah.className = 'fin-field-input gj-baris-jumlah';
+        jumlah.inputMode = 'numeric';
+        jumlah.value = formatIDRPlain(baris.jumlah);
+        jumlah.setAttribute('aria-label', `Jumlah baris UPH ${i + 1} dalam rupiah`);
+        jumlah.addEventListener('input', () => {
+          const v = parseMoneyInput(jumlah.value);
+          S.uph[i].jumlah = v === null ? 0 : Math.max(0, Math.round(v));
+          tandai(); render();
+        });
+        const hapus = document.createElement('button');
+        hapus.type = 'button';
+        hapus.className = 'gj-baris-btn';
+        hapus.textContent = '×';
+        hapus.setAttribute('aria-label', `Hapus baris UPH ${i + 1}`);
+        hapus.addEventListener('click', () => { S.uph.splice(i, 1); tandai(); renderUphRows(); render(); });
+        row.append(label, jumlah, hapus);
+        wrap.appendChild(row);
+      });
+    }
+
+    function render() {
+      const upah = S.upahPokok + S.tunjanganTetap;
+      const h = hitungPesangon({
+        upahSebulan: upah, masaKerjaBulan: S.masa, alasanId: S.alasanId,
+        faktorUpKustom: S.faktorUp, faktorUpmkKustom: S.faktorUpmk,
+        uphBaris: S.uph, uangPisah: S.uangPisah,
+      });
+      hasil = h;
+      const isi = $('[data-ps-isi]');
+      if (isi) isi.style.width = `${Math.min(S.masa, 288) / 288 * 100}%`;
+      root.querySelectorAll('[data-ps-penanda]').forEach((p) => {
+        p.classList.toggle('menyala', S.masa >= Number((p as HTMLElement).dataset.psPenanda));
+      });
+      root.querySelectorAll<HTMLElement>('[data-ps-tangga-bar]').forEach((bar, i) => {
+        bar.classList.toggle('tercapai', S.masa / 12 >= i);
+        bar.classList.toggle('aktif', h.bulanUp === i + 1);
+      });
+      set('[data-ps-masa-teks]',
+        `Masa kerja ${masaTeks()} (${Math.round(S.masa)} bulan) → tangga UP ${h.bulanUp} bulan upah` +
+        (h.bulanUpmk > 0 ? `, UPMK ${h.bulanUpmk} bulan upah.` : ', UPMK belum berlaku (mulai masa kerja 3 tahun).') +
+        (S.masa >= 96 ? ' UP sudah di puncak tangga 9× sejak 8 tahun.' : ''));
+      set('[data-ps-alasan-note]',
+        `${h.alasan.keterangan} Faktor menurut ${h.alasan.pasal}: UP ${labelFaktor(h.alasan.faktorUp)}, UPMK ${labelFaktor(h.alasan.faktorUpmk)}` +
+        (h.alasan.uangPisah ? ', ditambah UPH dan uang pisah menurut PK/PP/PKB.' : ', ditambah UPH.') +
+        (h.faktorKustom ? ' Hasil di bawah memakai faktor kustom pilihanmu.' : ''));
+      const pisahWrap = $('[data-ps-pisah-wrap]');
+      if (pisahWrap) pisahWrap.hidden = !h.alasan.uangPisah;
+
+      const stat = $('[data-gj-stat="bersih"]');
+      if (stat) countUpRupiah(stat, h.bersih);
+      set('[data-gj-stat-note="bersih"]',
+        `Total kotor ${formatIDR(h.kotor)} − PPh final ${formatIDR(h.pph)} · ${formatPersen(h.bersih, h.kotor)} dari kotor` +
+        (h.faktorKustom ? ' · faktor kustom' : ''));
+      const bar = $('[data-gj-bar="pesangon"]');
+      if (bar) renderBatang(bar, $('[data-gj-legenda="pesangon"]'), [
+        { label: `Uang pesangon (UP) ${h.bulanUp}× upah × ${labelFaktor(h.faktorUp)}`, nilai: h.up, warna: '#166534' },
+        { label: `UPMK ${h.bulanUpmk}× upah × ${labelFaktor(h.faktorUpmk)}`, nilai: h.upmk, warna: '#65a30d' },
+        { label: 'Uang penggantian hak (UPH)', nilai: h.uph, warna: '#a16207' },
+        ...(h.alasan.uangPisah ? [{ label: 'Uang pisah (PK/PP/PKB)', nilai: h.uangPisah, warna: '#84cc16' }] : []),
+      ], Math.max(h.kotor, 1));
+      set('[data-ps-terbilang]', h.terbilangBersih
+        ? `Terbilang bersih: ${kapitalAwal(h.terbilangBersih)} rupiah.`
+        : 'Terbilang tidak ditampilkan untuk nilai di luar rentang ejaan.');
+      const lapisanTeks = h.lapisanPph.filter((l) => l.dasar > 0)
+        .map((l) => `${l.tarifPersen}% × ${formatIDR(l.dasar)} = ${formatIDR(l.pajak)}`).join(' + ');
+      set('[data-ps-pph-note]',
+        `PPh 21 final pesangon (PP 68/2009 Pasal 4) atas total kotor ${formatIDR(h.kotor)} — definisinya termasuk UPMK dan UPH: ${lapisanTeks || 'Rp0'} → total ${formatIDR(h.pph)}. ` +
+        (h.kotor <= 50000000
+          ? 'Bruto sampai Rp50.000.000 tarifnya 0%, tetapi perusahaan tetap wajib memberi bukti potong.'
+          : 'Lapisan 0% berlaku untuk Rp50.000.000 pertama. ') +
+        'Dibayar dalam paling lama 2 tahun kalender tetap dianggap sekaligus; bagian yang baru dibayar tahun ketiga memakai tarif Pasal 17 (Pasal 6).');
+      set('[data-gj-sticky-teks]', `Bersih ${formatIDR(h.bersih)} · kotor ${formatIDR(h.kotor)}`);
+    }
+
+    function dariTanggal() {
+      const masuk = parseTanggal(($<HTMLInputElement>('[data-ps-masuk]'))?.value || '');
+      const phk = parseTanggal(($<HTMLInputElement>('[data-ps-phk]'))?.value || '');
+      const err = $('[data-ps-err]');
+      if (!masuk || !phk) { if (err) err.textContent = 'Isi kedua tanggal untuk menghitung masa kerja, atau geser slider masa kerja.'; return; }
+      if (phk.getTime() < masuk.getTime()) {
+        if (err) err.textContent = 'Tanggal PHK sebelum tanggal masuk kerja — masa kerja tidak bisa negatif. Periksa kedua tanggalnya.';
+        return;
+      }
+      if (err) err.textContent = '';
+      S.masa = Math.round(masaKerjaBulan(masuk, phk) * 100) / 100;
+      const slider = $<HTMLInputElement>('[data-ps-masa-slider]');
+      if (slider) slider.value = String(Math.min(360, Math.round(S.masa)));
+      const masaInput = $<HTMLInputElement>('[data-ps-masa]');
+      if (masaInput) masaInput.value = String(Math.round(S.masa));
+      render();
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-ps-alasan]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        S.alasanId = btn.dataset.psAlasan!;
+        const a = alasanById(S.alasanId);
+        S.faktorUp = a.faktorUp; S.faktorUpmk = a.faktorUpmk;
+        const fUp = $<HTMLInputElement>('[data-ps-faktor-up]');
+        const fUpmk = $<HTMLInputElement>('[data-ps-faktor-upmk]');
+        if (fUp) fUp.value = String(a.faktorUp).replace('.', ',');
+        if (fUpmk) fUpmk.value = String(a.faktorUpmk).replace('.', ',');
+        root.querySelectorAll('[data-ps-alasan]').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+        tandai(); render();
+      });
+    });
+    $<HTMLInputElement>('[data-ps-masuk]')?.addEventListener('change', () => { tandai(); dariTanggal(); });
+    $<HTMLInputElement>('[data-ps-phk]')?.addEventListener('change', () => { tandai(); dariTanggal(); });
+    $<HTMLInputElement>('[data-ps-masa-slider]')?.addEventListener('input', (ev) => {
+      S.masa = Number((ev.target as HTMLInputElement).value);
+      const masaInput = $<HTMLInputElement>('[data-ps-masa]');
+      if (masaInput) masaInput.value = String(S.masa);
+      tandai(); render();
+    });
+    $<HTMLInputElement>('[data-ps-masa]')?.addEventListener('input', (ev) => {
+      const v = parseMoneyInput((ev.target as HTMLInputElement).value);
+      if (v !== null && v >= 0) {
+        S.masa = v;
+        const slider = $<HTMLInputElement>('[data-ps-masa-slider]');
+        if (slider) slider.value = String(Math.min(360, Math.round(v)));
+        tandai(); render();
+      }
+    });
+    $<HTMLInputElement>('[data-ps-faktor-up]')?.addEventListener('input', (ev) => {
+      const v = parseFaktor((ev.target as HTMLInputElement).value);
+      if (v !== null) { S.faktorUp = v; tandai(); render(); }
+    });
+    $<HTMLInputElement>('[data-ps-faktor-upmk]')?.addEventListener('input', (ev) => {
+      const v = parseFaktor((ev.target as HTMLInputElement).value);
+      if (v !== null) { S.faktorUpmk = v; tandai(); render(); }
+    });
+    const upahSlider = $<HTMLInputElement>('[data-ps-upah-slider]');
+    const gajiKeSlider = (g: number) => Math.round(Math.min(1000, Math.max(0, (1000 * Math.log(Math.max(g, 1000000) / 1000000)) / Math.log(100))));
+    if (upahSlider) upahSlider.value = String(gajiKeSlider(S.upahPokok));
+    upahSlider?.addEventListener('input', () => {
+      S.upahPokok = Math.round((1000000 * 100 ** (Number(upahSlider.value) / 1000)) / 10000) * 10000;
+      const el = input('upahPokok');
+      if (el && document.activeElement !== el) el.value = formatIDRPlain(S.upahPokok);
+      tandai(); render();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target as HTMLInputElement;
+      const name = t.dataset?.gjInput;
+      if (!name) return;
+      const v = parseMoneyInput(t.value);
+      if (v !== null && v >= 0 && /^[0-9.]+$/.test(t.value.trim())) {
+        const terformat = formatIDRPlain(Math.round(v));
+        if (terformat !== t.value) { t.value = terformat; try { t.setSelectionRange(terformat.length, terformat.length); } catch { /* abaikan */ } }
+      }
+      const nilai = v === null ? 0 : Math.round(v);
+      if (name === 'upahPokok') { S.upahPokok = nilai; if (upahSlider) upahSlider.value = String(gajiKeSlider(nilai)); }
+      else if (name === 'tunjanganTetap') S.tunjanganTetap = nilai;
+      else if (name === 'uangPisah') S.uangPisah = nilai;
+      tandai(); render();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-ps-uph-tambah]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const jenis = btn.dataset.psUphTambah;
+        const label = jenis === 'cuti' ? 'Sisa cuti belum diambil'
+          : jenis === 'ongkos' ? 'Ongkos pulang pekerja & keluarga'
+          : 'Lainnya menurut PK/PP/PKB';
+        S.uph.push({ label, jumlah: 0 });
+        tandai(); renderUphRows(); render();
+      });
+    });
+
+    $('[data-gj-primer]')?.addEventListener('click', () => {
+      if (!hasil) return;
+      const note = $('[data-ps-primer-note]');
+      const blob = new Blob([buildPesangonDocument({
+        hasil, masaKerjaTeks: masaTeks(), contoh: !S.diubah,
+      })], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.dataset.psPrintFrame = '';
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;visibility:hidden;';
+      iframe.src = url;
+      iframe.addEventListener('load', () => {
+        requestAnimationFrame(() => {
+          try {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+            if (note) note.textContent = 'Dialog cetak dibuka — pilih “Save as PDF” sebagai tujuan. Rincian ini bahan diskusi, bukan dokumen resmi.';
+          } catch (e) {
+            if (note) note.textContent = `Gagal membuka dialog cetak: ${(e as Error).message}`;
+          }
+          setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
+        });
+      });
+      document.body.append(iframe);
+    });
+
+    void ALASAN_PHK;
+    renderUphRows();
+    render();
+  }
+  function bootPesangon() { document.querySelectorAll<HTMLElement>('[data-file-tool="kalkulator-pesangon"]').forEach(initPesangon); }
+  bootPesangon();
+  document.addEventListener('astro:page-load', bootPesangon);
+</script>
