@@ -6,7 +6,7 @@
 // 30/2025, override manual berlabel. Dataset hash cocok meta +
 // banner basi jam dimock (LTV validUntil 2027-01-01). Registry
 // keywords=tags FAQ 5, gradien/glyph, pencarian dua jalur, dan
-// (bila dist ada) aritmetika 202/15/218/219, FAQ tampil=schema,
+// (bila dist ada) aritmetika 212/16/229/230, FAQ tampil=schema,
 // nol tautan mati, dataset lazy, CSP utuh.
 // Jalankan: node --test tests/gaji-gaj7.test.mjs (sesudah build)
 import { test } from 'node:test';
@@ -154,9 +154,9 @@ test('DSR zona patokan + LTV PADG 30/2025', () => {
 });
 
 // ---------- Registry ----------
-test('registry GAJ-7: 202 tool / 15 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 202);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 15);
+test('registry GAJ-7: 212 tool / 16 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
+  assert.equal(registry.length, 212);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 16);
   const harga = bySlug.get('bphtb-pbb');
   const pajak = bySlug.get('simulasi-kpr');
   for (const t of [harga, pajak]) {
@@ -278,13 +278,13 @@ function htmlFiles() {
   return out;
 }
 
-test('dist GAJ-7: aritmetika 218 sitemap / 219 halaman, llms.txt', { skip: !hasDist && 'dist bphtb-pbb belum dibangun' }, () => {
+test('dist GAJ-7: aritmetika 229 sitemap / 230 halaman, llms.txt', { skip: !hasDist && 'dist bphtb-pbb belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 218);
+  assert.equal(locs.length, 229);
   assert.ok(locs.some((u) => u.includes('/tools/bphtb-pbb')));
   assert.ok(locs.some((u) => u.includes('/tools/simulasi-kpr')));
-  assert.equal(htmlFiles().length, 219);
+  assert.equal(htmlFiles().length, 230);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('bphtb-pbb') && llms.includes('simulasi-kpr'), 'llms bphtb+kpr');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

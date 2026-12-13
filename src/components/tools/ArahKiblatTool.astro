@@ -1,0 +1,436 @@
+---
+// arah-kiblat (ISL-2, spec §2.7): dial kompas besar low-pass
+// mengikuti orientasi perangkat, jarum Ka'bah relatif terhadap
+// hadap pengguna, selaras ±2° menyala + getar, bearing + jarak
+// selalu terlihat. Izin sensor/geolocation hanya atas tombol
+// eksplisit >=52px; koordinat tidak disimpan/dikirim. Fallback
+// dial statis + instruksi manual kelas satu (desktop/sensor
+// absen/ditolak) dengan slider heading setara. Utara magnetik,
+// deklinasi tidak dikoreksi v1 — dilabeli apa adanya.
+import { KOTA_PRESET, bearingKiblat, jarakKiblatKm } from '../../lib/falak/index.ts';
+const jakarta = KOTA_PRESET.find((k) => k.slug === 'jakarta')!;
+const bearingAwal = bearingKiblat(jakarta.lat, jakarta.lng);
+const jarakAwal = Math.round(jarakKiblatKm(jakarta.lat, jakarta.lng));
+const populer = ['jakarta', 'surabaya', 'bandung', 'medan', 'makassar', 'semarang', 'palembang', 'bekasi', 'depok', 'tangerang', 'yogyakarta', 'denpasar']
+  .map((s) => KOTA_PRESET.find((k) => k.slug === s)!).filter(Boolean);
+const ticks = Array.from({ length: 72 }, (_, i) => i * 5);
+const mataAngin: [string, number][] = [['U', 0], ['TL', 45], ['T', 90], ['TG', 135], ['S', 180], ['BD', 225], ['B', 270], ['BL', 315]];
+const fmt = (n: number) => n.toLocaleString('id-ID');
+---
+<div class="ak-root" data-file-tool="arah-kiblat">
+  <section class="ak-hero" aria-label="Kompas kiblat">
+    <div class="ak-dial-wrap">
+      <div class="ak-dial" data-ak-dial>
+        <span class="ak-pointer" aria-hidden="true"></span>
+        <div class="ak-face" data-ak-face aria-hidden="true">
+          {ticks.map((deg) => (
+            <span class:list={['ak-tick', { 'ak-tick-besar': deg % 30 === 0 }]} style={`transform: rotate(${deg}deg)`}></span>
+          ))}
+          {mataAngin.map(([label, deg]) => (
+            <span class:list={['ak-arah', { 'ak-arah-u': label === 'U' }]}
+              style={`transform: rotate(${deg}deg) translateY(calc(var(--ak-r) * -1)) rotate(${-deg}deg)`}>{label}</span>
+          ))}
+        </div>
+        <div class="ak-needle-wrap" data-ak-needle aria-hidden="true">
+          <span class="ak-needle"></span>
+          <span class="ak-kabah" title="Ka'bah">Ka'bah</span>
+        </div>
+        <span class="ak-center" aria-hidden="true"></span>
+      </div>
+      <p class="ak-status" data-ak-status role="status">Mode manual — putar slider hadap di bawah, atau aktifkan kompas perangkat.</p>
+    </div>
+    <div class="ak-readout">
+      <p class="ak-kota"><span data-ak-kota>Jakarta</span> <span class="ak-zona" data-ak-zona>WIB</span></p>
+      <p class="ak-bearing"><span data-ak-bearing>{bearingAwal.toFixed(1).replace('.', ',')}</span>°</p>
+      <p class="ak-bearing-sub">arah kiblat dari utara sejati, searah jarum jam</p>
+      <p class="ak-jarak">±<span data-ak-jarak>{fmt(jarakAwal)}</span> km ke Ka'bah <span class="ak-jarak-sub">(lingkaran besar)</span></p>
+      <p class="ak-heading">Hadapmu: <strong data-ak-heading>0° (U)</strong> · Selisih ke kiblat: <strong data-ak-selisih>—</strong></p>
+      <button type="button" class="ak-primer" data-ak-aktifkan>Aktifkan kompas perangkat</button>
+      <button type="button" class="ak-btn" data-ak-lokasi>Pakai lokasiku</button>
+      <p class="ak-note">Izin sensor &amp; lokasi hanya diminta saat tombol ditekan. Koordinatmu dipakai menghitung di halaman ini, <strong>tidak disimpan dan tidak dikirim</strong>. Kompas HP menunjuk <strong>utara magnetik</strong> — deklinasi magnetik tidak dikoreksi di versi ini, dapat beda beberapa derajat dari utara sejati, dan logam/casing magnetik di dekat HP dapat menggesernya.</p>
+    </div>
+  </section>
+
+  <p class="ak-banner" data-ak-banner hidden role="status"></p>
+
+  <section class="fin-card" aria-label="Mode manual dan kalibrasi">
+    <h3 class="fin-h">Mode manual (tanpa sensor)</h3>
+    <ol class="ak-langkah">
+      <li>Hadapkan bagian atas HP ke <strong>utara</strong> memakai kompas fisik atau aplikasi kompas lain.</li>
+      <li>Putar badanmu <strong>searah jarum jam</strong> sebesar bearing di atas sampai jarum Ka'bah lurus ke penanda atas dial.</li>
+      <li>Atau geser slider hadap ini untuk mensimulasikan putaran badanmu — dial dan jarum bergerak sama seperti kompas hidup.</li>
+    </ol>
+    <div class="ak-slider-row">
+      <label class="ak-label" for="ak-heading-slider">Hadap (derajat dari utara)</label>
+      <div class="ak-slider-flex">
+        <input id="ak-heading-slider" type="range" min="0" max="359" step="1" value="0" data-ak-slider aria-describedby="ak-heading-angka" />
+        <span class="ak-angka-wrap"><input id="ak-heading-angka" type="number" min="0" max="359" step="1" value="0" data-ak-angka aria-label="Hadap dalam derajat" />°</span>
+      </div>
+    </div>
+    <div class="ak-row">
+      <button type="button" class="ak-chip" data-ak-kalibrasi-btn aria-expanded="false">Petunjuk kalibrasi kompas</button>
+      <button type="button" class="ak-chip" data-ak-salin>Salin arah kiblat</button>
+      <button type="button" class="ak-chip" data-ak-hapus-pref>Hapus preferensi tersimpan</button>
+    </div>
+    <div class="ak-kalibrasi" data-ak-kalibrasi hidden>
+      <svg viewBox="0 0 120 64" class="ak-fig8" aria-hidden="true">
+        <path d="M60 32 C 60 12, 96 8, 96 24 C 96 40, 60 52, 60 32 C 60 12, 24 8, 24 24 C 24 40, 60 52, 60 32 Z"
+          fill="none" stroke="#0d9488" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 6" />
+        <circle cx="60" cy="32" r="4" fill="#047857" />
+      </svg>
+      <p><strong>Kalibrasi gambar-8:</strong> pegang HP dan gerakkan membentuk angka 8 di udara beberapa kali, jauh dari logam, magnet casing, dan speaker. Bila jarum tetap melompat atau akurasi sensor tidak dilaporkan perangkat, pakai mode manual di atas. Untuk menentukan arah kiblat <strong>masjid</strong>, jangan andalkan kompas HP — ukur dengan metode falak (bayangan matahari) atau theodolit oleh ahli.</p>
+    </div>
+    <p class="fin-note" data-ak-sensor-note>Sensor belum aktif. Di desktop tanpa sensor orientasi, mode manual ini adalah mode utamanya — bukan pesan error.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Pilih kota">
+    <label class="ak-label" for="ak-cari">Cari kota ({KOTA_PRESET.length} kota preset)</label>
+    <input id="ak-cari" class="ak-cari" type="search" data-ak-cari placeholder="Ketik nama kota, mis. Makassar" autocomplete="off" />
+    <div class="ak-hasil" data-ak-hasil role="listbox" aria-label="Hasil pencarian kota"></div>
+    <div class="ak-chips" role="group" aria-label="Kota populer">
+      {populer.map((k) => <button type="button" class="ak-chip" data-ak-chip={k.slug}>{k.nama}</button>)}
+    </div>
+    <p class="fin-note">Bearing kota preset memakai titik representatif kota (GeoNames CC BY 4.0), bukan alamatmu — selisih dalam satu kota umumnya di bawah 0,1°. Titik acuan Ka'bah: pusat bangunan di Masjidil Haram, 21,4225° LU / 39,82617° BT. Jadwal sholat kotamu ada di <a href="/tools/jadwal-sholat/">jadwal sholat</a>; lembar Ramadan siap cetak di <a href="/tools/imsakiyah-cetak/">imsakiyah cetak</a>.</p>
+  </section>
+
+  <section aria-label="Arah kiblat kota-kota besar">
+    <h2 class="ak-h2">Arah kiblat kota-kota besar</h2>
+    <p class="fin-note">Satu halaman untuk semua kota — chip berikut membuka tool ini dengan kota terpilih (<code>?kota=</code>), tanpa halaman per kota yang tipis.</p>
+    <div class="ak-chips">
+      {KOTA_PRESET.map((k) => <a class="ak-chip ak-chip-link" href={`/tools/arah-kiblat/?kota=${k.slug}`}>{k.nama}</a>)}
+    </div>
+  </section>
+</div>
+
+<style>
+  .ak-root { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+  .ak-hero { display: grid; grid-template-columns: 1fr; gap: 1rem; border-radius: 22px; padding: 1.1rem;
+    color: #fff; margin-bottom: 1rem; background: linear-gradient(155deg, #064e3b, #047857 55%, #0d9488); overflow: hidden; }
+  @media (min-width: 760px) { .ak-hero { grid-template-columns: auto 1fr; align-items: center; } }
+  .ak-dial-wrap { display: flex; flex-direction: column; align-items: center; gap: .7rem; min-width: 0; }
+  .ak-dial { --ak-r: 118px; position: relative; width: min(300px, 76vw); aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.16), rgba(0,0,0,.18) 72%);
+    border: 3px solid rgba(255,255,255,.55); box-shadow: inset 0 0 0 10px rgba(255,255,255,.07), 0 14px 34px rgba(0,0,0,.28);
+    transition: box-shadow .35s ease, border-color .35s ease; }
+  @media (max-width: 420px) { .ak-dial { --ak-r: 104px; } }
+  .ak-dial.is-selaras { border-color: #4ade80; box-shadow: 0 0 0 6px rgba(74,222,128,.45), 0 0 44px rgba(74,222,128,.75); animation: ak-pulse 1.6s ease-in-out infinite; }
+  @keyframes ak-pulse { 0%,100% { box-shadow: 0 0 0 4px rgba(74,222,128,.4), 0 0 30px rgba(74,222,128,.6); } 50% { box-shadow: 0 0 0 9px rgba(74,222,128,.55), 0 0 52px rgba(74,222,128,.9); } }
+  .ak-pointer { position: absolute; left: 50%; top: -2px; transform: translateX(-50%); z-index: 4;
+    border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 18px solid #fbbf24;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+  .ak-face { position: absolute; inset: 0; will-change: transform; }
+  .ak-tick { position: absolute; left: calc(50% - 1px); top: 7px; width: 2px; height: 9px; border-radius: 1px;
+    background: rgba(255,255,255,.5); transform-origin: 50% calc(min(300px, 76vw) / 2 - 7px); }
+  .ak-tick-besar { height: 15px; width: 3px; left: calc(50% - 1.5px); background: rgba(255,255,255,.92); }
+  .ak-arah { position: absolute; left: 50%; top: 50%; margin: -11px 0 0 -14px; width: 28px; text-align: center;
+    font-weight: 800; font-size: 15px; color: rgba(255,255,255,.88); }
+  .ak-arah-u { color: #fca5a5; font-size: 19px; }
+  .ak-needle-wrap { position: absolute; inset: 0; z-index: 3; will-change: transform; }
+  .ak-needle { position: absolute; left: calc(50% - 5px); top: 12%; width: 10px; height: 38%; border-radius: 6px 6px 2px 2px;
+    background: linear-gradient(#fbbf24, #d97706); box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+  .ak-needle::after { content: ""; position: absolute; left: 50%; top: -13px; transform: translateX(-50%);
+    border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 15px solid #fbbf24; }
+  .ak-kabah { position: absolute; left: 50%; top: 4.5%; transform: translateX(-50%); background: #111827; color: #fbbf24;
+    border: 1px solid #fbbf24; border-radius: 7px; padding: 1px 7px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+  .ak-center { position: absolute; left: calc(50% - 11px); top: calc(50% - 11px); width: 22px; height: 22px; z-index: 4;
+    border-radius: 50%; background: #ecfdf5; border: 4px solid #047857; box-sizing: border-box; }
+  .ak-status { margin: 0; text-align: center; font-weight: 700; background: rgba(0,0,0,.22); border-radius: 12px; padding: .55rem .85rem; }
+  .ak-dial-wrap.is-selaras .ak-status { background: #16a34a; }
+  .ak-readout { min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
+  .ak-kota { margin: 0; font-weight: 800; font-size: 18px; }
+  .ak-zona { background: rgba(255,255,255,.2); border-radius: 999px; padding: 1px 10px; font-size: 13px; }
+  .ak-bearing { margin: 0; font-size: clamp(52px, 14vw, 84px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .ak-bearing-sub { margin: 0; opacity: .92; font-weight: 600; }
+  .ak-jarak { margin: .3rem 0 0; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .ak-jarak-sub { font-size: 14px; font-weight: 600; opacity: .85; }
+  .ak-heading { margin: 0; font-variant-numeric: tabular-nums; }
+  .ak-primer { min-height: 58px; border: none; border-radius: 16px; margin-top: .6rem; cursor: pointer;
+    background: linear-gradient(120deg, #f59e0b, #d97706); color: #fff; font-size: 18px; font-weight: 800; padding: .8rem 1rem; }
+  .ak-primer[aria-pressed="true"] { background: #16a34a; }
+  .ak-btn { min-height: 52px; border-radius: 14px; border: 2px solid rgba(255,255,255,.75); background: transparent;
+    color: #fff; font-weight: 800; font-size: 16px; cursor: pointer; padding: .6rem 1rem; }
+  .ak-note { margin: .4rem 0 0; font-size: 13.5px; background: rgba(0,0,0,.22); border-radius: 12px; padding: .65rem .85rem; }
+  .ak-banner { border: 1px solid var(--line); background: var(--bg-elevated); color: var(--ink);
+    border-radius: 14px; padding: .8rem 1rem; margin: 0 0 1rem; }
+  .ak-langkah { margin: .2rem 0 .8rem; padding-left: 1.3rem; color: var(--ink); display: flex; flex-direction: column; gap: .35rem; }
+  .ak-label { font-weight: 700; color: var(--ink); display: block; margin-bottom: .4rem; }
+  .ak-slider-flex { display: flex; align-items: center; gap: .8rem; }
+  .ak-slider-flex input[type="range"] { flex: 1; min-width: 0; height: 52px; accent-color: #047857; }
+  .ak-angka-wrap { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; color: var(--ink); }
+  .ak-angka-wrap input { width: 76px; min-height: 52px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: 0 .6rem; font-size: 17px; text-align: center; box-sizing: border-box; }
+  .ak-row { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .7rem; }
+  .ak-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
+  .ak-chip { min-height: 44px; padding: .45rem .95rem; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; text-decoration: none; }
+  .ak-kalibrasi { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-top: .8rem;
+    border: 1px dashed #0d9488; border-radius: 14px; padding: .8rem 1rem; color: var(--ink); }
+  .ak-kalibrasi p { flex: 1; min-width: 220px; margin: 0; }
+  .ak-fig8 { width: 132px; height: auto; flex: none; }
+  .ak-fig8 path { animation: ak-dash 2.4s linear infinite; }
+  @keyframes ak-dash { to { stroke-dashoffset: -52; } }
+  .ak-cari { width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: 0 1rem; font-size: 16px; box-sizing: border-box; }
+  .ak-hasil { display: flex; flex-direction: column; gap: .4rem; margin-top: .5rem; }
+  .ak-h2 { color: var(--ink); font-size: 21px; margin: 1.2rem 0 .4rem; }
+  @media (prefers-reduced-motion: reduce) {
+    .ak-dial.is-selaras, .ak-fig8 path { animation: none; }
+    .ak-dial { transition: none; }
+  }
+</style>
+<style is:global>
+  [data-file-tool="arah-kiblat"] .ak-hasil-btn { min-height: 48px; text-align: left; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg-elevated); color: var(--ink); padding: .55rem .9rem; cursor: pointer; font-weight: 600; }
+</style>
+
+<script>
+  import {
+    KOTA_PRESET, bearingKiblat, jarakKiblatKm, kotaBySlug, lowPassHeading,
+    normalisasiDerajat, selarasKiblat, selisihDerajat,
+    type KotaPreset, type Zona,
+  } from '../../lib/falak/index.ts';
+
+  const PREF = 'free.arah-kiblat.v1';
+  const MATA = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+  const namaArah = (d: number) => MATA[Math.round(normalisasiDerajat(d) / 45) % 8];
+  const fmtDes = (n: number, d = 1) => n.toFixed(d).replace('.', ',');
+
+  function initAk(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    let titik = (() => {
+      const k = kotaBySlug('jakarta')!;
+      return { nama: k.nama, slug: k.slug as string | null, zona: k.zona as Zona, lat: k.lat, lng: k.lng };
+    })();
+    try {
+      const pref = JSON.parse(localStorage.getItem(PREF) ?? 'null');
+      if (pref?.kotaSlug) { const k = kotaBySlug(pref.kotaSlug); if (k) titik = { nama: k.nama, slug: k.slug, zona: k.zona, lat: k.lat, lng: k.lng }; }
+    } catch { /* abaikan */ }
+    const paramKota = new URLSearchParams(location.search).get('kota');
+    if (paramKota) { const k = kotaBySlug(paramKota); if (k) titik = { nama: k.nama, slug: k.slug, zona: k.zona, lat: k.lat, lng: k.lng }; }
+
+    let bearing = bearingKiblat(titik.lat, titik.lng);
+    let heading = 0;               // hadap tampil (hasil low-pass / manual)
+    let headingSensorSiap = false;
+    let sensorAktif = false;
+    let sumberSensor = '';
+    let sudahGetar = false;
+    let raf = 0;
+
+    const banner = (teks: string | null) => {
+      const b = $('[data-ak-banner]');
+      if (!b) return;
+      b.hidden = !teks;
+      b.textContent = teks ?? '';
+    };
+    const simpanPref = () => {
+      try { if (titik.slug) localStorage.setItem(PREF, JSON.stringify({ kotaSlug: titik.slug })); } catch { /* abaikan */ }
+    };
+
+    function render() {
+      const face = $('[data-ak-face]');
+      const needle = $('[data-ak-needle]');
+      if (face) face.style.transform = `rotate(${-heading}deg)`;
+      if (needle) needle.style.transform = `rotate(${bearing - heading}deg)`;
+      const selisih = selisihDerajat(bearing, heading);
+      const selaras = selarasKiblat(heading, bearing);
+      $('[data-ak-dial]')?.classList.toggle('is-selaras', selaras);
+      $('.ak-dial-wrap')?.classList.toggle('is-selaras', selaras);
+      set('[data-ak-heading]', `${Math.round(normalisasiDerajat(heading))}° (${namaArah(heading)})`);
+      set('[data-ak-selisih]', selaras ? '0–2° — tepat' : `${fmtDes(Math.abs(selisih), 0)}° ke ${selisih > 0 ? 'kanan (searah jarum jam)' : 'kiri (berlawanan jarum jam)'}`);
+      set('[data-ak-status]', selaras
+        ? 'Menghadap kiblat — tahan posisi ini.'
+        : sensorAktif
+          ? `Kompas hidup (${sumberSensor}) — putar badan sampai jarum Ka'bah ke penanda atas.`
+          : 'Mode manual — putar slider hadap di bawah, atau aktifkan kompas perangkat.');
+      if (selaras && !sudahGetar) {
+        sudahGetar = true;
+        try { navigator.vibrate?.(70); } catch { /* iOS: diam */ }
+      } else if (!selaras) sudahGetar = false;
+      const slider = $<HTMLInputElement>('[data-ak-slider]');
+      const angka = $<HTMLInputElement>('[data-ak-angka]');
+      if (document.activeElement !== slider && slider) slider.value = String(Math.round(normalisasiDerajat(heading)));
+      if (document.activeElement !== angka && angka) angka.value = String(Math.round(normalisasiDerajat(heading)));
+    }
+    function renderTitik() {
+      bearing = bearingKiblat(titik.lat, titik.lng);
+      set('[data-ak-kota]', titik.nama);
+      set('[data-ak-zona]', titik.zona);
+      set('[data-ak-bearing]', fmtDes(bearing));
+      set('[data-ak-jarak]', Math.round(jarakKiblatKm(titik.lat, titik.lng)).toLocaleString('id-ID'));
+      render();
+    }
+    const pilihKota = (k: KotaPreset) => {
+      titik = { nama: k.nama, slug: k.slug, zona: k.zona, lat: k.lat, lng: k.lng };
+      banner(null);
+      simpanPref();
+      renderTitik();
+    };
+
+    // --- Sensor orientasi (defensif; perilaku platform nyata
+    // UNVERIFIED headless — fallback manual selalu tersedia).
+    let timerSensor = 0;
+    function onOrient(ev: DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number }) {
+      let h: number | null = null;
+      let sumber = '';
+      let akurasi: number | null = null;
+      if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
+        h = ev.webkitCompassHeading;
+        sumber = 'utara magnetik iOS';
+        akurasi = typeof ev.webkitCompassAccuracy === 'number' ? ev.webkitCompassAccuracy : null;
+      } else if (ev.alpha !== null && (ev.absolute || ev.type === 'deviceorientationabsolute')) {
+        h = normalisasiDerajat(360 - ev.alpha);
+        sumber = 'utara magnetik (absolute)';
+      } else if (ev.alpha !== null && sumberSensor !== 'utara magnetik (absolute)' && sumberSensor !== 'utara magnetik iOS') {
+        // Relatif: alpha belum tentu beracuan utara — label jujur.
+        h = normalisasiDerajat(360 - ev.alpha);
+        sumber = 'sensor relatif — utara belum terverifikasi';
+      }
+      if (h === null) return;
+      window.clearTimeout(timerSensor);
+      sensorAktif = true;
+      sumberSensor = sumber;
+      heading = lowPassHeading(headingSensorSiap ? heading : null, h, 0.18);
+      headingSensorSiap = true;
+      const note = $('[data-ak-sensor-note]');
+      if (note) {
+        note.textContent = akurasi !== null && akurasi > 20
+          ? `Akurasi sensor rendah (±${Math.round(akurasi)}°) — lakukan kalibrasi gambar-8 di bawah, jauh dari logam/magnet.`
+          : sumber.includes('relatif')
+            ? 'Perangkat hanya memberi orientasi relatif (bukan utara mutlak). Lakukan kalibrasi gambar-8; bila jarum tidak stabil, pakai mode manual dengan kompas fisik.'
+            : akurasi === null && sumber.includes('iOS')
+              ? 'Akurasi sensor tidak dilaporkan perangkat — bila jarum melompat, lakukan kalibrasi gambar-8.'
+              : 'Kompas hidup berjalan. Utara magnetik, deklinasi tidak dikoreksi; jauhkan dari logam dan casing magnetik.';
+      }
+      if ((akurasi !== null && akurasi > 20) || sumber.includes('relatif')) tampilKalibrasi(true);
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(render);
+    }
+    function tampilKalibrasi(buka: boolean) {
+      const panel = $('[data-ak-kalibrasi]');
+      const btn = $('[data-ak-kalibrasi-btn]');
+      if (panel) panel.hidden = !buka;
+      btn?.setAttribute('aria-expanded', String(buka));
+    }
+    $('[data-ak-kalibrasi-btn]')?.addEventListener('click', () => {
+      tampilKalibrasi($('[data-ak-kalibrasi]')?.hidden ?? true);
+    });
+
+    $('[data-ak-aktifkan]')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget as HTMLButtonElement;
+      const DOE = window.DeviceOrientationEvent as unknown as
+        { requestPermission?: () => Promise<string> } | undefined;
+      if (!DOE) {
+        banner('Perangkat/browser ini tidak menyediakan sensor orientasi — mode manual di bawah adalah jalan utamanya: hadapkan HP ke utara lalu putar sebesar bearing.');
+        tampilKalibrasi(true);
+        return;
+      }
+      try {
+        if (typeof DOE.requestPermission === 'function') {
+          const izin = await DOE.requestPermission();
+          if (izin !== 'granted') {
+            banner('Izin sensor tidak diberikan — tidak apa-apa, mode manual di bawah setara: hadapkan HP ke utara (kompas fisik), lalu putar badan searah jarum sebesar bearing.');
+            tampilKalibrasi(true);
+            return;
+          }
+        }
+      } catch {
+        banner('Permintaan izin sensor gagal — pakai mode manual di bawah, hasilnya sama dengan bearing yang sama.');
+        tampilKalibrasi(true);
+        return;
+      }
+      window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
+      window.addEventListener('deviceorientation', onOrient as EventListener, true);
+      btn.setAttribute('aria-pressed', 'true');
+      btn.textContent = 'Kompas aktif — putar perangkatmu';
+      banner('Menunggu data sensor… gerakkan perangkat perlahan. Bila jarum tidak bergerak, perangkatmu mungkin tidak punya kompas — mode manual tetap tersedia.');
+      window.clearTimeout(timerSensor);
+      timerSensor = window.setTimeout(() => {
+        if (!sensorAktif) {
+          banner('Sensor tidak mengirim data (desktop/sensor absen) — mode manual di bawah adalah mode utamanya di perangkat ini.');
+          tampilKalibrasi(true);
+          btn.setAttribute('aria-pressed', 'false');
+          btn.textContent = 'Aktifkan kompas perangkat';
+        }
+      }, 3000);
+    });
+
+    $('[data-ak-lokasi]')?.addEventListener('click', () => {
+      if (!('geolocation' in navigator)) {
+        banner('Perangkat ini tidak menyediakan geolocation — pilih kota manual, bearing-nya tetap akurat untuk kota itu.');
+        $<HTMLInputElement>('[data-ak-cari]')?.focus();
+        return;
+      }
+      banner('Meminta izin lokasi…');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const off = -new Date().getTimezoneOffset() / 60;
+          const zona: Zona = off >= 9 ? 'WIT' : off >= 8 ? 'WITA' : 'WIB';
+          titik = { nama: 'Lokasiku', slug: null, zona, lat: pos.coords.latitude, lng: pos.coords.longitude };
+          banner('Lokasi dipakai hanya untuk hitungan di halaman ini — tidak disimpan, tidak dikirim.');
+          renderTitik();
+        },
+        () => {
+          banner('Lokasi tidak dibagikan — pilih kota manual di bawah, bearing-nya tetap akurat untuk kota itu.');
+          $<HTMLInputElement>('[data-ak-cari]')?.focus();
+        },
+        { timeout: 10000 },
+      );
+    });
+
+    // Slider/angka manual = alternatif non-sensor setara.
+    const slider = $<HTMLInputElement>('[data-ak-slider]');
+    const angka = $<HTMLInputElement>('[data-ak-angka]');
+    slider?.addEventListener('input', () => { heading = Number(slider.value); render(); });
+    angka?.addEventListener('input', () => {
+      const v = Number(angka.value);
+      if (Number.isFinite(v)) { heading = normalisasiDerajat(v); render(); }
+    });
+
+    const cari = $<HTMLInputElement>('[data-ak-cari]');
+    const hasil = $('[data-ak-hasil]');
+    cari?.addEventListener('input', () => {
+      if (!hasil) return;
+      const q = cari.value.trim().toLowerCase();
+      hasil.replaceChildren();
+      if (q.length < 2) return;
+      KOTA_PRESET.filter((k) => k.nama.toLowerCase().includes(q) || k.provinsi.toLowerCase().includes(q))
+        .slice(0, 12).forEach((k) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'ak-hasil-btn'; b.setAttribute('role', 'option');
+          b.textContent = `${k.nama} — ${k.provinsi} (${k.zona})`;
+          b.addEventListener('click', () => { pilihKota(k); cari.value = ''; hasil.replaceChildren(); });
+          hasil.appendChild(b);
+        });
+      if (!hasil.children.length) {
+        const p = document.createElement('p');
+        p.className = 'fin-note';
+        p.textContent = 'Kota tidak ada di preset — pakai tombol “Pakai lokasiku” atau kota terdekat.';
+        hasil.appendChild(p);
+      }
+    });
+    root.querySelectorAll<HTMLElement>('[data-ak-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => { const k = kotaBySlug(chip.dataset.akChip!); if (k) pilihKota(k); });
+    });
+    $('[data-ak-salin]')?.addEventListener('click', async () => {
+      const teks = `Arah kiblat dari ${titik.nama}: ${fmtDes(bearing)}° dari utara sejati (searah jarum jam), ±${Math.round(jarakKiblatKm(titik.lat, titik.lng)).toLocaleString('id-ID')} km ke Ka'bah. Kompas HP menunjuk utara magnetik (deklinasi tidak dikoreksi); untuk masjid ukur dengan metode falak/theodolit.`;
+      try {
+        await navigator.clipboard.writeText(teks);
+        banner('Arah kiblat disalin — tempel ke chat.');
+      } catch { banner(teks); }
+    });
+    $('[data-ak-hapus-pref]')?.addEventListener('click', () => {
+      try { localStorage.removeItem(PREF); } catch { /* abaikan */ }
+      banner('Preferensi kota tersimpan sudah dihapus dari perangkat ini.');
+    });
+
+    renderTitik();
+  }
+  function bootAk() { document.querySelectorAll<HTMLElement>('[data-file-tool="arah-kiblat"]').forEach(initAk); }
+  bootAk();
+  document.addEventListener('astro:page-load', bootAk);
+</script>

@@ -1,0 +1,578 @@
+---
+// waris-faraid (ISL-6, spec §2.3, delta D-7): pohon keluarga
+// hidup pewaris di tengah, chip stepper besar, kartu ahli
+// waris tumbuh beranimasi, terhalang redup coret halus +
+// alasan satu baris, batang bertumpuk 100% beranimasi ulang,
+// ketuk segmen/kartu -> panel penjelasan fardhu/ashabah/
+// 'aul/radd/hijab, input harta berurutan jenazah -> utang ->
+// wasiat -> waris, hasil pecahan eksak + persen + rupiah
+// terbukti 100%, cetak/salin primer >=52px, contoh satu
+// ketuk, sisa eksplisit, penolakan kakek+saudara berpanel dua
+// pendapat. Nada tenang konteks duka, tanpa selebrasi.
+// Mesin: src/lib/faraid.ts (BigInt rasional eksak).
+import { AHLI_WARIS } from '../../lib/faraid.ts';
+const grup = [...new Set(AHLI_WARIS.map((m) => m.grup))];
+const contoh = [
+  ['aul', 'Contoh: suami + 2 anak perempuan + ibu + ayah'],
+  ['keluarga', 'Contoh: istri + anak laki-laki + anak perempuan'],
+  ['radd', 'Contoh: ibu + anak perempuan'],
+] as const;
+const potong = [
+  ['harta', '1 · Total harta pewaris (Rp)', 'mis. 240.000.000'],
+  ['jenazah', '2 · Biaya pengurusan jenazah (Rp)', '0'],
+  ['utang', '3 · Utang pewaris (Rp)', '0'],
+  ['wasiat', '4 · Wasiat (Rp, maks. sepertiga sisa)', '0'],
+] as const;
+---
+<div class="wf-root" data-file-tool="waris-faraid">
+  <p class="wf-disclaimer" role="note">
+    <strong>Alat bantu hitung faraid, bukan putusan hukum atau fatwa.</strong>{' '}
+    Pembagian resmi melalui musyawarah keluarga, KUA, atau Pengadilan Agama.
+    Susunan keluarga dan angka harta dihitung lokal di perangkat ini, tidak diunggah.
+    Input diasumsikan ahli waris yang berhak mewaris.
+  </p>
+
+  <div class="wf-contoh" role="group" aria-label="Skenario contoh satu ketuk">
+    {contoh.map(([id, label]) => (
+      <button type="button" class="wf-contoh-btn" data-wf-contoh={id}>{label}</button>
+    ))}
+    <button type="button" class="wf-contoh-btn wf-reset" data-wf-reset>Ulang dari kosong</button>
+  </div>
+
+  <section class="wf-pohon" aria-label="Pohon keluarga">
+    <div class="wf-pewaris" aria-label="Pewaris di tengah pohon keluarga">
+      <span class="wf-pewaris-label">Pewaris</span>
+      <span class="wf-pewaris-sub">yang wafat</span>
+    </div>
+    <div class="wf-garis" aria-hidden="true"></div>
+    <div class="wf-kartu-grid" data-wf-kartu></div>
+    <p class="wf-kosong" data-wf-kosong>
+      Pohon masih kosong — tambahkan ahli waris lewat tombol + di bawah,
+      kartunya tumbuh mengelilingi pewaris di sini. Yang terhalang (hijab)
+      tampil redup dengan alasannya.
+    </p>
+  </section>
+
+  <section class="wf-stepper-wrap" aria-label="Tambah ahli waris">
+    {grup.map((g) => (
+      <fieldset class="wf-grup">
+        <legend>{g}</legend>
+        <div class="wf-chip-grid">
+          {AHLI_WARIS.filter((m) => m.grup === g).map((m) => (
+            <div class="wf-chip">
+              <span class="wf-chip-label" id={`wf-label-${m.kunci}`}>{m.label}</span>
+              <div class="wf-stepper" role="group" aria-labelledby={`wf-label-${m.kunci}`}>
+                <button type="button" data-wf-step={`${m.kunci}:-1`}
+                  aria-label={`Kurangi ${m.label}`}>−</button>
+                <output data-wf-out={m.kunci} aria-live="polite">0</output>
+                <button type="button" data-wf-step={`${m.kunci}:1`}
+                  aria-label={`Tambah ${m.label}`}>+</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </fieldset>
+    ))}
+    <p class="wf-pasangan-note" data-wf-pasangan-note hidden role="note"></p>
+  </section>
+
+  <section class="wf-harta fin-card" aria-label="Harta dan potongan berurutan">
+    <h3 class="wf-h3">Harta, dipotong berurutan sebelum dibagi</h3>
+    <p class="wf-hint">
+      Urutannya: biaya jenazah, lalu utang, lalu wasiat, sisanya baru waris.
+      Harta bersama suami-istri (gono-gini) pisahkan dulu secara manual —
+      yang dimasukkan di sini hanya bagian pewaris; tool ini tidak memutuskan
+      status harta.
+    </p>
+    <div class="wf-harta-grid">
+      {potong.map(([id, label, ph]) => (
+        <label class="wf-field"><span>{label}</span>
+          <input class="wf-input" data-wf-in={id} type="text" inputmode="numeric"
+            placeholder={ph} autocomplete="off" /></label>
+      ))}
+    </div>
+    <p class="wf-bersih" data-wf-bersih>Harta bersih yang dibagi: isi total harta dulu.</p>
+    <div data-wf-peringatan></div>
+  </section>
+
+  <section class="wf-hasil" aria-label="Hasil pembagian" aria-live="polite">
+    <div class="wf-batang-wrap" data-wf-batang-wrap hidden>
+      <div class="wf-batang-head">
+        <span>Batang bagian 100%</span><span data-wf-batang-total></span>
+      </div>
+      <div class="wf-batang" data-wf-batang role="group"
+        aria-label="Batang bertumpuk bagian tiap ahli waris, ketuk segmen untuk penjelasan"></div>
+      <p class="wf-batang-hint">Ketuk segmen atau kartu untuk penjelasan dasar bagiannya.</p>
+    </div>
+    <div class="wf-penolakan" data-wf-penolakan hidden role="alert"></div>
+    <div class="wf-jelas" data-wf-jelas hidden></div>
+    <div class="wf-hasil-grid" data-wf-hasil-grid></div>
+    <div data-wf-catatan></div>
+    <p class="wf-bukti" data-wf-bukti hidden></p>
+  </section>
+
+  <div class="wf-primer-row">
+    <button type="button" class="wf-primer" data-wf-salin disabled>Salin ringkasan</button>
+    <button type="button" class="wf-primer wf-primer-2" data-wf-cetak disabled>Cetak rincian pembagian</button>
+  </div>
+  <p class="wf-status" data-wf-status role="status" aria-live="polite"></p>
+
+  <section class="wf-batas" aria-label="Batas cakupan versi ini">
+    <h3 class="wf-h3">Yang dihitung dan yang tidak, dinyatakan terbuka</h3>
+    <p>
+      Versi ini menghitung fiqh klasik jumhur/Syafi'i untuk: suami; istri 1–4
+      (bagian bersama dibagi rata); anak laki-laki/perempuan; cucu dari anak
+      laki-laki satu tingkat; ayah; ibu; kakek ayah-dari-ayah; nenek
+      ibu-dari-ibu dan ibu-dari-ayah; saudara kandung, seayah, dan seibu.
+      Kakek bersama saudara kandung/seayah adalah beda pendapat klasik —
+      kombinasi itu ditolak berpanel penjelasan, bukan dipilih diam-diam;
+      kakek tanpa saudara tersebut dihitung sebagai pengganti ayah.
+      Sisa yang tidak ada penerima radd-nya tampil sebagai baris eksplisit
+      sisa — baitul mal / musyawarah, tidak hilang.
+    </p>
+    <p>
+      Di luar versi ini dan tidak dihitung setengah-setengah: paman,
+      keponakan, dan dzawil arham; cucu dari anak perempuan; buyut ke bawah;
+      munasakhat (ahli waris wafat sebelum pembagian); khuntsa; janin;
+      mafqud (orang hilang); serta halangan mewaris seperti beda agama dan
+      pembunuhan — isian di sini diasumsikan ahli waris yang berhak.
+      Ketentuan khusus Indonesia seperti ahli waris pengganti dan wasiat
+      wajibah dalam Kompilasi Hukum Islam bukan mode hitung di sini;
+      untuk kasus yang menyentuhnya, mintalah arahan KUA atau penetapan
+      Pengadilan Agama.
+    </p>
+    <p class="fin-note">
+      Harta yang belum dibagi juga perlu diperhatikan zakatnya — lihat{' '}
+      <a href="/tools/kalkulator-zakat/">kalkulator zakat</a>. Tanah warisan yang
+      disebut dalam satuan adat (tumbak, bata, rante, bau) dapat diterjemahkan
+      dulu ke meter persegi di{' '}
+      <a href="/tools/konverter-satuan-tanah/">konverter satuan tanah lokal</a>. Pecahan eksak
+      adalah sumber kebenaran; persen dan rupiah dibulatkan dengan metode
+      sisa terbesar sehingga totalnya tetap tepat 100% dan tepat harta bersih.
+    </p>
+  </section>
+
+  <section class="wf-cetak-lembar" data-wf-cetak-lembar aria-hidden="true"></section>
+</div>
+
+<style>
+  .wf-root { display: flex; flex-direction: column; gap: .85rem; min-width: 0; }
+  .wf-disclaimer { margin: 0; border: 1.5px solid #a16207; background: rgba(161,98,7,.10);
+    border-radius: 14px; padding: .7rem .95rem; color: var(--ink); font-size: 14.5px; line-height: 1.55; }
+  .wf-contoh { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .wf-contoh-btn { min-height: 48px; border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font: inherit; font-weight: 700;
+    font-size: 14px; padding: .5rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, border-color .18s ease; }
+  .wf-contoh-btn:active { transform: scale(.97); }
+  .wf-reset { opacity: .85; }
+  .wf-pohon { border: 1.5px dashed var(--line); border-radius: 20px; padding: 1rem;
+    background: var(--bg-elevated); display: flex; flex-direction: column; align-items: center; gap: 0; }
+  .wf-pewaris { display: flex; flex-direction: column; align-items: center; gap: .1rem;
+    background: linear-gradient(135deg, #134e4a, #a16207); color: #fff; border-radius: 18px;
+    padding: .8rem 1.6rem; box-shadow: 0 10px 24px rgba(19,78,74,.30); }
+  .wf-pewaris-label { font-weight: 900; font-size: 20px; letter-spacing: .02em; }
+  .wf-pewaris-sub { font-size: 12.5px; font-weight: 700; opacity: .92; }
+  .wf-garis { width: 2px; height: 26px; background: var(--line); }
+  .wf-kartu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: .6rem; width: 100%; }
+  .wf-kosong { margin: .4rem 0 0; text-align: center; font-size: 14.5px; line-height: 1.55;
+    color: var(--ink); opacity: .85; max-width: 34rem; }
+  .wf-kosong[hidden] { display: none; }
+  .wf-stepper-wrap { display: flex; flex-direction: column; gap: .7rem; }
+  .wf-grup { border: 1.5px solid var(--line); border-radius: 16px; padding: .7rem .8rem .85rem;
+    margin: 0; min-width: 0; }
+  .wf-grup legend { font-weight: 900; font-size: 14px; color: var(--ink); padding: 0 .4rem; }
+  .wf-chip-grid { display: grid; grid-template-columns: 1fr; gap: .5rem; }
+  @media (min-width: 720px) { .wf-chip-grid { grid-template-columns: 1fr 1fr; } }
+  .wf-chip { display: flex; align-items: center; justify-content: space-between; gap: .7rem;
+    background: var(--bg-elevated); border: 1px solid var(--line); border-radius: 14px;
+    padding: .35rem .45rem .35rem .85rem; min-width: 0; }
+  .wf-chip-label { font-weight: 700; font-size: 14.5px; color: var(--ink); line-height: 1.3; }
+  .wf-stepper { display: grid; grid-template-columns: 48px 40px 48px; align-items: center;
+    gap: .25rem; flex: none; }
+  .wf-stepper button { min-width: 48px; min-height: 48px; border-radius: 12px; cursor: pointer;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font-size: 24px; font-weight: 800; touch-action: manipulation; transition: transform .12s ease; }
+  .wf-stepper button:active { transform: scale(.93); }
+  .wf-stepper button:disabled { opacity: .35; cursor: not-allowed; }
+  .wf-stepper output { text-align: center; font-size: 22px; font-weight: 900; color: var(--ink);
+    font-variant-numeric: tabular-nums; }
+  .wf-pasangan-note { margin: 0; font-size: 14px; font-weight: 700; line-height: 1.5;
+    color: var(--ink); border: 1.5px solid #a16207; background: rgba(161,98,7,.10);
+    border-radius: 12px; padding: .6rem .85rem; }
+  .wf-pasangan-note[hidden] { display: none; }
+  .wf-harta { margin-bottom: 0; display: flex; flex-direction: column; gap: .65rem; }
+  .wf-h3 { margin: 0; font-size: 17px; font-weight: 900; color: var(--ink); }
+  .wf-hint { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink); opacity: .88; }
+  .wf-harta-grid { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+  @media (min-width: 720px) { .wf-harta-grid { grid-template-columns: 1fr 1fr; } }
+  .wf-field { display: flex; flex-direction: column; gap: .35rem; font-weight: 700;
+    font-size: 14.5px; color: var(--ink); }
+  .wf-input { width: 100%; min-height: 54px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: 0 .85rem; font-size: 18px;
+    font-weight: 800; box-sizing: border-box; min-width: 0; font-variant-numeric: tabular-nums; }
+  .wf-input:focus-visible, .wf-contoh-btn:focus-visible, .wf-stepper button:focus-visible,
+  .wf-primer:focus-visible { outline: 3px solid #a16207; outline-offset: 2px; }
+  .wf-bersih { margin: 0; font-weight: 900; font-size: 16.5px; color: var(--ink);
+    font-variant-numeric: tabular-nums; line-height: 1.45; }
+  .wf-hasil { display: flex; flex-direction: column; gap: .7rem; }
+  .wf-batang-wrap { border-radius: 20px; padding: 1rem 1.05rem; color: #fff;
+    background: linear-gradient(140deg, #042f2e, #134e4a 58%, #a16207 150%);
+    display: flex; flex-direction: column; gap: .5rem; }
+  .wf-batang-wrap[hidden] { display: none; }
+  .wf-batang-head { display: flex; justify-content: space-between; gap: 1rem;
+    font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .wf-batang-hint { margin: 0; font-size: 13px; font-weight: 600; opacity: .92; }
+  .wf-hasil-grid { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+  @media (min-width: 720px) { .wf-hasil-grid { grid-template-columns: 1fr 1fr; } }
+  .wf-bukti { margin: 0; font-weight: 800; font-size: 14.5px; color: var(--ink); line-height: 1.5; }
+  .wf-bukti[hidden] { display: none; }
+  .wf-primer-row { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+  @media (min-width: 640px) { .wf-primer-row { grid-template-columns: 1fr 1fr; } }
+  .wf-primer { min-height: 56px; border: none; border-radius: 16px; cursor: pointer;
+    background: linear-gradient(120deg, #134e4a, #a16207); color: #fff; font: inherit;
+    font-weight: 800; font-size: 17px; padding: .7rem 1.2rem; touch-action: manipulation;
+    transition: transform .12s ease, opacity .18s ease; }
+  .wf-primer:active { transform: scale(.98); }
+  .wf-primer-2 { background: var(--bg-elevated); color: var(--ink); border: 1.5px solid var(--line); }
+  .wf-primer:disabled { opacity: .45; cursor: not-allowed; }
+  .wf-status { margin: 0; min-height: 1.4em; font-weight: 700; font-size: 14.5px; color: var(--ink); }
+  .wf-batas { border: 1.5px solid var(--line); border-radius: 16px; padding: .95rem 1.05rem;
+    display: flex; flex-direction: column; gap: .55rem; }
+  .wf-batas p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink); }
+  .wf-cetak-lembar { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .wf-contoh-btn, .wf-stepper button, .wf-primer { transition: none; }
+    .wf-contoh-btn:active, .wf-stepper button:active, .wf-primer:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Kartu pohon, segmen batang, kartu hasil, panel, dan lembar
+     cetak dibuat JS: scoped CSS Astro tidak menjangkaunya,
+     root-anchored :global. */
+  [data-file-tool="waris-faraid"] .wf-kartu { border: 1.5px solid var(--line); cursor: pointer;
+    background: var(--bg-surface); color: var(--ink); border-radius: 16px; padding: .7rem .8rem;
+    display: flex; flex-direction: column; gap: .2rem; text-align: left; font: inherit;
+    min-height: 76px; touch-action: manipulation; animation: wf-tumbuh .38s cubic-bezier(.22,1,.36,1);
+    border-top: 5px solid var(--wf-warna, #134e4a); }
+  [data-file-tool="waris-faraid"] .wf-kartu:active { transform: scale(.98); }
+  [data-file-tool="waris-faraid"] .wf-kartu:focus-visible { outline: 3px solid #a16207; outline-offset: 2px; }
+  [data-file-tool="waris-faraid"] .wf-kartu.is-terhalang { opacity: .55; border-top-color: var(--line); }
+  [data-file-tool="waris-faraid"] .wf-kartu.is-terhalang .wf-kartu-nama {
+    text-decoration: line-through; text-decoration-thickness: 1px; }
+  [data-file-tool="waris-faraid"] .wf-kartu-nama { font-weight: 800; font-size: 14.5px; line-height: 1.3; }
+  [data-file-tool="waris-faraid"] .wf-kartu-pecahan { font-weight: 900; font-size: 19px;
+    font-variant-numeric: tabular-nums; }
+  [data-file-tool="waris-faraid"] .wf-kartu-alasan { font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+  @keyframes wf-tumbuh { from { opacity: 0; transform: translateY(12px) scale(.94); }
+    to { opacity: 1; transform: none; } }
+  [data-file-tool="waris-faraid"] .wf-batang { display: flex; width: 100%; height: 52px;
+    border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.20); }
+  [data-file-tool="waris-faraid"] .wf-segmen { border: none; cursor: pointer; padding: 0 .2rem;
+    color: #fff; font: inherit; font-weight: 800; font-size: 12.5px; min-height: 52px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; touch-action: manipulation;
+    transition: width .55s cubic-bezier(.22,1,.36,1), filter .18s ease; }
+  [data-file-tool="waris-faraid"] .wf-segmen:hover, [data-file-tool="waris-faraid"] .wf-segmen:focus-visible {
+    filter: brightness(1.18); outline: none; }
+  [data-file-tool="waris-faraid"] .wf-penolakan { border: 1.5px solid #a16207;
+    background: rgba(161,98,7,.12); border-radius: 16px; padding: .95rem 1.05rem; color: var(--ink); }
+  [data-file-tool="waris-faraid"] .wf-penolakan[hidden] { display: none; }
+  [data-file-tool="waris-faraid"] .wf-penolakan h3 { margin: 0 0 .5rem; font-size: 16.5px; }
+  [data-file-tool="waris-faraid"] .wf-penolakan p { margin: 0 0 .5rem; font-size: 14.5px; line-height: 1.6; }
+  [data-file-tool="waris-faraid"] .wf-jelas { border: 1.5px solid #134e4a; border-radius: 16px;
+    padding: .9rem 1.05rem; color: var(--ink); background: var(--bg-elevated);
+    animation: wf-tumbuh .3s ease; }
+  [data-file-tool="waris-faraid"] .wf-jelas[hidden] { display: none; }
+  [data-file-tool="waris-faraid"] .wf-jelas h3 { margin: 0 0 .35rem; font-size: 16px; }
+  [data-file-tool="waris-faraid"] .wf-jelas p { margin: 0; font-size: 14.5px; line-height: 1.6; }
+  [data-file-tool="waris-faraid"] .wf-hasil-kartu { border: 1.5px solid var(--line); cursor: pointer;
+    background: var(--bg-elevated); color: var(--ink); border-radius: 16px; padding: .85rem .95rem;
+    display: flex; flex-direction: column; gap: .25rem; text-align: left; font: inherit;
+    touch-action: manipulation; border-left: 6px solid var(--wf-warna, #134e4a);
+    animation: wf-tumbuh .38s cubic-bezier(.22,1,.36,1); }
+  [data-file-tool="waris-faraid"] .wf-hasil-kartu:focus-visible { outline: 3px solid #a16207; outline-offset: 2px; }
+  [data-file-tool="waris-faraid"] .wf-hasil-kartu.is-terhalang { opacity: .6; }
+  [data-file-tool="waris-faraid"] .wf-hasil-kartu.is-terhalang .wf-hasil-nama {
+    text-decoration: line-through; text-decoration-thickness: 1px; }
+  [data-file-tool="waris-faraid"] .wf-hasil-nama { font-weight: 800; font-size: 15.5px; line-height: 1.3; }
+  [data-file-tool="waris-faraid"] .wf-hasil-angka { font-weight: 900; font-size: 21px;
+    font-variant-numeric: tabular-nums; line-height: 1.25; overflow-wrap: anywhere; }
+  [data-file-tool="waris-faraid"] .wf-hasil-sub { font-size: 13.5px; font-weight: 600;
+    line-height: 1.5; font-variant-numeric: tabular-nums; }
+  [data-file-tool="waris-faraid"] .wf-catatan, [data-file-tool="waris-faraid"] .wf-peringatan {
+    margin: 0 0 .45rem; font-size: 14px; font-weight: 700; line-height: 1.55; color: var(--ink);
+    border-left: 4px solid #a16207; padding-left: .7rem; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="waris-faraid"] .wf-kartu, [data-file-tool="waris-faraid"] .wf-hasil-kartu,
+    [data-file-tool="waris-faraid"] .wf-jelas { animation: none; }
+    [data-file-tool="waris-faraid"] .wf-segmen { transition: none; }
+    [data-file-tool="waris-faraid"] .wf-kartu:active { transform: none; }
+  }
+  @media print {
+    body.wf-printing * { visibility: hidden !important; }
+    body.wf-printing [data-wf-cetak-lembar],
+    body.wf-printing [data-wf-cetak-lembar] * { visibility: visible !important; }
+    body.wf-printing [data-wf-cetak-lembar] { display: block !important; position: absolute !important;
+      inset: 0 auto auto 0 !important; width: 100% !important; color: #111; background: #fff;
+      font-family: system-ui, sans-serif; }
+    [data-wf-cetak-lembar] h1 { font-size: 19pt; margin: 0 0 2mm; }
+    [data-wf-cetak-lembar] p, [data-wf-cetak-lembar] li { font-size: 11.5pt; line-height: 1.6; }
+    [data-wf-cetak-lembar] table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+    [data-wf-cetak-lembar] th, [data-wf-cetak-lembar] td { border: 1px solid #999;
+      padding: 1.6mm 2mm; text-align: left; }
+    @page { size: A4; margin: 14mm; }
+  }
+</style>
+
+<script>
+  import {
+    AHLI_WARIS, alokasiPersen, alokasiRupiah, formatPersen, formatRupiah,
+    hitungFaraid, hitungHartaBersih, parseRupiah, teksPecahan,
+  } from '../../lib/faraid.ts';
+  import type { BarisWaris, KunciWaris, SusunanWaris } from '../../lib/faraid.ts';
+
+  const WARNA: Record<string, string> = {
+    suami: '#0f766e', istri: '#be185d', anakL: '#1d4ed8', anakP: '#7c3aed',
+    cucuL: '#0369a1', cucuP: '#9333ea', ayah: '#92400e', ibu: '#b45309',
+    kakek: '#78350f', nenekIbu: '#a16207', nenekAyah: '#854d0e',
+    saudaraKandungL: '#15803d', saudaraKandungP: '#65a30d',
+    saudaraSeayahL: '#047857', saudaraSeayahP: '#4d7c0f',
+    saudaraSeibuL: '#0e7490', saudaraSeibuP: '#0891b2', sisa: '#57534e',
+  };
+  const CONTOH: Record<string, SusunanWaris> = {
+    aul: { suami: 1, anakP: 2, ibu: 1, ayah: 1 },
+    keluarga: { istri: 1, anakL: 1, anakP: 1 },
+    radd: { ibu: 1, anakP: 1 },
+  };
+
+  function initWf(root: HTMLElement) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
+    const $$ = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+    const susunan: SusunanWaris = {};
+    let terpilih: string | null = null;
+    let ringkasan = '';
+    let lembarHtml = '';
+
+    const inp = (nama: string) => $(`[data-wf-in="${nama}"]`) as HTMLInputElement;
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+    function jelaskan(b: BarisWaris, persen: string, rupiah: string) {
+      terpilih = b.kunci;
+      const el = $('[data-wf-jelas]')!;
+      el.hidden = false;
+      el.innerHTML = `<h3>${esc(b.label)}${b.jumlah > 1 ? ` × ${b.jumlah}` : ''} — ${teksPecahan(b.total)} (${persen})${rupiah ? ` · ${rupiah}` : ''}</h3><p>${esc(b.dasar)}</p>`;
+    }
+
+    function render() {
+      for (const m of AHLI_WARIS) {
+        $(`[data-wf-out="${m.kunci}"]`)!.textContent = String(susunan[m.kunci] ?? 0);
+      }
+      // Suami+istri mustahil dicegah berpenjelasan.
+      const adaSuami = (susunan.suami ?? 0) > 0;
+      const adaIstri = (susunan.istri ?? 0) > 0;
+      ($('[data-wf-step="istri:1"]') as HTMLButtonElement).disabled = adaSuami;
+      ($('[data-wf-step="suami:1"]') as HTMLButtonElement).disabled = adaIstri;
+      const note = $('[data-wf-pasangan-note]')!;
+      if (adaSuami || adaIstri) {
+        note.hidden = false;
+        note.textContent = adaSuami
+          ? 'Suami sudah ditambahkan, jadi istri tidak dapat ditambahkan: satu pewaris hanya ditinggalkan suami atau istri, tidak keduanya. Kurangi suami dulu bila yang wafat adalah suami.'
+          : 'Istri sudah ditambahkan, jadi suami tidak dapat ditambahkan: satu pewaris hanya ditinggalkan suami atau istri, tidak keduanya. Kurangi istri dulu bila yang wafat adalah istri.';
+      } else note.hidden = true;
+
+      const harta = hitungHartaBersih({
+        harta: parseRupiah(inp('harta').value), jenazah: parseRupiah(inp('jenazah').value),
+        utang: parseRupiah(inp('utang').value), wasiat: parseRupiah(inp('wasiat').value),
+      });
+      const bersih = harta?.bersih ?? 0;
+      const adaHarta = parseRupiah(inp('harta').value) !== null;
+      $('[data-wf-bersih]')!.textContent = !adaHarta
+        ? 'Harta bersih yang dibagi: isi total harta dulu (pecahan tetap dapat dilihat).'
+        : `Harta bersih yang dibagi: ${formatRupiah(bersih)} (sesudah jenazah ${formatRupiah(harta!.jenazahDibayar)}, utang ${formatRupiah(harta!.utangDibayar)}, wasiat ${formatRupiah(harta!.wasiatDibayar)}).`;
+      $('[data-wf-peringatan]')!.innerHTML = (harta?.peringatan ?? [])
+        .map((p) => `<p class="wf-peringatan">${esc(p)}</p>`).join('');
+
+      const hasil = hitungFaraid(susunan);
+      const kartuGrid = $('[data-wf-kartu]')!;
+      const hasilGrid = $('[data-wf-hasil-grid]')!;
+      const batangWrap = $('[data-wf-batang-wrap]')!;
+      const penolakan = $('[data-wf-penolakan]')!;
+      const bukti = $('[data-wf-bukti]')!;
+      ringkasan = ''; lembarHtml = '';
+      ($('[data-wf-salin]') as HTMLButtonElement).disabled = true;
+      ($('[data-wf-cetak]') as HTMLButtonElement).disabled = true;
+
+      if (hasil.status !== 'ok') {
+        kartuGrid.innerHTML = AHLI_WARIS.filter((m) => (susunan[m.kunci] ?? 0) > 0)
+          .map((m) => `<div class="wf-kartu" style="--wf-warna:${WARNA[m.kunci]}">
+            <span class="wf-kartu-nama">${esc(m.label)}${(susunan[m.kunci] ?? 0) > 1 ? ` × ${susunan[m.kunci]}` : ''}</span>
+            <span class="wf-kartu-alasan">${hasil.status === 'ditolak' ? 'Belum dihitung — lihat panel beda pendapat di bawah.' : ''}</span></div>`).join('');
+        $('[data-wf-kosong]')!.hidden = kartuGrid.children.length > 0;
+        hasilGrid.innerHTML = '';
+        batangWrap.hidden = true;
+        bukti.hidden = true;
+        $('[data-wf-catatan]')!.innerHTML = '';
+        $('[data-wf-jelas]')!.hidden = true;
+        if (hasil.status === 'ditolak') {
+          penolakan.hidden = false;
+          penolakan.innerHTML = `<h3>${esc(hasil.judul)}</h3>`
+            + hasil.pendapat.map((p) => `<p>${esc(p)}</p>`).join('')
+            + `<p>${esc(hasil.arahan)}</p>`;
+        } else {
+          penolakan.hidden = true;
+          if (hasil.status === 'invalid') {
+            penolakan.hidden = false;
+            penolakan.innerHTML = `<h3>Susunan belum dapat dihitung</h3>`
+              + hasil.pesan.map((p) => `<p>${esc(p)}</p>`).join('');
+          }
+        }
+        return;
+      }
+      penolakan.hidden = true;
+      $('[data-wf-kosong]')!.hidden = true;
+
+      const baris = hasil.baris;
+      const persen = alokasiPersen(baris.map((b) => b.total));
+      // Rupiah per orang (sisa terbesar lintas orang + sisa),
+      // kelompok = jumlah orangnya; selisih Rp1 antarorang
+      // sekelompok dinyatakan apa adanya.
+      const orangPecahan = baris.flatMap((b) =>
+        b.kunci === 'sisa' ? [b.total] : Array.from({ length: b.jumlah }, () => b.perOrang));
+      const orangRupiah = adaHarta ? alokasiRupiah(orangPecahan, bersih) : [];
+      let kursor = 0;
+      const rupiahKelompok: number[] = [];
+      const rupiahPerOrang: string[] = [];
+      for (const b of baris) {
+        const n = b.kunci === 'sisa' ? 1 : b.jumlah;
+        const potong = orangRupiah.slice(kursor, kursor + n);
+        kursor += n;
+        rupiahKelompok.push(potong.reduce((s, x) => s + x, 0));
+        if (!adaHarta) rupiahPerOrang.push('');
+        else if (b.jumlah <= 1) rupiahPerOrang.push(formatRupiah(potong[0] ?? 0));
+        else {
+          const mn = Math.min(...potong); const mx = Math.max(...potong);
+          rupiahPerOrang.push(mn === mx
+            ? `${formatRupiah(mn)} per orang`
+            : `${formatRupiah(mn)}–${formatRupiah(mx)} per orang (selisih Rp1 pembulatan sisa terbesar)`);
+        }
+      }
+
+      kartuGrid.innerHTML = baris.map((b, i) => `
+        <button type="button" class="wf-kartu${b.status === 'terhalang' ? ' is-terhalang' : ''}"
+          data-wf-pilih="${b.kunci}" style="--wf-warna:${WARNA[b.kunci]}"
+          aria-label="Penjelasan ${esc(b.label)}">
+          <span class="wf-kartu-nama">${esc(b.label)}${b.jumlah > 1 ? ` × ${b.jumlah}` : ''}</span>
+          <span class="wf-kartu-pecahan">${b.status === 'terhalang' ? '0 · terhalang' : teksPecahan(b.total)}</span>
+          <span class="wf-kartu-alasan">${b.status === 'terhalang' ? esc(b.dasar) : formatPersen(persen[i])}</span>
+        </button>`).join('');
+
+      batangWrap.hidden = false;
+      $('[data-wf-batang-total]')!.textContent = adaHarta ? formatRupiah(bersih) : 'pecahan eksak';
+      $('[data-wf-batang]')!.innerHTML = baris
+        .map((b, i) => ({ b, i })).filter(({ b }) => b.total.n > 0n)
+        .map(({ b, i }) => `<button type="button" class="wf-segmen" data-wf-pilih="${b.kunci}"
+          style="width:${persen[i] / 100}%;background:${WARNA[b.kunci]}"
+          aria-label="${esc(b.label)} ${teksPecahan(b.total)} ${formatPersen(persen[i])}">${persen[i] >= 2600 ? `${esc(b.label.split(' (')[0])} ${teksPecahan(b.total)}` : persen[i] >= 900 ? teksPecahan(b.total) : ''}</button>`).join('');
+
+      hasilGrid.innerHTML = baris.map((b, i) => `
+        <button type="button" class="wf-hasil-kartu${b.status === 'terhalang' ? ' is-terhalang' : ''}"
+          data-wf-pilih="${b.kunci}" style="--wf-warna:${WARNA[b.kunci]}"
+          aria-label="Penjelasan ${esc(b.label)}">
+          <span class="wf-hasil-nama">${esc(b.label)}${b.jumlah > 1 ? ` × ${b.jumlah}` : ''}${b.status === 'terhalang' ? ' — terhalang' : ''}</span>
+          <span class="wf-hasil-angka">${teksPecahan(b.total)} · ${formatPersen(persen[i])}${adaHarta ? ` · ${formatRupiah(rupiahKelompok[i])}` : ''}</span>
+          <span class="wf-hasil-sub">${b.jumlah > 1
+            ? `Per orang: ${teksPecahan(b.perOrang)}${rupiahPerOrang[i] ? ` · ${rupiahPerOrang[i]}` : ''}. `
+            : ''}${esc(b.dasar)}</span>
+        </button>`).join('');
+
+      $('[data-wf-catatan]')!.innerHTML = hasil.catatan
+        .map((ct) => `<p class="wf-catatan">${esc(ct)}</p>`).join('');
+      bukti.hidden = false;
+      bukti.textContent = `Terbukti 100%: jumlah pecahan tepat 1, jumlah persen tepat 100,00%${adaHarta ? `, jumlah rupiah tepat ${formatRupiah(bersih)} (harta bersih)` : ''}. Pembulatan persen/rupiah metode sisa terbesar; pecahan eksak sumber kebenaran.`;
+
+      $$('[data-wf-pilih]').forEach((el) => el.addEventListener('click', () => {
+        const i = baris.findIndex((b) => b.kunci === el.dataset.wfPilih);
+        if (i >= 0) jelaskan(baris[i], formatPersen(persen[i]),
+          adaHarta ? formatRupiah(rupiahKelompok[i]) : '');
+      }));
+      const idxTerpilih = baris.findIndex((b) => b.kunci === terpilih);
+      if (idxTerpilih >= 0) {
+        jelaskan(baris[idxTerpilih], formatPersen(persen[idxTerpilih]),
+          adaHarta ? formatRupiah(rupiahKelompok[idxTerpilih]) : '');
+      } else $('[data-wf-jelas]')!.hidden = true;
+
+      const barisTeks = baris.map((b, i) =>
+        `- ${b.label}${b.jumlah > 1 ? ` × ${b.jumlah}` : ''}: ${teksPecahan(b.total)} (${formatPersen(persen[i])})${adaHarta ? ` = ${formatRupiah(rupiahKelompok[i])}` : ''}${b.jumlah > 1 ? `; per orang ${teksPecahan(b.perOrang)}${rupiahPerOrang[i] ? ` (${rupiahPerOrang[i]})` : ''}` : ''}${b.status === 'terhalang' ? ' — terhalang' : ''}. ${b.dasar}`);
+      ringkasan = [
+        'Ringkasan pembagian waris (faraid) — alat bantu hitung, bukan putusan hukum/fatwa.',
+        adaHarta
+          ? `Harta ${formatRupiah(harta!.harta)} − jenazah ${formatRupiah(harta!.jenazahDibayar)} − utang ${formatRupiah(harta!.utangDibayar)} − wasiat ${formatRupiah(harta!.wasiatDibayar)} = bersih ${formatRupiah(bersih)}.`
+          : 'Harta bersih belum diisi; berikut pecahan bagiannya.',
+        ...barisTeks,
+        ...hasil.catatan,
+        ...(harta?.peringatan ?? []),
+        'Jumlah pecahan tepat 1 (100%). Pembagian resmi melalui musyawarah keluarga, KUA, atau Pengadilan Agama.',
+      ].join('\n');
+      lembarHtml = `<h1>Rincian pembagian waris (faraid)</h1>
+        <p>Alat bantu hitung, bukan putusan hukum atau fatwa. Pembagian resmi melalui musyawarah keluarga, KUA, atau Pengadilan Agama.</p>
+        ${adaHarta ? `<p>Harta ${formatRupiah(harta!.harta)} − biaya jenazah ${formatRupiah(harta!.jenazahDibayar)} − utang ${formatRupiah(harta!.utangDibayar)} − wasiat ${formatRupiah(harta!.wasiatDibayar)} = <strong>bersih ${formatRupiah(bersih)}</strong>.</p>` : '<p>Harta bersih belum diisi.</p>'}
+        <table><thead><tr><th>Ahli waris</th><th>Pecahan</th><th>Persen</th>${adaHarta ? '<th>Rupiah</th>' : ''}<th>Dasar</th></tr></thead>
+        <tbody>${baris.map((b, i) => `<tr><td>${esc(b.label)}${b.jumlah > 1 ? ` × ${b.jumlah} (per orang ${teksPecahan(b.perOrang)})` : ''}</td><td>${teksPecahan(b.total)}</td><td>${formatPersen(persen[i])}</td>${adaHarta ? `<td>${formatRupiah(rupiahKelompok[i])}</td>` : ''}<td>${esc(b.dasar)}</td></tr>`).join('')}</tbody></table>
+        ${hasil.catatan.map((ct) => `<p>${esc(ct)}</p>`).join('')}
+        ${(harta?.peringatan ?? []).map((p) => `<p>${esc(p)}</p>`).join('')}
+        <p>Jumlah pecahan tepat 1 (100,00%${adaHarta ? `, ${formatRupiah(bersih)}` : ''}). Pecahan eksak sumber kebenaran; persen/rupiah dibulatkan metode sisa terbesar. Dihitung lokal dengan Kalkulator Waris Islam (Faraid) free-toolkits.</p>`;
+      ($('[data-wf-salin]') as HTMLButtonElement).disabled = false;
+      ($('[data-wf-cetak]') as HTMLButtonElement).disabled = false;
+    }
+
+    $$('[data-wf-step]').forEach((btn) => btn.addEventListener('click', () => {
+      const [kunci, delta] = btn.dataset.wfStep!.split(':') as [KunciWaris, string];
+      const meta = AHLI_WARIS.find((m) => m.kunci === kunci)!;
+      susunan[kunci] = Math.max(0, Math.min(meta.maks, (susunan[kunci] ?? 0) + Number(delta)));
+      render();
+    }));
+    $$('[data-wf-contoh]').forEach((btn) => btn.addEventListener('click', () => {
+      for (const m of AHLI_WARIS) susunan[m.kunci] = 0;
+      Object.assign(susunan, CONTOH[btn.dataset.wfContoh!]);
+      if (parseRupiah(inp('harta').value) === null) inp('harta').value = '240.000.000';
+      terpilih = null;
+      render();
+      $('[data-wf-status]')!.textContent = 'Contoh dimuat — ubah jumlah ahli waris atau harta untuk susunan keluargamu.';
+    }));
+    $('[data-wf-reset]')!.addEventListener('click', () => {
+      for (const m of AHLI_WARIS) susunan[m.kunci] = 0;
+      terpilih = null;
+      render();
+    });
+    $$('[data-wf-in]').forEach((el) => {
+      const input = el as HTMLInputElement;
+      input.addEventListener('input', () => {
+        const n = parseRupiah(input.value);
+        input.value = n === null ? '' : n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        render();
+      });
+    });
+    $('[data-wf-salin]')!.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        $('[data-wf-status]')!.textContent = 'Ringkasan tersalin — siap ditempel untuk musyawarah keluarga.';
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = ringkasan; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+        $('[data-wf-status]')!.textContent = 'Ringkasan tersalin.';
+      }
+    });
+    $('[data-wf-cetak]')!.addEventListener('click', () => {
+      $('[data-wf-cetak-lembar]')!.innerHTML = lembarHtml;
+      document.body.classList.add('wf-printing');
+      window.print();
+      setTimeout(() => document.body.classList.remove('wf-printing'), 400);
+      $('[data-wf-status]')!.textContent = 'Lembar rincian disiapkan untuk dicetak.';
+    });
+
+    render();
+  }
+  document.querySelectorAll<HTMLElement>('[data-file-tool="waris-faraid"]').forEach(initWf);
+</script>

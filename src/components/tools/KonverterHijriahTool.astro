@@ -1,0 +1,459 @@
+---
+// konverter-hijriah (ISL-4, spec §2.4): tiga kartu kalender
+// hidup Masehi/Hijriah/Jawa saling menganimasikan, kartu Jawa
+// pasaran besar + weton/neptu lencana, garis waktu geser
+// ±1 tahun + stepper setara, mode weton dua tanggal #weton
+// framing budaya (bukan ramalan/penentu jodoh), salin lengkap
+// primer >=52px, label hisab ±1 hari + varian tabular civil,
+// pembanding umalqura hanya bila probe Intl membuktikan.
+// Mesin: src/lib/kalender/ (delta D-6).
+import {
+  LABEL_HISAB, LABEL_VARIAN, NAMA_BULAN_HIJRIAH, NAMA_BULAN_JAWA,
+  NAMA_BULAN_MASEHI, RENTANG_JAWA, hijriahTabular, jawaDariTanggal,
+  labelMasehi, tanggalHariIniLokal, wetonDariTanggal,
+} from '../../lib/kalender/index.ts';
+const hariIni = tanggalHariIniLokal();
+const h0 = hijriahTabular(hariIni);
+const j0 = jawaDariTanggal(hariIni);
+const w0 = wetonDariTanggal(hariIni);
+const [y0, m0, d0] = hariIni.split('-').map(Number);
+const kartu = [
+  { id: 'masehi', judul: 'Masehi', bulan: NAMA_BULAN_MASEHI },
+  { id: 'hijriah', judul: 'Hijriah', bulan: NAMA_BULAN_HIJRIAH },
+  { id: 'jawa', judul: 'Jawa · kurup Asapon', bulan: NAMA_BULAN_JAWA },
+];
+---
+<div class="kh-root" data-file-tool="konverter-hijriah">
+  <p class="kh-hisab" role="note">
+    <strong>{LABEL_HISAB}</strong> {LABEL_VARIAN}
+    <span data-kh-uma hidden></span>
+  </p>
+
+  <div class="kh-kartu-grid">
+    {kartu.map((k) => (
+      <section class={`kh-kartu kh-kartu-${k.id}`} data-kh-kartu={k.id} aria-label={`Kalender ${k.judul}`}>
+        <h3 class="kh-kartu-judul">{k.judul}</h3>
+        {k.id === 'masehi' && (
+          <p class="kh-besar" data-kh-besar-masehi>{labelMasehi(hariIni)}</p>
+        )}
+        {k.id === 'hijriah' && (
+          <p class="kh-besar" data-kh-besar-hijriah>{h0.label}</p>
+        )}
+        {k.id === 'jawa' && (
+          <>
+            <p class="kh-pasaran" data-kh-pasaran>{w0.pasaran}</p>
+            <p class="kh-besar kh-besar-jawa" data-kh-besar-jawa>{j0 ? j0.label : 'Di luar rentang Asapon'}</p>
+            <p class="kh-lencana-row">
+              <span class="kh-lencana" data-kh-weton>{w0.weton}</span>
+              <span class="kh-lencana kh-lencana-neptu" data-kh-neptu>neptu {w0.neptu}</span>
+            </p>
+            <p class="kh-jawa-note" data-kh-jawa-note hidden>
+              Tanggal Jawa hanya didukung {RENTANG_JAWA.label}. Di luar itu kurup
+              berbeda varian (Surakarta/Yogyakarta), jadi tanggal Jawa ditolak —
+              weton/pasaran/neptu di atas tetap berlaku dari siklus 35 hari.
+            </p>
+          </>
+        )}
+        <div class="kh-stepper-grid" data-kh-steppers={k.id}>
+          {(['tanggal', 'bulan', 'tahun'] as const).map((field) => (
+            <div class="kh-field">
+              <span class="kh-field-label" id={`kh-${k.id}-${field}-label`}>
+                {field === 'tanggal' ? 'Tanggal' : field === 'bulan' ? 'Bulan' : 'Tahun'}
+              </span>
+              <div class="kh-stepper">
+                <button type="button" class="kh-step-btn" data-kh-step={`${k.id}:${field}:-1`}
+                  aria-label={`Kurangi ${field} ${k.judul}`}>−</button>
+                {field === 'bulan' ? (
+                  <select class="kh-input kh-select" data-kh-input={`${k.id}:bulan`}
+                    aria-labelledby={`kh-${k.id}-bulan-label`}>
+                    {k.bulan.map((nama, i) => <option value={i + 1}>{nama}</option>)}
+                  </select>
+                ) : (
+                  <input class="kh-input" type="number" inputmode="numeric"
+                    data-kh-input={`${k.id}:${field}`}
+                    aria-labelledby={`kh-${k.id}-${field}-label`} />
+                )}
+                <button type="button" class="kh-step-btn" data-kh-step={`${k.id}:${field}:1`}
+                  aria-label={`Tambah ${field} ${k.judul}`}>+</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+
+  <p class="kh-error" data-kh-error role="alert" hidden></p>
+
+  <section class="kh-waktu fin-card" aria-label="Garis waktu">
+    <div class="kh-waktu-head">
+      <h3 class="fin-h">Garis waktu ±1 tahun</h3>
+      <span class="kh-offset" data-kh-offset>hari ini</span>
+    </div>
+    <input type="range" class="kh-slider" data-kh-slider min="-365" max="365" step="1" value="0"
+      aria-label="Geser tanggal sampai satu tahun ke belakang atau ke depan" />
+    <div class="kh-slider-skala" aria-hidden="true"><span>−1 tahun</span><span>0</span><span>+1 tahun</span></div>
+    <div class="kh-geser-row" role="group" aria-label="Geser tanggal dengan tombol">
+      <button type="button" class="kh-geser" data-kh-geser="-365">−1 thn</button>
+      <button type="button" class="kh-geser" data-kh-geser="-30">−1 bln</button>
+      <button type="button" class="kh-geser" data-kh-geser="-1">−1 hari</button>
+      <button type="button" class="kh-geser" data-kh-geser="1">+1 hari</button>
+      <button type="button" class="kh-geser" data-kh-geser="30">+1 bln</button>
+      <button type="button" class="kh-geser" data-kh-geser="365">+1 thn</button>
+    </div>
+    <p class="fin-note">Seret garis waktu untuk melihat ketiga kalender berputar bersama, atau pakai tombol geser/stepper di tiap kartu — semuanya setara, tanpa wajib gesture.</p>
+  </section>
+
+  <div class="kh-primer-row">
+    <button type="button" class="kh-primer" data-kh-salin>Salin tanggal lengkap</button>
+    <button type="button" class="kh-primer kh-primer-2" data-kh-hari-ini>Hari ini</button>
+  </div>
+  <p class="kh-status" data-kh-status role="status" aria-live="polite"></p>
+
+  <section class="kh-weton fin-card" id="weton" data-kh-weton-mode aria-label="Mode weton dua tanggal">
+    <h3 class="fin-h">Cek weton dua tanggal</h3>
+    <p class="kh-budaya">
+      <strong>Tradisi perhitungan Jawa — bukan ramalan, bukan penentu jodoh.</strong>{' '}
+      Weton adalah gabungan hari sepekan dan pasaran; neptu jumlah nilai keduanya.
+      Ditampilkan sebagai warisan budaya untuk dicatat dan dibagikan, bukan untuk
+      menilai kecocokan atau nasib seseorang.
+    </p>
+    <div class="kh-weton-grid">
+      {[0, 1].map((i) => (
+        <div class="kh-weton-sisi">
+          <label class="kh-field-label" for={`kh-weton-tanggal-${i}`}>Tanggal lahir {i === 0 ? 'pertama' : 'kedua'}</label>
+          <input id={`kh-weton-tanggal-${i}`} class="kh-input kh-date" type="date"
+            data-kh-weton-input={i} value={i === 0 ? '1945-08-17' : hariIni} />
+          <div class="kh-weton-kartu" data-kh-weton-kartu={i}>
+            <p class="kh-weton-nama" data-kh-weton-nama={i}>—</p>
+            <p class="kh-weton-rinci" data-kh-weton-rinci={i}>—</p>
+            <p class="kh-weton-jawa" data-kh-weton-jawa={i}>—</p>
+          </div>
+        </div>
+      ))}
+    </div>
+    <p class="kh-jumlah">Jumlah neptu keduanya: <strong data-kh-jumlah-neptu>—</strong>
+      <span class="kh-jumlah-note">(angka tradisi budaya, bukan skor kecocokan)</span></p>
+    <button type="button" class="kh-primer kh-primer-2" data-kh-salin-weton>Salin kartu weton</button>
+  </section>
+
+  <p class="fin-note">
+    Rencanakan puasa sunnah dan hari besar di <a href="/tools/kalender-puasa/">kalender puasa &amp; hari besar Islam</a>,
+    cek waktu sholat kotamu di <a href="/tools/jadwal-sholat/">jadwal sholat</a>, cari <a href="/tools/nama-bayi-islami/">nama bayi Islami &amp; artinya</a> untuk kelahiran, dan lembar Ramadan siap cetak di
+    <a href="/tools/imsakiyah-cetak/">imsakiyah cetak</a>. Semua hitungan lokal di perangkatmu, tanpa akun.
+  </p>
+</div>
+
+<style>
+  .kh-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .kh-hisab { margin: 0; border: 1.5px solid #b45309; background: rgba(180,83,9,.10);
+    border-radius: 14px; padding: .7rem .95rem; color: var(--ink); font-size: 14.5px; line-height: 1.5; }
+  .kh-kartu-grid { display: grid; grid-template-columns: 1fr; gap: .8rem; }
+  @media (min-width: 900px) { .kh-kartu-grid { grid-template-columns: repeat(3, 1fr); align-items: stretch; } }
+  .kh-kartu { border-radius: 20px; padding: 1rem; color: #fff; min-width: 0;
+    display: flex; flex-direction: column; gap: .55rem; overflow: hidden; position: relative; }
+  .kh-kartu-masehi { background: linear-gradient(150deg, #042f2e, #0f766e 60%, #115e59); }
+  .kh-kartu-hijriah { background: linear-gradient(150deg, #022c22, #047857 55%, #b45309 135%); }
+  .kh-kartu-jawa { background: linear-gradient(150deg, #451a03, #92400e 55%, #b45309); }
+  .kh-kartu-judul { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .09em;
+    text-transform: uppercase; opacity: .85; }
+  .kh-besar { margin: 0; font-size: clamp(24px, 5.6vw, 31px); font-weight: 800; line-height: 1.15;
+    min-height: 2.3em; display: flex; align-items: center; overflow-wrap: anywhere; }
+  .kh-besar-jawa { min-height: 0; font-size: clamp(20px, 4.6vw, 25px); }
+  .kh-pasaran { margin: 0; font-size: clamp(44px, 11vw, 60px); font-weight: 900; line-height: 1;
+    letter-spacing: .01em; text-shadow: 0 4px 20px rgba(0,0,0,.35); }
+  .kh-lencana-row { margin: 0; display: flex; flex-wrap: wrap; gap: .45rem; }
+  .kh-lencana { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.55);
+    border-radius: 999px; padding: .32rem .85rem; font-weight: 800; font-size: 15.5px; }
+  .kh-lencana-neptu { background: #fbbf24; color: #451a03; border-color: transparent; }
+  .kh-jawa-note { margin: 0; font-size: 13.5px; line-height: 1.5; background: rgba(0,0,0,.28);
+    border-radius: 12px; padding: .6rem .8rem; }
+  .kh-jawa-note[hidden] { display: none; }
+  .kh-stepper-grid { display: flex; flex-direction: column; gap: .5rem; margin-top: auto; }
+  .kh-field { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: .55rem; }
+  .kh-field-label { font-weight: 700; font-size: 14px; }
+  .kh-stepper { display: grid; grid-template-columns: 48px 1fr 48px; gap: .4rem; min-width: 0; }
+  .kh-step-btn { min-width: 48px; min-height: 48px; border-radius: 12px; cursor: pointer;
+    border: 1.5px solid rgba(255,255,255,.6); background: rgba(255,255,255,.12); color: #fff;
+    font-size: 22px; font-weight: 800; touch-action: manipulation; transition: transform .12s ease, background .15s ease; }
+  .kh-step-btn:active { transform: scale(.94); background: rgba(255,255,255,.3); }
+  .kh-step-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .kh-input { width: 100%; min-height: 48px; border-radius: 12px; border: 1.5px solid rgba(255,255,255,.45);
+    background: rgba(0,0,0,.30); color: #fff; padding: 0 .6rem; font-size: 16.5px; font-weight: 700;
+    text-align: center; box-sizing: border-box; font-variant-numeric: tabular-nums; min-width: 0; }
+  .kh-select { text-align: left; appearance: auto; font-size: 15px; padding: 0 .25rem; }
+  .kh-select option { color: #111; }
+  .kh-input:disabled { opacity: .45; }
+  .kh-kartu.is-berubah .kh-besar, .kh-kartu.is-berubah .kh-pasaran { animation: kh-flip .38s ease; }
+  @keyframes kh-flip { 0% { transform: translateY(9px); opacity: .25; } 100% { transform: translateY(0); opacity: 1; } }
+  .kh-error { margin: 0; border: 1.5px solid #dc2626; background: rgba(220,38,38,.10); color: var(--ink);
+    border-radius: 14px; padding: .7rem .95rem; font-weight: 700; }
+  .kh-error[hidden] { display: none; }
+  .kh-waktu-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .kh-offset { font-weight: 800; color: var(--ink); background: var(--bg-elevated);
+    border: 1px solid var(--line); border-radius: 999px; padding: .35rem .9rem; font-variant-numeric: tabular-nums; }
+  .kh-slider { width: 100%; min-height: 48px; accent-color: #0f766e; cursor: pointer; touch-action: pan-y; }
+  .kh-slider-skala { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 700; opacity: .7; color: var(--ink); }
+  .kh-geser-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  @media (min-width: 640px) { .kh-geser-row { grid-template-columns: repeat(6, 1fr); } }
+  .kh-geser { min-height: 48px; border-radius: 12px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 15px;
+    cursor: pointer; touch-action: manipulation; transition: transform .12s ease; }
+  .kh-geser:active { transform: scale(.96); }
+  .kh-primer-row { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+  @media (min-width: 640px) { .kh-primer-row { grid-template-columns: 2fr 1fr; } }
+  .kh-primer { min-height: 56px; border: none; border-radius: 16px; cursor: pointer;
+    background: linear-gradient(120deg, #0f766e, #b45309); color: #fff;
+    font-weight: 800; font-size: 17px; padding: .7rem 1.2rem; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .kh-primer:active { transform: scale(.98); }
+  .kh-primer-2 { background: var(--bg-elevated); color: var(--ink); border: 1.5px solid var(--line); }
+  .kh-status { margin: 0; min-height: 1.4em; font-weight: 700; color: var(--ink); }
+  .kh-weton { scroll-margin-top: 90px; }
+  .kh-weton.is-sorot { outline: 3px solid #b45309; outline-offset: 3px; }
+  .kh-budaya { margin: 0; line-height: 1.55; color: var(--ink); }
+  .kh-weton-grid { display: grid; grid-template-columns: 1fr; gap: .8rem; }
+  @media (min-width: 720px) { .kh-weton-grid { grid-template-columns: 1fr 1fr; } }
+  .kh-weton-sisi { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+  .kh-weton-sisi .kh-field-label { color: var(--ink); }
+  .kh-date { background: var(--bg-surface); color: var(--ink); border-color: var(--line); text-align: left; min-height: 52px; }
+  .kh-weton-kartu { border-radius: 16px; padding: 1rem; color: #fff; text-align: center;
+    background: linear-gradient(150deg, #451a03, #92400e 60%, #b45309); }
+  .kh-weton-kartu.is-berubah { animation: kh-flip .38s ease; }
+  .kh-weton-nama { margin: 0; font-size: clamp(28px, 7vw, 38px); font-weight: 900; line-height: 1.1; }
+  .kh-weton-rinci, .kh-weton-jawa { margin: .3rem 0 0; font-weight: 700; opacity: .95; }
+  .kh-jumlah { margin: 0; font-size: 18px; color: var(--ink); }
+  .kh-jumlah strong { font-size: 30px; font-variant-numeric: tabular-nums; }
+  .kh-jumlah-note { font-size: 13.5px; opacity: .8; }
+  .kh-weton .kh-primer { width: 100%; }
+  @media (prefers-reduced-motion: reduce) {
+    .kh-kartu.is-berubah .kh-besar, .kh-kartu.is-berubah .kh-pasaran,
+    .kh-weton-kartu.is-berubah { animation: none; }
+    .kh-step-btn, .kh-geser, .kh-primer { transition: none; }
+    .kh-step-btn:active, .kh-geser:active, .kh-primer:active { transform: none; }
+  }
+</style>
+
+<script>
+  import {
+    hijriahSah, hijriahTabular, isoSah, jawaDariTanggal,
+    labelMasehi, labelMasehiPendek, panjangBulanHijriah, panjangBulanJawa,
+    probeUmalqura, tambahHari, tanggalDariHijriah, tanggalDariJawa,
+    tanggalHariIniLokal, teksTanggalLengkap, wetonDariTanggal,
+  } from '../../lib/kalender/index.ts';
+
+  function initKh(root: HTMLElement) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
+    const $$ = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+    let iso = tanggalHariIniLokal();
+    let jangkar = iso;
+    const errorEl = $('[data-kh-error]')!;
+    const statusEl = $('[data-kh-status]')!;
+    const slider = $<HTMLInputElement>('[data-kh-slider]')!;
+    const offsetEl = $('[data-kh-offset]')!;
+
+    const input = (k: string, f: string) =>
+      $<HTMLInputElement | HTMLSelectElement>(`[data-kh-input="${k}:${f}"]`)!;
+    const setTeks = (sel: string, teks: string) => { const el = $(sel); if (el) el.textContent = teks; };
+
+    function animasi(kartuId: string | null) {
+      for (const id of ['masehi', 'hijriah', 'jawa']) {
+        if (id === kartuId) continue;
+        const el = $(`[data-kh-kartu="${id}"]`)!;
+        el.classList.remove('is-berubah');
+        void el.offsetWidth;
+        el.classList.add('is-berubah');
+      }
+    }
+
+    function render(sumber: string | null = null) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const h = hijriahTabular(iso);
+      const j = jawaDariTanggal(iso);
+      const w = wetonDariTanggal(iso);
+      setTeks('[data-kh-besar-masehi]', labelMasehi(iso));
+      setTeks('[data-kh-besar-hijriah]', h.label);
+      setTeks('[data-kh-pasaran]', w.pasaran);
+      setTeks('[data-kh-besar-jawa]', j ? j.label : 'Di luar rentang Asapon');
+      setTeks('[data-kh-weton]', w.weton);
+      setTeks('[data-kh-neptu]', `neptu ${w.neptu}`);
+      $('[data-kh-jawa-note]')!.hidden = !!j;
+      input('masehi', 'tanggal').value = String(d);
+      input('masehi', 'bulan').value = String(m);
+      input('masehi', 'tahun').value = String(y);
+      input('hijriah', 'tanggal').value = String(h.tanggal);
+      input('hijriah', 'bulan').value = String(h.bulan);
+      input('hijriah', 'tahun').value = String(h.tahun);
+      if (j) {
+        input('jawa', 'tanggal').value = String(j.tanggal);
+        input('jawa', 'bulan').value = String(j.bulan);
+        input('jawa', 'tahun').value = String(j.tahun);
+      }
+      for (const el of $$<HTMLInputElement | HTMLButtonElement>(
+        '[data-kh-steppers="jawa"] input, [data-kh-steppers="jawa"] select, [data-kh-steppers="jawa"] button')) {
+        el.disabled = !j;
+      }
+      const uma = probeUmalqura(iso);
+      const umaEl = $('[data-kh-uma]')!;
+      if (uma.tersedia && uma.label) {
+        umaEl.hidden = false;
+        umaEl.textContent = ` Pembanding Intl umalqura di perangkat ini: ${uma.label}`
+          + (uma.sama ? ' (sama dengan tabular hari ini).' : ' (beda dari tabular — selisih antarvarian memang bisa sehari).');
+      } else {
+        umaEl.hidden = true;
+      }
+      const selisih = Math.round((Date.parse(iso) - Date.parse(jangkar)) / 86400000);
+      offsetEl.textContent = selisih === 0
+        ? labelMasehiPendek(iso)
+        : `${selisih > 0 ? '+' : ''}${selisih} hari · ${labelMasehiPendek(iso)}`;
+      animasi(sumber);
+    }
+
+    function gagal(pesan: string) {
+      errorEl.textContent = pesan;
+      errorEl.hidden = false;
+      render();
+    }
+    function terima(isoBaru: string, sumber: string | null) {
+      iso = isoBaru;
+      errorEl.hidden = true;
+      render(sumber);
+    }
+
+    function dariKartu(kartuId: string) {
+      const tgl = Number(input(kartuId, 'tanggal').value);
+      const bln = Number(input(kartuId, 'bulan').value);
+      const thn = Number(input(kartuId, 'tahun').value);
+      if (kartuId === 'masehi') {
+        const kandidat = `${String(thn).padStart(4, '0')}-${String(bln).padStart(2, '0')}-${String(tgl).padStart(2, '0')}`;
+        if (!isoSah(kandidat)) return gagal(`Tanggal Masehi ${tgl}-${bln}-${thn} tidak ada di kalender. Periksa tanggal/bulan/tahunnya.`);
+        jangkar = kandidat; slider.value = '0';
+        return terima(kandidat, 'masehi');
+      }
+      if (kartuId === 'hijriah') {
+        if (!hijriahSah(thn, bln, tgl)) {
+          return gagal(`Tanggal Hijriah itu tidak sah: bulan ini ${panjangBulanHijriah(thn || 1, bln || 1)} hari pada hisab tabular.`);
+        }
+        const kandidat = tanggalDariHijriah(thn, bln, tgl);
+        jangkar = kandidat; slider.value = '0';
+        return terima(kandidat, 'hijriah');
+      }
+      const kandidat = tanggalDariJawa(thn, bln, tgl);
+      if (!kandidat) {
+        return gagal(`Tanggal Jawa itu di luar dukungan kurup Asapon atau tidak sah (bulan ini ${panjangBulanJawa(thn || 1867, bln || 1)} hari). Rentang dukungan 24 Maret 1936 – 25 Agustus 2052.`);
+      }
+      jangkar = kandidat; slider.value = '0';
+      return terima(kandidat, 'jawa');
+    }
+
+    for (const el of $$<HTMLInputElement | HTMLSelectElement>('[data-kh-input]')) {
+      el.addEventListener('change', () => dariKartu(el.dataset.khInput!.split(':')[0]));
+    }
+    for (const btn of $$<HTMLButtonElement>('[data-kh-step]')) {
+      btn.addEventListener('click', () => {
+        const [kartuId, field, delta] = btn.dataset.khStep!.split(':');
+        const el = input(kartuId, field);
+        if (field === 'bulan') {
+          const v = Number(el.value) + Number(delta);
+          el.value = String(((v - 1 + 12) % 12) + 1);
+          if (v > 12 || v < 1) {
+            const thn = input(kartuId, 'tahun');
+            thn.value = String(Number(thn.value) + (v > 12 ? 1 : -1));
+          }
+        } else {
+          el.value = String(Number(el.value || 0) + Number(delta));
+        }
+        dariKartu(kartuId);
+      });
+    }
+    slider.addEventListener('input', () => {
+      terima(tambahHari(jangkar, Number(slider.value)), null);
+    });
+    slider.addEventListener('change', () => {
+      jangkar = iso; slider.value = '0'; render();
+    });
+    for (const btn of $$<HTMLButtonElement>('[data-kh-geser]')) {
+      btn.addEventListener('click', () => {
+        const kandidat = tambahHari(iso, Number(btn.dataset.khGeser));
+        jangkar = kandidat; slider.value = '0';
+        terima(kandidat, null);
+      });
+    }
+    $('[data-kh-hari-ini]')!.addEventListener('click', () => {
+      iso = tanggalHariIniLokal(); jangkar = iso; slider.value = '0';
+      errorEl.hidden = true; render();
+      statusEl.textContent = `Kembali ke hari ini: ${labelMasehi(iso)}.`;
+    });
+
+    async function salin(teks: string, pesan: string) {
+      try {
+        await navigator.clipboard.writeText(teks);
+        statusEl.textContent = pesan;
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = teks; document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); statusEl.textContent = pesan; }
+        catch { statusEl.textContent = 'Salin otomatis gagal di browser ini — teksnya: ' + teks; }
+        ta.remove();
+      }
+    }
+    $('[data-kh-salin]')!.addEventListener('click', () =>
+      salin(teksTanggalLengkap(iso), 'Tanggal lengkap tersalin (Masehi, Hijriah, Jawa, weton).'));
+
+    // --- Mode weton dua tanggal ---
+    const wetonInputs = $$<HTMLInputElement>('[data-kh-weton-input]');
+    function renderWeton() {
+      let jumlah = 0;
+      const baris: string[] = [];
+      wetonInputs.forEach((el, i) => {
+        const nilai = el.value;
+        const nama = $(`[data-kh-weton-nama="${i}"]`)!;
+        const rinci = $(`[data-kh-weton-rinci="${i}"]`)!;
+        const jawaEl = $(`[data-kh-weton-jawa="${i}"]`)!;
+        if (!isoSah(nilai)) {
+          nama.textContent = 'Tanggal belum sah';
+          rinci.textContent = 'Pilih tanggal lahir yang valid.';
+          jawaEl.textContent = '';
+          return;
+        }
+        const w = wetonDariTanggal(nilai);
+        const j = jawaDariTanggal(nilai);
+        jumlah += w.neptu;
+        nama.textContent = w.weton;
+        rinci.textContent = `${labelMasehiPendek(nilai)} · neptu ${w.neptu} (${w.hari} ${w.neptuHari} + ${w.pasaran} ${w.neptuPasaran})`;
+        jawaEl.textContent = j ? `Tanggal Jawa: ${j.label}` : 'Tanggal Jawa di luar rentang Asapon; weton tetap berlaku.';
+        baris.push(`${i === 0 ? 'Pertama' : 'Kedua'}: ${labelMasehi(nilai)} — weton ${w.weton}, neptu ${w.neptu}${j ? `, ${j.label}` : ''}`);
+        const kartuEl = $(`[data-kh-weton-kartu="${i}"]`)!;
+        kartuEl.classList.remove('is-berubah'); void kartuEl.offsetWidth;
+        kartuEl.classList.add('is-berubah');
+      });
+      setTeks('[data-kh-jumlah-neptu]', baris.length === 2 ? String(jumlah) : '—');
+      return baris.length === 2
+        ? `Kartu weton (tradisi budaya Jawa — bukan ramalan, bukan penentu jodoh)\n${baris.join('\n')}\nJumlah neptu: ${jumlah}`
+        : null;
+    }
+    wetonInputs.forEach((el) => el.addEventListener('change', renderWeton));
+    $('[data-kh-salin-weton]')!.addEventListener('click', () => {
+      const teks = renderWeton();
+      if (teks) void salin(teks, 'Kartu weton tersalin — dengan label tradisi budaya, bukan ramalan.');
+      else statusEl.textContent = 'Isi kedua tanggal lahir yang sah dulu.';
+    });
+
+    render();
+    renderWeton();
+    const cekHashWeton = () => {
+      if (location.hash !== '#weton') return;
+      const mode = $('[data-kh-weton-mode]')!;
+      mode.classList.add('is-sorot');
+      requestAnimationFrame(() => mode.scrollIntoView({ block: 'start' }));
+    };
+    cekHashWeton();
+    window.addEventListener('hashchange', cekHashWeton);
+  }
+  function bootKh() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="konverter-hijriah"]').forEach(initKh);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootKh);
+  else bootKh();
+</script>

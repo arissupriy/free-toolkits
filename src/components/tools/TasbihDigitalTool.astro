@@ -1,0 +1,613 @@
+---
+// tasbih-digital (ISL-3, spec §2.6): lingkaran sentuh raksasa
+// >=240px di zona ibu jari, angka beranimasi + cincin progres
+// + manik-manik menyala + ripple titik sentuh + getar saklar
+// (disembunyikan bila vibrate tak tersedia, mis. iOS).
+// Preset dzikir + kustom, Arab font sistem (tanpa request),
+// target 33/99/100/1000/kustom + putaran, reset ber-undo,
+// -1, spasi/Enter = ketuk, suara klik opsional mati default
+// (Web Audio lokal, tanpa audio adzan), wake lock opsional
+// berlabel, riwayat sesi hari ini free.*.v1 hapus satu klik.
+// Logika murni di src/lib/tasbih.ts (teruji Node).
+import { PRESET_DZIKIR, TARGET_PRESET } from '../../lib/tasbih.ts';
+const manik = Array.from({ length: 33 }, (_, i) => {
+  const a = (i / 33) * Math.PI * 2;
+  return { x: 50 + 45.5 * Math.sin(a), y: 50 - 45.5 * Math.cos(a) };
+});
+const KELILING = 2 * Math.PI * 45;
+---
+<div class="tb-root" data-file-tool="tasbih-digital">
+  <div class="tb-chips" role="group" aria-label="Pilih dzikir">
+    {PRESET_DZIKIR.map((d) => (
+      <button type="button" class="tb-chip" data-tb-chip={d.id}
+        aria-pressed={d.id === 'subhanallah' ? 'true' : 'false'}>{d.label}</button>
+    ))}
+    <button type="button" class="tb-chip" data-tb-chip="kustom" aria-pressed="false">Kustom…</button>
+  </div>
+
+  <section class="tb-kustom fin-card" data-tb-kustom-panel hidden aria-label="Dzikir kustom">
+    <div class="tb-kustom-grid">
+      <div>
+        <label class="tb-label" for="tb-kustom-label">Teks dzikir kustom</label>
+        <input id="tb-kustom-label" class="tb-input" type="text" maxlength="80"
+          data-tb-kustom-label placeholder="Mis. Ya Latif" autocomplete="off" />
+      </div>
+      <div>
+        <label class="tb-label" for="tb-kustom-arab">Tulisan Arab (opsional)</label>
+        <input id="tb-kustom-arab" class="tb-input" type="text" maxlength="120" dir="rtl"
+          data-tb-kustom-arab placeholder="يَا لَطِيفُ" autocomplete="off" />
+      </div>
+    </div>
+    <p class="fin-note">Teks kustom hanya tersimpan di perangkat ini dan dapat dihapus satu klik di riwayat bawah.</p>
+  </section>
+
+  <section class="tb-hero" aria-label="Penghitung dzikir">
+    <p class="tb-arab" data-tb-arab lang="ar" dir="rtl">سُبْحَانَ ٱللَّٰهِ</p>
+    <p class="tb-nama" data-tb-nama>Subhanallah</p>
+
+    <button type="button" class="tb-lingkaran" data-tb-lingkaran
+      aria-label="Ketuk untuk menghitung Subhanallah, saat ini 0 dari 33">
+      <svg class="tb-cincin" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="tb-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#a3e635" />
+            <stop offset="1" stop-color="#fbbf24" />
+          </linearGradient>
+        </defs>
+        <circle class="tb-cincin-rel" cx="50" cy="50" r="45" />
+        <circle class="tb-cincin-isi" data-tb-cincin cx="50" cy="50" r="45"
+          stroke-dasharray={KELILING} stroke-dashoffset={KELILING} />
+      </svg>
+      {manik.map((m) => (
+        <span class="tb-manik" data-tb-manik aria-hidden="true"
+          style={`left:${m.x}%;top:${m.y}%`}></span>
+      ))}
+      <span class="tb-tengah" aria-hidden="true">
+        <span class="tb-angka" data-tb-angka>0</span>
+        <span class="tb-dari">dari <span data-tb-target-teks>33</span></span>
+        <span class="tb-ketuk-hint">ketuk di sini</span>
+      </span>
+    </button>
+
+    <p class="tb-status" data-tb-status>Putaran 0 · sisa 33 menuju target</p>
+
+    <div class="tb-undo" data-tb-undo hidden>
+      <span data-tb-undo-teks>Hitungan direset.</span>
+      <button type="button" class="tb-undo-btn" data-tb-undo-btn>Urungkan</button>
+    </div>
+
+    <div class="tb-kontrol">
+      <button type="button" class="tb-btn" data-tb-kurangi aria-label="Kurangi satu hitungan">−1</button>
+      <button type="button" class="tb-btn tb-btn-reset" data-tb-reset>Reset</button>
+    </div>
+    <p class="tb-note">Ketuk lingkaran, atau tekan <kbd>Spasi</kbd>/<kbd>Enter</kbd> di keyboard. Bekerja offline setelah halaman dibuka sekali, tanpa akun dan tanpa iklan.</p>
+    <p class="tb-live" data-tb-live aria-live="polite"></p>
+  </section>
+
+  <div class="tb-grid">
+    <section class="fin-card" aria-label="Target dan pengaturan">
+      <h3 class="fin-h">Target putaran</h3>
+      <div class="tb-chips" role="group" aria-label="Pilih target">
+        {TARGET_PRESET.map((n) => (
+          <button type="button" class="tb-chip tb-chip-target" data-tb-target={n}
+            aria-pressed={n === 33 ? 'true' : 'false'}>{n}</button>
+        ))}
+        <button type="button" class="tb-chip tb-chip-target" data-tb-target-kustom aria-pressed="false">Kustom…</button>
+      </div>
+      <div class="tb-target-kustom" data-tb-target-panel hidden>
+        <label class="tb-label" for="tb-target-input">Target kustom (1–100.000)</label>
+        <div class="tb-target-row">
+          <input id="tb-target-input" class="tb-input" type="number" min="1" max="100000" step="1"
+            inputmode="numeric" data-tb-target-input placeholder="Mis. 500" />
+          <button type="button" class="tb-btn tb-btn-terapkan" data-tb-target-terapkan>Terapkan</button>
+        </div>
+        <p class="fin-note" data-tb-target-note hidden></p>
+      </div>
+
+      <h3 class="fin-h tb-h2">Getar, suara &amp; layar</h3>
+      <div class="tb-saklar-row" data-tb-getar-row hidden>
+        <span class="tb-saklar-teks"><strong>Getar tiap ketuk</strong><small>Getar pendek; pola panjang saat target tercapai.</small></span>
+        <input type="checkbox" class="tb-saklar" data-tb-getar checked aria-label="Getar tiap ketuk" />
+      </div>
+      <p class="fin-note" data-tb-getar-note hidden>Getar tidak tersedia di perangkat/browser ini (mis. iPhone/iOS tidak menyediakan API getar untuk web) — saklarnya disembunyikan, hitungan tetap berjalan penuh.</p>
+      <div class="tb-saklar-row">
+        <span class="tb-saklar-teks"><strong>Suara klik</strong><small>Mati secara default. Klik lembut dibangkitkan lokal (Web Audio), tanpa audio adzan.</small></span>
+        <input type="checkbox" class="tb-saklar" data-tb-suara aria-label="Suara klik" />
+      </div>
+      <div class="tb-saklar-row" data-tb-wake-row hidden>
+        <span class="tb-saklar-teks"><strong>Layar tetap menyala</strong><small>Wake Lock selama halaman ini terbuka; lepas otomatis saat tab disembunyikan.</small></span>
+        <input type="checkbox" class="tb-saklar" data-tb-wake aria-label="Layar tetap menyala (Wake Lock)" />
+      </div>
+      <p class="fin-note" data-tb-wake-note hidden>Wake Lock tidak didukung browser ini, jadi layar mengikuti pengaturan perangkatmu — tasbih tetap berfungsi penuh.</p>
+      <p class="fin-note" data-tb-wake-status hidden role="status"></p>
+    </section>
+
+    <section class="fin-card" aria-label="Riwayat sesi hari ini">
+      <h3 class="fin-h">Riwayat hari ini</h3>
+      <p class="tb-total">Total hari ini: <strong data-tb-total>0</strong> hitungan</p>
+      <ul class="tb-riwayat" data-tb-riwayat></ul>
+      <p class="fin-note" data-tb-riwayat-kosong>Belum ada hitungan hari ini. Ketuk lingkaran besar di atas untuk mulai.</p>
+      <button type="button" class="tb-btn tb-btn-hapus" data-tb-hapus>Hapus riwayat &amp; preferensi tersimpan</button>
+      <p class="fin-note">Riwayat dan preferensi (dzikir, target, saklar) hanya tersimpan lokal di perangkat ini (<code>free.tasbih-digital.v1</code>), tanpa akun dan tanpa papan peringkat. Riwayat hilang bila data situs dibersihkan. Sesudah dihapus, data baru tersimpan lagi saat kamu berinteraksi — hapus lagi kapan pun. Jadwal sholat kotamu ada di <a href="/tools/jadwal-sholat/">jadwal sholat</a>, dan penanda puasa sunnah/hari besar di <a href="/tools/kalender-puasa/">kalender puasa</a>.</p>
+    </section>
+  </div>
+</div>
+
+<style>
+  .tb-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .tb-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .tb-chip { min-height: 52px; padding: .5rem 1.05rem; border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 700; font-size: 15.5px; cursor: pointer;
+    touch-action: manipulation; transition: background .2s ease, color .2s ease, border-color .2s ease, transform .15s ease; }
+  .tb-chip:active { transform: scale(.96); }
+  .tb-chip[aria-pressed="true"] { background: linear-gradient(120deg, #065f46, #65a30d); color: #fff; border-color: transparent; }
+  .tb-chip-target { min-width: 64px; font-variant-numeric: tabular-nums; }
+  .tb-label { font-weight: 700; color: var(--ink); display: block; margin-bottom: .4rem; }
+  .tb-input { width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: 0 1rem; font-size: 16px; box-sizing: border-box; }
+  .tb-kustom-grid { display: grid; grid-template-columns: 1fr; gap: .8rem; }
+  @media (min-width: 640px) { .tb-kustom-grid { grid-template-columns: 1fr 1fr; } }
+  .tb-hero { border-radius: 24px; padding: 1.2rem 1rem 1.1rem; color: #fff; text-align: center;
+    background: linear-gradient(160deg, #022c22, #065f46 52%, #3f6212); overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; gap: .35rem; }
+  .tb-arab { margin: 0; font-size: clamp(34px, 9vw, 52px); line-height: 1.5; font-weight: 700;
+    font-family: "Traditional Arabic", "Amiri", "Scheherazade New", serif; min-height: 1.5em; }
+  .tb-nama { margin: 0 0 .4rem; font-size: 19px; font-weight: 800; letter-spacing: .02em; opacity: .95; }
+  .tb-lingkaran { position: relative; width: clamp(240px, 80vw, 340px); aspect-ratio: 1; border-radius: 50%;
+    border: none; cursor: pointer; padding: 0; overflow: hidden; flex: none;
+    background: radial-gradient(circle at 50% 38%, rgba(255,255,255,.20), rgba(0,0,0,.22) 74%);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.35), 0 18px 44px rgba(0,0,0,.35);
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; color: #fff;
+    transition: transform .12s ease, box-shadow .3s ease; }
+  .tb-lingkaran:active { transform: scale(.985); }
+  .tb-lingkaran:focus-visible { outline: 4px solid #fbbf24; outline-offset: 4px; }
+  .tb-lingkaran.is-penuh { box-shadow: inset 0 0 0 2px rgba(251,191,36,.9), 0 0 0 8px rgba(163,230,53,.35), 0 0 64px rgba(163,230,53,.75);
+    animation: tb-penuh 1.4s ease-in-out infinite; }
+  @keyframes tb-penuh {
+    0%, 100% { box-shadow: inset 0 0 0 2px rgba(251,191,36,.9), 0 0 0 5px rgba(163,230,53,.3), 0 0 44px rgba(163,230,53,.6); }
+    50% { box-shadow: inset 0 0 0 2px rgba(251,191,36,1), 0 0 0 11px rgba(163,230,53,.45), 0 0 78px rgba(163,230,53,.9); }
+  }
+  .tb-cincin { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .tb-cincin-rel { fill: none; stroke: rgba(255,255,255,.22); stroke-width: 3.4; }
+  .tb-cincin-isi { fill: none; stroke: url(#tb-grad); stroke-width: 3.4; stroke-linecap: round;
+    transition: stroke-dashoffset .28s ease; }
+  .tb-manik { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%;
+    background: rgba(255,255,255,.28); transition: background .25s ease, transform .25s ease, box-shadow .25s ease; }
+  .tb-manik.is-nyala { background: #fbbf24; transform: scale(1.35); box-shadow: 0 0 8px rgba(251,191,36,.9); }
+  .tb-tengah { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: .1rem; pointer-events: none; }
+  .tb-angka { font-size: clamp(76px, 22vw, 118px); font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; text-shadow: 0 4px 22px rgba(0,0,0,.35); }
+  .tb-angka.is-pop { animation: tb-pop .22s ease; }
+  @keyframes tb-pop { 0% { transform: scale(1); } 40% { transform: scale(1.13); } 100% { transform: scale(1); } }
+  .tb-dari { font-size: 18px; font-weight: 700; opacity: .92; font-variant-numeric: tabular-nums; }
+  .tb-ketuk-hint { font-size: 13px; font-weight: 600; opacity: .75; letter-spacing: .06em; text-transform: uppercase; }
+  .tb-status { margin: .45rem 0 0; font-weight: 700; font-size: 16.5px; background: rgba(0,0,0,.24);
+    border-radius: 999px; padding: .5rem 1.1rem; font-variant-numeric: tabular-nums; }
+  .tb-undo { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; justify-content: center;
+    background: rgba(251,191,36,.18); border: 1.5px solid rgba(251,191,36,.75); border-radius: 16px;
+    padding: .55rem .55rem .55rem 1rem; font-weight: 700; }
+  .tb-undo[hidden] { display: none; }
+  .tb-undo-btn { min-height: 52px; padding: .5rem 1.3rem; border-radius: 12px; border: none; cursor: pointer;
+    background: #fbbf24; color: #422006; font-weight: 800; font-size: 16px; touch-action: manipulation; }
+  .tb-kontrol { display: flex; gap: .7rem; margin-top: .55rem; width: min(420px, 100%); }
+  .tb-btn { flex: 1; min-height: 56px; border-radius: 16px; border: 2px solid rgba(255,255,255,.7);
+    background: rgba(255,255,255,.08); color: #fff; font-weight: 800; font-size: 19px; cursor: pointer;
+    padding: .6rem 1rem; touch-action: manipulation; transition: transform .12s ease, background .2s ease; }
+  .tb-btn:active { transform: scale(.97); }
+  .tb-btn-reset { background: rgba(0,0,0,.28); }
+  .tb-note { margin: .35rem 0 0; font-size: 13.5px; opacity: .92; max-width: 520px; }
+  .tb-note kbd { background: rgba(255,255,255,.2); border-radius: 5px; padding: 0 .35rem; font-family: inherit; }
+  .tb-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tb-grid { display: grid; grid-template-columns: 1fr; gap: .8rem; }
+  @media (min-width: 820px) { .tb-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+  .tb-h2 { margin-top: 1.1rem; }
+  .tb-target-kustom { margin-top: .8rem; }
+  .tb-target-row { display: flex; gap: .6rem; }
+  .tb-target-row .tb-input { flex: 1; min-width: 0; }
+  .tb-btn-terapkan { flex: none; min-height: 52px; border-color: var(--line); background: linear-gradient(120deg, #065f46, #65a30d); font-size: 16px; }
+  .tb-saklar-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    min-height: 56px; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+  .tb-saklar-row[hidden] { display: none; }
+  .tb-saklar-teks { display: flex; flex-direction: column; color: var(--ink); }
+  .tb-saklar-teks small { color: var(--muted, inherit); opacity: .8; font-size: 13px; }
+  .tb-saklar { appearance: none; -webkit-appearance: none; flex: none; width: 70px; height: 44px;
+    border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0;
+    transition: background .2s ease; touch-action: manipulation; }
+  .tb-saklar::after { content: ""; position: absolute; top: 4px; left: 4px; width: 34px; height: 34px;
+    border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .2s ease; }
+  .tb-saklar:checked { background: linear-gradient(120deg, #065f46, #65a30d); }
+  .tb-saklar:checked::after { transform: translateX(28px); }
+  .tb-saklar:focus-visible { outline: 3px solid #65a30d; outline-offset: 3px; }
+  .tb-total { color: var(--ink); font-size: 17px; margin: .2rem 0 .6rem; font-variant-numeric: tabular-nums; }
+  .tb-riwayat { list-style: none; margin: 0 0 .8rem; padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  .tb-btn-hapus { width: 100%; min-height: 52px; border-color: var(--line); background: var(--bg-elevated);
+    color: var(--ink); font-size: 15.5px; margin-bottom: .6rem; }
+  @media (prefers-reduced-motion: reduce) {
+    .tb-lingkaran, .tb-cincin-isi, .tb-manik, .tb-chip, .tb-btn, .tb-saklar, .tb-saklar::after { transition: none; }
+    .tb-lingkaran.is-penuh, .tb-angka.is-pop { animation: none; }
+    .tb-lingkaran:active, .tb-chip:active, .tb-btn:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Elemen dibuat JS (ripple + baris riwayat): scoped CSS Astro
+     tidak menjangkaunya, jadi root-anchored :global. */
+  [data-file-tool="tasbih-digital"] .tb-ripple { position: absolute; border-radius: 50%;
+    background: radial-gradient(circle, rgba(251,191,36,.55), rgba(251,191,36,0) 68%);
+    transform: translate(-50%, -50%) scale(0); pointer-events: none;
+    animation: tb-ripple .55s ease-out forwards; }
+  @keyframes tb-ripple { to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+  [data-file-tool="tasbih-digital"] .tb-riwayat li { display: flex; justify-content: space-between;
+    align-items: center; gap: .8rem; min-height: 48px; border: 1px solid var(--line);
+    border-radius: 14px; padding: .5rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tasbih-digital"] .tb-riwayat .tb-r-label { font-weight: 700; overflow-wrap: anywhere; }
+  [data-file-tool="tasbih-digital"] .tb-riwayat .tb-r-angka { font-weight: 800; white-space: nowrap;
+    font-variant-numeric: tabular-nums; }
+  [data-file-tool="tasbih-digital"] .tb-riwayat .tb-r-putaran { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; text-align: right; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="tasbih-digital"] .tb-ripple { animation: none; opacity: 0; }
+  }
+</style>
+
+<script>
+  import {
+    KUNCI_STORAGE, buatState, ketuk, kurangi, resetDenganUndo, gantiDzikir,
+    pulihkanUndo, gantiTarget, validasiTarget, progres, labelDzikir,
+    sesiKosong, catatSesi, normalisasiSesi, totalSesi, prefsDefault,
+    normalisasiPrefs, tanggalLokal, type StateTasbih, type SesiHariIni,
+    type UndoTasbih,
+  } from '../../lib/tasbih.ts';
+
+  const KELILING = 2 * Math.PI * 45;
+
+  function initTb(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const $$ = <T extends Element = HTMLElement>(sel: string) => [...root.querySelectorAll(sel)] as T[];
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const adaGetar = 'vibrate' in navigator && typeof navigator.vibrate === 'function';
+    const adaWake = typeof (navigator as Navigator & { wakeLock?: { request?: unknown } }).wakeLock?.request === 'function';
+
+    // --- Muat preferensi + sesi (minimal, lokal, dapat dihapus)
+    let prefs = prefsDefault();
+    let sesi: SesiHariIni = sesiKosong(tanggalLokal());
+    try {
+      const raw = JSON.parse(localStorage.getItem(KUNCI_STORAGE) ?? 'null');
+      if (raw && typeof raw === 'object') {
+        prefs = normalisasiPrefs(raw.prefs);
+        sesi = normalisasiSesi(raw.sesi, tanggalLokal());
+      }
+    } catch { /* data rusak -> default, bukan gagal */ }
+
+    let state: StateTasbih = buatState(prefs);
+    let getar = prefs.getar;
+    let suara = prefs.suara;
+    let wakeMau = prefs.wakeLock;
+    let undo: UndoTasbih = null;
+    let undoTimer = 0;
+
+    const simpan = () => {
+      try {
+        localStorage.setItem(KUNCI_STORAGE, JSON.stringify({
+          prefs: { ...state, getar, suara, wakeLock: wakeMau },
+          sesi,
+        }));
+      } catch { /* storage penuh/diblokir: hitungan tetap jalan */ }
+    };
+    const umumkan = (teks: string) => {
+      const live = $('[data-tb-live]');
+      if (live) live.textContent = teks;
+    };
+
+    function render() {
+      const { label, arab } = labelDzikir(state);
+      const arabEl = $('[data-tb-arab]');
+      if (arabEl) { arabEl.textContent = arab; arabEl.style.display = arab ? '' : 'none'; }
+      const nama = $('[data-tb-nama]'); if (nama) nama.textContent = label;
+      const angka = $('[data-tb-angka]'); if (angka) angka.textContent = String(state.hitung);
+      const targetTeks = $('[data-tb-target-teks]'); if (targetTeks) targetTeks.textContent = String(state.target);
+      const cincin = $<SVGCircleElement>('[data-tb-cincin]');
+      if (cincin) cincin.style.strokeDashoffset = String(KELILING * (1 - progres(state)));
+      const nyala = Math.round(progres(state) * 33);
+      $$('[data-tb-manik]').forEach((m, i) => m.classList.toggle('is-nyala', i < nyala));
+      const lingkaran = $('[data-tb-lingkaran]');
+      lingkaran?.classList.toggle('is-penuh', state.hitung >= state.target && state.target > 0);
+      lingkaran?.setAttribute('aria-label',
+        `Ketuk untuk menghitung ${label}, saat ini ${state.hitung} dari ${state.target}, putaran selesai ${state.putaran}`);
+      const status = $('[data-tb-status]');
+      if (status) {
+        status.textContent = state.hitung >= state.target
+          ? `Target ${state.target} tercapai — putaran ${state.putaran} selesai. Ketuk lagi untuk putaran berikutnya.`
+          : `Putaran selesai ${state.putaran} · sisa ${state.target - state.hitung} menuju target`;
+      }
+      $$('[data-tb-chip]').forEach((c) =>
+        c.setAttribute('aria-pressed', String((c as HTMLElement).dataset.tbChip === state.dzikirId)));
+      const panelKustom = $('[data-tb-kustom-panel]');
+      if (panelKustom) panelKustom.hidden = state.dzikirId !== 'kustom';
+      $$('[data-tb-target]').forEach((c) =>
+        c.setAttribute('aria-pressed', String(Number((c as HTMLElement).dataset.tbTarget) === state.target)));
+      const targetKustomBtn = $('[data-tb-target-kustom]');
+      const preset = [33, 99, 100, 1000].includes(state.target);
+      targetKustomBtn?.setAttribute('aria-pressed', String(!preset));
+      // Riwayat
+      const total = $('[data-tb-total]'); if (total) total.textContent = String(totalSesi(sesi));
+      const ul = $('[data-tb-riwayat]');
+      if (ul) {
+        ul.replaceChildren(...sesi.entri.filter((e) => e.total > 0).map((e) => {
+          const li = document.createElement('li');
+          const l = document.createElement('span');
+          l.className = 'tb-r-label'; l.textContent = e.label;
+          const a = document.createElement('span');
+          a.className = 'tb-r-angka'; a.textContent = `${e.total.toLocaleString('id-ID')}×`;
+          if (e.putaran > 0) {
+            const p = document.createElement('span');
+            p.className = 'tb-r-putaran'; p.textContent = `${e.putaran} putaran selesai`;
+            a.appendChild(p);
+          }
+          li.append(l, a);
+          return li;
+        }));
+      }
+      const kosong = $('[data-tb-riwayat-kosong]');
+      if (kosong) kosong.hidden = totalSesi(sesi) > 0;
+    }
+
+    function tampilUndo(teks: string) {
+      const box = $('[data-tb-undo]');
+      const t = $('[data-tb-undo-teks]');
+      if (t) t.textContent = teks;
+      if (box) box.hidden = !undo;
+      window.clearTimeout(undoTimer);
+      if (undo) {
+        undoTimer = window.setTimeout(() => { undo = null; if (box) box.hidden = true; }, 15000);
+      }
+    }
+
+    // --- Suara klik Web Audio lokal (mati default)
+    let audioCtx: AudioContext | null = null;
+    function klik(capai: boolean) {
+      if (!suara) return;
+      try {
+        audioCtx ??= new AudioContext();
+        void audioCtx.resume();
+        const nada = (freq: number, mulai: number) => {
+          const osc = audioCtx!.createOscillator();
+          const gain = audioCtx!.createGain();
+          osc.type = 'sine'; osc.frequency.value = freq;
+          const t0 = audioCtx!.currentTime + mulai;
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.exponentialRampToValueAtTime(0.09, t0 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+          osc.connect(gain).connect(audioCtx!.destination);
+          osc.start(t0); osc.stop(t0 + 0.13);
+        };
+        nada(capai ? 660 : 740, 0);
+        if (capai) nada(990, 0.13);
+      } catch { /* audio diblokir: diam, hitungan jalan */ }
+    }
+    const getarkan = (pola: number | number[]) => {
+      if (!getar || !adaGetar) return;
+      try { navigator.vibrate(pola); } catch { /* diam */ }
+    };
+
+    function lakukanKetuk() {
+      // Sesi berganti hari saat halaman terbuka melewati tengah malam
+      if (sesi.tanggal !== tanggalLokal()) sesi = sesiKosong(tanggalLokal());
+      const hasil = ketuk(state);
+      state = hasil.state;
+      sesi = catatSesi(sesi, labelDzikir(state).label, 1, hasil.capaiTarget);
+      undo = null; tampilUndo('');
+      render(); simpan();
+      const angka = $('[data-tb-angka]');
+      if (angka && !reduced) {
+        angka.classList.remove('is-pop');
+        void (angka as HTMLElement).offsetWidth;
+        angka.classList.add('is-pop');
+      }
+      getarkan(hasil.capaiTarget ? [90, 60, 90, 60, 180] : 15);
+      klik(hasil.capaiTarget);
+      if (hasil.capaiTarget) {
+        umumkan(`Target ${state.target} tercapai. Putaran ${state.putaran} selesai. Ketuk lagi untuk putaran berikutnya.`);
+      }
+    }
+
+    const lingkaran = $('[data-tb-lingkaran]');
+    lingkaran?.addEventListener('click', lakukanKetuk);
+    lingkaran?.addEventListener('pointerdown', (ev) => {
+      if (reduced || !lingkaran) return;
+      const rect = lingkaran.getBoundingClientRect();
+      const ripple = document.createElement('span');
+      ripple.className = 'tb-ripple';
+      const ukuran = rect.width * 0.9;
+      ripple.style.width = ripple.style.height = `${ukuran}px`;
+      ripple.style.left = `${(ev as PointerEvent).clientX - rect.left}px`;
+      ripple.style.top = `${(ev as PointerEvent).clientY - rect.top}px`;
+      lingkaran.appendChild(ripple);
+      window.setTimeout(() => ripple.remove(), 600);
+    });
+
+    // Spasi/Enter = ketuk, tanpa double-trigger saat fokus
+    // tombol/input (di sana perilaku native yang berlaku).
+    document.addEventListener('keydown', (ev) => {
+      if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key !== ' ' && ev.key !== 'Enter') return;
+      const t = ev.target instanceof Element ? ev.target : null;
+      if (t?.closest('button, input, select, textarea, a, [contenteditable]')) return;
+      ev.preventDefault();
+      lakukanKetuk();
+    });
+
+    $('[data-tb-kurangi]')?.addEventListener('click', () => {
+      const sebelum = state.hitung;
+      state = kurangi(state);
+      if (state.hitung !== sebelum) {
+        sesi = catatSesi(sesi, labelDzikir(state).label, -1, false);
+      }
+      render(); simpan();
+    });
+    $('[data-tb-reset]')?.addEventListener('click', () => {
+      if (state.hitung === 0 && state.putaran === 0) return;
+      const hasil = resetDenganUndo(state);
+      state = hasil.state; undo = hasil.undo;
+      render(); simpan();
+      tampilUndo('Hitungan direset ke 0.');
+      umumkan('Hitungan direset. Tombol Urungkan tersedia.');
+    });
+    $('[data-tb-undo-btn]')?.addEventListener('click', () => {
+      if (!undo) return;
+      state = pulihkanUndo(state, undo);
+      undo = null;
+      render(); simpan(); tampilUndo('');
+      umumkan(`Hitungan dipulihkan: ${state.hitung} dari ${state.target}.`);
+    });
+
+    $$('[data-tb-chip]').forEach((chip) => chip.addEventListener('click', () => {
+      const id = (chip as HTMLElement).dataset.tbChip!;
+      if (id === state.dzikirId) {
+        if (id === 'kustom') $<HTMLInputElement>('[data-tb-kustom-label]')?.focus();
+        return;
+      }
+      const hasil = gantiDzikir(state, id);
+      const adaHitungan = state.hitung > 0 || state.putaran > 0;
+      state = hasil.state;
+      undo = adaHitungan ? hasil.undo : null;
+      render(); simpan();
+      tampilUndo(adaHitungan ? `Berpindah ke ${labelDzikir(state).label}, hitungan mulai dari 0.` : '');
+      umumkan(`Dzikir: ${labelDzikir(state).label}. Target ${state.target}.`);
+    }));
+    const inputLabel = $<HTMLInputElement>('[data-tb-kustom-label]');
+    const inputArab = $<HTMLInputElement>('[data-tb-kustom-arab]');
+    if (inputLabel) inputLabel.value = state.kustomLabel;
+    if (inputArab) inputArab.value = state.kustomArab;
+    inputLabel?.addEventListener('input', () => {
+      state = { ...state, kustomLabel: inputLabel.value.slice(0, 80) };
+      render(); simpan();
+    });
+    inputArab?.addEventListener('input', () => {
+      state = { ...state, kustomArab: inputArab.value.slice(0, 120) };
+      render(); simpan();
+    });
+
+    $$('[data-tb-target]').forEach((chip) => chip.addEventListener('click', () => {
+      state = gantiTarget(state, Number((chip as HTMLElement).dataset.tbTarget));
+      const panel = $('[data-tb-target-panel]'); if (panel) panel.hidden = true;
+      render(); simpan();
+      umumkan(`Target ${state.target}.`);
+    }));
+    $('[data-tb-target-kustom]')?.addEventListener('click', () => {
+      const panel = $('[data-tb-target-panel]');
+      if (panel) panel.hidden = !panel.hidden;
+      if (panel && !panel.hidden) $<HTMLInputElement>('[data-tb-target-input]')?.focus();
+    });
+    const terapkanTarget = () => {
+      const input = $<HTMLInputElement>('[data-tb-target-input]');
+      const note = $('[data-tb-target-note]');
+      const nilai = validasiTarget(input?.value ?? '');
+      if (nilai === null) {
+        if (note) { note.hidden = false; note.textContent = 'Target harus bilangan bulat 1–100.000.'; }
+        return;
+      }
+      if (note) note.hidden = true;
+      state = gantiTarget(state, nilai);
+      render(); simpan();
+      umumkan(`Target kustom ${nilai}.`);
+    };
+    $('[data-tb-target-terapkan]')?.addEventListener('click', terapkanTarget);
+    $<HTMLInputElement>('[data-tb-target-input]')?.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); terapkanTarget(); }
+    });
+
+    // --- Saklar getar: disembunyikan bila tak tersedia (iOS)
+    const getarRow = $('[data-tb-getar-row]');
+    const getarNote = $('[data-tb-getar-note]');
+    const getarInput = $<HTMLInputElement>('[data-tb-getar]');
+    if (adaGetar) {
+      if (getarRow) getarRow.hidden = false;
+      if (getarInput) getarInput.checked = getar;
+    } else if (getarNote) {
+      getarNote.hidden = false;
+    }
+    getarInput?.addEventListener('change', () => {
+      getar = getarInput.checked;
+      simpan();
+      if (getar) getarkan(30);
+    });
+
+    const suaraInput = $<HTMLInputElement>('[data-tb-suara]');
+    if (suaraInput) suaraInput.checked = suara;
+    suaraInput?.addEventListener('change', () => {
+      suara = suaraInput.checked;
+      simpan();
+      if (suara) klik(false);
+    });
+
+    // --- Wake Lock opsional berlabel + fallback jujur
+    const wakeRow = $('[data-tb-wake-row]');
+    const wakeNote = $('[data-tb-wake-note]');
+    const wakeStatus = $('[data-tb-wake-status]');
+    const wakeInput = $<HTMLInputElement>('[data-tb-wake]');
+    let wakeSentinel: { release: () => Promise<void> } | null = null;
+    const wakePesan = (teks: string | null) => {
+      if (!wakeStatus) return;
+      wakeStatus.hidden = !teks;
+      wakeStatus.textContent = teks ?? '';
+    };
+    async function wakeAktifkan() {
+      try {
+        wakeSentinel = await (navigator as Navigator & {
+          wakeLock: { request: (t: string) => Promise<{ release: () => Promise<void> }> };
+        }).wakeLock.request('screen');
+        wakePesan('Layar dijaga tetap menyala selama halaman ini terbuka.');
+      } catch {
+        wakeMau = false;
+        if (wakeInput) wakeInput.checked = false;
+        wakePesan('Wake Lock ditolak/gagal di perangkat ini — layar mengikuti pengaturan perangkat, tasbih tetap berfungsi.');
+        simpan();
+      }
+    }
+    async function wakeLepas() {
+      try { await wakeSentinel?.release(); } catch { /* abaikan */ }
+      wakeSentinel = null;
+      wakePesan(null);
+    }
+    if (adaWake) {
+      if (wakeRow) wakeRow.hidden = false;
+      if (wakeInput) wakeInput.checked = wakeMau;
+      if (wakeMau) void wakeAktifkan();
+    } else if (wakeNote) {
+      wakeNote.hidden = false;
+      wakeMau = false;
+    }
+    wakeInput?.addEventListener('change', () => {
+      wakeMau = wakeInput.checked;
+      simpan();
+      if (wakeMau) void wakeAktifkan(); else void wakeLepas();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (wakeMau && adaWake && document.visibilityState === 'visible' && !wakeSentinel) {
+        void wakeAktifkan();
+      }
+      if (document.visibilityState === 'hidden') wakeSentinel = null;
+    });
+
+    $('[data-tb-hapus]')?.addEventListener('click', () => {
+      try { localStorage.removeItem(KUNCI_STORAGE); } catch { /* abaikan */ }
+      sesi = sesiKosong(tanggalLokal());
+      getar = true; suara = false; wakeMau = false;
+      if (getarInput) getarInput.checked = true;
+      if (suaraInput) suaraInput.checked = false;
+      if (wakeInput) wakeInput.checked = false;
+      void wakeLepas();
+      render();
+      umumkan('Riwayat dan preferensi tersimpan sudah dihapus dari perangkat ini.');
+    });
+
+    render();
+  }
+  function bootTb() { document.querySelectorAll<HTMLElement>('[data-file-tool="tasbih-digital"]').forEach(initTb); }
+  bootTb();
+  document.addEventListener('astro:page-load', bootTb);
+</script>

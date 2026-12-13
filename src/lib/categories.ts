@@ -26,6 +26,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Audio, Video & Media Lokal': ['#8b5cf6', '#db2777'], // violet-500 -> pink-600 (delta 11-03; BUKAN kunci konsep lama 'Audio & Media' #8b5cf6 -> #9333ea)
   'Karier & Administrasi Indonesia': ['#0284c7', '#0f766e'], // sky-600 -> teal-700 (Fase 1 ekspansi; tampil bersama tool pertama KAR-2)
   'Kalkulator Gaji, Pajak & UMKM': ['#15803d', '#a16207'], // green-700 -> yellow-700 (Fase 2 ekspansi GAJ-2; pasangan ter-audit bebas tabrakan dua arah)
+  'Islami & Budaya': ['#047857', '#b45309'], // emerald-700 -> amber-700 (Fase 3 ekspansi ISL-1; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -247,6 +248,16 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'pajak-kendaraan': ['#166534', '#eab308'], // green-800 -> yellow-500 (GAJ-8; pasangan ter-audit bebas tabrakan dua arah)
   'token-listrik': ['#14532d', '#84cc16'], // green-900 -> lime-500 (GAJ-8; pasangan ter-audit bebas tabrakan dua arah)
   'patungan': ['#15803d', '#f59e0b'], // green-700 -> amber-500 (GAJ-8; pasangan ter-audit bebas tabrakan dua arah)
+  'jadwal-sholat': ['#059669', '#d97706'], // emerald-600 -> amber-600 (ISL-1; delta D-8 ter-audit bebas tabrakan dua arah)
+  'arah-kiblat': ['#047857', '#0d9488'], // emerald-700 -> teal-600 (ISL-2; delta D-8 ter-audit bebas tabrakan dua arah)
+  'imsakiyah-cetak': ['#92400e', '#065f46'], // amber-800 -> emerald-800 (ISL-2; delta D-8 ter-audit bebas tabrakan dua arah)
+  'tasbih-digital': ['#065f46', '#65a30d'], // emerald-800 -> lime-600 (ISL-3; delta D-8 ter-audit bebas tabrakan dua arah)
+  'konverter-hijriah': ['#0f766e', '#b45309'], // teal-700 -> amber-700 (ISL-4; delta D-8 ter-audit bebas tabrakan dua arah)
+  'kalender-puasa': ['#15803d', '#d97706'], // green-700 -> amber-600 (ISL-4; delta D-8 ter-audit bebas tabrakan dua arah)
+  'kalkulator-zakat': ['#166534', '#ca8a04'], // green-800 -> yellow-600 (ISL-5; delta D-8 ter-audit bebas tabrakan dua arah)
+  'waris-faraid': ['#134e4a', '#a16207'], // teal-900 -> yellow-700 (ISL-6; delta D-8 ter-audit bebas tabrakan dua arah)
+  'konverter-satuan-tanah': ['#854d0e', '#4d7c0f'], // yellow-800 -> lime-700 (ISL-7; delta D-8 ter-audit bebas tabrakan dua arah)
+  'nama-bayi-islami': ['#0d9488', '#f59e0b'], // teal-600 -> amber-500 (ISL-8; delta D-8 ter-audit bebas tabrakan dua arah)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -333,6 +344,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Kalkulator Gaji, Pajak & UMKM': [
     'Hitung gaji, pajak, dan usaha Indonesia tanpa mengunggah data gaji atau omzetmu ke siapa pun. Kategori ini dibuka dengan kalkulator gaji bersih — PPh 21 metode TER per status PTKP, potongan BPJS karyawan dan biaya perusahaan, sampai rekalkulasi Desember — dan menyusul bertahap: kalkulator THR, lembur, dan pesangon, generator slip gaji, kwitansi dan nota UMKM, harga jual setelah fee marketplace, pajak UMKM PPh final, BPHTB dan PBB, simulasi KPR, pajak kendaraan dan pembaca plat nomor, token listrik PLN, serta patungan dan arisan.',
     'Semua tool di kategori ini dihitung sepenuhnya lokal di perangkatmu dengan JavaScript — tanpa akun dan tanpa unggahan. Tarif yang ditanam berasal dari dataset beku berlabel tanggal berlaku dan sumber resmi, setiap preset dapat diedit manual sebagai tarif kustom, dan banner peringatan tampil bila snapshot melewati tanggal berlaku berikutnya. Hasilnya selalu estimasi untuk membantumu memeriksa dan merencanakan, bukan ketetapan pajak, slip resmi perusahaan, atau tagihan Samsat dan PLN.',
+  ],
+  'Islami & Budaya': [
+    'Sepuluh tool gratis untuk ibadah dan budaya Nusantara yang berjalan sepenuhnya di browser: jadwal sholat dengan hitung mundur waktu berikutnya, arah kiblat berkompas, dan imsakiyah Ramadan siap cetak A4 untuk masjid; kalkulator zakat penghasilan, maal, emas, fitrah, dan fidyah dengan nisab berlabel SK BAZNAS; pembagian waris faraid dengan pohon keluarga interaktif; konverter tanggal Hijriah, Masehi, dan Jawa lengkap dengan pasaran, weton, dan neptu; kalender puasa sunnah dan hari besar Islam; tasbih digital sentuh besar; pencari nama bayi Islami beserta artinya; dan konverter satuan tanah lokal tumbak, bata, rante, dan bau.',
+    'Semua dihitung di perangkatmu — lokasi untuk jadwal sholat dan kiblat tidak pernah dikirim ke server, angka zakat dan warismu tidak pernah diunggah, tanpa akun dan tanpa iklan. Parameter hisab, sumber nisab, dan batas kejujuran tiap tool (termasuk selisih ±1 hari kalender Hijriah terhadap keputusan isbat pemerintah) dinyatakan terbuka di halaman masing-masing.',
   ],
 };
 

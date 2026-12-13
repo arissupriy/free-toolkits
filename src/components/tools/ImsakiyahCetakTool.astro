@@ -1,0 +1,584 @@
+---
+// imsakiyah-cetak (ISL-2, spec §2.9): pratinjau lembar A4 hidup
+// rasio kertas nyata + bayangan, tabel Ramadan 29/30 hari
+// (Masehi+Hijriah, Imsak/Maghrib ditebalkan, hari ini/Jumat
+// disorot), kepala lembar dapat disunting di pratinjau dengan
+// field berpasangan aksesibel, panel kota/tahun/orientasi/
+// tema/ukuran huruf/logo lokal (diproses di perangkat, tidak
+// diunggah, tidak disimpan)/catatan kaki, primer terbesar
+// Cetak/Simpan PDF A4 (print CSS presisi, tanpa pustaka PDF),
+// salin teks/CSV, mode jadwal sebulan luar Ramadan. Label
+// metode turun jujur D-3.5 dipertahankan persis di lembar.
+import { KOTA_PRESET, LABEL_METODE, hijriahTabular, jadwalRamadan, tanggalZona } from '../../lib/falak/index.ts';
+const jakarta = KOTA_PRESET.find((k) => k.slug === 'jakarta')!;
+const hijriahKini = hijriahTabular(tanggalZona(jakarta.zona));
+const tahunAwal = hijriahKini.bulan <= 9 ? hijriahKini.tahun : hijriahKini.tahun + 1;
+const awal = jadwalRamadan(jakarta.lat, jakarta.lng, jakarta.zona, tahunAwal);
+const populer = ['jakarta', 'surabaya', 'bandung', 'medan', 'makassar', 'semarang', 'palembang', 'bekasi', 'depok', 'tangerang', 'yogyakarta', 'denpasar']
+  .map((s) => KOTA_PRESET.find((k) => k.slug === s)!).filter(Boolean);
+const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const kolom = ['imsak', 'subuh', 'terbit', 'dhuha', 'dzuhur', 'ashar', 'maghrib', 'isya'];
+const namaKolom: Record<string, string> = { imsak: 'Imsak', subuh: 'Subuh', terbit: 'Terbit', dhuha: 'Dhuha', dzuhur: 'Dzuhur', ashar: 'Ashar', maghrib: 'Maghrib', isya: 'Isya' };
+const labelTgl = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${BULAN[m - 1]}`;
+};
+---
+<div class="im-root" data-file-tool="imsakiyah-cetak">
+  <section class="fin-card im-panel" aria-label="Panel pengaturan lembar">
+    <div class="im-row" role="group" aria-label="Mode lembar">
+      <button type="button" class="im-chip" data-im-mode="ramadan" aria-pressed="true">Imsakiyah Ramadan</button>
+      <button type="button" class="im-chip" data-im-mode="sebulan" aria-pressed="false">Jadwal sholat sebulan</button>
+    </div>
+
+    <div class="im-grid">
+      <div>
+        <label class="im-label" for="im-cari">Kota ({KOTA_PRESET.length} preset)</label>
+        <input id="im-cari" class="im-input" type="search" data-im-cari placeholder="Ketik nama kota, mis. Surabaya" autocomplete="off" />
+        <div class="im-hasil" data-im-hasil role="listbox" aria-label="Hasil pencarian kota"></div>
+        <div class="im-chips" role="group" aria-label="Kota populer">
+          {populer.map((k) => <button type="button" class="im-chip" data-im-chip={k.slug}>{k.nama}</button>)}
+        </div>
+      </div>
+      <div>
+        <label class="im-label" for="im-nama">Nama masjid / musala</label>
+        <input id="im-nama" class="im-input" type="text" data-im-nama value="Masjid Al-Ikhlas" maxlength="80" />
+        <label class="im-label im-label-2" for="im-kota-label">Kota pada kepala lembar</label>
+        <input id="im-kota-label" class="im-input" type="text" data-im-kota-label value="Jakarta" maxlength="60" />
+      </div>
+    </div>
+
+    <div class="im-grid">
+      <div data-im-ramadan-controls>
+        <span class="im-label" id="im-tahun-label">Tahun Ramadan (Hijriah)</span>
+        <div class="im-stepper" role="group" aria-labelledby="im-tahun-label">
+          <button type="button" class="im-step" data-im-tahun-prev aria-label="Tahun Hijriah sebelumnya">‹</button>
+          <input class="im-angka" type="number" data-im-tahun value={tahunAwal} min="1440" max="1470" aria-label="Tahun Ramadan Hijriah" />
+          <button type="button" class="im-step" data-im-tahun-next aria-label="Tahun Hijriah berikutnya">›</button>
+        </div>
+        <div class="im-row" role="group" aria-label="Panjang Ramadan">
+          <button type="button" class="im-chip" data-im-hari="30" aria-pressed="true">30 hari (hisab tabular)</button>
+          <button type="button" class="im-chip" data-im-hari="29" aria-pressed="false">29 hari (sesuaikan isbat)</button>
+        </div>
+      </div>
+      <div data-im-sebulan-controls hidden>
+        <span class="im-label" id="im-bulan-label">Bulan jadwal sebulan</span>
+        <div class="im-stepper" role="group" aria-labelledby="im-bulan-label">
+          <button type="button" class="im-step" data-im-bulan-prev aria-label="Bulan sebelumnya">‹</button>
+          <input class="im-bulan" type="month" data-im-bulan aria-label="Bulan dan tahun jadwal" />
+          <button type="button" class="im-step" data-im-bulan-next aria-label="Bulan berikutnya">›</button>
+        </div>
+        <p class="fin-note">Mode sepanjang tahun: lembar yang sama untuk bulan Masehi pilihan.</p>
+      </div>
+      <div>
+        <span class="im-label" id="im-orientasi-label">Orientasi kertas A4</span>
+        <div class="im-row" role="group" aria-labelledby="im-orientasi-label">
+          <button type="button" class="im-chip" data-im-orientasi="portrait" aria-pressed="true">Potret</button>
+          <button type="button" class="im-chip" data-im-orientasi="landscape" aria-pressed="false">Lanskap</button>
+        </div>
+        <span class="im-label im-label-2" id="im-tema-label">Tema lembar</span>
+        <div class="im-row" role="group" aria-labelledby="im-tema-label">
+          <button type="button" class="im-chip im-tema-chip" data-im-tema="hijau" aria-pressed="true"><span class="im-swatch" style="background:linear-gradient(135deg,#047857,#065f46)"></span>Hijau Masjid</button>
+          <button type="button" class="im-chip im-tema-chip" data-im-tema="emas" aria-pressed="false"><span class="im-swatch" style="background:linear-gradient(135deg,#92400e,#b45309)"></span>Cokelat Emas</button>
+          <button type="button" class="im-chip im-tema-chip" data-im-tema="malam" aria-pressed="false"><span class="im-swatch" style="background:linear-gradient(135deg,#1e3a5f,#0f766e)"></span>Biru Malam</button>
+          <button type="button" class="im-chip im-tema-chip" data-im-tema="putih" aria-pressed="false"><span class="im-swatch" style="background:linear-gradient(135deg,#f8fafc,#cbd5e1)"></span>Putih Bersih</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="im-grid">
+      <div>
+        <label class="im-label" for="im-skala">Ukuran huruf tabel</label>
+        <div class="im-slider-flex">
+          <input id="im-skala" type="range" min="80" max="125" step="5" value="100" data-im-skala />
+          <span class="im-angka-wrap"><input type="number" min="80" max="125" step="5" value="100" data-im-skala-angka aria-label="Ukuran huruf persen" />%</span>
+        </div>
+        <label class="im-label im-label-2" for="im-logo">Logo masjid (lokal, tidak diunggah)</label>
+        <div class="im-row">
+          <label class="im-chip im-logo-label" for="im-logo">Pilih logo dari perangkat</label>
+          <input id="im-logo" class="im-file" type="file" accept="image/*" data-im-logo />
+          <button type="button" class="im-chip" data-im-logo-hapus hidden>Hapus logo</button>
+        </div>
+        <p class="fin-note" data-im-logo-note>Logo diproses di perangkat ini saja, tidak diunggah dan tidak disimpan. Logo besar diperkecil otomatis.</p>
+      </div>
+      <div>
+        <label class="im-label" for="im-catatan">Catatan kaki lembar (dapat disunting)</label>
+        <textarea id="im-catatan" class="im-textarea" data-im-catatan rows="4">Tanggal mengikuti hisab tabular; awal Ramadan mengikuti keputusan pemerintah (isbat), dapat beda ±1 hari. Jadwal tarawih/kultum: sesuaikan pengumuman takmir.</textarea>
+        <div class="im-row">
+          <button type="button" class="im-chip" data-im-hapus-pref>Hapus preferensi tersimpan</button>
+        </div>
+      </div>
+    </div>
+    <p class="fin-note">{LABEL_METODE}. Bukan jadwal resmi Kemenag; dapat beda ±1–2 menit dari masjid setempat. Titik acuan kota adalah titik representatif GeoNames (CC BY 4.0). Yang tersimpan lokal hanya kota/tema/orientasi/ukuran huruf pilihanmu — nama masjid, catatan, dan logo tidak disimpan.</p>
+  </section>
+
+  <p class="im-banner" data-im-banner hidden role="status"></p>
+
+  <div class="im-sheet-scroll" data-im-scroll>
+    <article class="im-sheet" data-im-sheet data-tema="hijau" data-orientasi="portrait" aria-label="Pratinjau lembar A4">
+      <span class="im-contoh" data-im-contoh>CONTOH — pilih kotamu</span>
+      <header class="im-head">
+        <img class="im-logo-img" data-im-logo-img alt="" hidden />
+        <div class="im-head-text">
+          <h2 class="im-judul" data-im-judul contenteditable="true" spellcheck="false" aria-label="Nama masjid, dapat disunting langsung">Masjid Al-Ikhlas</h2>
+          <p class="im-sub" data-im-sub contenteditable="true" spellcheck="false" aria-label="Kota dan tahun, dapat disunting langsung">Jadwal Imsakiyah Ramadan {tahunAwal} H — Jakarta (WIB)</p>
+        </div>
+      </header>
+      <div class="im-table-wrap">
+        <table class="im-table" data-im-table>
+          <thead><tr><th>Tanggal</th><th>Hijriah</th>{kolom.map((k) => <th data-kolom={k}>{namaKolom[k]}</th>)}</tr></thead>
+          <tbody>
+            {awal.map((j) => (
+              <tr>
+                <td>{labelTgl(j.tanggal)}</td><td>{j.hijriah.tanggal} Ram</td>
+                {kolom.map((k) => <td data-kolom={k}>{j.waktu.find((w) => w.id === k)!.label}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer class="im-foot">
+        <p data-im-foot-catatan>Tanggal mengikuti hisab tabular; awal Ramadan mengikuti keputusan pemerintah (isbat), dapat beda ±1 hari. Jadwal tarawih/kultum: sesuaikan pengumuman takmir.</p>
+        <p class="im-foot-metode">{LABEL_METODE}. Bukan jadwal resmi Kemenag; ±1–2 menit dari masjid setempat.</p>
+      </footer>
+    </article>
+  </div>
+  <p class="fin-note">Pratinjau berskala rasio A4 nyata — di HP hurufnya memang kecil seperti kertasnya; cubit-zoom browser untuk memeriksa, hasil cetak memakai ukuran A4 penuh dengan margin aman printer. Kepala lembar dapat diketuk dan disunting langsung, atau lewat field di panel. Jadwal harian ada di <a href="/tools/jadwal-sholat/">jadwal sholat</a>, arah shaf di <a href="/tools/arah-kiblat/">arah kiblat</a>.</p>
+
+  <div class="im-actions">
+    <button type="button" class="im-primer" data-im-cetak>Cetak / Simpan PDF A4</button>
+    <div class="im-row im-secondary">
+      <button type="button" class="im-btn" data-im-salin-teks>Salin tabel sebagai teks</button>
+      <button type="button" class="im-btn" data-im-salin-csv>Salin CSV</button>
+    </div>
+    <p class="fin-note">PDF dibuat lewat dialog cetak browser (pilih “Simpan sebagai PDF”) — tidak ada pustaka PDF dan tidak ada berkas yang diunggah. <span data-im-aksi-note aria-live="polite"></span></p>
+  </div>
+</div>
+
+<style>
+  .im-root { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+  .im-panel { gap: .9rem; }
+  .im-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 760px) { .im-grid { grid-template-columns: 1fr 1fr; } }
+  .im-label { font-weight: 700; color: var(--ink); display: block; margin-bottom: .4rem; }
+  .im-label-2 { margin-top: .8rem; }
+  .im-input, .im-textarea { width: 100%; min-height: 52px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: .65rem 1rem; font-size: 16px; box-sizing: border-box; }
+  .im-textarea { min-height: 104px; resize: vertical; line-height: 1.45; }
+  .im-hasil { display: flex; flex-direction: column; gap: .4rem; margin-top: .5rem; }
+  .im-chips, .im-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .im-chips { margin-top: .6rem; }
+  .im-chip { min-height: 44px; padding: .45rem .95rem; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: .45rem; text-decoration: none; }
+  .im-chip[aria-pressed="true"] { background: #065f46; color: #fff; border-color: #065f46; }
+  .im-swatch { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); flex: none; }
+  .im-stepper { display: flex; align-items: center; gap: .55rem; margin-bottom: .6rem; }
+  .im-step { width: 52px; height: 52px; border-radius: 14px; border: 1px solid var(--line); flex: none;
+    background: var(--bg-elevated); color: var(--ink); font-size: 26px; cursor: pointer; }
+  .im-angka, .im-bulan { min-height: 52px; border-radius: 14px; border: 1px solid var(--line); flex: 1; min-width: 0;
+    background: var(--bg-surface); color: var(--ink); padding: 0 .7rem; font-size: 17px; text-align: center; box-sizing: border-box; }
+  .im-slider-flex { display: flex; align-items: center; gap: .8rem; }
+  .im-slider-flex input[type="range"] { flex: 1; min-width: 0; height: 52px; accent-color: #065f46; }
+  .im-angka-wrap { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; color: var(--ink); }
+  .im-angka-wrap input { width: 72px; min-height: 52px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: 0 .5rem; font-size: 16px; text-align: center; box-sizing: border-box; }
+  .im-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  .im-logo-label { min-height: 52px; }
+  .im-banner { border: 1px solid var(--line); background: var(--bg-elevated); color: var(--ink);
+    border-radius: 14px; padding: .8rem 1rem; margin: 0 0 1rem; }
+
+  /* --- Lembar A4 hidup: rasio nyata, bayangan kertas --- */
+  .im-sheet-scroll { overflow-x: auto; padding: 1.2rem .4rem 1.6rem; margin: 0 -.4rem; }
+  .im-sheet { --skala: 1; --im-aksen: #065f46; --im-aksen2: #047857; --im-kepala: #ecfdf5; --im-teks: #111827;
+    position: relative; container-type: inline-size; margin: 0 auto; width: min(100%, 760px);
+    aspect-ratio: 210 / 297; background: #fff; color: var(--im-teks); border-radius: 4px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.28), 0 3px 10px rgba(0,0,0,.18);
+    padding: 4.5% 5%; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+  .im-sheet[data-orientasi="landscape"] { aspect-ratio: 297 / 210; width: min(100%, 980px); padding: 3.2% 3.6%; }
+  .im-sheet[data-tema="emas"] { --im-aksen: #92400e; --im-aksen2: #b45309; --im-kepala: #fffbeb; }
+  .im-sheet[data-tema="malam"] { --im-aksen: #1e3a5f; --im-aksen2: #0f766e; --im-kepala: #eff6ff; }
+  .im-sheet[data-tema="putih"] { --im-aksen: #334155; --im-aksen2: #64748b; --im-kepala: #f8fafc; }
+  .im-contoh { position: absolute; top: 2.2%; right: 3%; z-index: 3; background: #b45309; color: #fff;
+    font-weight: 800; font-size: clamp(10px, 1.9cqw, 15px); border-radius: 999px; padding: .3em .9em;
+    transform: rotate(3deg); box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  .im-head { display: flex; align-items: center; gap: 3.5%; border-bottom: .55cqw solid var(--im-aksen);
+    padding-bottom: 2.2%; margin-bottom: 2.4%; }
+  .im-logo-img { width: 13cqw; height: 13cqw; max-width: 110px; max-height: 110px; object-fit: contain; flex: none; }
+  .im-head-text { min-width: 0; flex: 1; text-align: center; }
+  .im-judul { margin: 0; font-size: calc(4.2cqw * var(--skala)); line-height: 1.15; color: var(--im-aksen);
+    overflow-wrap: anywhere; outline-offset: 3px; }
+  .im-sub { margin: .35em 0 0; font-size: calc(2.55cqw * var(--skala)); font-weight: 700; color: var(--im-teks); overflow-wrap: anywhere; }
+  .im-table-wrap { flex: 1; min-height: 0; }
+  .im-table { border-collapse: collapse; width: 100%; height: 100%; font-variant-numeric: tabular-nums;
+    font-size: calc(1.92cqw * var(--skala)); line-height: 1.25; }
+  .im-sheet[data-orientasi="landscape"] .im-table { font-size: calc(1.3cqw * var(--skala)); }
+  .im-sheet[data-orientasi="landscape"] .im-judul { font-size: calc(3.4cqw * var(--skala)); }
+  .im-sheet[data-orientasi="landscape"] .im-sub { font-size: calc(1.95cqw * var(--skala)); }
+  .im-foot { margin-top: 2.2%; border-top: .35cqw solid var(--im-aksen); padding-top: 1.6%;
+    font-size: calc(1.8cqw * var(--skala)); line-height: 1.35; }
+  .im-sheet[data-orientasi="landscape"] .im-foot { font-size: calc(1.5cqw * var(--skala)); }
+  .im-foot p { margin: 0; }
+  .im-foot-metode { font-weight: 700; color: var(--im-aksen); margin-top: .3em !important; }
+
+  .im-actions { display: flex; flex-direction: column; gap: .7rem; margin-top: .4rem; }
+  .im-primer { min-height: 64px; border: none; border-radius: 18px; cursor: pointer; width: 100%;
+    background: linear-gradient(120deg, #92400e, #065f46); color: #fff; font-size: 20px; font-weight: 800; padding: .9rem 1rem; }
+  .im-secondary { gap: .6rem; }
+  .im-btn { min-height: 52px; flex: 1; border-radius: 14px; border: 1px solid #065f46; background: transparent;
+    color: var(--ink); font-weight: 800; font-size: 15.5px; cursor: pointer; padding: .6rem .8rem; }
+  @media (prefers-reduced-motion: reduce) { .im-sheet { transition: none; } }
+</style>
+<style is:global>
+  [data-file-tool="imsakiyah-cetak"] .im-hasil-btn { min-height: 48px; text-align: left; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg-elevated); color: var(--ink); padding: .55rem .9rem; cursor: pointer; font-weight: 600; }
+  [data-file-tool="imsakiyah-cetak"] .im-table th,
+  [data-file-tool="imsakiyah-cetak"] .im-table td { border: 1px solid color-mix(in srgb, var(--im-aksen) 38%, #fff);
+    padding: .16em .3em; text-align: center; white-space: nowrap; }
+  [data-file-tool="imsakiyah-cetak"] .im-table thead th { background: var(--im-aksen); color: #fff; font-weight: 800; }
+  [data-file-tool="imsakiyah-cetak"] .im-table tbody tr:nth-child(even) td { background: var(--im-kepala); }
+  [data-file-tool="imsakiyah-cetak"] .im-table td[data-kolom="imsak"],
+  [data-file-tool="imsakiyah-cetak"] .im-table td[data-kolom="maghrib"],
+  [data-file-tool="imsakiyah-cetak"] .im-table th[data-kolom="imsak"],
+  [data-file-tool="imsakiyah-cetak"] .im-table th[data-kolom="maghrib"] { font-weight: 800; }
+  [data-file-tool="imsakiyah-cetak"] .im-table td[data-kolom="imsak"],
+  [data-file-tool="imsakiyah-cetak"] .im-table td[data-kolom="maghrib"] { color: var(--im-aksen2); }
+  [data-file-tool="imsakiyah-cetak"] .im-table tr.is-hari-ini td { background: #fef3c7 !important; font-weight: 800; }
+  [data-file-tool="imsakiyah-cetak"] .im-table tr.is-jumat td { background: #dcfce7; }
+  [data-file-tool="imsakiyah-cetak"] .im-table tr.is-jumat td:first-child { font-weight: 800; }
+  @media print {
+    body.im-printing * { visibility: hidden !important; }
+    body.im-printing .im-sheet, body.im-printing .im-sheet * { visibility: visible !important; }
+    body.im-printing .im-sheet { position: absolute !important; inset: 0 auto auto 0 !important;
+      width: 100% !important; max-width: none !important; aspect-ratio: auto !important;
+      box-shadow: none !important; border-radius: 0 !important; overflow: visible !important;
+      padding: 0 !important; margin: 0 !important; }
+    body.im-printing .im-contoh { display: none !important; }
+    body.im-printing .im-judul { font-size: calc(21pt * var(--skala)) !important; }
+    body.im-printing .im-sub { font-size: calc(12.5pt * var(--skala)) !important; }
+    body.im-printing .im-table { font-size: calc(10.5pt * var(--skala)) !important; height: auto !important; }
+    body.im-printing .im-sheet[data-orientasi="landscape"] .im-table { font-size: calc(9pt * var(--skala)) !important; }
+    body.im-printing .im-table th, body.im-printing .im-table td { padding: 2.4pt 3pt !important; }
+    body.im-printing .im-foot { font-size: calc(9pt * var(--skala)) !important; }
+    body.im-printing .im-head { border-bottom-width: 2.4pt !important; }
+    body.im-printing .im-logo-img { width: 64pt !important; height: 64pt !important; }
+    body.im-printing .im-table thead th, body.im-printing .im-table tbody tr:nth-child(even) td,
+    body.im-printing .im-table tr.is-hari-ini td, body.im-printing .im-table tr.is-jumat td {
+      -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+
+<script>
+  import {
+    KOTA_PRESET, LABEL_METODE, hijriahTabular, jadwalBulan, jadwalRamadan,
+    kotaBySlug, tanggalZona,
+    type JadwalHari, type KotaPreset, type Zona,
+  } from '../../lib/falak/index.ts';
+
+  const PREF = 'free.imsakiyah-cetak.v1';
+  const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  const HARI_PANJANG = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const KOLOM = ['imsak', 'subuh', 'terbit', 'dhuha', 'dzuhur', 'ashar', 'maghrib', 'isya'];
+  const NAMA_KOLOM: Record<string, string> = { imsak: 'Imsak', subuh: 'Subuh', terbit: 'Terbit', dhuha: 'Dhuha', dzuhur: 'Dzuhur', ashar: 'Ashar', maghrib: 'Maghrib', isya: 'Isya' };
+
+  function initIm(root: HTMLElement) {
+    if (root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+    const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
+
+    let titik = (() => {
+      const k = kotaBySlug('jakarta')!;
+      return { nama: k.nama, slug: k.slug as string | null, zona: k.zona as Zona, lat: k.lat, lng: k.lng };
+    })();
+    let kotaDipilih = false;
+    let mode: 'ramadan' | 'sebulan' = 'ramadan';
+    let hariRamadan: 29 | 30 = 30;
+    let orientasi: 'portrait' | 'landscape' = 'portrait';
+    let tema = 'hijau';
+    let skala = 100;
+    try {
+      const pref = JSON.parse(localStorage.getItem(PREF) ?? 'null');
+      if (pref?.kotaSlug) { const k = kotaBySlug(pref.kotaSlug); if (k) { titik = { nama: k.nama, slug: k.slug, zona: k.zona, lat: k.lat, lng: k.lng }; kotaDipilih = true; } }
+      if (pref?.orientasi === 'landscape') orientasi = 'landscape';
+      if (['hijau', 'emas', 'malam', 'putih'].includes(pref?.tema)) tema = pref.tema;
+      if (Number.isFinite(pref?.skala)) skala = Math.min(125, Math.max(80, pref.skala));
+    } catch { /* abaikan */ }
+    const paramKota = new URLSearchParams(location.search).get('kota');
+    if (paramKota) { const k = kotaBySlug(paramKota); if (k) { titik = { nama: k.nama, slug: k.slug, zona: k.zona, lat: k.lat, lng: k.lng }; kotaDipilih = true; } }
+
+    const hijriahKini = hijriahTabular(tanggalZona(titik.zona));
+    let tahunHijriah = hijriahKini.bulan <= 9 ? hijriahKini.tahun : hijriahKini.tahun + 1;
+    const kini = tanggalZona(titik.zona);
+    let bulanSebulan = kini.slice(0, 7);
+    let baris: JadwalHari[] = [];
+
+    const banner = (teks: string | null) => {
+      const b = $('[data-im-banner]');
+      if (!b) return;
+      b.hidden = !teks;
+      b.textContent = teks ?? '';
+    };
+    const simpanPref = () => {
+      try {
+        localStorage.setItem(PREF, JSON.stringify({
+          ...(titik.slug ? { kotaSlug: titik.slug } : {}), orientasi, tema, skala,
+        }));
+      } catch { /* abaikan */ }
+    };
+    const labelTgl = (iso: string) => {
+      const [y, m, d] = iso.split('-').map(Number);
+      return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${BULAN[m - 1]}`;
+    };
+    const subOtomatis = () => mode === 'ramadan'
+      ? `Jadwal Imsakiyah Ramadan ${tahunHijriah} H — ${$<HTMLInputElement>('[data-im-kota-label]')?.value || titik.nama} (${titik.zona})`
+      : (() => {
+          const [y, m] = bulanSebulan.split('-').map(Number);
+          return `Jadwal Sholat ${BULAN_PANJANG[m - 1]} ${y} — ${$<HTMLInputElement>('[data-im-kota-label]')?.value || titik.nama} (${titik.zona})`;
+        })();
+    let subManual = false;
+
+    function render() {
+      baris = mode === 'ramadan'
+        ? jadwalRamadan(titik.lat, titik.lng, titik.zona, tahunHijriah, 'umum', hariRamadan)
+        : jadwalBulan(titik.lat, titik.lng, titik.zona,
+            Number(bulanSebulan.slice(0, 4)), Number(bulanSebulan.slice(5, 7)));
+      const sheet = $('[data-im-sheet]');
+      if (sheet) {
+        sheet.dataset.tema = tema;
+        sheet.dataset.orientasi = orientasi;
+        sheet.style.setProperty('--skala', String(skala / 100));
+      }
+      const contoh = $('[data-im-contoh]');
+      if (contoh) contoh.hidden = kotaDipilih;
+      if (!subManual) set('[data-im-sub]', subOtomatis());
+      const hariIni = tanggalZona(titik.zona);
+      const table = $<HTMLTableElement>('[data-im-table]');
+      if (table) {
+        table.innerHTML = `<thead><tr><th>Tanggal</th><th>Hijriah</th>${KOLOM.map((k) => `<th data-kolom="${k}">${NAMA_KOLOM[k]}</th>`).join('')}</tr></thead><tbody>`
+          + baris.map((j) => {
+            const [y, m, d] = j.tanggal.split('-').map(Number);
+            const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+            const kelas = [j.tanggal === hariIni ? 'is-hari-ini' : '', dow === 5 ? 'is-jumat' : ''].join(' ').trim();
+            const hij = mode === 'ramadan' ? `${j.hijriah.tanggal} Ram` : `${j.hijriah.tanggal} ${j.hijriah.namaBulan.slice(0, 3)}`;
+            return `<tr class="${kelas}"><td>${labelTgl(j.tanggal)}</td><td>${hij}</td>`
+              + KOLOM.map((k) => `<td data-kolom="${k}">${j.waktu.find((w) => w.id === k)!.label}</td>`).join('') + '</tr>';
+          }).join('') + '</tbody>';
+      }
+      // Keadaan kontrol
+      root.querySelectorAll<HTMLElement>('[data-im-mode]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.imMode === mode)));
+      root.querySelectorAll<HTMLElement>('[data-im-hari]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(Number(b.dataset.imHari) === hariRamadan)));
+      root.querySelectorAll<HTMLElement>('[data-im-orientasi]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.imOrientasi === orientasi)));
+      root.querySelectorAll<HTMLElement>('[data-im-tema]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.imTema === tema)));
+      const rc = $('[data-im-ramadan-controls]'); if (rc) rc.hidden = mode !== 'ramadan';
+      const sc = $('[data-im-sebulan-controls]'); if (sc) sc.hidden = mode !== 'sebulan';
+      const tahunInput = $<HTMLInputElement>('[data-im-tahun]');
+      if (tahunInput && document.activeElement !== tahunInput) tahunInput.value = String(tahunHijriah);
+      const bulanInput = $<HTMLInputElement>('[data-im-bulan]');
+      if (bulanInput && document.activeElement !== bulanInput) bulanInput.value = bulanSebulan;
+      const skalaInput = $<HTMLInputElement>('[data-im-skala]');
+      const skalaAngka = $<HTMLInputElement>('[data-im-skala-angka]');
+      if (skalaInput && document.activeElement !== skalaInput) skalaInput.value = String(skala);
+      if (skalaAngka && document.activeElement !== skalaAngka) skalaAngka.value = String(skala);
+    }
+
+    const pilihKota = (k: KotaPreset) => {
+      titik = { nama: k.nama, slug: k.slug, zona: k.zona, lat: k.lat, lng: k.lng };
+      kotaDipilih = true;
+      const kotaLabel = $<HTMLInputElement>('[data-im-kota-label]');
+      if (kotaLabel) kotaLabel.value = k.nama;
+      banner(null);
+      simpanPref();
+      render();
+    };
+
+    root.querySelectorAll<HTMLElement>('[data-im-mode]').forEach((b) =>
+      b.addEventListener('click', () => { mode = b.dataset.imMode as typeof mode; render(); }));
+    root.querySelectorAll<HTMLElement>('[data-im-hari]').forEach((b) =>
+      b.addEventListener('click', () => { hariRamadan = Number(b.dataset.imHari) as 29 | 30; render(); }));
+    root.querySelectorAll<HTMLElement>('[data-im-orientasi]').forEach((b) =>
+      b.addEventListener('click', () => { orientasi = b.dataset.imOrientasi as typeof orientasi; simpanPref(); render(); }));
+    root.querySelectorAll<HTMLElement>('[data-im-tema]').forEach((b) =>
+      b.addEventListener('click', () => { tema = b.dataset.imTema!; simpanPref(); render(); }));
+
+    $('[data-im-tahun-prev]')?.addEventListener('click', () => { tahunHijriah--; render(); });
+    $('[data-im-tahun-next]')?.addEventListener('click', () => { tahunHijriah++; render(); });
+    $<HTMLInputElement>('[data-im-tahun]')?.addEventListener('change', (ev) => {
+      const v = Number((ev.target as HTMLInputElement).value);
+      if (v >= 1400 && v <= 1500) { tahunHijriah = v; render(); }
+    });
+    const geserBulan = (delta: number) => {
+      const [y, m] = bulanSebulan.split('-').map(Number);
+      const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+      bulanSebulan = d.toISOString().slice(0, 7);
+      render();
+    };
+    $('[data-im-bulan-prev]')?.addEventListener('click', () => geserBulan(-1));
+    $('[data-im-bulan-next]')?.addEventListener('click', () => geserBulan(1));
+    $<HTMLInputElement>('[data-im-bulan]')?.addEventListener('change', (ev) => {
+      const v = (ev.target as HTMLInputElement).value;
+      if (/^\d{4}-\d{2}$/.test(v)) { bulanSebulan = v; render(); }
+    });
+
+    const skalaInput = $<HTMLInputElement>('[data-im-skala]');
+    const skalaAngka = $<HTMLInputElement>('[data-im-skala-angka]');
+    skalaInput?.addEventListener('input', () => { skala = Number(skalaInput.value); simpanPref(); render(); });
+    skalaAngka?.addEventListener('input', () => {
+      const v = Number(skalaAngka.value);
+      if (v >= 80 && v <= 125) { skala = v; simpanPref(); render(); }
+    });
+
+    // Kepala lembar: field panel <-> contenteditable pratinjau.
+    const namaInput = $<HTMLInputElement>('[data-im-nama]');
+    const kotaLabelInput = $<HTMLInputElement>('[data-im-kota-label]');
+    namaInput?.addEventListener('input', () => set('[data-im-judul]', namaInput.value || 'Masjid'));
+    kotaLabelInput?.addEventListener('input', () => { if (!subManual) set('[data-im-sub]', subOtomatis()); });
+    $('[data-im-judul]')?.addEventListener('input', (ev) => {
+      if (namaInput) namaInput.value = (ev.target as HTMLElement).textContent?.trim() ?? '';
+    });
+    $('[data-im-sub]')?.addEventListener('input', () => { subManual = true; });
+    // Tempel sebagai teks polos saja di kepala lembar.
+    root.querySelectorAll<HTMLElement>('[contenteditable]').forEach((el) => {
+      el.addEventListener('paste', (ev) => {
+        ev.preventDefault();
+        const teks = ev.clipboardData?.getData('text/plain') ?? '';
+        document.execCommand('insertText', false, teks.replace(/\s+/g, ' '));
+      });
+    });
+
+    const catatan = $<HTMLTextAreaElement>('[data-im-catatan]');
+    catatan?.addEventListener('input', () => set('[data-im-foot-catatan]', catatan.value));
+
+    // Logo lokal: dibaca + diperkecil di perangkat, tidak
+    // diunggah, tidak disimpan (hanya memori halaman).
+    const logoInput = $<HTMLInputElement>('[data-im-logo]');
+    logoInput?.addEventListener('change', () => {
+      const file = logoInput.files?.[0];
+      if (!file) return;
+      const note = $('[data-im-logo-note]');
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const maks = 600;
+        const rasio = Math.min(1, maks / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * rasio));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * rasio));
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const tampil = $<HTMLImageElement>('[data-im-logo-img]');
+        if (tampil) { tampil.src = canvas.toDataURL('image/png'); tampil.hidden = false; }
+        const hapus = $('[data-im-logo-hapus]'); if (hapus) hapus.hidden = false;
+        if (note) note.textContent = rasio < 1 || file.size > 2_000_000
+          ? `Logo diperkecil otomatis ke ${canvas.width}×${canvas.height}px agar lembar ringan — diproses di perangkat, tidak diunggah, tidak disimpan.`
+          : 'Logo tampil di kepala lembar — diproses di perangkat, tidak diunggah, tidak disimpan.';
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = () => {
+        if (note) note.textContent = 'Berkas itu tidak dapat dibaca sebagai gambar — coba PNG/JPG lain.';
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    });
+    $('[data-im-logo-hapus]')?.addEventListener('click', (ev) => {
+      const tampil = $<HTMLImageElement>('[data-im-logo-img]');
+      if (tampil) { tampil.removeAttribute('src'); tampil.hidden = true; }
+      (ev.currentTarget as HTMLElement).hidden = true;
+      if (logoInput) logoInput.value = '';
+    });
+
+    const cari = $<HTMLInputElement>('[data-im-cari]');
+    const hasil = $('[data-im-hasil]');
+    cari?.addEventListener('input', () => {
+      if (!hasil) return;
+      const q = cari.value.trim().toLowerCase();
+      hasil.replaceChildren();
+      if (q.length < 2) return;
+      KOTA_PRESET.filter((k) => k.nama.toLowerCase().includes(q) || k.provinsi.toLowerCase().includes(q))
+        .slice(0, 12).forEach((k) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'im-hasil-btn'; b.setAttribute('role', 'option');
+          b.textContent = `${k.nama} — ${k.provinsi} (${k.zona})`;
+          b.addEventListener('click', () => { pilihKota(k); cari.value = ''; hasil.replaceChildren(); });
+          hasil.appendChild(b);
+        });
+      if (!hasil.children.length) {
+        const p = document.createElement('p');
+        p.className = 'fin-note';
+        p.textContent = 'Kota tidak ada di preset — pakai kota terdekat; selisihnya umumnya 1–3 menit.';
+        hasil.appendChild(p);
+      }
+    });
+    root.querySelectorAll<HTMLElement>('[data-im-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => { const k = kotaBySlug(chip.dataset.imChip!); if (k) pilihKota(k); });
+    });
+    $('[data-im-hapus-pref]')?.addEventListener('click', () => {
+      try { localStorage.removeItem(PREF); } catch { /* abaikan */ }
+      banner('Preferensi kota/tema/orientasi/ukuran huruf tersimpan sudah dihapus dari perangkat ini.');
+    });
+
+    const judulLembar = () => $('[data-im-judul]')?.textContent?.trim() || 'Masjid';
+    const subLembar = () => $('[data-im-sub]')?.textContent?.trim() || subOtomatis();
+    const barisTeks = (j: JadwalHari) => {
+      const [y, m, d] = j.tanggal.split('-').map(Number);
+      return {
+        tanggal: `${HARI_PANJANG[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${BULAN_PANJANG[m - 1]} ${y}`,
+        hijriah: j.hijriah.label,
+        waktu: KOLOM.map((k) => j.waktu.find((w) => w.id === k)!.label),
+      };
+    };
+    const salin = async (teks: string, pesan: string) => {
+      const note = $('[data-im-aksi-note]');
+      try {
+        await navigator.clipboard.writeText(teks);
+        if (note) note.textContent = pesan;
+      } catch { banner(teks.slice(0, 600)); }
+    };
+    $('[data-im-salin-teks]')?.addEventListener('click', () => {
+      const teks = [
+        judulLembar(), subLembar(),
+        `Tanggal | Hijriah | ${KOLOM.map((k) => NAMA_KOLOM[k]).join(' | ')}`,
+        ...baris.map((j) => { const b = barisTeks(j); return `${b.tanggal} | ${b.hijriah} | ${b.waktu.join(' | ')}`; }),
+        catatan?.value ?? '',
+        `${LABEL_METODE}. Bukan jadwal resmi Kemenag; ±1–2 menit dari masjid setempat.`,
+      ].join('\n');
+      void salin(teks, 'Tabel teks disalin — tempel ke WhatsApp/Word.');
+    });
+    $('[data-im-salin-csv]')?.addEventListener('click', () => {
+      const csv = [
+        `Tanggal,Hijriah,${KOLOM.map((k) => NAMA_KOLOM[k]).join(',')}`,
+        ...baris.map((j) => { const b = barisTeks(j); return `"${b.tanggal}","${b.hijriah}",${b.waktu.join(',')}`; }),
+      ].join('\n');
+      void salin(csv, 'CSV disalin — tempel ke spreadsheet.');
+    });
+
+    $('[data-im-cetak]')?.addEventListener('click', () => {
+      // @page dinamis mengikuti orientasi pilihan (margin aman).
+      let style = document.getElementById('im-print-page') as HTMLStyleElement | null;
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'im-print-page';
+        document.head.appendChild(style);
+      }
+      style.textContent = `@media print { @page { size: A4 ${orientasi}; margin: 10mm; } }`;
+      document.body.classList.add('im-printing');
+      const bersih = () => document.body.classList.remove('im-printing');
+      window.addEventListener('afterprint', bersih, { once: true });
+      window.print();
+      setTimeout(bersih, 1000);
+    });
+
+    // Sinkron awal field dengan preferensi/?kota=
+    if (kotaLabelInput) kotaLabelInput.value = titik.nama;
+    render();
+  }
+  function bootIm() { document.querySelectorAll<HTMLElement>('[data-file-tool="imsakiyah-cetak"]').forEach(initIm); }
+  bootIm();
+  document.addEventListener('astro:page-load', bootIm);
+</script>

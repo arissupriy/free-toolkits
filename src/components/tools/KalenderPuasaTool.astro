@@ -1,0 +1,511 @@
+---
+// kalender-puasa (ISL-4, spec §2.5): grid bulan hidup sel
+// Masehi + Hijriah kecil, lencana puasa sunnah/hari besar/
+// haram, hari ini berdenyut, swipe + stepper/pemilih setara,
+// chip filter >=44px menyorot/redup beranimasi, ketuk sel
+// bottom sheet detail + .ics per hari, kartu hitung mundur
+// Ramadan/Idul berlabel hisab, unduh .ics setahun + cetak
+// setahun primer >=52px. Ayyamul Bidh konflik hari haram
+// ditandai, Syawal rentang anjuran, Nuzul label tradisi.
+// Fase bulan suncalc sengaja tidak dipasang: sel sudah padat
+// (tanggal + Hijriah + lencana) dan keterbacaan mobile
+// didahulukan (spec: opsional hanya bila tidak mengacaukan).
+// Mesin: src/lib/kalender/ (delta D-6).
+import {
+  LABEL_HISAB, NAMA_BULAN_MASEHI, hitungMundur, labelMasehiPendek,
+  tanggalHariIniLokal,
+} from '../../lib/kalender/index.ts';
+const hariIni = tanggalHariIniLokal();
+const mundur = hitungMundur(hariIni);
+const [y0, m0] = hariIni.split('-').map(Number);
+const filter = [
+  ['semua', 'Semua'], ['sunnah', 'Puasa sunnah'], ['hari-besar', 'Hari besar'],
+  ['ramadan', 'Ramadan'], ['haram', 'Haram puasa'],
+];
+---
+<div class="kp-root" data-file-tool="kalender-puasa">
+  <p class="kp-hisab" role="note">
+    <strong>{LABEL_HISAB}</strong> Tanggal hari besar mengikuti hisab tabular;
+    ketetapan resmi pemerintah (isbat/libur nasional) dapat beda sehari —
+    label ini juga tertulis di berkas .ics dan lembar cetak.
+  </p>
+
+  <div class="kp-mundur-grid" aria-label="Hitung mundur Ramadan dan Idul">
+    {mundur.map((x) => (
+      <article class="kp-mundur" data-kp-mundur={x.nama}>
+        <p class="kp-mundur-nama">{x.nama} <span class="kp-mundur-hisab">(hisab)</span></p>
+        <p class="kp-mundur-angka"><strong data-kp-mundur-angka>{x.sisaHari}</strong> hari lagi</p>
+        <p class="kp-mundur-tanggal" data-kp-mundur-tanggal>{labelMasehiPendek(x.tanggal)} · {x.hijriah}</p>
+      </article>
+    ))}
+  </div>
+
+  <section class="kp-kalender fin-card" aria-label="Kalender bulanan puasa dan hari besar">
+    <div class="kp-head">
+      <button type="button" class="kp-nav" data-kp-bulan="-1" aria-label="Bulan sebelumnya">‹</button>
+      <div class="kp-pemilih">
+        <select class="kp-input kp-select" data-kp-pilih-bulan aria-label="Pilih bulan">
+          {NAMA_BULAN_MASEHI.map((nama, i) => (
+            <option value={i + 1} selected={i + 1 === m0}>{nama}</option>
+          ))}
+        </select>
+        <input class="kp-input kp-tahun" type="number" inputmode="numeric" data-kp-pilih-tahun
+          value={y0} min="1900" max="2200" aria-label="Pilih tahun" />
+      </div>
+      <button type="button" class="kp-nav" data-kp-bulan="1" aria-label="Bulan berikutnya">›</button>
+    </div>
+    <p class="kp-judul-bulan" data-kp-judul-bulan aria-live="polite"></p>
+
+    <div class="kp-chips" role="group" aria-label="Filter jenis hari">
+      {filter.map(([id, label]) => (
+        <button type="button" class="kp-chip" data-kp-filter={id}
+          aria-pressed={id === 'semua' ? 'true' : 'false'}>{label}</button>
+      ))}
+      <button type="button" class="kp-chip kp-chip-ini" data-kp-bulan-ini>Bulan ini</button>
+    </div>
+
+    <div class="kp-grid-wrap" data-kp-grid-wrap>
+      <div class="kp-hari-row" aria-hidden="true">
+        {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((h) => <span>{h}</span>)}
+      </div>
+      <div class="kp-grid" data-kp-grid role="group" aria-label="Tanggal dalam bulan; ketuk tanggal untuk detail"></div>
+    </div>
+    <ul class="kp-legenda" aria-label="Legenda lencana">
+      <li><span class="kp-dot kp-dot-sunnah"></span>Puasa sunnah</li>
+      <li><span class="kp-dot kp-dot-besar"></span>Hari besar</li>
+      <li><span class="kp-dot kp-dot-ramadan"></span>Ramadan</li>
+      <li><span class="kp-dot kp-dot-haram"></span>Haram puasa</li>
+      <li><span class="kp-dot kp-dot-konflik"></span>Sunnah jatuh hari haram</li>
+      <li><span class="kp-dot kp-dot-syawal"></span>Anjuran Syawal</li>
+    </ul>
+    <p class="fin-note">Geser grid ke kiri/kanan untuk ganti bulan, atau pakai tombol ‹ › dan pemilih bulan/tahun — setara tanpa wajib gesture. Ketuk tanggal untuk detail dan menambahkannya ke kalender (.ics).</p>
+  </section>
+
+  <div class="kp-primer-row">
+    <button type="button" class="kp-primer" data-kp-ics-tahun>Unduh .ics setahun</button>
+    <button type="button" class="kp-primer kp-primer-2" data-kp-cetak>Cetak kalender tahun ini</button>
+  </div>
+  <p class="kp-status" data-kp-status role="status" aria-live="polite"></p>
+
+  <p class="fin-note">
+    Waktu sholat dan imsak kotamu ada di <a href="/tools/jadwal-sholat/">jadwal sholat</a>,
+    konversi tanggal Hijriah/Jawa/weton di <a href="/tools/konverter-hijriah/">konverter Hijriah, Jawa &amp; weton</a>,
+    lembar Ramadan A4 di <a href="/tools/imsakiyah-cetak/">imsakiyah cetak</a>, dan penghitung dzikir di
+    <a href="/tools/tasbih-digital/">tasbih digital</a>. Semua dihitung lokal, tanpa akun.
+  </p>
+
+  <div class="kp-sheet-backdrop" data-kp-backdrop hidden></div>
+  <section class="kp-sheet" data-kp-sheet hidden role="dialog" aria-modal="true" aria-label="Detail tanggal">
+    <div class="kp-sheet-gagang" aria-hidden="true"></div>
+    <button type="button" class="kp-sheet-tutup" data-kp-sheet-tutup aria-label="Tutup detail">✕</button>
+    <h3 class="kp-sheet-judul" data-kp-sheet-judul>—</h3>
+    <p class="kp-sheet-sub" data-kp-sheet-sub>—</p>
+    <ul class="kp-sheet-list" data-kp-sheet-list></ul>
+    <p class="kp-sheet-hisab">{LABEL_HISAB}</p>
+    <button type="button" class="kp-primer kp-sheet-ics" data-kp-sheet-ics>Tambah ke kalender (.ics)</button>
+  </section>
+
+  <section class="kp-cetak-lembar" data-kp-cetak-lembar aria-hidden="true"></section>
+</div>
+
+<style>
+  .kp-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .kp-hisab { margin: 0; border: 1.5px solid #d97706; background: rgba(217,119,6,.10);
+    border-radius: 14px; padding: .7rem .95rem; color: var(--ink); font-size: 14.5px; line-height: 1.5; }
+  .kp-mundur-grid { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+  @media (min-width: 720px) { .kp-mundur-grid { grid-template-columns: repeat(3, 1fr); } }
+  .kp-mundur { border-radius: 18px; padding: .9rem 1rem; color: #fff;
+    background: linear-gradient(140deg, #052e16, #15803d 60%, #d97706 140%); }
+  .kp-mundur-nama { margin: 0; font-weight: 800; font-size: 15px; letter-spacing: .03em; }
+  .kp-mundur-hisab { opacity: .8; font-weight: 700; font-size: 12.5px; }
+  .kp-mundur-angka { margin: .15rem 0; font-size: 17px; font-weight: 700; }
+  .kp-mundur-angka strong { font-size: 40px; font-weight: 900; line-height: 1;
+    font-variant-numeric: tabular-nums; display: inline-block; }
+  .kp-mundur-angka strong.is-pop { animation: kp-pop .4s ease; }
+  @keyframes kp-pop { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  .kp-mundur-tanggal { margin: 0; font-weight: 700; opacity: .95; font-size: 14.5px; }
+  .kp-head { display: grid; grid-template-columns: 52px 1fr 52px; gap: .55rem; align-items: center; }
+  .kp-nav { min-width: 52px; min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-size: 30px; font-weight: 800;
+    cursor: pointer; touch-action: manipulation; transition: transform .12s ease; }
+  .kp-nav:active { transform: scale(.94); }
+  .kp-pemilih { display: grid; grid-template-columns: 1fr 96px; gap: .55rem; min-width: 0; }
+  .kp-input { width: 100%; min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); padding: 0 .7rem; font-size: 16.5px;
+    font-weight: 700; box-sizing: border-box; min-width: 0; font-variant-numeric: tabular-nums; }
+  .kp-tahun { text-align: center; }
+  .kp-judul-bulan { margin: 0; text-align: center; font-size: 20px; font-weight: 800; color: var(--ink); }
+  .kp-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .kp-chip { min-height: 48px; padding: .5rem 1rem; border-radius: 999px; cursor: pointer;
+    border: 1.5px solid var(--line); background: var(--bg-elevated); color: var(--ink);
+    font-weight: 800; font-size: 15px; touch-action: manipulation;
+    transition: background .18s ease, color .18s ease, transform .12s ease; }
+  .kp-chip:active { transform: scale(.96); }
+  .kp-chip[aria-pressed="true"] { background: linear-gradient(120deg, #15803d, #d97706);
+    color: #fff; border-color: transparent; }
+  .kp-grid-wrap { touch-action: pan-y; }
+  .kp-hari-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+    text-align: center; font-weight: 800; font-size: 13px; color: var(--ink); opacity: .75; padding-bottom: 4px; }
+  .kp-legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap;
+    gap: .45rem 1rem; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+  .kp-legenda li { display: inline-flex; align-items: center; gap: .4rem; }
+  .kp-dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none; }
+  .kp-dot-sunnah { background: #16a34a; } .kp-dot-besar { background: #d97706; }
+  .kp-dot-ramadan { background: #0f766e; } .kp-dot-haram { background: #dc2626; }
+  .kp-dot-konflik { background: #7c3aed; } .kp-dot-syawal { background: #65a30d; }
+  .kp-primer-row { display: grid; grid-template-columns: 1fr; gap: .6rem; }
+  @media (min-width: 640px) { .kp-primer-row { grid-template-columns: 1fr 1fr; } }
+  .kp-primer { min-height: 56px; border: none; border-radius: 16px; cursor: pointer;
+    background: linear-gradient(120deg, #15803d, #d97706); color: #fff; font-weight: 800;
+    font-size: 17px; padding: .7rem 1.2rem; touch-action: manipulation; transition: transform .12s ease; }
+  .kp-primer:active { transform: scale(.98); }
+  .kp-primer-2 { background: var(--bg-elevated); color: var(--ink); border: 1.5px solid var(--line); }
+  .kp-status { margin: 0; min-height: 1.4em; font-weight: 700; color: var(--ink); }
+  .kp-sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; }
+  .kp-sheet-backdrop[hidden] { display: none; }
+  .kp-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; max-height: 86vh;
+    overflow-y: auto; background: var(--bg-surface); color: var(--ink);
+    border-radius: 24px 24px 0 0; padding: .6rem 1.1rem calc(5.5rem + env(safe-area-inset-bottom));
+    box-shadow: 0 -18px 50px rgba(0,0,0,.35); animation: kp-naik .3s ease; }
+  @media (min-width: 720px) {
+    .kp-sheet { left: 50%; right: auto; width: min(560px, 94vw); transform: translateX(-50%);
+      border-radius: 24px 24px 0 0; }
+  }
+  .kp-sheet[hidden] { display: none; }
+  @keyframes kp-naik { from { transform: translateY(46px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
+  @media (min-width: 720px) {
+    @keyframes kp-naik { from { transform: translate(-50%, 46px); opacity: .4; }
+      to { transform: translate(-50%, 0); opacity: 1; } }
+  }
+  .kp-sheet-gagang { width: 52px; height: 5px; border-radius: 99px; background: var(--line);
+    margin: .2rem auto .7rem; }
+  .kp-sheet-tutup { position: absolute; top: .7rem; right: .7rem; min-width: 48px; min-height: 48px;
+    border-radius: 50%; border: 1.5px solid var(--line); background: var(--bg-elevated);
+    color: var(--ink); font-size: 17px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .kp-sheet-judul { margin: 0 3.4rem .2rem 0; font-size: 23px; line-height: 1.2; }
+  .kp-sheet-sub { margin: 0 0 .7rem; font-weight: 700; opacity: .85; }
+  .kp-sheet-hisab { font-size: 13.5px; font-weight: 700; }
+  .kp-sheet-ics { width: 100%; }
+  .kp-cetak-lembar { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .kp-mundur-angka strong.is-pop, .kp-sheet { animation: none; }
+    .kp-nav, .kp-chip, .kp-primer { transition: none; }
+    .kp-nav:active, .kp-chip:active, .kp-primer:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Sel grid + daftar sheet + lembar cetak dibuat JS: scoped
+     CSS Astro tidak menjangkaunya, root-anchored :global. */
+  [data-file-tool="kalender-puasa"] .kp-grid { display: grid;
+    grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  [data-file-tool="kalender-puasa"] .kp-sel { position: relative; min-height: 62px;
+    border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg-elevated);
+    color: var(--ink); cursor: pointer; padding: .3rem .15rem .35rem; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    touch-action: manipulation; font: inherit;
+    transition: opacity .25s ease, transform .25s ease, border-color .2s ease, background .2s ease; }
+  [data-file-tool="kalender-puasa"] .kp-sel:active { transform: scale(.95); }
+  [data-file-tool="kalender-puasa"] .kp-sel-kosong { border-color: transparent; background: transparent; cursor: default; }
+  [data-file-tool="kalender-puasa"] .kp-sel-tgl { font-size: 17px; font-weight: 800; line-height: 1.1;
+    font-variant-numeric: tabular-nums; }
+  [data-file-tool="kalender-puasa"] .kp-sel-hijri { font-size: 9.5px; font-weight: 700; opacity: .72; letter-spacing: -.02em;
+    line-height: 1.15; white-space: nowrap; }
+  [data-file-tool="kalender-puasa"] .kp-sel-dots { display: flex; gap: 3px; min-height: 9px; margin-top: 2px; }
+  [data-file-tool="kalender-puasa"] .kp-sel-dots i { width: 8px; height: 8px; border-radius: 50%; display: block; }
+  [data-file-tool="kalender-puasa"] .kp-sel.is-ramadan { background: rgba(15,118,110,.16); border-color: #0f766e; }
+  [data-file-tool="kalender-puasa"] .kp-sel.is-haram { background: rgba(220,38,38,.13); border-color: #dc2626; }
+  [data-file-tool="kalender-puasa"] .kp-sel.is-besar { border-color: #d97706; box-shadow: inset 0 0 0 1px #d97706; }
+  [data-file-tool="kalender-puasa"] .kp-sel.is-hari-ini { outline: 3px solid #15803d; outline-offset: 1px;
+    animation: kp-denyut 1.8s ease-in-out infinite; }
+  @keyframes kp-denyut {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(21,128,61,.0); }
+    50% { box-shadow: 0 0 0 5px rgba(21,128,61,.30); }
+  }
+  [data-file-tool="kalender-puasa"] .kp-sel.is-redup { opacity: .22; transform: scale(.96); }
+  [data-file-tool="kalender-puasa"] .kp-sel.is-sorot { border-color: #15803d;
+    box-shadow: 0 0 0 2px rgba(21,128,61,.55); }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list { list-style: none; margin: 0 0 .8rem;
+    padding: 0; display: flex; flex-direction: column; gap: .5rem; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li { border: 1.5px solid var(--line);
+    border-left-width: 6px; border-radius: 12px; padding: .6rem .8rem; background: var(--bg-elevated); }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li[data-jenis="sunnah"] { border-left-color: #16a34a; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li[data-jenis="hari-besar"] { border-left-color: #d97706; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li[data-jenis="ramadan"] { border-left-color: #0f766e; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li[data-jenis="haram"] { border-left-color: #dc2626; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li[data-jenis="konflik"] { border-left-color: #7c3aed; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list li[data-jenis="syawal"] { border-left-color: #65a30d; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list strong { display: block; font-size: 16px; }
+  [data-file-tool="kalender-puasa"] .kp-sheet-list span { font-size: 14px; line-height: 1.45; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="kalender-puasa"] .kp-sel { transition: none; }
+    [data-file-tool="kalender-puasa"] .kp-sel.is-hari-ini { animation: none; }
+    [data-file-tool="kalender-puasa"] .kp-sel:active { transform: none; }
+  }
+  @media print {
+    body.kp-printing * { visibility: hidden !important; }
+    body.kp-printing [data-kp-cetak-lembar],
+    body.kp-printing [data-kp-cetak-lembar] * { visibility: visible !important; }
+    body.kp-printing [data-kp-cetak-lembar] { display: block !important; position: absolute !important;
+      inset: 0 auto auto 0 !important; width: 100% !important; color: #111; background: #fff;
+      font-family: system-ui, sans-serif; }
+    [data-kp-cetak-lembar] h1 { font-size: 20pt; margin: 0 0 2mm; }
+    [data-kp-cetak-lembar] .kp-cetak-sub { font-size: 10.5pt; margin: 0 0 5mm; }
+    [data-kp-cetak-lembar] h2 { font-size: 13pt; margin: 5mm 0 1.5mm; page-break-after: avoid; }
+    [data-kp-cetak-lembar] table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+    [data-kp-cetak-lembar] td { border-bottom: .4pt solid #bbb; padding: 1.2mm 1.5mm; vertical-align: top; }
+    [data-kp-cetak-lembar] td:first-child { white-space: nowrap; font-weight: 700; width: 34mm; }
+    @page { size: A4; margin: 12mm; }
+  }
+</style>
+
+<script>
+  import {
+    LABEL_HISAB, NAMA_BULAN_MASEHI, acaraDariTanggal, acaraSetahun, buatIcs,
+    hariDalamPekan, hijriahTabular, hitungMundur, labelMasehi, labelMasehiPendek,
+    penandaHari, tanggalHariIniLokal, wetonDariTanggal, type JenisHari,
+  } from '../../lib/kalender/index.ts';
+
+  const WARNA: Record<JenisHari, string> = {
+    sunnah: '#16a34a', 'hari-besar': '#d97706', ramadan: '#0f766e',
+    haram: '#dc2626', konflik: '#7c3aed', syawal: '#65a30d',
+  };
+
+  function initKp(root: HTMLElement) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
+    const $$ = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+    const hariIni = tanggalHariIniLokal();
+    let [tahun, bulan] = hariIni.split('-').map(Number);
+    let filterAktif = 'semua';
+    let terpilih = hariIni;
+    const grid = $('[data-kp-grid]')!;
+    const statusEl = $('[data-kp-status]')!;
+    const pilihBulan = $<HTMLSelectElement>('[data-kp-pilih-bulan]')!;
+    const pilihTahun = $<HTMLInputElement>('[data-kp-pilih-tahun]')!;
+
+    function renderMundur() {
+      const daftar = hitungMundur(tanggalHariIniLokal());
+      for (const kartu of $$('[data-kp-mundur]')) {
+        const x = daftar.find((d) => d.nama === kartu.dataset.kpMundur);
+        if (!x) continue;
+        const angka = kartu.querySelector<HTMLElement>('[data-kp-mundur-angka]')!;
+        angka.textContent = String(x.sisaHari);
+        angka.classList.remove('is-pop'); void angka.offsetWidth;
+        angka.classList.add('is-pop');
+        kartu.querySelector('[data-kp-mundur-tanggal]')!.textContent =
+          `${labelMasehiPendek(x.tanggal)} · ${x.hijriah}`;
+      }
+    }
+
+    function cocokFilter(jenis: JenisHari[]) {
+      if (filterAktif === 'semua') return true;
+      if (filterAktif === 'sunnah') return jenis.includes('sunnah') || jenis.includes('syawal');
+      return jenis.includes(filterAktif as JenisHari);
+    }
+
+    function renderGrid() {
+      pilihBulan.value = String(bulan);
+      pilihTahun.value = String(tahun);
+      $('[data-kp-judul-bulan]')!.textContent = `${NAMA_BULAN_MASEHI[bulan - 1]} ${tahun}`;
+      const jumlahHari = new Date(Date.UTC(tahun, bulan, 0)).getUTCDate();
+      const awal = `${tahun}-${String(bulan).padStart(2, '0')}-01`;
+      const kosong = hariDalamPekan(awal);
+      grid.replaceChildren();
+      for (let i = 0; i < kosong; i++) {
+        const s = document.createElement('span');
+        s.className = 'kp-sel kp-sel-kosong';
+        s.setAttribute('aria-hidden', 'true');
+        grid.appendChild(s);
+      }
+      for (let d = 1; d <= jumlahHari; d++) {
+        const iso = `${tahun}-${String(bulan).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const h = hijriahTabular(iso);
+        const penanda = penandaHari(iso);
+        const jenis = [...new Set(penanda.map((p) => p.jenis))];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kp-sel';
+        btn.dataset.kpSel = iso;
+        if (jenis.includes('ramadan')) btn.classList.add('is-ramadan');
+        if (jenis.includes('haram')) btn.classList.add('is-haram');
+        if (jenis.includes('hari-besar')) btn.classList.add('is-besar');
+        if (iso === hariIni) btn.classList.add('is-hari-ini');
+        if (filterAktif !== 'semua') {
+          btn.classList.add(cocokFilter(jenis) ? 'is-sorot' : 'is-redup');
+        }
+        const namaPenanda = penanda.length
+          ? penanda.map((p) => p.nama).join(', ')
+          : 'tidak ada penanda puasa/hari besar';
+        btn.setAttribute('aria-label',
+          `${labelMasehi(iso)}, ${h.label}${iso === hariIni ? ', hari ini' : ''}: ${namaPenanda}. Ketuk untuk detail.`);
+        const tgl = document.createElement('span');
+        tgl.className = 'kp-sel-tgl'; tgl.textContent = String(d);
+        const hijri = document.createElement('span');
+        hijri.className = 'kp-sel-hijri';
+        hijri.textContent = `${h.tanggal} ${h.namaBulan.slice(0, 3)}`;
+        const dots = document.createElement('span');
+        dots.className = 'kp-sel-dots'; dots.setAttribute('aria-hidden', 'true');
+        for (const j of jenis.slice(0, 4)) {
+          const dot = document.createElement('i');
+          dot.style.background = WARNA[j];
+          dots.appendChild(dot);
+        }
+        btn.append(tgl, hijri, dots);
+        btn.addEventListener('click', () => bukaSheet(iso));
+        grid.appendChild(btn);
+      }
+    }
+
+    function geserBulan(delta: number) {
+      bulan += delta;
+      if (bulan > 12) { bulan = 1; tahun++; }
+      if (bulan < 1) { bulan = 12; tahun--; }
+      renderGrid();
+    }
+    for (const btn of $$<HTMLButtonElement>('[data-kp-bulan]')) {
+      btn.addEventListener('click', () => geserBulan(Number(btn.dataset.kpBulan)));
+    }
+    pilihBulan.addEventListener('change', () => { bulan = Number(pilihBulan.value); renderGrid(); });
+    pilihTahun.addEventListener('change', () => {
+      const v = Number(pilihTahun.value);
+      if (v >= 1900 && v <= 2200) { tahun = v; renderGrid(); }
+      else { statusEl.textContent = 'Tahun didukung 1900–2200 untuk kalender ini.'; renderGrid(); }
+    });
+    $('[data-kp-bulan-ini]')!.addEventListener('click', () => {
+      [tahun, bulan] = tanggalHariIniLokal().split('-').map(Number);
+      renderGrid(); renderMundur();
+    });
+    for (const chip of $$<HTMLButtonElement>('[data-kp-filter]')) {
+      chip.addEventListener('click', () => {
+        filterAktif = chip.dataset.kpFilter!;
+        for (const c of $$<HTMLButtonElement>('[data-kp-filter]')) {
+          c.setAttribute('aria-pressed', c === chip ? 'true' : 'false');
+        }
+        renderGrid();
+      });
+    }
+    // Swipe ganti bulan (alternatif: stepper/pemilih di atas).
+    let sentuhX: number | null = null;
+    const wrap = $('[data-kp-grid-wrap]')!;
+    wrap.addEventListener('pointerdown', (e) => { sentuhX = e.clientX; });
+    wrap.addEventListener('pointerup', (e) => {
+      if (sentuhX === null) return;
+      const dx = e.clientX - sentuhX;
+      sentuhX = null;
+      if (Math.abs(dx) >= 56) geserBulan(dx < 0 ? 1 : -1);
+    });
+    wrap.addEventListener('pointercancel', () => { sentuhX = null; });
+
+    // --- Bottom sheet detail ---
+    const sheet = $('[data-kp-sheet]')!;
+    const backdrop = $('[data-kp-backdrop]')!;
+    function bukaSheet(iso: string) {
+      terpilih = iso;
+      const h = hijriahTabular(iso);
+      const w = wetonDariTanggal(iso);
+      $('[data-kp-sheet-judul]')!.textContent = labelMasehi(iso);
+      $('[data-kp-sheet-sub]')!.textContent =
+        `${h.label} · weton ${w.weton} (neptu ${w.neptu})${iso === hariIni ? ' · hari ini' : ''}`;
+      const list = $('[data-kp-sheet-list]')!;
+      list.replaceChildren();
+      const penanda = penandaHari(iso);
+      if (!penanda.length) {
+        const li = document.createElement('li');
+        li.innerHTML = '<strong>Tidak ada penanda khusus</strong>'
+          + '<span>Bukan hari puasa sunnah terjadwal, hari besar, atau hari haram menurut aturan kalender ini.</span>';
+        list.appendChild(li);
+      }
+      for (const p of penanda) {
+        const li = document.createElement('li');
+        li.dataset.jenis = p.jenis;
+        const kuat = document.createElement('strong');
+        kuat.textContent = p.nama;
+        const ket = document.createElement('span');
+        ket.textContent = p.keterangan;
+        li.append(kuat, ket);
+        list.appendChild(li);
+      }
+      sheet.hidden = false;
+      backdrop.hidden = false;
+      $('[data-kp-sheet-tutup]')!.focus();
+    }
+    function tutupSheet() { sheet.hidden = true; backdrop.hidden = true; }
+    $('[data-kp-sheet-tutup]')!.addEventListener('click', tutupSheet);
+    backdrop.addEventListener('click', tutupSheet);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !sheet.hidden) tutupSheet();
+    });
+
+    const dtstamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    function unduhIcs(isi: string, namaBerkas: string, pesan: string) {
+      const url = URL.createObjectURL(new Blob([isi], { type: 'text/calendar;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = namaBerkas;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      statusEl.textContent = pesan;
+    }
+    $('[data-kp-sheet-ics]')!.addEventListener('click', () => {
+      const acara = acaraDariTanggal(terpilih) ?? {
+        tanggal: terpilih,
+        ringkasan: `Tanggal ${labelMasehiPendek(terpilih)} (${hijriahTabular(terpilih).label})`,
+        deskripsi: `${labelMasehi(terpilih)}. ${LABEL_HISAB}`,
+      };
+      unduhIcs(buatIcs([acara], dtstamp()), `kalender-puasa-${terpilih}.ics`,
+        `.ics ${labelMasehiPendek(terpilih)} terunduh — deskripsinya memuat label hisab.`);
+    });
+    $('[data-kp-ics-tahun]')!.addEventListener('click', () => {
+      const acara = acaraSetahun(tahun);
+      unduhIcs(buatIcs(acara, dtstamp()), `kalender-puasa-${tahun}.ics`,
+        `.ics setahun ${tahun} terunduh: ${acara.length} hari berpenanda (puasa sunnah, Ramadan, hari besar, haram), semua berlabel hisab.`);
+    });
+
+    function bangunLembarCetak() {
+      const lembar = $('[data-kp-cetak-lembar]')!;
+      lembar.replaceChildren();
+      const judul = document.createElement('h1');
+      judul.textContent = `Kalender Puasa & Hari Besar Islam ${tahun}`;
+      const sub = document.createElement('p');
+      sub.className = 'kp-cetak-sub';
+      sub.textContent = `${LABEL_HISAB} Ketetapan resmi pemerintah (isbat/libur nasional) dapat beda sehari. `
+        + 'Puasa enam hari Syawal adalah rentang anjuran di bulan Syawal; Nuzulul Quran 17 Ramadan berlabel tradisi.';
+      lembar.append(judul, sub);
+      for (let b = 1; b <= 12; b++) {
+        const h2 = document.createElement('h2');
+        h2.textContent = `${NAMA_BULAN_MASEHI[b - 1]} ${tahun}`;
+        const tabel = document.createElement('table');
+        const jumlahHari = new Date(Date.UTC(tahun, b, 0)).getUTCDate();
+        for (let d = 1; d <= jumlahHari; d++) {
+          const iso = `${tahun}-${String(b).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const penanda = penandaHari(iso);
+          if (!penanda.length) continue;
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          td1.textContent = `${labelMasehiPendek(iso)} · ${hijriahTabular(iso).label}`;
+          const td2 = document.createElement('td');
+          td2.textContent = penanda.map((p) => p.nama).join(' · ');
+          tr.append(td1, td2);
+          tabel.appendChild(tr);
+        }
+        lembar.append(h2, tabel);
+      }
+    }
+    $('[data-kp-cetak]')!.addEventListener('click', () => {
+      bangunLembarCetak();
+      document.body.classList.add('kp-printing');
+      const bersih = () => document.body.classList.remove('kp-printing');
+      window.addEventListener('afterprint', bersih, { once: true });
+      statusEl.textContent = `Lembar cetak ${tahun} disiapkan (12 bulan, berlabel hisab).`;
+      window.print();
+      setTimeout(bersih, 1000);
+    });
+
+    renderGrid();
+    renderMundur();
+    bangunLembarCetak();
+  }
+  function bootKp() {
+    document.querySelectorAll<HTMLElement>('[data-file-tool="kalender-puasa"]').forEach(initKp);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootKp);
+  else bootKp();
+</script>
