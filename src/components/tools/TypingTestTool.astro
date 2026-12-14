@@ -1,0 +1,904 @@
+---
+// typing-test (PER-3, spec §2.8): aliran kata Bahasa Indonesia
+// tiga baris (dua di mobile) mengalir mengikuti kursor, huruf
+// benar/salah beranimasi, WPM + akurasi hidup + grafik WPM per
+// detik + bilah waktu; durasi 15/30/60/120, mode kata umum /
+// tanda baca & huruf besar / angka dengan skor terpisah per
+// mode+durasi+sumber (fisik vs keyboard layar, label tak
+// sebanding). Dataset kurasi tangan 324 kata lisensi bersih
+// (src/data/kata-typing.json). Tanpa persentil/konteks populasi
+// karangan (U5) — hanya terbaik pribadi. Kartu PNG + riwayat
+// lokal dari fondasi perangkat. Logika murni di
+// src/lib/perangkat/typing.ts (teruji Node).
+import { MODE_TYPING, DURASI_TYPING } from '../../lib/perangkat/typing.ts';
+import { LABEL_LOKAL } from '../../lib/perangkat/probe.ts';
+---
+<div class="tt-root" data-file-tool="typing-test">
+  <div class="tt-banner" role="note">
+    <strong>Mobile-valid, skor berlabel.</strong>
+    <span>Mengetik dengan keyboard layar sah, tetapi skornya <em>tidak sebanding</em> dengan keyboard fisik — riwayat keduanya dipisah.</span>
+    <span class="tt-banner-lokal">{LABEL_LOKAL}</span>
+  </div>
+
+  <div class="tt-kontrol">
+    <div class="tt-chips" role="group" aria-label="Pilih durasi tes">
+      {DURASI_TYPING.map((d) => (
+        <button type="button" class="tt-chip" data-tt-durasi={d}
+          aria-pressed={d === 60 ? 'true' : 'false'}>{d} dtk</button>
+      ))}
+    </div>
+    <div class="tt-chips" role="group" aria-label="Pilih mode kata">
+      {MODE_TYPING.map((m) => (
+        <button type="button" class="tt-chip" data-tt-mode={m.id}
+          aria-pressed={m.id === 'umum' ? 'true' : 'false'}>{m.label}</button>
+      ))}
+    </div>
+    <div class="tt-chips" role="group" aria-label="Pilih sumber keyboard">
+      <button type="button" class="tt-chip" data-tt-sumber="fisik" aria-pressed="true">Keyboard fisik</button>
+      <button type="button" class="tt-chip" data-tt-sumber="sentuh" aria-pressed="false">Keyboard layar</button>
+    </div>
+  </div>
+
+  <section class="tt-panggung-panel" aria-label="Panggung typing test">
+    <div class="tt-stat-hidup">
+      <div class="tt-stat-utama">
+        <span class="tt-wpm" data-tt-wpm>0</span>
+        <span class="tt-wpm-label">WPM</span>
+      </div>
+      <dl class="tt-stat-kecil">
+        <div><dt>Akurasi</dt><dd data-tt-akurasi>100%</dd></div>
+        <div><dt>Sisa waktu</dt><dd data-tt-sisa>60 dtk</dd></div>
+        <div><dt>Terbaik pribadi</dt><dd data-tt-terbaik>—</dd></div>
+      </dl>
+      <canvas class="tt-grafik-hidup" data-tt-grafik-hidup width="520" height="120"
+        aria-label="Grafik WPM per detik selama tes berjalan"></canvas>
+    </div>
+    <div class="tt-bilah" aria-hidden="true"><span data-tt-bilah></span></div>
+
+    <div class="tt-aliran-wrap" data-tt-aliran-wrap>
+      <div class="tt-aliran" data-tt-aliran aria-hidden="true"></div>
+      <span class="tt-kursor" data-tt-kursor aria-hidden="true"></span>
+      <input class="tt-input" data-tt-input type="text" autocomplete="off"
+        autocorrect="off" autocapitalize="none" spellcheck="false"
+        enterkeyhint="done" aria-label="Ketik kata yang tampil di panggung. Tes mulai pada ketikan pertama." />
+    </div>
+
+    <div class="tt-panggung-bawah">
+      <p class="tt-instruksi" data-tt-instruksi>Klik panggung lalu mulai mengetik — waktu berjalan sejak ketikan pertama.</p>
+      <button type="button" class="tt-btn-ulang" data-tt-ulang>Ulang</button>
+    </div>
+    <p class="tt-pintasan">Pintasan: <kbd>Esc</kbd> untuk ulang dengan kata baru. Spasi menyelesaikan kata; <kbd>Backspace</kbd> dapat kembali ke kata sebelumnya.</p>
+    <p class="tt-autocorrect" data-tt-autocorrect hidden>Keyboard layar: autocorrect, autokapital, dan saran kata dimatikan lewat atribut input di halaman ini — bila keyboardmu masih mengoreksi otomatis, matikan juga di pengaturan keyboard agar skor tidak menggelembung.</p>
+  </section>
+
+  <section class="fin-card tt-hasil" data-tt-hasil hidden aria-label="Hasil tes">
+    <h3 class="fin-h">Hasil tes <span class="tt-rekor" data-tt-rekor hidden>Rekor pribadi baru!</span></h3>
+    <div class="tt-hasil-atas">
+      <div class="tt-hasil-wpm"><strong data-tt-hasil-wpm>0</strong><span>WPM</span></div>
+      <dl class="tt-hasil-grid">
+        <div><dt>Akurasi</dt><dd data-tt-hasil-akurasi>—</dd></div>
+        <div><dt>Konsistensi</dt><dd data-tt-hasil-konsistensi>—</dd></div>
+        <div><dt>Kata benar</dt><dd data-tt-hasil-kata-benar>—</dd></div>
+        <div><dt>Kata salah</dt><dd data-tt-hasil-kata-salah>—</dd></div>
+        <div><dt>Karakter benar</dt><dd data-tt-hasil-karakter>—</dd></div>
+        <div><dt>Mode · durasi · sumber</dt><dd data-tt-hasil-kelas>—</dd></div>
+      </dl>
+    </div>
+    <div class="tt-hasil-bawah">
+      <div>
+        <h4 class="tt-h4">Huruf paling sering salah</h4>
+        <div class="tt-heatmap" data-tt-heatmap></div>
+        <p class="fin-note" data-tt-heatmap-teks></p>
+      </div>
+      <div>
+        <h4 class="tt-h4">Grafik WPM per detik sesi ini</h4>
+        <canvas class="tt-grafik-sesi" data-tt-grafik-sesi width="640" height="220"
+          aria-label="Grafik WPM per detik sesi yang selesai"></canvas>
+      </div>
+    </div>
+    <p class="fin-note">Hasil ini tes mandiri di browsermu, bukan sertifikat resmi. Skor tersimpan otomatis ke riwayat lokal di bawah (hanya ringkasan angka, tanpa ketikan mentah).</p>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat kemajuan</h3>
+    <div class="tt-kartu-grid">
+      <canvas class="tt-kartu" data-tt-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG 1200 kali 630 berisi WPM, akurasi, dan heatmap huruf tersering salah"></canvas>
+      <div class="tt-aksi">
+        <button type="button" class="tt-btn tt-btn-primer" data-tt-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="tt-btn" data-tt-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu PNG 1200×630 berisi WPM, akurasi, konsistensi, heatmap huruf tersering salah, dan tanggal — dilabeli hasil tes mandiri, bukan sertifikat. Riwayat (<code>free.typing-test.history.v1</code>, maks. 20) memisahkan mode, durasi, dan keyboard fisik vs layar.</p>
+        <div data-tt-kemajuan-wrap hidden>
+          <h4 class="tt-h4">Kemajuan sesi sekelas terakhir</h4>
+          <div class="tt-kemajuan" data-tt-kemajuan></div>
+        </div>
+      </div>
+    </div>
+    <ul class="tt-riwayat" data-tt-riwayat></ul>
+    <p class="fin-note" data-tt-riwayat-kosong>Belum ada sesi tersimpan. Selesaikan satu tes dan hasilnya masuk riwayat otomatis.</p>
+    <button type="button" class="tt-btn tt-btn-hapus" data-tt-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Cara skor dihitung dan batas jujur">
+    <h3 class="fin-h">Cara WPM dihitung di sini</h3>
+    <ul class="tt-catatan">
+      <li><strong>WPM = (karakter benar ÷ 5) ÷ menit.</strong> Spasi sesudah kata yang diketik persis benar ikut dihitung sebagai karakter benar; spasi lain tidak. <strong>Akurasi</strong> = ketikan karakter benar ÷ seluruh ketikan karakter, termasuk yang kemudian dihapus — backspace tidak menghapus penilaian. <strong>Konsistensi</strong> diturunkan dari sebaran WPM per detik sesi ini.</li>
+      <li><strong>WPM antar-situs tidak sebanding persis</strong> — rumus spasi dan dataset kata tiap situs berbeda. Di sini kata-katanya Bahasa Indonesia umum dari dataset kurasi tangan 324 kata milik free-toolkits, bukan daftar situs lain. Skor keyboard layar dan keyboard fisik juga tidak sebanding, jadi riwayatnya dipisah.</li>
+      <li>Tidak ada persentil atau klaim “rata-rata orang” di halaman ini — pembandingmu hanya <strong>terbaik pribadimu</strong> pada mode, durasi, dan sumber yang sama.</li>
+      <li>Skor jeblok bisa karena tombol bermasalah, bukan jarimu: periksa tombol mati/nyangkut di <a href="/tools/tes-keyboard/">tes keyboard</a>, lalu ulangi tes ini.</li>
+    </ul>
+  </section>
+  <p class="tt-live" data-tt-live aria-live="polite"></p>
+</div>
+
+<style>
+  .tt-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .tt-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #0e7490; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(14,116,144,.14), rgba(124,58,237,.14));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .tt-banner-lokal { font-weight: 700; }
+  .tt-kontrol { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
+  .tt-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .tt-chip { min-height: 48px; padding: .5rem 1.05rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-elevated); color: var(--ink);
+    font-weight: 700; font-size: 15.5px; cursor: pointer; touch-action: manipulation;
+    transition: background .2s ease, color .2s ease, border-color .2s ease, transform .15s ease; }
+  .tt-chip:active { transform: scale(.96); }
+  .tt-chip[aria-pressed="true"] { background: linear-gradient(120deg, #0e7490, #7c3aed);
+    color: #fff; border-color: transparent; }
+  .tt-chip:focus-visible, .tt-btn:focus-visible, .tt-btn-ulang:focus-visible {
+    outline: 3px solid #0e7490; outline-offset: 2px; }
+
+  .tt-panggung-panel { border-radius: 24px; padding: 1.1rem; color: #e5e7eb;
+    background: linear-gradient(160deg, #0b1220, #10233a 55%, #1e1b4b);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 18px 44px rgba(8,20,36,.28);
+    display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .tt-stat-hidup { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; }
+  .tt-stat-utama { display: flex; align-items: baseline; gap: .45rem; min-width: 150px; }
+  .tt-wpm { font-size: 64px; font-weight: 800; line-height: 1; color: #fff;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(120deg, #22d3ee, #a78bfa);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; }
+  .tt-wpm-label { font-weight: 800; letter-spacing: .12em; font-size: 15px; opacity: .85; }
+  .tt-stat-kecil { display: flex; gap: 1.4rem; margin: 0; flex-wrap: wrap; }
+  .tt-stat-kecil dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; }
+  .tt-stat-kecil dd { margin: .1rem 0 0; font-size: 24px; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .tt-grafik-hidup { margin-left: auto; width: 260px; max-width: 100%; height: 60px; }
+  .tt-bilah { height: 8px; border-radius: 999px; background: rgba(255,255,255,.12);
+    overflow: hidden; }
+  .tt-bilah span { display: block; height: 100%; width: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, #22d3ee, #7c3aed); transform-origin: left; }
+
+  .tt-aliran-wrap { position: relative; border-radius: 16px; overflow: hidden;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+    padding: 1rem 1.1rem; cursor: text; }
+  .tt-aliran-wrap:focus-within { border-color: rgba(34,211,238,.65);
+    box-shadow: 0 0 0 3px rgba(34,211,238,.25); }
+  .tt-aliran { position: relative; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 27px; line-height: 1.65; letter-spacing: .01em;
+    height: calc(3 * 1.65em); overflow: hidden; user-select: none;
+    -webkit-user-select: none; }
+  @media (max-width: 640px) {
+    .tt-banner { font-size: 14px; padding: .65rem .8rem; }
+    .tt-panggung-panel { padding: .85rem; }
+    .tt-wpm { font-size: 48px; }
+    .tt-grafik-hidup { display: none; }
+    .tt-aliran { font-size: 22px; height: calc(2 * 1.65em); }
+    .tt-stat-kecil dd { font-size: 20px; }
+  }
+  .tt-kursor { position: absolute; width: 3px; border-radius: 2px; background: #22d3ee;
+    box-shadow: 0 0 10px rgba(34,211,238,.8); pointer-events: none;
+    transition: transform .09s ease; animation: tt-kedip 1.05s steps(1) infinite; }
+  @keyframes tt-kedip { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+  .tt-input { position: absolute; inset: 0; width: 100%; height: 100%;
+    opacity: 0; font-size: 16px; border: 0; padding: 0; margin: 0;
+    background: transparent; color: transparent; caret-color: transparent; }
+
+  .tt-panggung-bawah { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .tt-instruksi { margin: 0; font-weight: 700; font-size: 15.5px; flex: 1; min-width: 220px; }
+  .tt-btn-ulang { min-height: 56px; min-width: 132px; border-radius: 14px; border: 0;
+    color: #fff; font-weight: 800; font-size: 17px; cursor: pointer;
+    background: linear-gradient(120deg, #0e7490, #7c3aed);
+    box-shadow: 0 10px 24px rgba(14,116,144,.4); touch-action: manipulation;
+    transition: transform .12s ease; }
+  .tt-btn-ulang:active { transform: scale(.97); }
+  .tt-pintasan, .tt-autocorrect { margin: 0; font-size: 13.5px; opacity: .85; line-height: 1.5; }
+  .tt-pintasan kbd { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.3);
+    border-bottom-width: 3px; border-radius: 6px; padding: 0 .4em;
+    font-family: inherit; font-weight: 700; }
+
+  /* Keyboard layar terbuka (visualViewport menyusut, U6): banner
+     & chip disembunyikan, panggung menempel di atas agar WPM
+     hidup + aliran kata tidak tertutup keyboard. */
+  .tt-root.kb-terbuka .tt-banner, .tt-root.kb-terbuka .tt-kontrol { display: none; }
+  .tt-root.kb-terbuka .tt-panggung-panel { position: sticky; top: 8px; z-index: 5; }
+
+  .tt-rekor { display: inline-block; margin-left: .5rem; padding: .2rem .7rem;
+    border-radius: 999px; font-size: 13px; font-weight: 800; color: #fff;
+    background: linear-gradient(120deg, #0e7490, #7c3aed);
+    animation: tt-rekor-pop .5s ease; }
+  .tt-rekor[hidden] { display: none; }
+  @keyframes tt-rekor-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .tt-hasil-atas { display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
+  .tt-hasil-wpm { display: flex; align-items: baseline; gap: .5rem; }
+  .tt-hasil-wpm strong { font-size: 76px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; color: var(--ink); }
+  .tt-hasil-wpm span { font-weight: 800; letter-spacing: .12em; color: var(--ink); opacity: .7; }
+  .tt-hasil-grid { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr));
+    gap: .8rem 1.4rem; margin: 0; flex: 1; min-width: 280px; }
+  @media (max-width: 640px) {
+    .tt-hasil-atas { flex-direction: column; align-items: flex-start; gap: .9rem; }
+    .tt-hasil-grid { grid-template-columns: repeat(2, minmax(0, 1fr));
+      min-width: 0; width: 100%; }
+    .tt-hasil-grid dd { font-size: 19px; overflow-wrap: anywhere; }
+    .tt-hasil-wpm strong { font-size: 60px; }
+    .tt-stat-kecil { gap: .9rem; }
+  }
+  .tt-hasil-grid dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; opacity: .7; color: var(--ink); }
+  .tt-hasil-grid dd { margin: .1rem 0 0; font-size: 22px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+  .tt-hasil-bawah { display: grid; grid-template-columns: 1fr; gap: 1rem; margin-top: 1rem; }
+  @media (min-width: 900px) { .tt-hasil-bawah { grid-template-columns: 1fr 1fr; } }
+  .tt-h4 { margin: 0 0 .55rem; font-size: 15px; font-weight: 800; color: var(--ink); }
+  .tt-grafik-sesi { width: 100%; height: 110px; display: block; }
+
+  .tt-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .tt-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .tt-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .tt-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .tt-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .2s ease; }
+  .tt-btn:active { transform: scale(.98); }
+  .tt-btn-primer { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #0e7490, #7c3aed);
+    box-shadow: 0 10px 24px rgba(14,116,144,.35); }
+  .tt-btn-hapus { min-height: 48px; align-self: flex-start; }
+  .tt-catatan { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column;
+    gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .tt-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .tt-chip, .tt-btn, .tt-btn-ulang, .tt-kursor { transition: none; }
+    .tt-kursor { animation: none; }
+    .tt-chip:active, .tt-btn:active, .tt-btn-ulang:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Kata/huruf aliran, heatmap, baris riwayat & batang kemajuan
+     dibuat JS — scoped CSS Astro tidak menjangkaunya, jadi
+     root-anchored :global. */
+  [data-file-tool="typing-test"] .tt-aliran-geser {
+    transition: transform .28s ease; will-change: transform; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="typing-test"] .tt-aliran-geser { transition: none; }
+  }
+  [data-file-tool="typing-test"] .tt-kata { display: inline-block;
+    margin-right: .55em; border-radius: 8px; padding: 0 .08em;
+    border-bottom: 3px solid transparent; }
+  [data-file-tool="typing-test"] .tt-kata.is-aktif {
+    background: rgba(34,211,238,.13); border-bottom-color: rgba(34,211,238,.75); }
+  [data-file-tool="typing-test"] .tt-kata.is-benar { border-bottom-color: rgba(52,211,153,.0); }
+  [data-file-tool="typing-test"] .tt-kata.is-salah { border-bottom-color: rgba(248,113,113,.65); }
+  [data-file-tool="typing-test"] .tt-huruf { color: #7d8aa5; transition: color .1s ease; }
+  [data-file-tool="typing-test"] .tt-huruf.is-benar { color: #f3f7ff; }
+  [data-file-tool="typing-test"] .tt-huruf.is-salah { color: #f87171;
+    text-decoration: underline wavy rgba(248,113,113,.55) 1.5px;
+    text-underline-offset: 5px; }
+  [data-file-tool="typing-test"] .tt-huruf.is-ekstra { color: #f87171; opacity: .75;
+    font-size: .82em; }
+  [data-file-tool="typing-test"] .tt-huruf.is-goyang {
+    display: inline-block; animation: tt-goyang .28s ease; }
+  @keyframes tt-goyang {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-2.5px); }
+    55% { transform: translateX(2.5px); }
+    80% { transform: translateX(-1.5px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="typing-test"] .tt-huruf.is-goyang { animation: none; }
+  }
+
+  [data-file-tool="typing-test"] .tt-heatmap { display: flex; flex-direction: column;
+    gap: 5px; max-width: 520px; }
+  [data-file-tool="typing-test"] .tt-heat-baris { display: flex; gap: 5px; }
+  [data-file-tool="typing-test"] .tt-heat-baris:nth-child(2) { padding-left: 4%; }
+  [data-file-tool="typing-test"] .tt-heat-baris:nth-child(3) { padding-left: 10%; }
+  [data-file-tool="typing-test"] .tt-heat-tombol { flex: 1; min-height: 46px;
+    border-radius: 9px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; font-weight: 800; font-size: 15px; color: var(--ink);
+    background: var(--bg-elevated); border: 1px solid var(--line);
+    box-shadow: 0 3px 0 rgba(0,0,0,.18); text-transform: uppercase; }
+  [data-file-tool="typing-test"] .tt-heat-tombol small { font-size: 11px;
+    font-weight: 800; opacity: .9; font-variant-numeric: tabular-nums; }
+  [data-file-tool="typing-test"] .tt-heat-tombol[data-heat="1"] { background: #fde68a; color: #78350f; }
+  [data-file-tool="typing-test"] .tt-heat-tombol[data-heat="2"] { background: #f59e0b; color: #fff7ed; }
+  [data-file-tool="typing-test"] .tt-heat-tombol[data-heat="3"] { background: #ea580c; color: #fff7ed; }
+  [data-file-tool="typing-test"] .tt-heat-tombol[data-heat="4"] { background: #dc2626; color: #fff; }
+
+  [data-file-tool="typing-test"] .tt-kemajuan { display: flex; align-items: flex-end;
+    gap: 6px; height: 84px; }
+  [data-file-tool="typing-test"] .tt-maju-batang { flex: 1; min-width: 22px;
+    border-radius: 7px 7px 3px 3px; position: relative;
+    background: linear-gradient(180deg, #22d3ee, #7c3aed);
+    transition: height .45s ease; }
+  [data-file-tool="typing-test"] .tt-maju-batang span { position: absolute;
+    top: -20px; left: 50%; transform: translateX(-50%); font-size: 12px;
+    font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="typing-test"] .tt-maju-batang { transition: none; }
+  }
+
+  [data-file-tool="typing-test"] .tt-riwayat { list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="typing-test"] .tt-riwayat li { display: flex; justify-content: space-between;
+    align-items: center; gap: .8rem; min-height: 48px; border: 1px solid var(--line);
+    border-radius: 12px; padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="typing-test"] .tt-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="typing-test"] .tt-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="typing-test"] .tt-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    buatTarget, buatSesiTyping, ketikKarakter, hapusKarakter, skorSesi,
+    wpmDari, konsistensiDari, hurufTerseringSalah, levelSalah,
+    BARIS_HEATMAP, ringkasanHasil, detailHasil, labelMode,
+    entriSekelas, terbaikPribadi,
+    type ModeTyping, type SumberTyping, type SesiTyping, type HasilTyping,
+  } from '../../lib/perangkat/typing.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+  import { sentuhUtama, sinyalSentuhBrowser } from '../../lib/perangkat/probe.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="typing-test"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) =>
+      root.querySelector<T>(sel)!;
+    const aliran = $<HTMLElement>('[data-tt-aliran]');
+    const input = $<HTMLInputElement>('[data-tt-input]');
+    const kursor = $<HTMLElement>('[data-tt-kursor]');
+    const elWpm = $<HTMLElement>('[data-tt-wpm]');
+    const elAkurasi = $<HTMLElement>('[data-tt-akurasi]');
+    const elSisa = $<HTMLElement>('[data-tt-sisa]');
+    const elTerbaik = $<HTMLElement>('[data-tt-terbaik]');
+    const elBilah = $<HTMLElement>('[data-tt-bilah]');
+    const elInstruksi = $<HTMLElement>('[data-tt-instruksi]');
+    const elHasil = $<HTMLElement>('[data-tt-hasil]');
+    const elLive = $<HTMLElement>('[data-tt-live]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-tt-kartu]');
+    const grafikHidup = $<HTMLCanvasElement>('[data-tt-grafik-hidup]');
+    const grafikSesi = $<HTMLCanvasElement>('[data-tt-grafik-sesi]');
+
+    let mode: ModeTyping = 'umum';
+    let durasi = 60;
+    let sumber: SumberTyping = sentuhUtama(sinyalSentuhBrowser())
+      ? 'sentuh' : 'fisik';
+    let sesi: SesiTyping;
+    let kataEls: HTMLElement[] = [];
+    let geserEl: HTMLElement;
+    let mulaiPada = 0; // performance.now() ketikan pertama; 0 = belum
+    let selesai = false;
+    let sampel: number[] = []; // WPM kumulatif per detik
+    let raf = 0;
+    let wpmTampil = 0;
+    let hasilTerakhir: HasilTyping | null = null;
+
+    const JUMLAH_KATA = 400;
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    // ---------- Render aliran kata ----------
+    function renderKata(i: number, goyangPos = -1): void {
+      const el = kataEls[i];
+      if (!el) return;
+      const target = sesi.target[i];
+      const ketik = sesi.ketik[i];
+      el.className = 'tt-kata'
+        + (i === sesi.aktif && !selesai ? ' is-aktif' : '')
+        + (i < sesi.aktif ? (ketik === target ? ' is-benar' : ' is-salah') : '');
+      let html = '';
+      for (let j = 0; j < Math.max(target.length, ketik.length); j++) {
+        if (j < target.length) {
+          const kelas = j < ketik.length
+            ? (ketik[j] === target[j] ? 'is-benar'
+              : `is-salah${j === goyangPos ? ' is-goyang' : ''}`)
+            : '';
+          html += `<span class="tt-huruf ${kelas}">${target[j]}</span>`;
+        } else {
+          const aman = ketik[j].replace(/&/g, '&amp;').replace(/</g, '&lt;');
+          html += `<span class="tt-huruf is-ekstra">${aman}</span>`;
+        }
+      }
+      el.innerHTML = html;
+    }
+
+    function posisiKursor(): void {
+      const el = kataEls[Math.min(sesi.aktif, kataEls.length - 1)];
+      if (!el || selesai) { kursor.style.opacity = '0'; return; }
+      kursor.style.opacity = '';
+      const ketik = sesi.ketik[sesi.aktif] ?? '';
+      const huruf = el.children[
+        Math.min(ketik.length, el.children.length - 1)] as HTMLElement;
+      const wrap = aliran.parentElement!;
+      const lh = parseFloat(getComputedStyle(aliran).lineHeight);
+      // Pitch baris terukur (border kata membuatnya != line-height).
+      let pitch = lh;
+      const atas0 = kataEls[0]?.offsetTop ?? 0;
+      for (const k of kataEls) {
+        if (k.offsetTop > atas0 + 2) { pitch = k.offsetTop - atas0; break; }
+      }
+      // Geser aliran: kata aktif dijaga di baris kedua.
+      const baris = Math.round((el.offsetTop - atas0) / pitch);
+      const geser = Math.max(0, baris - 1) * pitch;
+      geserEl.style.transform = `translateY(${-geser}px)`;
+      // offsetLeft huruf sudah relatif terhadap aliran (offsetParent),
+      // jadi tidak ditambah offsetLeft kata lagi.
+      const x = huruf
+        ? huruf.offsetLeft
+          + (ketik.length >= el.children.length ? huruf.offsetWidth : 0)
+        : el.offsetLeft;
+      const y = el.offsetTop - geser;
+      const pad = parseFloat(getComputedStyle(wrap).paddingLeft);
+      const padAtas = parseFloat(getComputedStyle(wrap).paddingTop);
+      kursor.style.height = `${lh * 0.78}px`;
+      kursor.style.transform =
+        `translate(${pad + x - 2}px, ${padAtas + y + lh * 0.11}px)`;
+      kursor.style.left = '0';
+      kursor.style.top = '0';
+    }
+
+    function renderSemua(): void {
+      aliran.innerHTML = '';
+      geserEl = document.createElement('div');
+      geserEl.className = 'tt-aliran-geser';
+      aliran.appendChild(geserEl);
+      kataEls = sesi.target.map(() => {
+        const s = document.createElement('span');
+        s.className = 'tt-kata';
+        geserEl.appendChild(s);
+        return s;
+      });
+      kataEls.forEach((_, i) => renderKata(i));
+      requestAnimationFrame(posisiKursor);
+    }
+
+    // ---------- Grafik ----------
+    function gambarGrafik(
+      kanvas: HTMLCanvasElement, data: number[], gelap: boolean,
+    ): void {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = kanvas.clientWidth || 260;
+      const h = kanvas.clientHeight || 60;
+      kanvas.width = w * dpr;
+      kanvas.height = h * dpr;
+      const ctx = kanvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+      if (data.length < 2) {
+        ctx.fillStyle = gelap ? 'rgba(255,255,255,.45)' : 'rgba(100,116,139,.8)';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText('grafik WPM per detik muncul saat tes berjalan', 4, h / 2);
+        return;
+      }
+      const maks = Math.max(...data, 10) * 1.15;
+      const px = (i: number) => 4 + (i / (data.length - 1)) * (w - 8);
+      const py = (v: number) => h - 5 - (v / maks) * (h - 16);
+      const grad = ctx.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, '#22d3ee');
+      grad.addColorStop(1, '#a78bfa');
+      ctx.beginPath();
+      data.forEach((v, i) => (i === 0 ? ctx.moveTo(px(i), py(v))
+        : ctx.lineTo(px(i), py(v))));
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.lineTo(px(data.length - 1), h - 2);
+      ctx.lineTo(px(0), h - 2);
+      ctx.closePath();
+      ctx.fillStyle = gelap ? 'rgba(34,211,238,.16)' : 'rgba(14,116,144,.14)';
+      ctx.fill();
+      ctx.fillStyle = gelap ? '#e5e7eb' : '#334155';
+      ctx.font = '700 11.5px system-ui, sans-serif';
+      ctx.fillText(`${Math.round(data[data.length - 1])} WPM`, px(data.length - 1) - 52, 13);
+    }
+
+    // ---------- Kartu & riwayat ----------
+    function modelKartu() {
+      if (!hasilTerakhir) {
+        return buatModelKartu({
+          judul: 'Typing Test Bahasa Indonesia',
+          skor: '— WPM',
+          subjudul: 'selesaikan satu tes untuk kartu hasilmu',
+          baris: [`Mode ${labelMode(mode)} · ${durasi} detik`,
+            'Hasil tes mandiri — bukan sertifikat resmi'],
+          gradien: ['#0e7490', '#7c3aed'],
+          tanggal: tanggalTeks(),
+        });
+      }
+      const h = hasilTerakhir;
+      return buatModelKartu({
+        judul: 'Typing Test Bahasa Indonesia',
+        skor: `${Math.round(h.wpm)} WPM`,
+        subjudul: `akurasi ${Math.round(h.akurasi)}% · ${labelMode(h.mode)} ${h.durasi} detik`,
+        baris: [
+          `Konsistensi ${h.konsistensi === null ? '—' : Math.round(h.konsistensi) + '%'} · kata benar ${h.kataBenar}, salah ${h.kataSalah}`,
+          h.sumber === 'sentuh'
+            ? 'Keyboard layar (tak sebanding keyboard fisik)'
+            : 'Keyboard fisik',
+          'Hasil tes mandiri — bukan sertifikat resmi',
+        ],
+        gradien: ['#0e7490', '#7c3aed'],
+        tanggal: tanggalTeks(),
+      });
+    }
+
+    function gambarKartuHasil(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (ctx, x, y, w, h) => {
+        // Aksen: heatmap keyboard mini huruf tersering salah.
+        const maks = Math.max(0, ...Object.values(sesi.salahHuruf));
+        const warna = ['rgba(255,255,255,.16)', '#fde68a', '#f59e0b', '#ea580c', '#dc2626'];
+        const barisH = 62;
+        BARIS_HEATMAP.forEach((baris, bi) => {
+          const tombolW = w / 10;
+          [...baris].forEach((huruf, hi) => {
+            const lvl = levelSalah(sesi.salahHuruf[huruf] ?? 0, maks);
+            ctx.fillStyle = warna[lvl];
+            const bx = x + hi * tombolW + bi * 14;
+            const by = y + 30 + bi * (barisH + 10);
+            ctx.beginPath();
+            ctx.roundRect(bx + 3, by, tombolW - 6, barisH, 9);
+            ctx.fill();
+            ctx.fillStyle = lvl === 0 ? 'rgba(255,255,255,.85)' : '#fff7ed';
+            ctx.font = '800 26px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(huruf.toUpperCase(), bx + tombolW / 2, by + 40);
+            ctx.textAlign = 'left';
+          });
+        });
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillText('huruf tersering salah', x, y + 4);
+        void h;
+      });
+    }
+
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'typing-test');
+      const ul = $<HTMLUListElement>('[data-tt-riwayat]');
+      ul.innerHTML = '';
+      for (const e of list) {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'tt-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'tt-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'tt-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        ul.appendChild(li);
+      }
+      $<HTMLElement>('[data-tt-riwayat-kosong]').hidden = list.length > 0;
+      const terbaik = terbaikPribadi(list, mode, durasi, sumber);
+      elTerbaik.textContent = terbaik ? `${terbaik.wpm} WPM` : '—';
+      // Kemajuan: 10 sesi sekelas terakhir, kronologis.
+      const sekelas = entriSekelas(list, mode, durasi, sumber)
+        .slice(0, 10).reverse();
+      const wrap = $<HTMLElement>('[data-tt-kemajuan-wrap]');
+      wrap.hidden = sekelas.length < 2;
+      if (sekelas.length >= 2) {
+        const kotak = $<HTMLElement>('[data-tt-kemajuan]');
+        kotak.innerHTML = '';
+        const maks = Math.max(...sekelas.map((e) => e.wpm), 1);
+        for (const e of sekelas) {
+          const b = document.createElement('div');
+          b.className = 'tt-maju-batang';
+          b.style.height = `${Math.max(14, (e.wpm / maks) * 58)}px`;
+          b.title = `${e.wpm} WPM · akurasi ${e.akurasi}%`;
+          const s = document.createElement('span');
+          s.textContent = String(e.wpm);
+          b.appendChild(s);
+          kotak.appendChild(b);
+        }
+      }
+    }
+
+    // ---------- Alur tes ----------
+    function perbaruiStatHidup(detikBerjalan: number): void {
+      const skor = skorSesi(sesi);
+      const wpm = wpmDari(skor.karakterBenar, detikBerjalan);
+      wpmTampil += (wpm - wpmTampil) * 0.35;
+      if (Math.abs(wpm - wpmTampil) < 0.6) wpmTampil = wpm;
+      elWpm.textContent = String(Math.round(wpmTampil));
+      elAkurasi.textContent = `${Math.round(skor.akurasi)}%`;
+      const sisa = Math.max(0, durasi - detikBerjalan);
+      elSisa.textContent = `${Math.ceil(sisa)} dtk`;
+      elBilah.style.transform = `scaleX(${sisa / durasi})`;
+    }
+
+    function putaran(): void {
+      if (!mulaiPada || selesai) return;
+      const detik = (performance.now() - mulaiPada) / 1000;
+      if (detik >= durasi) { akhiri(); return; }
+      const detikBulat = Math.floor(detik);
+      while (sampel.length < detikBulat) {
+        const t = sampel.length + 1;
+        sampel.push(wpmDari(skorSesi(sesi).karakterBenar, t));
+        gambarGrafik(grafikHidup, sampel, true);
+      }
+      perbaruiStatHidup(detik);
+      raf = requestAnimationFrame(putaran);
+    }
+
+    function mulaiUlang(fokus = false): void {
+      cancelAnimationFrame(raf);
+      sesi = buatSesiTyping(buatTarget(mode, JUMLAH_KATA));
+      mulaiPada = 0;
+      selesai = false;
+      sampel = [];
+      wpmTampil = 0;
+      elHasil.hidden = true;
+      elInstruksi.textContent = sumber === 'sentuh'
+        ? 'Ketuk panggung untuk membuka keyboard layar, lalu mulai mengetik — waktu berjalan sejak ketikan pertama.'
+        : 'Klik panggung lalu mulai mengetik — waktu berjalan sejak ketikan pertama.';
+      renderSemua();
+      perbaruiStatHidup(0);
+      elSisa.textContent = `${durasi} dtk`;
+      elBilah.style.transform = 'scaleX(1)';
+      gambarGrafik(grafikHidup, [], true);
+      gambarKartuHasil();
+      renderRiwayat();
+      if (fokus && sumber === 'fisik') input.focus({ preventScroll: true });
+    }
+
+    function akhiri(): void {
+      selesai = true;
+      cancelAnimationFrame(raf);
+      const skor = skorSesi(sesi);
+      const wpm = wpmDari(skor.karakterBenar, durasi);
+      while (sampel.length < durasi) {
+        sampel.push(wpmDari(skor.karakterBenar, sampel.length + 1));
+      }
+      const hasil: HasilTyping = {
+        wpm,
+        akurasi: skor.akurasi,
+        konsistensi: konsistensiDari(sampel),
+        kataBenar: skor.kataBenar,
+        kataSalah: skor.kataSalah,
+        mode, durasi, sumber,
+      };
+      const sebelum = terbaikPribadi(
+        bacaRiwayat(localStorage, 'typing-test'), mode, durasi, sumber);
+      hasilTerakhir = hasil;
+      simpanRiwayat(localStorage, 'typing-test', tambahRiwayat(
+        bacaRiwayat(localStorage, 'typing-test'),
+        { t: Date.now(), ringkasan: ringkasanHasil(hasil), detail: detailHasil(hasil) },
+      ));
+      // Panel hasil beranimasi hitung naik.
+      elHasil.hidden = false;
+      $<HTMLElement>('[data-tt-rekor]').hidden =
+        !(sebelum && Math.round(wpm) > sebelum.wpm);
+      const elHasilWpm = $<HTMLElement>('[data-tt-hasil-wpm]');
+      const kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (kurangiGerak) {
+        elHasilWpm.textContent = String(Math.round(wpm));
+      } else {
+        const t0 = performance.now();
+        const naik = (t: number) => {
+          const p = Math.min(1, (t - t0) / 800);
+          elHasilWpm.textContent =
+            String(Math.round(wpm * (1 - (1 - p) ** 3)));
+          if (p < 1) requestAnimationFrame(naik);
+        };
+        requestAnimationFrame(naik);
+      }
+      $<HTMLElement>('[data-tt-hasil-akurasi]').textContent =
+        `${Math.round(hasil.akurasi)}%`;
+      $<HTMLElement>('[data-tt-hasil-konsistensi]').textContent =
+        hasil.konsistensi === null ? '—' : `${Math.round(hasil.konsistensi)}%`;
+      $<HTMLElement>('[data-tt-hasil-kata-benar]').textContent =
+        String(hasil.kataBenar);
+      $<HTMLElement>('[data-tt-hasil-kata-salah]').textContent =
+        String(hasil.kataSalah);
+      $<HTMLElement>('[data-tt-hasil-karakter]').textContent =
+        String(skor.karakterBenar);
+      $<HTMLElement>('[data-tt-hasil-kelas]').textContent =
+        `${labelMode(mode)} · ${durasi} dtk · ${sumber === 'sentuh' ? 'layar' : 'fisik'}`;
+      // Heatmap huruf tersering salah.
+      const maks = Math.max(0, ...Object.values(sesi.salahHuruf));
+      const heat = $<HTMLElement>('[data-tt-heatmap]');
+      heat.innerHTML = '';
+      for (const baris of BARIS_HEATMAP) {
+        const b = document.createElement('div');
+        b.className = 'tt-heat-baris';
+        for (const huruf of baris) {
+          const jumlah = sesi.salahHuruf[huruf] ?? 0;
+          const t = document.createElement('div');
+          t.className = 'tt-heat-tombol';
+          t.dataset.heat = String(levelSalah(jumlah, maks));
+          t.innerHTML = `${huruf}${jumlah ? `<small>${jumlah}×</small>` : ''}`;
+          b.appendChild(t);
+        }
+        heat.appendChild(b);
+      }
+      const teratas = hurufTerseringSalah(sesi, 3);
+      $<HTMLElement>('[data-tt-heatmap-teks]').textContent = teratas.length
+        ? `Paling sering meleset: ${teratas.map((x) => `${x.huruf.toUpperCase()} (${x.jumlah}×)`).join(', ')}. Latih huruf itu perlahan, kecepatan menyusul.`
+        : 'Tidak ada huruf yang meleset sesi ini — bersih!';
+      gambarGrafik(grafikSesi, sampel, false);
+      perbaruiStatHidup(durasi);
+      elSisa.textContent = '0 dtk';
+      elBilah.style.transform = 'scaleX(0)';
+      elInstruksi.textContent =
+        'Selesai! Lihat hasilmu di bawah, atau tekan Ulang (Esc) untuk kata baru.';
+      elLive.textContent =
+        `Tes selesai. ${Math.round(wpm)} WPM, akurasi ${Math.round(hasil.akurasi)} persen.`;
+      posisiKursor();
+      gambarKartuHasil();
+      renderRiwayat();
+      elHasil.scrollIntoView({ behavior: kurangiGerak ? 'auto' : 'smooth', block: 'nearest' });
+    }
+
+    function terimaKarakter(ch: string): void {
+      if (selesai) return;
+      if (!mulaiPada) {
+        if (ch === ' ') return;
+        mulaiPada = performance.now();
+        elInstruksi.textContent = 'Terus mengetik… spasi menyelesaikan kata.';
+        raf = requestAnimationFrame(putaran);
+      }
+      const aktifSebelum = sesi.aktif;
+      const target = sesi.target[sesi.aktif] ?? '';
+      const pos = (sesi.ketik[sesi.aktif] ?? '').length;
+      sesi = ketikKarakter(sesi, ch);
+      renderKata(aktifSebelum,
+        ch !== ' ' && pos < target.length && ch !== target[pos] ? pos : -1);
+      if (sesi.aktif !== aktifSebelum) renderKata(sesi.aktif);
+      posisiKursor();
+      perbaruiStatHidup((performance.now() - mulaiPada) / 1000);
+    }
+
+    function terimaHapus(): void {
+      if (selesai || !mulaiPada) return;
+      const aktifSebelum = sesi.aktif;
+      sesi = hapusKarakter(sesi);
+      renderKata(aktifSebelum);
+      if (sesi.aktif !== aktifSebelum) renderKata(sesi.aktif);
+      posisiKursor();
+    }
+
+    // Input: beforeinput menangkap fisik + layar; tempel ditolak.
+    input.addEventListener('beforeinput', (e) => {
+      const ev = e as InputEvent;
+      ev.preventDefault();
+      if (ev.inputType === 'insertText' && ev.data) {
+        for (const ch of ev.data) terimaKarakter(ch);
+      } else if (ev.inputType === 'deleteContentBackward') {
+        terimaHapus();
+      } else if (ev.inputType === 'insertFromPaste') {
+        elInstruksi.textContent = 'Tempel teks tidak dihitung — ketik sendiri ya.';
+      }
+    });
+    // Cadangan keyboard layar yang melewati beforeinput (komposisi):
+    // nilai input selalu dikosongkan, isinya diterjemahkan ketikan.
+    input.addEventListener('input', () => {
+      if (input.value) {
+        const isi = input.value;
+        input.value = '';
+        for (const ch of isi) terimaKarakter(ch);
+      }
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); mulaiUlang(true); }
+      if (e.key === 'Enter') e.preventDefault();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && root.contains(document.activeElement)) {
+        mulaiUlang(true);
+      }
+    });
+
+    // Viewport visual (U6): keyboard layar menyusutkan viewport —
+    // panggung menempel di atas, WPM hidup tetap terlihat.
+    const vv = window.visualViewport;
+    if (vv) {
+      const cekViewport = () => {
+        const terbuka = vv.height < window.innerHeight - 120
+          && document.activeElement === input;
+        root.classList.toggle('kb-terbuka', terbuka);
+        if (terbuka) {
+          root.querySelector('.tt-panggung-panel')
+            ?.scrollIntoView({ block: 'start' });
+        }
+        posisiKursor();
+      };
+      vv.addEventListener('resize', cekViewport);
+      input.addEventListener('focus', () => setTimeout(cekViewport, 350));
+      input.addEventListener('blur', () => root.classList.remove('kb-terbuka'));
+    }
+    window.addEventListener('resize', posisiKursor);
+
+    // ---------- Kontrol ----------
+    function tandaiChips(sel: string, nilai: string): void {
+      root.querySelectorAll<HTMLElement>(sel).forEach((c) => {
+        const v = c.dataset.ttDurasi ?? c.dataset.ttMode ?? c.dataset.ttSumber;
+        c.setAttribute('aria-pressed', v === nilai ? 'true' : 'false');
+      });
+    }
+    root.querySelectorAll<HTMLElement>('[data-tt-durasi]').forEach((c) => {
+      c.addEventListener('click', () => {
+        durasi = Number(c.dataset.ttDurasi);
+        tandaiChips('[data-tt-durasi]', String(durasi));
+        mulaiUlang(true);
+      });
+    });
+    root.querySelectorAll<HTMLElement>('[data-tt-mode]').forEach((c) => {
+      c.addEventListener('click', () => {
+        mode = c.dataset.ttMode as ModeTyping;
+        tandaiChips('[data-tt-mode]', mode);
+        mulaiUlang(true);
+      });
+    });
+    root.querySelectorAll<HTMLElement>('[data-tt-sumber]').forEach((c) => {
+      c.addEventListener('click', () => {
+        sumber = c.dataset.ttSumber as SumberTyping;
+        tandaiChips('[data-tt-sumber]', sumber);
+        $<HTMLElement>('[data-tt-autocorrect]').hidden = sumber !== 'sentuh';
+        mulaiUlang(true);
+      });
+    });
+    $<HTMLElement>('[data-tt-ulang]').addEventListener('click', () => {
+      mulaiUlang(true);
+      if (sumber === 'sentuh') input.focus();
+    });
+    $<HTMLElement>('[data-tt-unduh]').addEventListener('click', async () => {
+      gambarKartuHasil();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('typing-test', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-tt-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan hasil disalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-tt-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'typing-test');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat typing-test dihapus dari perangkat ini.';
+    });
+
+    // Keadaan awal: sumber dari probe sentuh, kartu ajakan.
+    tandaiChips('[data-tt-sumber]', sumber);
+    $<HTMLElement>('[data-tt-autocorrect]').hidden = sumber !== 'sentuh';
+    mulaiUlang();
+    gambarKartuHasil();
+  }
+</script>

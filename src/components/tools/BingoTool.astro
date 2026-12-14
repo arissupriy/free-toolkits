@@ -1,0 +1,924 @@
+---
+// bingo-generator (ACAK-4, spec §2.4): dua wajah satu
+// workspace — Buat kartu (Angka 75 B-I-N-G-O tengah bebas
+// rentang kolom klasik, atau Kata Kustom; set kartu DIJAMIN
+// unik ter-hash, lembar cetak PNG + PDF pdf-lib lazy, hemat
+// tinta berlabel) dan Main (pemanggil papan 1-75, permutasi
+// CSPRNG penuh di awal tanpa pengulangan, PANGGIL bola hero,
+// koreksi manual ketuk papan, kartu digital ditandai ketuk
+// sel >=44px, deteksi bingo jujur garis sah vs belum
+// terpanggil, presentasi pemanggil kelas). Bukan bingo
+// berhadiah/perjudian — disclaimer terlihat.
+import { SALINAN_UNDUH_IOS } from '../../lib/acak-pipeline/ekspor.ts';
+---
+<div class="bingo-root" data-file-tool="bingo-generator">
+  <div class="bingo-banner" role="note">
+    <strong>Kartu unik yang diperiksa, panggilan tanpa pengulangan.</strong>
+    <span>Setiap kartu di-hash dan kartu yang sama dibuat ulang — keunikan dalam satu set adalah jaminan yang diperiksa, bukan klaim. Urutan panggilan adalah permutasi CSPRNG 1–75 yang ditarik di awal permainan. Untuk kelas, keluarga, dan acara komunitas — bukan bingo berhadiah uang atau perjudian.</span>
+  </div>
+
+  <div class="bingo-tabs" role="tablist" aria-label="Wajah bingo">
+    <button type="button" role="tab" data-bingo-tab="buat" aria-selected="true">Buat kartu</button>
+    <button type="button" role="tab" data-bingo-tab="main" aria-selected="false">Main · pemanggil</button>
+  </div>
+
+  <section data-bingo-panel="buat" aria-label="Buat kartu bingo">
+    <div class="bingo-mode" role="group" aria-label="Mode kartu">
+      <button type="button" data-bingo-mode="angka" aria-pressed="true">
+        <strong>Angka 75</strong><span>5×5 B-I-N-G-O klasik</span>
+      </button>
+      <button type="button" data-bingo-mode="kata" aria-pressed="false">
+        <strong>Kata Kustom</strong><span>kata pelajaranmu</span>
+      </button>
+    </div>
+
+    <div class="bingo-kata" data-bingo-kata-wrap hidden>
+      <label for="bingo-kata">Daftar kata (minimal 24 kata unik)</label>
+      <textarea id="bingo-kata" data-bingo-kata rows="5"
+        placeholder="Tempel kata — satu per baris, dipisah koma, atau kolom spreadsheet…"></textarea>
+      <p class="bingo-note" data-bingo-kata-status role="status"></p>
+    </div>
+
+    <div class="bingo-kontrol">
+      <div class="bingo-stepper" role="group" aria-label="Jumlah kartu">
+        <button type="button" data-bingo-jumlah-kurang aria-label="Kurangi jumlah kartu">−</button>
+        <output data-bingo-jumlah aria-live="polite">6 kartu</output>
+        <button type="button" data-bingo-jumlah-tambah aria-label="Tambah jumlah kartu">+</button>
+      </div>
+      <button type="button" class="bingo-btn" data-bingo-buat-ulang>Buat set kartu baru</button>
+      <button type="button" class="bingo-btn" data-bingo-hemat aria-pressed="false">Hemat tinta: mati</button>
+    </div>
+    <p class="bingo-note" data-bingo-status role="status"></p>
+
+    <div class="bingo-lembar-nav">
+      <button type="button" class="bingo-btn" data-bingo-lembar-prev>‹ Lembar sebelumnya</button>
+      <output data-bingo-lembar-label aria-live="polite"></output>
+      <button type="button" class="bingo-btn" data-bingo-lembar-next>Lembar berikutnya ›</button>
+      <span class="bingo-zoom" role="group" aria-label="Zoom pratinjau">
+        <button type="button" data-bingo-zoom-kurang aria-label="Perkecil pratinjau">−</button>
+        <button type="button" data-bingo-zoom-tambah aria-label="Perbesar pratinjau">+</button>
+      </span>
+    </div>
+    <div class="bingo-pratinjau-wrap" data-bingo-pratinjau-wrap>
+      <div class="bingo-lembar" data-bingo-lembar></div>
+    </div>
+    <p class="bingo-note">Pratinjau lembar hidup — cubit untuk zoom di layar sentuh, atau tombol +/− di atas sebagai alternatif setara. Satu lembar berisi dua kartu; warna cetak bergantung printermu, mode hemat tinta membuat lembar hitam-putih.</p>
+
+    <div class="bingo-aksi">
+      <button type="button" class="bingo-btn bingo-btn-primer" data-bingo-unduh-png>Unduh PNG lembar ini</button>
+      <button type="button" class="bingo-btn bingo-btn-primer" data-bingo-unduh-pdf>Unduh PDF semua lembar</button>
+    </div>
+    <p class="bingo-note" data-bingo-ios hidden>{SALINAN_UNDUH_IOS}</p>
+  </section>
+
+  <section class="bingo-panggung" data-bingo-panel="main" data-bingo-panggung
+    aria-label="Pemanggil bingo" hidden>
+    <p class="bingo-bola-label">Nomor terpanggil</p>
+    <div class="bingo-bola" data-bingo-bola aria-live="polite">
+      <span data-bingo-bola-huruf>?</span>
+      <strong class="acak-hero" data-bingo-bola-nomor>—</strong>
+    </div>
+    <p class="bingo-status-terang" data-bingo-main-status role="status">
+      Tekan PANGGIL untuk nomor pertama. Urutan 75 nomor sudah dikocok CSPRNG di awal — tidak ada nomor yang berulang.
+    </p>
+    <button type="button" class="bingo-panggil" data-bingo-panggil>PANGGIL</button>
+    <p class="bingo-sisa" data-bingo-sisa></p>
+    <div class="bingo-riwayat" data-bingo-riwayat aria-label="Riwayat panggilan"></div>
+    <div class="bingo-aksi bingo-aksi-terang">
+      <button type="button" class="bingo-btn" data-bingo-permainan-baru>Permainan baru</button>
+      <button type="button" class="bingo-btn bingo-sembunyi-presentasi" data-bingo-salin-riwayat>Salin riwayat WhatsApp</button>
+      <button type="button" class="bingo-btn bingo-sembunyi-presentasi" data-bingo-presentasi>Mode presentasi</button>
+    </div>
+
+    <h3 class="bingo-h-terang">Papan panggilan 1–75</h3>
+    <p class="bingo-note bingo-note-terang">Ketuk nomor di papan untuk koreksi manual: nomor belum terpanggil ditandai terpanggil, nomor terpanggil dibatalkan. Invarian tetap dijaga — tidak ada nomor ganda.</p>
+    <div class="bingo-papan" data-bingo-papan></div>
+
+    <h3 class="bingo-h-terang">Kartu digital pemain</h3>
+    <p class="bingo-note bingo-note-terang" data-bingo-digital-note>
+      Ketuk sel untuk menandai. Deteksi jujur: garis hanya dinyatakan BINGO sah bila angkanya benar-benar sudah terpanggil — tanda di sel yang belum terpanggil dilaporkan apa adanya.
+    </p>
+    <div class="bingo-digital" data-bingo-digital></div>
+    <p class="bingo-status-terang" data-bingo-deteksi role="status"></p>
+    <div class="bingo-aksi bingo-aksi-terang">
+      <button type="button" class="bingo-btn" data-bingo-kartu-pemain-baru>Kartu pemain baru</button>
+    </div>
+  </section>
+
+  <div data-bingo-saklar></div>
+
+  <section class="bingo-detail" aria-label="Cara bingo dan batasnya">
+    <h2>Buat kartu: angka klasik atau kata pelajaran</h2>
+    <p>Mode <strong>Angka 75</strong> mengikuti kartu klasik 5×5: kolom B berisi 1–15, I 16–30, N 31–45, G 46–60, O 61–75, tengah bebas, tiap kolom diambil tanpa pengulangan dengan CSPRNG. Mode <strong>Kata Kustom</strong> mengisi kartu dari daftar katamu sendiri — cocok untuk bingo kosakata atau istilah pelajaran; butuh minimal 24 kata unik dan halaman menyebut kekurangan persisnya bila kurang. Butuh memilih siswa yang maju lebih dulu? Putar <a href="/tools/spin-wheel/">roda putar</a> atau <a href="/tools/acak-nama/">acak nama</a>; untuk ice-breaking sesudahnya ada <a href="/tools/truth-or-dare/">truth or dare</a>.</p>
+    <h2>Main: pemanggil yang tidak pernah mengulang</h2>
+    <p>Saat permainan dimulai, urutan panggilan ditarik sebagai permutasi CSPRNG penuh 1–75. Tombol PANGGIL hanya membuka nomor berikutnya dari urutan itu — animasi bola tidak menentukan hasil, dan melewati animasi tidak mengubah nomor. Nomor habis dinyatakan sebagai keadaan akhir dengan tombol permainan baru, bukan dikocok diam-diam. Meja permainan lain ada di <a href="/tools/dadu-koin-kartu/">dadu, koin &amp; kartu</a>.</p>
+    <ul class="bingo-catatan">
+      <li><strong>Keunikan ter-hash.</strong> Kartu yang sama dalam satu set dibuang dan dibuat ulang; jaminan ini diperiksa program, bukan sekadar ditulis.</li>
+      <li><strong>Deteksi bingo jujur.</strong> Garis tanda pemain yang angkanya belum terpanggil dilaporkan sebagai belum sah, bukan dirayakan sebagai bingo.</li>
+      <li><strong>Batas jujur.</strong> Bukan bingo berhadiah uang/perjudian dan bukan undian resmi; hasil acak tidak diaudit pihak ketiga. Cetak warna bergantung printer — mode hemat tinta hitam-putih disediakan dan dilabeli.</li>
+    </ul>
+  </section>
+  <p class="bingo-live" data-bingo-live aria-live="polite"></p>
+</div>
+
+<style>
+  .bingo-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0;
+    --acak-garis: var(--line); --acak-latar: var(--bg-surface); }
+  .bingo-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #c026d3; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(192,38,211,.11), rgba(245,158,11,.14));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .bingo-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .bingo-tabs button { min-height: 60px; padding: .7rem 1rem; border-radius: 16px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-size: 1.05rem; font-weight: 800; cursor: pointer;
+    touch-action: manipulation; transition: transform .12s ease; }
+  .bingo-tabs button:active { transform: scale(.97); }
+  .bingo-tabs button[aria-selected="true"] { border-color: transparent; color: #fff;
+    background: linear-gradient(135deg, #c026d3, #f59e0b);
+    box-shadow: 0 10px 26px rgba(192,38,211,.35); }
+  .bingo-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem; margin-bottom: .8rem; }
+  .bingo-mode button { min-height: 64px; padding: .7rem 1rem; border-radius: 16px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; cursor: pointer; touch-action: manipulation;
+    display: flex; flex-direction: column; align-items: center; gap: .1rem; }
+  .bingo-mode button strong { font-size: 1.1rem; }
+  .bingo-mode button span { font-size: .88rem; opacity: .8; }
+  .bingo-mode button[aria-pressed="true"] { border-color: transparent; color: #fff;
+    background: linear-gradient(135deg, #a21caf, #d97706); }
+  .bingo-kata { display: grid; gap: .45rem; margin-bottom: .8rem; }
+  .bingo-kata[hidden] { display: none; }
+  .bingo-kata label { font-weight: 700; }
+  .bingo-kata textarea { width: 100%; box-sizing: border-box; padding: .8rem .9rem;
+    border-radius: .9rem; border: 1.5px solid var(--line); font: inherit;
+    font-size: 1rem; line-height: 1.45; background: var(--bg-surface);
+    color: var(--ink); resize: vertical; }
+  .bingo-kontrol { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+  .bingo-stepper { display: inline-flex; align-items: center; gap: .35rem; }
+  .bingo-stepper button, .bingo-zoom button { width: 52px; height: 52px; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-size: 1.35rem; font-weight: 800; cursor: pointer;
+    touch-action: manipulation; }
+  .bingo-stepper output { min-width: 5.2rem; text-align: center; font-weight: 800;
+    font-size: 1.05rem; }
+  .bingo-btn { min-height: 52px; padding: .65rem 1.2rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .bingo-btn:active { transform: scale(.97); }
+  .bingo-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .bingo-btn[aria-pressed="true"] { border-color: transparent; color: #fff;
+    background: linear-gradient(135deg, #374151, #111827); }
+  .bingo-btn-primer { border: none; color: #fff; min-height: 56px;
+    background: linear-gradient(135deg, #c026d3, #f59e0b);
+    box-shadow: 0 10px 26px rgba(192,38,211,.4); }
+  .bingo-tabs button:focus-visible, .bingo-mode button:focus-visible,
+  .bingo-btn:focus-visible, .bingo-stepper button:focus-visible,
+  .bingo-zoom button:focus-visible, .bingo-panggil:focus-visible,
+  .bingo-kata textarea:focus-visible {
+    outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .bingo-note { margin: .55rem 0 0; font-size: .93rem; line-height: 1.5; color: var(--ink-2); }
+  .bingo-lembar-nav { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center;
+    margin-top: .8rem; }
+  .bingo-lembar-nav output { font-weight: 800; }
+  .bingo-zoom { display: inline-flex; gap: .35rem; margin-left: auto; }
+  .bingo-pratinjau-wrap { overflow: auto; margin-top: .7rem; border-radius: 18px;
+    border: 1.5px solid var(--line); background: #e7e2f2; padding: .8rem;
+    max-height: 78vh; }
+  .bingo-lembar { display: grid; gap: 1rem; margin: 0 auto; width: 100%; max-width: 640px;
+    transition: width .2s ease; }
+  .bingo-root :global(.bingo-kartu-cetak) { background: #fff; color: #1f1230;
+    border-radius: 14px; padding: .8rem; box-shadow: 0 12px 30px rgba(31,18,48,.18); }
+  .bingo-root :global(.bingo-kartu-judul) { display: flex; justify-content: space-between;
+    align-items: baseline; margin-bottom: .55rem; font-weight: 850; }
+  .bingo-root :global(.bingo-kartu-judul small) { font-weight: 650; opacity: .65; }
+  .bingo-root :global(.bingo-grid) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px; }
+  .bingo-root :global(.bingo-kepala) { text-align: center; font-weight: 900;
+    font-size: clamp(1.2rem, 5vw, 1.9rem); padding: .35rem 0; border-radius: 8px; color: #fff; }
+  .bingo-root :global(.bingo-sel) { aspect-ratio: 1; display: flex; align-items: center;
+    justify-content: center; text-align: center; border: 1.5px solid #d8cfee;
+    border-radius: 8px; font-weight: 800; font-size: clamp(1rem, 4.6vw, 1.7rem);
+    padding: .15rem; overflow-wrap: anywhere; line-height: 1.12; }
+  .bingo-root :global(.bingo-sel-kata) { font-size: clamp(.72rem, 3.1vw, 1.05rem); }
+  .bingo-root :global(.bingo-sel-bebas) { background: linear-gradient(135deg, #c026d3, #f59e0b);
+    color: #fff; border-color: transparent; font-size: clamp(.6rem, 2.7vw, 1.05rem);
+    letter-spacing: .02em; white-space: nowrap; }
+  .bingo-root :global(.bingo-hemat .bingo-kepala) { background: #111827 !important; }
+  .bingo-root :global(.bingo-hemat .bingo-sel-bebas) { background: #111827; }
+  .bingo-aksi { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .9rem; }
+  /* ---------- Panggung pemanggil ---------- */
+  .bingo-panggung { border-radius: 24px; padding: 1.5rem 1rem 1.7rem; text-align: center;
+    color: #fff; display: flex; flex-direction: column; align-items: center; gap: .65rem;
+    background: radial-gradient(120% 120% at 50% 0%, #4a044e 0%, #701a3d 58%, #2a0a1e 100%);
+    box-shadow: 0 18px 44px rgba(74,4,78,.45); }
+  .bingo-panggung[hidden] { display: none; }
+  .bingo-bola-label { margin: 0; letter-spacing: .22em; font-size: .8rem;
+    font-weight: 800; opacity: .85; text-transform: uppercase; }
+  .bingo-bola { width: 168px; height: 168px; border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #fff 0%, #fdf4ff 42%, #f0abfc 78%, #c026d3 100%);
+    color: #701a3d; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; box-shadow: 0 22px 44px rgba(0,0,0,.45),
+    inset 0 -14px 28px rgba(112,26,61,.28); }
+  .bingo-bola span { font-size: 1.6rem; font-weight: 900; letter-spacing: .18em; }
+  .bingo-bola strong { font-size: 4.4rem; line-height: 1; font-weight: 900; }
+  .bingo-bola.bingo-bola-anim { animation: bingo-bola-masuk .55s cubic-bezier(.3,1.5,.4,1); }
+  @keyframes bingo-bola-masuk {
+    0% { transform: translateY(-46px) scale(.82) rotate(-9deg); }
+    60% { transform: translateY(8px) scale(1.04) rotate(3deg); }
+    100% { transform: translateY(0) scale(1) rotate(0); }
+  }
+  .bingo-status-terang { margin: 0; min-height: 1.45em; font-size: .98rem;
+    line-height: 1.45; max-width: 38rem; }
+  .bingo-panggil { min-height: 68px; min-width: min(340px, 100%); padding: .9rem 2.4rem;
+    border: none; border-radius: 999px; color: #fff; font: inherit;
+    font-size: 1.5rem; font-weight: 900; letter-spacing: .12em; cursor: pointer;
+    background: linear-gradient(135deg, #c026d3, #f59e0b);
+    box-shadow: 0 16px 36px rgba(192,38,211,.55); touch-action: manipulation;
+    transition: transform .12s ease; }
+  .bingo-panggil:active { transform: scale(.96); }
+  .bingo-panggil:disabled { opacity: .45; cursor: not-allowed; }
+  .bingo-sisa { margin: 0; font-weight: 750; opacity: .92; }
+  .bingo-riwayat { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center;
+    max-width: 44rem; min-height: 44px; }
+  .bingo-root :global(.bingo-chip-riwayat) { display: inline-flex; align-items: center;
+    min-height: 44px; padding: .3rem .85rem; border-radius: 999px; font-weight: 800;
+    background: rgba(255,255,255,.14); border: 1.5px solid rgba(255,255,255,.4); }
+  .bingo-root :global(.bingo-chip-riwayat.bingo-chip-terakhir) {
+    background: linear-gradient(135deg, #f59e0b, #f97316); border-color: transparent; }
+  .bingo-aksi-terang { justify-content: center; margin-top: .2rem; }
+  .bingo-panggung .bingo-btn { border-color: rgba(255,255,255,.5);
+    background: rgba(255,255,255,.08); color: #fff; }
+  .bingo-h-terang { margin: .8rem 0 0; font-size: 1.15rem; }
+  .bingo-note-terang { color: rgba(255,255,255,.84); max-width: 38rem; margin-top: 0; }
+  .bingo-papan { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .5rem; width: min(640px, 100%); }
+  .bingo-root :global(.bingo-kolom-papan) { display: grid; gap: 4px; align-content: start; }
+  .bingo-root :global(.bingo-kolom-judul) { font-weight: 900; font-size: 1.35rem;
+    padding: .3rem 0; border-radius: 8px; color: #fff; text-align: center; }
+  .bingo-root :global(.bingo-nomor) { min-height: 44px; border-radius: 10px;
+    border: 1.5px solid rgba(255,255,255,.35); background: rgba(255,255,255,.07);
+    color: #fff; font: inherit; font-weight: 750; font-size: 1rem; cursor: pointer;
+    touch-action: manipulation; transition: transform .1s ease, background .15s ease; }
+  .bingo-root :global(.bingo-nomor:active) { transform: scale(.94); }
+  .bingo-root :global(.bingo-nomor.bingo-nomor-terpanggil) { border-color: transparent;
+    background: linear-gradient(135deg, #c026d3, #f59e0b); font-weight: 900; }
+  .bingo-root :global(.bingo-nomor.bingo-nomor-terakhir) {
+    outline: 3px solid #fff; outline-offset: 1px; }
+  .bingo-root :global(.bingo-nomor:focus-visible) {
+    outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .bingo-digital { width: min(430px, 100%); background: #fff; color: #1f1230;
+    border-radius: 16px; padding: .8rem; box-shadow: 0 18px 40px rgba(0,0,0,.4); }
+  .bingo-root :global(.bingo-digital-grid) { display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .bingo-root :global(.bingo-digital-sel) { min-height: 56px; aspect-ratio: 1;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    border: 1.5px solid #d8cfee; border-radius: 10px; background: #fff; color: #1f1230;
+    font: inherit; font-weight: 800; font-size: clamp(1rem, 4.6vw, 1.5rem);
+    padding: .15rem; overflow-wrap: anywhere; line-height: 1.12; cursor: pointer;
+    touch-action: manipulation; transition: transform .1s ease, background .15s ease; }
+  .bingo-root :global(.bingo-digital-sel:active) { transform: scale(.94); }
+  .bingo-root :global(.bingo-digital-sel.bingo-digital-kata) {
+    font-size: clamp(.72rem, 3.1vw, 1rem); }
+  .bingo-root :global(.bingo-digital-sel.bingo-digital-bebas) {
+    font-size: clamp(.62rem, 2.8vw, .95rem); white-space: nowrap; }
+  .bingo-root :global(.bingo-digital-sel.bingo-ditandai) { border-color: transparent;
+    background: linear-gradient(135deg, #c026d3, #f59e0b); color: #fff; }
+  .bingo-root :global(.bingo-digital-sel.bingo-sah) {
+    box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px #16a34a; }
+  .bingo-root :global(.bingo-digital-sel:focus-visible) {
+    outline: 3px solid #c026d3; outline-offset: 2px; }
+  .bingo-detail { border: 1.5px solid var(--line); border-radius: 20px;
+    padding: 1.1rem; background: var(--bg-surface); }
+  .bingo-detail h2 { font-size: 1.12rem; margin: 1rem 0 .4rem; }
+  .bingo-detail h2:first-child { margin-top: 0; }
+  .bingo-detail p { margin: 0; line-height: 1.6; color: var(--ink-2); }
+  .bingo-detail a { color: #a21caf; font-weight: 700; }
+  .dark .bingo-detail a { color: #f0abfc; }
+  .bingo-catatan { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .55rem;
+    line-height: 1.55; color: var(--ink-2); font-size: .96rem; }
+  .bingo-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  .bingo-root :global(.acak-saklar) { --acak-garis: var(--line); }
+  .bingo-panggung:global(.acak-presentasi) { justify-content: flex-start;
+    min-height: 100%; border-radius: 0; }
+  .bingo-panggung:global(.acak-presentasi) .bingo-sembunyi-presentasi { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .bingo-bola.bingo-bola-anim { animation: none; }
+    .bingo-tabs button, .bingo-btn, .bingo-panggil, .bingo-lembar { transition: none; }
+  }
+</style>
+
+<script>
+  import { hasilDulu } from '../../lib/acak-pipeline/acak.ts';
+  import {
+    HURUF_BINGO, MAKS_KARTU_BINGO, SEL_BEBAS, buatKartuAngka, buatKartuKata,
+    buatSetKartuAngka, buatSetKartuKata, deteksiBingo, hurufNomor,
+    koreksiManual, panggilBerikutnya, permainanBaru, siapkanKata,
+    teksRiwayatBingo, type KartuBingo, type KeadaanPanggil,
+  } from '../../lib/acak-pipeline/bingo.ts';
+  import { uraiDaftarNama } from '../../lib/acak-pipeline/daftar-nama.ts';
+  import { ledakkanKonfeti, kurangiGerakBrowser } from '../../lib/acak-pipeline/konfeti.ts';
+  import { buatSuara, buatSaklarPrefs } from '../../lib/acak-pipeline/suara.ts';
+  import { masukPresentasi } from '../../lib/acak-pipeline/presentasi.ts';
+  import {
+    unduhGambar, namaBerkasHasil, perangkatSentuhApple,
+  } from '../../lib/acak-pipeline/ekspor.ts';
+
+  const WARNA_KOLOM = ['#c026d3', '#db2777', '#ea580c', '#d97706', '#7c3aed'];
+  const KATA_CONTOH = [
+    'apel', 'buku', 'kucing', 'sekolah', 'matahari', 'bulan', 'bintang',
+    'pohon', 'bunga', 'sungai', 'gunung', 'laut', 'hujan', 'angin', 'api',
+    'tanah', 'langit', 'burung', 'ikan', 'kuda', 'sapi', 'ayam', 'bebek',
+    'gajah', 'harimau', 'kelinci', 'kupu-kupu', 'semut', 'lebah', 'katak',
+  ];
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="bingo-generator"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const elLive = $<HTMLElement>('[data-bingo-live]');
+    const suara = buatSuara();
+    const saklar = buatSaklarPrefs($('[data-bingo-saklar]'), {
+      onUbah: (p) => suara.aturBisu(!p.suara),
+    });
+    if (perangkatSentuhApple(navigator)) $<HTMLElement>('[data-bingo-ios]').hidden = false;
+
+    // ---------- Keadaan buat kartu ----------
+    let mode: 'angka' | 'kata' = 'angka';
+    let jumlah = 6;
+    let hemat = false;
+    let lembarKini = 0;
+    let zoom = 100;
+    // Sumber byte degenerat (stub tes) tidak dapat membuat
+    // kartu unik kedua: jatuh ke satu kartu + pesan jujur dari
+    // buatSetBaru, bukan halaman mati.
+    let setKartu: KartuBingo[];
+    try {
+      setKartu = buatSetKartuAngka(jumlah);
+    } catch {
+      setKartu = [buatKartuAngka()];
+    }
+    const status = $<HTMLElement>('[data-bingo-status]');
+    const kataStatus = $<HTMLElement>('[data-bingo-kata-status]');
+    const elKata = $<HTMLTextAreaElement>('[data-bingo-kata]');
+    elKata.value = KATA_CONTOH.join('\n');
+
+    const jumlahLembar = () => Math.max(1, Math.ceil(setKartu.length / 2));
+
+    function kataDariInput(): string[] {
+      return uraiDaftarNama(elKata.value).nama;
+    }
+    function perbaruiKataStatus(): void {
+      const { unik, duplikat, cukup, kurang } = siapkanKata(kataDariInput());
+      const bagian = [cukup
+        ? `${unik.length} kata unik — cukup untuk kartu 5×5.`
+        : `butuh minimal 24 kata unik, kamu punya ${unik.length} (kurang ${kurang}).`];
+      if (duplikat.length > 0) {
+        bagian.push(`Duplikat ditandai dan dikeluarkan dari pool: ${
+          duplikat.map((d) => `${d.nama} ×${d.jumlah}`).join(', ')}.`);
+      }
+      kataStatus.textContent = bagian.join(' ');
+      root!.dataset.bingoKataUnik = String(unik.length);
+    }
+
+    function elemenKartu(kartu: KartuBingo, nomorKartu: number): HTMLElement {
+      const wrap = document.createElement('div');
+      wrap.className = 'bingo-kartu-cetak' + (hemat ? ' bingo-hemat' : '');
+      const judul = document.createElement('div');
+      judul.className = 'bingo-kartu-judul';
+      const kiri = document.createElement('span');
+      kiri.textContent = mode === 'angka' ? 'BINGO 75' : 'BINGO KATA';
+      const kanan = document.createElement('small');
+      kanan.textContent = `Kartu ${nomorKartu} · #${kartu.hash}`;
+      judul.append(kiri, kanan);
+      const grid = document.createElement('div');
+      grid.className = 'bingo-grid';
+      HURUF_BINGO.forEach((h, i) => {
+        const kepala = document.createElement('div');
+        kepala.className = 'bingo-kepala';
+        kepala.style.background = hemat ? '#111827' : WARNA_KOLOM[i];
+        kepala.textContent = h;
+        grid.appendChild(kepala);
+      });
+      kartu.sel.forEach((isi) => {
+        const sel = document.createElement('div');
+        sel.className = 'bingo-sel'
+          + (mode === 'kata' && isi !== SEL_BEBAS ? ' bingo-sel-kata' : '')
+          + (isi === SEL_BEBAS ? ' bingo-sel-bebas' : '');
+        sel.textContent = isi === SEL_BEBAS ? '★ BEBAS' : isi;
+        grid.appendChild(sel);
+      });
+      wrap.append(judul, grid);
+      return wrap;
+    }
+
+    function renderLembar(): void {
+      lembarKini = Math.min(Math.max(lembarKini, 0), jumlahLembar() - 1);
+      const el = $<HTMLElement>('[data-bingo-lembar]');
+      el.style.width = `${zoom}%`;
+      el.style.maxWidth = zoom > 100 ? 'none' : '640px';
+      const kartuLembar = setKartu.slice(lembarKini * 2, lembarKini * 2 + 2);
+      el.replaceChildren(...kartuLembar.map(
+        (k, i) => elemenKartu(k, lembarKini * 2 + i + 1)));
+      $<HTMLOutputElement>('[data-bingo-lembar-label]').textContent =
+        `Lembar ${lembarKini + 1} dari ${jumlahLembar()} · ${setKartu.length} kartu unik`;
+      $<HTMLButtonElement>('[data-bingo-lembar-prev]').disabled = lembarKini === 0;
+      $<HTMLButtonElement>('[data-bingo-lembar-next]').disabled =
+        lembarKini >= jumlahLembar() - 1;
+      root!.dataset.bingoKartu = String(setKartu.length);
+      root!.dataset.bingoHashUnik = String(new Set(setKartu.map((k) => k.hash)).size);
+      root!.dataset.bingoLembar = String(lembarKini + 1);
+    }
+
+    function buatSetBaru(pesan?: string): void {
+      try {
+        setKartu = mode === 'angka'
+          ? buatSetKartuAngka(jumlah)
+          : buatSetKartuKata(jumlah, kataDariInput());
+        lembarKini = 0;
+        renderLembar();
+        status.textContent = pesan
+          ?? `${setKartu.length} kartu dibuat dan diperiksa unik ter-hash `
+            + `(${new Set(setKartu.map((k) => k.hash)).size} hash berbeda). `
+            + (hemat ? 'Mode hemat tinta hitam-putih aktif.' : '');
+      } catch (e) {
+        status.textContent = e instanceof Error ? e.message : 'Kartu gagal dibuat.';
+      }
+      perbaruiKataStatus();
+    }
+
+    // Tab wajah
+    const tabBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-bingo-tab]')];
+    function tampilWajah(wajah: 'buat' | 'main'): void {
+      for (const b of tabBtns) {
+        b.setAttribute('aria-selected', String(b.dataset.bingoTab === wajah));
+      }
+      $<HTMLElement>('[data-bingo-panel="buat"]').hidden = wajah !== 'buat';
+      $<HTMLElement>('[data-bingo-panel="main"]').hidden = wajah !== 'main';
+      root!.dataset.bingoWajah = wajah;
+    }
+    for (const b of tabBtns) {
+      b.addEventListener('click', () => {
+        suara.gestur();
+        tampilWajah(b.dataset.bingoTab as 'buat' | 'main');
+      });
+    }
+    // Mode kartu
+    const modeBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-bingo-mode]')];
+    for (const b of modeBtns) {
+      b.addEventListener('click', () => {
+        const baru = b.dataset.bingoMode as 'angka' | 'kata';
+        if (baru === mode) return;
+        suara.gestur();
+        mode = baru;
+        for (const x of modeBtns) x.setAttribute('aria-pressed', String(x === b));
+        $<HTMLElement>('[data-bingo-kata-wrap]').hidden = mode !== 'kata';
+        root!.dataset.bingoMode = mode;
+        buatSetBaru();
+        kartuPemainBaru();
+      });
+    }
+    elKata.addEventListener('input', perbaruiKataStatus);
+    // Stepper jumlah
+    const elJumlah = $<HTMLOutputElement>('[data-bingo-jumlah]');
+    function aturJumlah(n: number): void {
+      jumlah = Math.min(MAKS_KARTU_BINGO, Math.max(1, n));
+      elJumlah.textContent = `${jumlah} kartu`;
+      $<HTMLButtonElement>('[data-bingo-jumlah-kurang]').disabled = jumlah <= 1;
+      $<HTMLButtonElement>('[data-bingo-jumlah-tambah]').disabled =
+        jumlah >= MAKS_KARTU_BINGO;
+    }
+    $<HTMLButtonElement>('[data-bingo-jumlah-kurang]').addEventListener('click', () => {
+      suara.gestur(); aturJumlah(jumlah - 1); buatSetBaru();
+    });
+    $<HTMLButtonElement>('[data-bingo-jumlah-tambah]').addEventListener('click', () => {
+      suara.gestur(); aturJumlah(jumlah + 1); buatSetBaru();
+    });
+    $<HTMLButtonElement>('[data-bingo-buat-ulang]').addEventListener('click', () => {
+      suara.gestur(); buatSetBaru();
+    });
+    const btnHemat = $<HTMLButtonElement>('[data-bingo-hemat]');
+    btnHemat.addEventListener('click', () => {
+      suara.gestur();
+      hemat = !hemat;
+      btnHemat.setAttribute('aria-pressed', String(hemat));
+      btnHemat.textContent = hemat ? 'Hemat tinta: nyala (hitam-putih)' : 'Hemat tinta: mati';
+      root!.dataset.bingoHemat = hemat ? '1' : '0';
+      renderLembar();
+      status.textContent = hemat
+        ? 'Mode hemat tinta nyala: lembar hitam-putih untuk unduhan PNG/PDF.'
+        : 'Mode hemat tinta mati: lembar berwarna.';
+    });
+    $<HTMLButtonElement>('[data-bingo-lembar-prev]').addEventListener('click', () => {
+      lembarKini--; renderLembar();
+    });
+    $<HTMLButtonElement>('[data-bingo-lembar-next]').addEventListener('click', () => {
+      lembarKini++; renderLembar();
+    });
+    $<HTMLButtonElement>('[data-bingo-zoom-tambah]').addEventListener('click', () => {
+      zoom = Math.min(180, zoom + 20); renderLembar();
+    });
+    $<HTMLButtonElement>('[data-bingo-zoom-kurang]').addEventListener('click', () => {
+      zoom = Math.max(70, zoom - 20); renderLembar();
+    });
+
+    // ---------- Ekspor lembar cetak ----------
+    function gambarKartuCanvas(
+      ctx: CanvasRenderingContext2D, kartu: KartuBingo,
+      x: number, y: number, lebar: number, nomorKartu: number,
+    ): number {
+      const pad = lebar * 0.035;
+      const sel = (lebar - pad * 2 - 16) / 5;
+      const tinggiKepala = sel * 0.72;
+      const tinggi = pad * 2 + 54 + tinggiKepala + sel * 5 + 20;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = hemat ? '#111827' : '#c026d3';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.roundRect(x, y, lebar, tinggi, 28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1f1230';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.font = '900 46px Inter, system-ui, sans-serif';
+      ctx.fillText(mode === 'angka' ? 'BINGO 75' : 'BINGO KATA', x + pad, y + pad + 24);
+      ctx.textAlign = 'right';
+      ctx.font = '650 32px Inter, system-ui, sans-serif';
+      ctx.fillStyle = '#6b5b84';
+      ctx.fillText(`Kartu ${nomorKartu} · #${kartu.hash}`, x + lebar - pad, y + pad + 24);
+      const gy = y + pad + 54;
+      HURUF_BINGO.forEach((h, i) => {
+        const cx = x + pad + i * (sel + 4);
+        ctx.fillStyle = hemat ? '#111827' : WARNA_KOLOM[i];
+        ctx.beginPath(); ctx.roundRect(cx, gy, sel, tinggiKepala, 12); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.font = `900 ${Math.round(sel * 0.52)}px Inter, system-ui, sans-serif`;
+        ctx.fillText(h, cx + sel / 2, gy + tinggiKepala / 2 + 2);
+      });
+      kartu.sel.forEach((isi, i) => {
+        const kolom = i % 5;
+        const baris = Math.floor(i / 5);
+        const cx = x + pad + kolom * (sel + 4);
+        const cy = gy + tinggiKepala + 4 + baris * (sel + 4);
+        if (isi === SEL_BEBAS) {
+          ctx.fillStyle = hemat ? '#111827' : '#c026d3';
+          ctx.beginPath(); ctx.roundRect(cx, cy, sel, sel, 12); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `900 ${Math.round(sel * 0.3)}px Inter, system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('★ BEBAS', cx + sel / 2, cy + sel / 2 + 2);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#d8cfee'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(cx, cy, sel, sel, 12); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1f1230';
+        ctx.textAlign = 'center';
+        let ukuran = mode === 'kata' ? sel * 0.3 : sel * 0.48;
+        ctx.font = `800 ${Math.round(ukuran)}px Inter, system-ui, sans-serif`;
+        while (ctx.measureText(isi).width > sel - 14 && ukuran > 18) {
+          ukuran -= 3;
+          ctx.font = `800 ${Math.round(ukuran)}px Inter, system-ui, sans-serif`;
+        }
+        ctx.fillText(isi, cx + sel / 2, cy + sel / 2 + 2);
+      });
+      return tinggi;
+    }
+    function kanvasLembar(lembar: number, skala = 1): HTMLCanvasElement {
+      const c = document.createElement('canvas');
+      c.width = Math.round(2480 * skala);
+      c.height = Math.round(3508 * skala);
+      const ctx = c.getContext('2d')!;
+      ctx.scale(skala, skala);
+      ctx.fillStyle = hemat ? '#ffffff' : '#fdf4ff';
+      ctx.fillRect(0, 0, 2480, 3508);
+      ctx.fillStyle = hemat ? '#111827' : '#701a3d';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '900 84px Inter, system-ui, sans-serif';
+      ctx.fillText('Kartu Bingo', 1240, 120);
+      ctx.font = '650 40px Inter, system-ui, sans-serif';
+      ctx.fillStyle = hemat ? '#374151' : '#86198f';
+      ctx.fillText(
+        `Lembar ${lembar + 1} dari ${jumlahLembar()} · tiap kartu unik ter-hash · arc.ai.id`,
+        1240, 196);
+      const kartuLembar = setKartu.slice(lembar * 2, lembar * 2 + 2);
+      let y = 280;
+      kartuLembar.forEach((k, i) => {
+        const tinggi = gambarKartuCanvas(ctx, k, 240, y, 2000, lembar * 2 + i + 1);
+        y += tinggi + 90;
+      });
+      ctx.font = '650 36px Inter, system-ui, sans-serif';
+      ctx.fillStyle = hemat ? '#374151' : '#86198f';
+      ctx.fillText('Potong mengikuti tepi kartu. Sel tengah BEBAS selalu terhitung.',
+        1240, 3400);
+      return c;
+    }
+    $<HTMLButtonElement>('[data-bingo-unduh-png]').addEventListener('click', async () => {
+      suara.gestur();
+      const ok = await unduhGambar(
+        kanvasLembar(lembarKini),
+        namaBerkasHasil(`lembar-bingo-${lembarKini + 1}`, 'png'));
+      status.textContent = ok
+        ? `PNG lembar ${lembarKini + 1} diunduh (resolusi cetak 2480×3508).`
+        : 'Unduhan PNG gagal di browser ini — coba unduh PDF.';
+    });
+    $<HTMLButtonElement>('[data-bingo-unduh-pdf]').addEventListener('click', async () => {
+      suara.gestur();
+      status.textContent = 'Menyiapkan PDF semua lembar…';
+      try {
+        // pdf-lib existing, dimuat dinamis: chunk-nya hanya
+        // masuk halaman bingo saat tombol ini ditekan.
+        const { PDFDocument } = await import('pdf-lib');
+        const doc = await PDFDocument.create();
+        for (let l = 0; l < jumlahLembar(); l++) {
+          const kanvas = kanvasLembar(l, 0.5);
+          const blob = await new Promise<Blob | null>(
+            (r) => kanvas.toBlob(r, 'image/png'));
+          if (!blob) throw new Error('lembar gagal dirender');
+          const gambar = await doc.embedPng(await blob.arrayBuffer());
+          const halaman = doc.addPage([595.28, 841.89]); // A4 pt
+          halaman.drawImage(gambar, { x: 0, y: 0, width: 595.28, height: 841.89 });
+        }
+        const bytes = await doc.save();
+        const url = URL.createObjectURL(
+          new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = namaBerkasHasil('kartu-bingo', 'png').replace(/\.png$/, '.pdf');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        root!.dataset.bingoPdfHalaman = String(jumlahLembar());
+        status.textContent =
+          `PDF ${jumlahLembar()} lembar (${setKartu.length} kartu unik) diunduh.`;
+      } catch {
+        status.textContent = 'PDF gagal dibuat di browser ini — unduh PNG per lembar sebagai gantinya.';
+      }
+    });
+
+    // ---------- Pemanggil ----------
+    const panggung = $<HTMLElement>('[data-bingo-panggung]');
+    const mainStatus = $<HTMLElement>('[data-bingo-main-status]');
+    const btnPanggil = $<HTMLButtonElement>('[data-bingo-panggil]');
+    const elBola = $<HTMLElement>('[data-bingo-bola]');
+    const elBolaHuruf = $<HTMLElement>('[data-bingo-bola-huruf]');
+    const elBolaNomor = $<HTMLElement>('[data-bingo-bola-nomor]');
+    let panggilan: KeadaanPanggil = permainanBaru();
+    let terakhir: number | null = null;
+    let sedangAnimasi = false;
+    let lewatiAnimasi = false;
+
+    // Papan 5 kolom huruf x 15 nomor, sel ketuk >=44px.
+    const elPapan = $<HTMLElement>('[data-bingo-papan]');
+    const tombolNomor = new Map<number, HTMLButtonElement>();
+    HURUF_BINGO.forEach((h, kolom) => {
+      const kol = document.createElement('div');
+      kol.className = 'bingo-kolom-papan';
+      const judul = document.createElement('div');
+      judul.className = 'bingo-kolom-judul';
+      judul.style.background = WARNA_KOLOM[kolom];
+      judul.textContent = h;
+      kol.appendChild(judul);
+      for (let n = kolom * 15 + 1; n <= kolom * 15 + 15; n++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'bingo-nomor';
+        btn.textContent = String(n);
+        btn.dataset.bingoNomor = String(n);
+        btn.setAttribute('aria-label', `Nomor ${h}-${n}, ketuk untuk koreksi manual`);
+        btn.setAttribute('aria-pressed', 'false');
+        btn.addEventListener('click', () => koreksi(n));
+        tombolNomor.set(n, btn);
+        kol.appendChild(btn);
+      }
+      elPapan.appendChild(kol);
+    });
+
+    function renderPanggilan(): void {
+      const terpanggilSet = new Set(panggilan.terpanggil);
+      tombolNomor.forEach((btn, n) => {
+        btn.classList.toggle('bingo-nomor-terpanggil', terpanggilSet.has(n));
+        btn.classList.toggle('bingo-nomor-terakhir', n === terakhir);
+        btn.setAttribute('aria-pressed', String(terpanggilSet.has(n)));
+      });
+      $<HTMLElement>('[data-bingo-sisa]').textContent =
+        `Terpanggil ${panggilan.terpanggil.length} dari 75 · sisa ${panggilan.sisa.length} nomor`;
+      const riwayat = $<HTMLElement>('[data-bingo-riwayat]');
+      riwayat.replaceChildren(...panggilan.terpanggil.map((n, i) => {
+        const chip = document.createElement('span');
+        chip.className = 'bingo-chip-riwayat'
+          + (i === panggilan.terpanggil.length - 1 ? ' bingo-chip-terakhir' : '');
+        chip.textContent = `${hurufNomor(n)}-${n}`;
+        return chip;
+      }));
+      btnPanggil.disabled = panggilan.sisa.length === 0;
+      root!.dataset.bingoTerpanggil = panggilan.terpanggil.join(',');
+      root!.dataset.bingoSisa = String(panggilan.sisa.length);
+      root!.dataset.bingoTerakhir = terakhir === null ? '' : String(terakhir);
+      perbaruiDeteksi();
+    }
+    function tampilBola(nomor: number): void {
+      elBolaHuruf.textContent = hurufNomor(nomor);
+      elBolaNomor.textContent = String(nomor);
+      elLive.textContent = `Nomor terpanggil: ${hurufNomor(nomor)}-${nomor}`;
+    }
+    async function panggil(): Promise<void> {
+      if (sedangAnimasi) { lewatiAnimasi = true; return; }
+      suara.gestur();
+      // Nomor berikutnya SUDAH ditentukan permutasi awal;
+      // hasilDulu menegaskan animasi tidak mengubahnya.
+      await hasilDulu(
+        () => panggilan.sisa[0] ?? null,
+        async (nomor, modeAnimasi) => {
+          if (nomor === null) {
+            mainStatus.textContent =
+              'Semua 75 nomor sudah terpanggil — permainan selesai. Tekan Permainan baru untuk permutasi baru.';
+            return;
+          }
+          const hasil = panggilBerikutnya(panggilan);
+          panggilan = hasil.keadaan;
+          terakhir = nomor;
+          if (modeAnimasi === 'penuh') {
+            sedangAnimasi = true;
+            lewatiAnimasi = false;
+            // Bola berputar visual: angka berganti cepat dari
+            // sisa urutan, berhenti tepat di nomor hasil.
+            const calon = panggilan.sisa.slice(0, 14);
+            let langkah = 0;
+            const mulai = performance.now();
+            await new Promise<void>((resolve) => {
+              const putar = () => {
+                if (lewatiAnimasi || performance.now() - mulai > 850) {
+                  resolve();
+                  return;
+                }
+                const visual = calon[langkah % Math.max(1, calon.length)] ?? nomor;
+                elBolaHuruf.textContent = hurufNomor(visual);
+                elBolaNomor.textContent = String(visual);
+                suara.tick();
+                langkah++;
+                setTimeout(putar, 55 + langkah * 7);
+              };
+              putar();
+            });
+            sedangAnimasi = false;
+          }
+          tampilBola(nomor);
+          elBola.classList.remove('bingo-bola-anim');
+          void elBola.offsetWidth;
+          if (modeAnimasi !== 'langsung') elBola.classList.add('bingo-bola-anim');
+          suara.ketukan();
+          mainStatus.textContent = panggilan.sisa.length === 0
+            ? `${hurufNomor(nomor)}-${nomor} — nomor terakhir! Semua 75 nomor sudah terpanggil.`
+            : `${hurufNomor(nomor)}-${nomor} terpanggil. Ketuk PANGGIL untuk nomor berikutnya, atau ketuk papan untuk koreksi manual.`;
+          renderPanggilan();
+        },
+        { kurangiGerak: kurangiGerakBrowser() },
+      );
+    }
+    btnPanggil.addEventListener('click', () => void panggil());
+    function koreksi(nomor: number): void {
+      suara.gestur();
+      const sudah = panggilan.terpanggil.includes(nomor);
+      panggilan = koreksiManual(panggilan, nomor);
+      terakhir = sudah ? (panggilan.terpanggil.at(-1) ?? null) : nomor;
+      if (!sudah) tampilBola(nomor);
+      mainStatus.textContent = sudah
+        ? `Koreksi manual: ${hurufNomor(nomor)}-${nomor} dibatalkan, kembali ke sisa urutan.`
+        : `Koreksi manual: ${hurufNomor(nomor)}-${nomor} ditandai terpanggil dan dikeluarkan dari sisa urutan.`;
+      renderPanggilan();
+    }
+    $<HTMLButtonElement>('[data-bingo-permainan-baru]').addEventListener('click', () => {
+      suara.gestur();
+      panggilan = permainanBaru();
+      terakhir = null;
+      elBolaHuruf.textContent = '?';
+      elBolaNomor.textContent = '—';
+      mainStatus.textContent =
+        'Permainan baru: permutasi CSPRNG 1–75 baru sudah ditarik. Tekan PANGGIL untuk nomor pertama.';
+      renderPanggilan();
+    });
+    $<HTMLButtonElement>('[data-bingo-salin-riwayat]').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(teksRiwayatBingo(panggilan.terpanggil));
+        mainStatus.textContent = 'Riwayat panggilan disalin — siap tempel ke WhatsApp.';
+      } catch {
+        mainStatus.textContent = 'Salin ditolak browser.';
+      }
+    });
+    $<HTMLButtonElement>('[data-bingo-presentasi]').addEventListener('click', async () => {
+      suara.gestur();
+      const pegangan = await masukPresentasi(panggung);
+      root!.dataset.bingoPresentasi = pegangan.mode;
+    });
+
+    // ---------- Kartu digital pemain ----------
+    let kartuPemain: KartuBingo = buatKartuAngka();
+    let ditandai = new Set<number>([12]);
+    let sudahRayakan = false;
+    const elDigital = $<HTMLElement>('[data-bingo-digital]');
+    const elDeteksi = $<HTMLElement>('[data-bingo-deteksi]');
+    function kartuPemainBaru(): void {
+      try {
+        kartuPemain = mode === 'angka'
+          ? buatKartuAngka()
+          : buatKartuKata(kataDariInput());
+      } catch {
+        kartuPemain = buatKartuAngka();
+      }
+      ditandai = new Set([12]);
+      sudahRayakan = false;
+      renderDigital();
+      perbaruiDeteksi();
+    }
+    function renderDigital(): void {
+      const grid = document.createElement('div');
+      grid.className = 'bingo-digital-grid';
+      HURUF_BINGO.forEach((h, i) => {
+        const kepala = document.createElement('div');
+        kepala.className = 'bingo-kepala';
+        kepala.style.background = WARNA_KOLOM[i];
+        kepala.textContent = h;
+        grid.appendChild(kepala);
+      });
+      kartuPemain.sel.forEach((isi, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'bingo-digital-sel'
+          + (mode === 'kata' && isi !== SEL_BEBAS ? ' bingo-digital-kata' : '')
+          + (isi === SEL_BEBAS ? ' bingo-digital-bebas' : '');
+        btn.dataset.bingoSel = String(i);
+        btn.textContent = isi === SEL_BEBAS ? '★ BEBAS' : isi;
+        btn.setAttribute('aria-pressed', String(ditandai.has(i)));
+        btn.setAttribute('aria-label',
+          isi === SEL_BEBAS ? 'Sel bebas tengah' : `Sel ${isi}, ketuk untuk menandai`);
+        btn.addEventListener('click', () => {
+          if (i === 12) return;
+          suara.gestur();
+          if (ditandai.has(i)) ditandai.delete(i);
+          else ditandai.add(i);
+          renderDigital();
+          perbaruiDeteksi();
+        });
+        grid.appendChild(btn);
+      });
+      elDigital.replaceChildren(grid);
+      root!.dataset.bingoDigitalHash = kartuPemain.hash;
+    }
+    function perbaruiDeteksi(): void {
+      const terpanggilSet = mode === 'angka'
+        ? new Set(panggilan.terpanggil) : null;
+      const hasil = deteksiBingo(kartuPemain, ditandai, terpanggilSet);
+      // Sorot sel garis sah.
+      const selSah = new Set(hasil.garisSah.flat());
+      elDigital.querySelectorAll<HTMLElement>('[data-bingo-sel]').forEach((el) => {
+        const i = Number(el.dataset.bingoSel);
+        el.classList.toggle('bingo-ditandai', ditandai.has(i));
+        el.classList.toggle('bingo-sah', selSah.has(i));
+        el.setAttribute('aria-pressed', String(ditandai.has(i)));
+      });
+      if (hasil.bingo) {
+        elDeteksi.textContent = hasil.penuh
+          ? 'BINGO PENUH! Semua sel kartu tertandai dan sah.'
+          : `BINGO! ${hasil.garisSah.length} garis sah terbentuk.`;
+        if (!sudahRayakan) {
+          sudahRayakan = true;
+          ledakkanKonfeti({ aktif: saklar.ambil().konfeti, jumlah: 160 });
+          suara.fanfare();
+        }
+      } else {
+        sudahRayakan = false;
+        if (hasil.garisDitandai.length > 0 && hasil.belumTerpanggil.length > 0) {
+          elDeteksi.textContent =
+            `Garis tandamu terbentuk, tapi belum sah: ${hasil.belumTerpanggil.join(', ')} belum terpanggil.`;
+        } else if (hasil.belumTerpanggil.length > 0) {
+          elDeteksi.textContent =
+            `Ditandai ${ditandai.size - 1} sel; belum terpanggil: ${hasil.belumTerpanggil.join(', ')}.`;
+        } else if (mode === 'kata') {
+          elDeteksi.textContent =
+            `Ditandai ${ditandai.size - 1} sel kata (mode kata dinilai dari tanda pemain).`;
+        } else {
+          elDeteksi.textContent = ditandai.size > 1
+            ? `Ditandai ${ditandai.size - 1} sel, semuanya sudah terpanggil.`
+            : 'Belum ada sel ditandai selain tengah bebas.';
+        }
+      }
+      root!.dataset.bingoDeteksi = hasil.bingo ? 'bingo' : 'belum';
+      root!.dataset.bingoGarisSah = String(hasil.garisSah.length);
+    }
+    $<HTMLButtonElement>('[data-bingo-kartu-pemain-baru]').addEventListener('click', () => {
+      suara.gestur();
+      kartuPemainBaru();
+      elDeteksi.textContent = 'Kartu pemain baru dibuat.';
+    });
+
+    aturJumlah(jumlah);
+    root.dataset.bingoMode = mode;
+    root.dataset.bingoHemat = '0';
+    buatSetBaru();
+    tampilWajah('buat');
+    renderDigital();
+    renderPanggilan();
+    root.dataset.bingoSiap = '1';
+  }
+</script>

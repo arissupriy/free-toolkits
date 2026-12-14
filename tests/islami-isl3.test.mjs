@@ -1,7 +1,7 @@
 // Tes Sprint ISL-3 (Kategori 15): tasbih-digital spec §2.6.
 // Logika murni target/putaran/undo/-1/sesi/preferensi,
 // registry keywords=tags FAQ spec, gradien/glyph, pencarian
-// dua jalur, dan (bila dist ada) aritmetika 212/16/229/230,
+// dua jalur, dan (bila dist ada) aritmetika 232/18/251/252,
 // FAQ tampil=schema, nol tautan mati, chunk lazy,
 // beranda/kategori 0 wasm/0 chunk kategori, CSP utuh.
 // Jalankan: node --test tests/islami-isl3.test.mjs (sesudah build)
@@ -150,9 +150,9 @@ const registry = readdirSync(join(root, 'src/content/tools'))
   .map((f) => ({ slug: f.replace(/\.json$/, ''), ...readJson(`src/content/tools/${f}`) }));
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
-test('registry ISL-3: 212/16, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 212);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 16);
+test('registry ISL-3: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
+  assert.equal(registry.length, 232);
+  assert.equal(new Set(registry.map((x) => x.category)).size, 18);
   const t = bySlug.get('tasbih-digital');
   assert.equal(t.category, 'Islami & Budaya');
   assert.equal(t.component, 'tasbih-digital');
@@ -270,12 +270,12 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ISL-3: aritmetika 229 sitemap / 230 halaman, llms, kategori 4 kartu', { skip: !hasDist && 'dist ISL-3 belum dibangun' }, () => {
+test('dist ISL-3: aritmetika 251 sitemap / 252 halaman, llms, kategori 6 kartu', { skip: !hasDist && 'dist ISL-3 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 229);
+  assert.equal(locs.length, 251);
   assert.ok(locs.some((u) => u.includes('/tools/tasbih-digital')), 'sitemap tasbih');
-  assert.equal(htmlFiles().length, 230);
+  assert.equal(htmlFiles().length, 252);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('tasbih-digital'), 'llms tasbih');
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

@@ -1,0 +1,663 @@
+---
+// spin-wheel (ACAK-2, spec §2.1): roda canvas segmen sama besar
+// dari daftar nama/pilihan untuk panggung kelas. Pemenang
+// diputuskan CSPRNG (hasilDulu + pilihPemenang) SEBELUM roda
+// bergerak; animasi ease-out kubik 4–7 detik berhenti tepat di
+// segmen pemenang itu (roda.ts rotasiAkhir). Ketuk roda/PUTAR
+// saat berputar = lewati animasi, prefers-reduced-motion =
+// hasil langsung — keduanya tidak mengubah hasil. Mode
+// eliminasi, riwayat sesi, presentasi fullscreen, kartu
+// pemenang PNG + salin WhatsApp. Batas vs random-picker §4.A:
+// di sini segmen sama besar panggung kelas; berbobot/audit di
+// random-picker (tautan balik terpasang ACAK-7).
+import { LABEL_SIMPAN_LOKAL } from '../../lib/acak-pipeline/daftar-nama.ts';
+import { SALINAN_UNDUH_IOS } from '../../lib/acak-pipeline/ekspor.ts';
+---
+<div class="sw-root" data-file-tool="spin-wheel">
+  <div class="sw-banner" role="note">
+    <strong>Segmen sama besar, peluang sama.</strong>
+    <span>Pemenang ditarik CSPRNG sebelum roda bergerak — putaran hanya berhenti pada hasil itu, jadi melewati animasi tidak mengubah pemenang. Daftar nama tidak diunggah.</span>
+  </div>
+
+  <div class="sw-layout">
+    <section class="sw-panggung" data-sw-panggung aria-label="Panggung roda putar">
+      <div class="sw-roda-wrap" data-sw-roda-wrap>
+        <div class="sw-jarum" data-sw-jarum aria-hidden="true"></div>
+        <canvas class="sw-roda" data-sw-roda width="640" height="640"
+          aria-label="Roda putar berisi nama dari daftar. Tekan tombol PUTAR untuk memutar; jentik roda juga bisa, dan ketuk saat berputar untuk melewati animasi."></canvas>
+        <button type="button" class="sw-hub" data-sw-hub
+          aria-label="Putar roda">PUTAR</button>
+      </div>
+      <p class="sw-hero-label" data-sw-hero-label>Siapa berikutnya?</p>
+      <p class="sw-hero acak-hero" data-sw-hero aria-live="polite">Siap diputar</p>
+      <p class="sw-status" data-sw-status role="status"></p>
+      <button type="button" class="sw-putar" data-sw-putar>PUTAR</button>
+      <div class="sw-hasil-aksi" data-sw-hasil-aksi hidden>
+        <button type="button" class="sw-btn sw-btn-primer" data-sw-unduh>Unduh gambar pemenang PNG</button>
+        <button type="button" class="sw-btn sw-sembunyi-presentasi" data-sw-salin-teks>Salin teks pemenang</button>
+        <button type="button" class="sw-btn sw-sembunyi-presentasi" data-sw-salin-gambar hidden>Salin gambar</button>
+        <button type="button" class="sw-btn" data-sw-eliminasi>Hapus pemenang &amp; putar lagi</button>
+        <button type="button" class="sw-btn" data-sw-putar-lagi>Putar lagi</button>
+      </div>
+      <p class="sw-ios" data-sw-ios hidden>{SALINAN_UNDUH_IOS}</p>
+    </section>
+
+    <section class="sw-panel" aria-label="Daftar nama dan pengaturan roda">
+      <h3 class="sw-h">Daftar nama / pilihan</h3>
+      <p class="sw-note" data-sw-contoh hidden>Ini daftar contoh agar roda langsung hidup — hapus chip-nya atau kosongkan, lalu tempel daftar kelasmu.</p>
+      <div data-sw-editor></div>
+      <p class="sw-note">{LABEL_SIMPAN_LOKAL} Kunci simpanan: <code>free.spin-wheel.v1</code>.</p>
+      <div class="sw-aksi-baris">
+        <button type="button" class="sw-btn" data-sw-acak-urutan>Acak urutan segmen</button>
+        <button type="button" class="sw-btn" data-sw-hapus-simpan>Hapus daftar tersimpan</button>
+        <button type="button" class="sw-btn sw-btn-presentasi" data-sw-presentasi>Mode presentasi</button>
+      </div>
+      <div data-sw-saklar></div>
+      <p class="sw-note">Maksimal 100 segmen agar teks terbaca di proyektor; daftar lebih panjang lebih cocok di <a href="/tools/acak-nama/">acak nama &amp; bagi kelompok</a>. Butuh peluang berbobot dengan persen yang dapat diaudit? Itu wilayah <a href="/tools/random-picker/">random picker</a> — roda ini segmennya sama besar untuk memilih nama di depan audiens.</p>
+      <section class="sw-riwayat" aria-label="Riwayat pemenang sesi ini">
+        <h3 class="sw-h">Riwayat pemenang sesi ini</h3>
+        <ol class="sw-riwayat-list" data-sw-riwayat></ol>
+        <p class="sw-note" data-sw-riwayat-kosong>Belum ada pemenang. Riwayat hanya catatan sesi di halaman ini, bukan bukti keadilan atau prediksi putaran berikutnya.</p>
+      </section>
+    </section>
+  </div>
+
+  <section class="sw-detail" aria-label="Keadilan dan batas roda putar">
+    <h3 class="sw-h">Keadilan roda ini &amp; batas jujurnya</h3>
+    <ul class="sw-catatan">
+      <li><strong>Pemenang diputuskan sebelum roda bergerak.</strong> Undian memakai CSPRNG browser (<code>crypto.getRandomValues</code>) dengan rejection sampling tanpa bias modulo; sudut berhenti dihitung dari pemenang itu, dengan jitter kecil hanya di dalam segmennya. Ketuk untuk melewati animasi dan mode kurangi gerak menampilkan pemenang yang sama persis.</li>
+      <li><strong>Duplikat berarti peluang berlipat.</strong> Nama yang muncul dua kali menempati dua segmen — halaman memperingatkannya dan menyediakan tombol Hapus duplikat, tidak menggabungkannya diam-diam.</li>
+      <li><strong>Bukan alat undian resmi.</strong> Roda ini untuk permainan, kelas, dan acara komunitas — bukan undian berhadiah resmi, perjudian, atau keputusan yang diatur hukum, dan hasilnya tidak diaudit pihak ketiga. Peluang berbobot yang dapat diperiksa ada di <a href="/tools/random-picker/">random picker</a>.</li>
+    </ul>
+  </section>
+  <p class="sw-live" data-sw-live aria-live="polite"></p>
+</div>
+
+<style>
+  .sw-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0;
+    --acak-garis: var(--line); --acak-latar: var(--bg-surface); }
+  .sw-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #db2777; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(219,39,119,.13), rgba(245,158,11,.14));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .sw-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .sw-layout { grid-template-columns: minmax(0, 1fr); } }
+  .sw-panggung { border-radius: 24px; padding: 1.4rem 1rem 1.6rem; text-align: center;
+    color: #fff; display: flex; flex-direction: column; align-items: center; gap: .55rem;
+    background: radial-gradient(120% 120% at 50% 0%, #3b0a2a 0%, #1c0716 58%, #12040f 100%);
+    box-shadow: 0 18px 44px rgba(59,10,42,.35); }
+  .sw-roda-wrap { position: relative; width: min(520px, 100%); aspect-ratio: 1;
+    touch-action: pan-y; }
+  .sw-roda { width: 100%; height: 100%; display: block; }
+  .sw-jarum { position: absolute; top: -6px; left: 50%; width: 38px; height: 46px;
+    margin-left: -19px; z-index: 3; pointer-events: none;
+    background: linear-gradient(180deg, #facc15, #f59e0b);
+    clip-path: polygon(50% 100%, 0 0, 100% 0);
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,.45));
+    transform-origin: 50% 8px; }
+  .sw-hub { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 92px; height: 92px; border-radius: 999px; border: 4px solid #fff7ed;
+    background: linear-gradient(135deg, #db2777, #f97316); color: #fff;
+    font: inherit; font-weight: 850; font-size: 1rem; letter-spacing: .04em;
+    cursor: pointer; box-shadow: 0 10px 28px rgba(0,0,0,.45); z-index: 2;
+    touch-action: manipulation; transition: transform .15s ease; }
+  .sw-hub:active { transform: translate(-50%, -50%) scale(.94); }
+  .sw-hub:disabled { opacity: .55; cursor: not-allowed; }
+  .sw-hub:focus-visible, .sw-putar:focus-visible, .sw-btn:focus-visible {
+    outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .sw-hero-label { margin: .4rem 0 0; letter-spacing: .22em; font-size: .8rem;
+    font-weight: 800; opacity: .85; text-transform: uppercase; }
+  .sw-hero { margin: 0; font-size: clamp(2.2rem, 8vw, 4.6rem); line-height: 1.05;
+    font-weight: 850; letter-spacing: -.01em; overflow-wrap: anywhere;
+    min-height: 1.05em; }
+  .sw-hero.sw-pop { animation: sw-pop .55s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes sw-pop { 0% { transform: scale(.6); opacity: .2; }
+    100% { transform: scale(1); opacity: 1; } }
+  .sw-status { margin: 0; min-height: 1.45em; font-size: .98rem; opacity: .92;
+    line-height: 1.45; max-width: 34rem; }
+  .sw-status a { color: #fbbf24; font-weight: 700; }
+  .sw-putar { min-height: 64px; min-width: min(340px, 100%); padding: .8rem 2.4rem;
+    border: none; border-radius: 999px; color: #fff; font: inherit;
+    font-size: 1.35rem; font-weight: 850; letter-spacing: .06em; cursor: pointer;
+    background: linear-gradient(135deg, #db2777, #f97316);
+    box-shadow: 0 14px 34px rgba(219,39,119,.45); touch-action: manipulation;
+    transition: transform .12s ease, opacity .2s ease; }
+  .sw-putar:active { transform: scale(.97); }
+  .sw-putar:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .sw-hasil-aksi { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: center; }
+  .sw-hasil-aksi[hidden] { display: none; }
+  .sw-btn { min-height: 52px; padding: .65rem 1.2rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .sw-btn:active { transform: scale(.97); }
+  .sw-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .sw-panggung .sw-btn { border-color: rgba(255,255,255,.5);
+    background: rgba(255,255,255,.08); color: #fff; }
+  .sw-btn-primer, .sw-panggung .sw-btn-primer { border: none; color: #fff;
+    background: linear-gradient(135deg, #db2777, #f59e0b);
+    box-shadow: 0 10px 26px rgba(219,39,119,.4); }
+  .sw-ios { margin: 0; font-size: .88rem; opacity: .85; max-width: 30rem; }
+  .sw-panel { display: flex; flex-direction: column; gap: .8rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .sw-h { margin: 0; font-size: 1.05rem; }
+  .sw-note { margin: 0; font-size: .93rem; line-height: 1.5; color: var(--ink-2); }
+  .sw-note a { color: #be185d; font-weight: 700; }
+  .dark .sw-note a { color: #f9a8d4; }
+  .sw-aksi-baris { display: flex; flex-wrap: wrap; gap: .55rem; }
+  .sw-btn-presentasi { border: none; color: #fff;
+    background: linear-gradient(135deg, #3b0a2a, #9d174d); }
+  .sw-riwayat-list { margin: 0; padding-left: 1.4rem; display: grid; gap: .3rem;
+    font-weight: 650; }
+  .sw-detail { border: 1.5px solid var(--line); border-radius: 20px;
+    padding: 1.1rem; background: var(--bg-surface); }
+  .sw-catatan { margin: .6rem 0 0; padding-left: 1.2rem; display: grid; gap: .55rem;
+    line-height: 1.55; color: var(--ink-2); font-size: .96rem; }
+  .sw-catatan a { color: #be185d; font-weight: 700; }
+  .dark .sw-catatan a { color: #f9a8d4; }
+  .sw-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Chip editor fondasi: paksa token tema situs (bukan
+     prefers-color-scheme fondasi) + elemen JS root-anchored. */
+  .sw-root :global(.acak-daftar) { --acak-garis: var(--line);
+    --acak-latar: var(--bg-surface); }
+  .sw-root :global(.acak-saklar) { --acak-garis: var(--line); }
+  /* Mode presentasi fondasi: panggung memenuhi layar, roda
+     membesar, aksi unduh/salin disembunyikan (spec §2.1). */
+  .sw-panggung:global(.acak-presentasi) { justify-content: center;
+    min-height: 100%; border-radius: 0; }
+  .sw-panggung:global(.acak-presentasi) .sw-roda-wrap {
+    width: min(72vh, 94vw, 720px); }
+  .sw-panggung:global(.acak-presentasi) .sw-sembunyi-presentasi,
+  .sw-panggung:global(.acak-presentasi) .sw-ios { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .sw-hero.sw-pop { animation: none; }
+    .sw-hub, .sw-putar, .sw-btn { transition: none; }
+  }
+</style>
+
+<script>
+  import { pilihPemenang, kocok, hasilDulu } from '../../lib/acak-pipeline/acak.ts';
+  import {
+    buatEditorChip, bacaDaftar, simpanDaftar, hapusDaftar, kunciDaftar,
+  } from '../../lib/acak-pipeline/daftar-nama.ts';
+  import {
+    MAKS_SEGMEN, PALET_RODA, warnaTeksSegmen, indeksDiJarum, rotasiAkhir,
+    rotasiPada, tarikJitter, hapusPemenang, teksPemenangRoda,
+  } from '../../lib/acak-pipeline/roda.ts';
+  import { ledakkanKonfeti, kurangiGerakBrowser } from '../../lib/acak-pipeline/konfeti.ts';
+  import { buatSuara, buatSaklarPrefs } from '../../lib/acak-pipeline/suara.ts';
+  import { masukPresentasi } from '../../lib/acak-pipeline/presentasi.ts';
+  import {
+    unduhGambar, salinGambar, dukunganSalinGambar, namaBerkasHasil,
+    perangkatSentuhApple,
+  } from '../../lib/acak-pipeline/ekspor.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="spin-wheel"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const panggung = $<HTMLElement>('[data-sw-panggung]');
+    const wrap = $<HTMLElement>('[data-sw-roda-wrap]');
+    const kanvas = $<HTMLCanvasElement>('[data-sw-roda]');
+    const jarum = $<HTMLElement>('[data-sw-jarum]');
+    const hub = $<HTMLButtonElement>('[data-sw-hub]');
+    const heroLabel = $<HTMLElement>('[data-sw-hero-label]');
+    const hero = $<HTMLElement>('[data-sw-hero]');
+    const status = $<HTMLElement>('[data-sw-status]');
+    const btnPutar = $<HTMLButtonElement>('[data-sw-putar]');
+    const hasilAksi = $<HTMLElement>('[data-sw-hasil-aksi]');
+    const btnUnduh = $<HTMLButtonElement>('[data-sw-unduh]');
+    const btnSalinTeks = $<HTMLButtonElement>('[data-sw-salin-teks]');
+    const btnSalinGambar = $<HTMLButtonElement>('[data-sw-salin-gambar]');
+    const btnEliminasi = $<HTMLButtonElement>('[data-sw-eliminasi]');
+    const btnPutarLagi = $<HTMLButtonElement>('[data-sw-putar-lagi]');
+    const elContoh = $<HTMLElement>('[data-sw-contoh]');
+    const elRiwayat = $<HTMLOListElement>('[data-sw-riwayat]');
+    const elRiwayatKosong = $<HTMLElement>('[data-sw-riwayat-kosong]');
+    const elLive = $<HTMLElement>('[data-sw-live]');
+    const panel = $<HTMLElement>('.sw-panel');
+
+    const CONTOH = ['Andi', 'Budi', 'Citra', 'Dedi', 'Eka', 'Fajar', 'Gita', 'Hana'];
+    const adaSimpanan = (() => {
+      try { return localStorage.getItem(kunciDaftar('spin-wheel')) !== null; }
+      catch { return false; }
+    })();
+    const awal = adaSimpanan ? bacaDaftar(localStorage, 'spin-wheel') : CONTOH;
+    elContoh.hidden = adaSimpanan;
+
+    const suara = buatSuara();
+    const saklar = buatSaklarPrefs($('[data-sw-saklar]'), {
+      onUbah: (p) => suara.aturBisu(!p.suara),
+    });
+
+    let nama: string[] = [...awal];
+    let rotasi = 0;
+    let berputar = false;
+    let lewatiDiminta: (() => void) | null = null;
+    let pemenang: { indeks: number; item: string } | null = null;
+    const riwayat: string[] = [];
+
+    const editor = buatEditorChip($('[data-sw-editor]'), {
+      awal,
+      label: 'Tempel daftar nama atau pilihan untuk roda putar',
+      onUbah: (baru) => {
+        if (berputar) return;
+        nama = baru;
+        elContoh.hidden = true;
+        simpanDaftar(localStorage, 'spin-wheel', nama);
+        pemenang = null;
+        hasilAksi.hidden = true;
+        gambar();
+        perbaruiStatus();
+      },
+    });
+
+    // ---------- Gambar roda ----------
+    function ukuranFont(n: number, r: number): number {
+      const basis = n <= 8 ? 21 : n <= 16 ? 17 : n <= 32 ? 14 : n <= 60 ? 11.5 : 10;
+      return basis * (r / 300);
+    }
+    function elipsis(ctx: CanvasRenderingContext2D, teks: string, maks: number): string {
+      if (ctx.measureText(teks).width <= maks) return teks;
+      let t = teks;
+      while (t.length > 1 && ctx.measureText(t + '…').width > maks) t = t.slice(0, -1);
+      return t + '…';
+    }
+    function gambarRoda(
+      ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number,
+      rot: number, daftar: readonly string[], sorot: number,
+    ): void {
+      const n = daftar.length;
+      // Lingkaran dasar + rim.
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#2a1030'; ctx.fill();
+      if (n === 0) {
+        ctx.fillStyle = 'rgba(255,255,255,.75)';
+        ctx.font = `700 ${Math.round(r * 0.09)}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('Tempel daftar nama', cx, cy - r * 0.08);
+        ctx.fillText('untuk mengisi roda', cx, cy + r * 0.08);
+      } else {
+        const seg = (Math.PI * 2) / n;
+        for (let i = 0; i < n; i++) {
+          const a0 = i * seg + rot - Math.PI / 2;
+          const a1 = (i + 1) * seg + rot - Math.PI / 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, r * 0.965, a0, a1);
+          ctx.closePath();
+          ctx.fillStyle = PALET_RODA[i % PALET_RODA.length];
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(42,16,48,.55)';
+          ctx.lineWidth = Math.max(1, r * 0.006);
+          ctx.stroke();
+          if (i === sorot) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(3, r * 0.016);
+            ctx.stroke();
+          }
+        }
+        if (n <= MAKS_SEGMEN) {
+          ctx.font = `750 ${ukuranFont(n, r)}px Inter, system-ui, sans-serif`;
+          ctx.textBaseline = 'middle';
+          for (let i = 0; i < n; i++) {
+            const tengah = (i + 0.5) * seg + rot - Math.PI / 2;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(tengah);
+            ctx.fillStyle = warnaTeksSegmen(PALET_RODA[i % PALET_RODA.length]);
+            const label = elipsis(ctx, daftar[i], r * 0.6);
+            if (Math.cos(tengah) < 0) {
+              ctx.rotate(Math.PI);
+              ctx.textAlign = 'left';
+              ctx.fillText(label, -r * 0.92, 0);
+            } else {
+              ctx.textAlign = 'right';
+              ctx.fillText(label, r * 0.92, 0);
+            }
+            ctx.restore();
+          }
+        }
+      }
+      // Lampu rim bergantian (visual panggung).
+      const lampu = 24;
+      for (let i = 0; i < lampu; i++) {
+        const a = (i / lampu) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * r * 0.985, cy + Math.sin(a) * r * 0.985,
+          Math.max(2, r * 0.014), 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 ? '#fde68a' : '#f9a8d4';
+        ctx.fill();
+      }
+    }
+    function gambar(): void {
+      const sisi = wrap.clientWidth;
+      if (!sisi) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const target = Math.round(sisi * dpr);
+      if (kanvas.width !== target) { kanvas.width = target; kanvas.height = target; }
+      const ctx = kanvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, target, target);
+      gambarRoda(ctx, target / 2, target / 2, target / 2 - 4 * dpr,
+        rotasi, nama, pemenang && !berputar ? pemenang.indeks : -1);
+      root!.dataset.swIndeksJarum = nama.length >= 2
+        ? String(indeksDiJarum(rotasi, nama.length)) : '';
+    }
+    new ResizeObserver(() => gambar()).observe(wrap);
+
+    function persen(n: number): string {
+      return (100 / n).toFixed(n > 20 ? 1 : 2).replace('.', ',').replace(/,?0+$/, '');
+    }
+    function perbaruiStatus(): void {
+      const n = nama.length;
+      const bisa = n >= 2 && n <= MAKS_SEGMEN && !berputar;
+      btnPutar.disabled = !bisa && !berputar;
+      hub.disabled = !bisa && !berputar;
+      if (berputar) return;
+      if (n < 2) {
+        status.textContent = 'Tambahkan minimal 2 pilihan untuk memutar roda.';
+      } else if (n > MAKS_SEGMEN) {
+        status.replaceChildren(
+          document.createTextNode(
+            `${n} nama — roda maksimal ${MAKS_SEGMEN} segmen agar teks terbaca. Kurangi daftar, atau pakai `),
+        );
+        const a = document.createElement('a');
+        a.href = '/tools/acak-nama/';
+        a.textContent = 'acak nama';
+        status.append(a, document.createTextNode(' untuk daftar panjang.'));
+      } else {
+        status.textContent =
+          `${n} segmen sama besar — peluang tiap nama ${persen(n)}%.`;
+      }
+    }
+
+    // ---------- Putaran: hasil dulu, animasi sesudah ----------
+    async function putar(opts: { putaranPenuh?: number; durasiMs?: number; arah?: 1 | -1 } = {}): Promise<void> {
+      const n = nama.length;
+      if (berputar || n < 2 || n > MAKS_SEGMEN) return;
+      suara.gestur();
+      berputar = true;
+      panel.inert = true; // daftar tak berubah di tengah putaran
+      pemenang = null;
+      hasilAksi.hidden = true;
+      hero.classList.remove('sw-pop');
+      heroLabel.textContent = 'Berputar…';
+      btnPutar.disabled = false;
+      btnPutar.textContent = 'LEWATI ANIMASI';
+      hub.textContent = 'LEWATI';
+      status.textContent = 'Pemenang sudah diputuskan — ketuk roda untuk langsung ke hasil.';
+      root!.dataset.swKeadaan = 'berputar';
+
+      const daftarSaatPutar = [...nama];
+      await hasilDulu(
+        () => {
+          const p = pilihPemenang(daftarSaatPutar);
+          return { ...p, jitter: tarikJitter() };
+        },
+        async (hasil, mode) => {
+          pemenang = { indeks: hasil.indeks, item: hasil.item };
+          const arah = opts.arah ?? 1;
+          let akhir = rotasiAkhir({
+            rotasiAwal: rotasi, indeksPemenang: hasil.indeks, jumlah: n,
+            jitter: hasil.jitter, putaranPenuh: opts.putaranPenuh ?? 6,
+          });
+          if (arah < 0) {
+            // Jentikan berlawanan arah: target kongruen yang sama
+            // (segmen pemenang sama) dicapai memutar mundur.
+            const tau = Math.PI * 2;
+            const putaran = opts.putaranPenuh ?? 6;
+            akhir -= Math.ceil((akhir - rotasi + putaran * tau) / tau) * tau;
+          }
+          const awalRot = rotasi;
+          if (mode === 'langsung') {
+            rotasi = akhir;
+            gambar();
+          } else {
+            const durasi = opts.durasiMs ?? 5600;
+            let indeksTerakhir = indeksDiJarum(rotasi, n);
+            await new Promise<void>((resolve) => {
+              const mulai = performance.now();
+              let selesai = false;
+              const akhiri = () => {
+                if (selesai) return;
+                selesai = true;
+                lewatiDiminta = null;
+                rotasi = akhir;
+                jarum.style.transform = 'translateX(0) rotate(0deg)';
+                gambar();
+                resolve();
+              };
+              lewatiDiminta = akhiri;
+              const bingkai = (sekarang: number) => {
+                if (selesai) return;
+                const t = Math.min(1, (sekarang - mulai) / durasi);
+                rotasi = rotasiPada(t, awalRot, akhir);
+                const idx = indeksDiJarum(rotasi, n);
+                if (idx !== indeksTerakhir) {
+                  indeksTerakhir = idx;
+                  suara.tick();
+                  hero.textContent = daftarSaatPutar[idx];
+                  // Jarum bergetar tiap batas segmen lewat,
+                  // mengecil mengikuti perlambatan roda.
+                  const tendang = (1 - t) * 16 + 2;
+                  jarum.style.transform = `rotate(${-tendang * arah}deg)`;
+                  requestAnimationFrame(() => {
+                    jarum.style.transform = 'rotate(0deg)';
+                  });
+                }
+                gambar();
+                if (t < 1 && !document.hidden) requestAnimationFrame(bingkai);
+                else akhiri();
+              };
+              requestAnimationFrame(bingkai);
+            });
+          }
+          // Berhenti tepat di pemenang yang diputuskan di awal.
+          rotasi = akhir;
+          gambar();
+          heroLabel.textContent = 'Pemenang';
+          hero.textContent = hasil.item;
+          hero.classList.remove('sw-pop');
+          void hero.offsetWidth;
+          hero.classList.add('sw-pop');
+          suara.fanfare();
+          ledakkanKonfeti({ aktif: saklar.ambil().konfeti });
+          riwayat.push(hasil.item);
+          renderRiwayat();
+          hasilAksi.hidden = false;
+          elLive.textContent = `Pemenang roda putar: ${hasil.item}`;
+          root!.dataset.swPemenang = hasil.item;
+          root!.dataset.swKeadaan = 'berhenti';
+        },
+        { kurangiGerak: kurangiGerakBrowser() },
+      );
+      berputar = false;
+      panel.inert = false;
+      btnPutar.textContent = 'PUTAR';
+      hub.textContent = 'PUTAR';
+      perbaruiStatus();
+    }
+    function renderRiwayat(): void {
+      elRiwayat.replaceChildren(...riwayat.map((r) => {
+        const li = document.createElement('li');
+        li.textContent = r;
+        return li;
+      }));
+      elRiwayatKosong.hidden = riwayat.length > 0;
+    }
+
+    btnPutar.addEventListener('click', () => {
+      if (berputar) lewatiDiminta?.();
+      else void putar();
+    });
+    hub.addEventListener('click', () => {
+      if (berputar) lewatiDiminta?.();
+      else void putar();
+    });
+    btnPutarLagi.addEventListener('click', () => void putar());
+    btnEliminasi.addEventListener('click', () => {
+      if (!pemenang || berputar) return;
+      nama = hapusPemenang(nama, pemenang.indeks);
+      editor.atur(nama);
+      simpanDaftar(localStorage, 'spin-wheel', nama);
+      pemenang = null;
+      hasilAksi.hidden = true;
+      gambar();
+      perbaruiStatus();
+      if (nama.length >= 2 && nama.length <= MAKS_SEGMEN) void putar();
+      else {
+        heroLabel.textContent = 'Eliminasi selesai';
+        status.textContent = nama.length === 1
+          ? `Tersisa satu nama: ${nama[0]}. Tambahkan pilihan untuk memutar lagi.`
+          : status.textContent;
+      }
+    });
+
+    // Jentik (flick) roda: seret memutar roda mengikuti jari,
+    // lepas cepat = putaran dengan kecepatan jentikan. Tombol
+    // PUTAR selalu alternatif setara (spec §2.1 mobile).
+    let seret: { sudut: number; waktu: number; kecepatan: number; bergerak: boolean } | null = null;
+    const sudutPointer = (ev: PointerEvent): number => {
+      const r = wrap.getBoundingClientRect();
+      return Math.atan2(ev.clientY - (r.top + r.height / 2),
+        ev.clientX - (r.left + r.width / 2));
+    };
+    wrap.addEventListener('pointerdown', (ev) => {
+      if ((ev.target as HTMLElement).closest('button')) return;
+      if (berputar) { lewatiDiminta?.(); return; }
+      seret = { sudut: sudutPointer(ev), waktu: performance.now(), kecepatan: 0, bergerak: false };
+      try { wrap.setPointerCapture(ev.pointerId); } catch { /* pointer sintetis */ }
+    });
+    wrap.addEventListener('pointermove', (ev) => {
+      if (!seret || berputar) return;
+      const sudut = sudutPointer(ev);
+      let delta = sudut - seret.sudut;
+      if (delta > Math.PI) delta -= Math.PI * 2;
+      if (delta < -Math.PI) delta += Math.PI * 2;
+      const sekarang = performance.now();
+      const dt = Math.max(1, sekarang - seret.waktu) / 1000;
+      seret.kecepatan = seret.kecepatan * 0.6 + (delta / dt) * 0.4;
+      seret.sudut = sudut;
+      seret.waktu = sekarang;
+      if (Math.abs(delta) > 0.01) seret.bergerak = true;
+      rotasi += delta;
+      gambar();
+    });
+    wrap.addEventListener('pointerup', () => {
+      if (!seret) return;
+      const v = seret.kecepatan;
+      seret = null;
+      if (berputar || Math.abs(v) < 2.5) return;
+      const kuat = Math.min(1, Math.abs(v) / 14);
+      void putar({
+        arah: v >= 0 ? 1 : -1,
+        putaranPenuh: Math.round(4 + kuat * 5),
+        durasiMs: Math.round(4200 + kuat * 2800),
+      });
+    });
+    wrap.addEventListener('pointercancel', () => { seret = null; });
+
+    // ---------- Ekspor kartu pemenang ----------
+    function kanvasKartu(): HTMLCanvasElement | null {
+      if (!pemenang) return null;
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 630;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      const grad = ctx.createLinearGradient(0, 0, 1200, 630);
+      grad.addColorStop(0, '#3b0a2a'); grad.addColorStop(1, '#12040f');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 630);
+      gambarRoda(ctx, 300, 315, 255, rotasi, nama, pemenang.indeks);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.font = '800 34px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText('P E M E N A N G', 620, 210);
+      ctx.fillStyle = '#ffffff';
+      let ukuran = 96;
+      ctx.font = `850 ${ukuran}px Inter, system-ui, sans-serif`;
+      while (ukuran > 40 && ctx.measureText(pemenang.item).width > 520) {
+        ukuran -= 6;
+        ctx.font = `850 ${ukuran}px Inter, system-ui, sans-serif`;
+      }
+      ctx.fillText(elipsis(ctx, pemenang.item, 520), 620, 330);
+      ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.font = '600 30px Inter, system-ui, sans-serif';
+      const tanggal = new Date().toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+      ctx.fillText(`Roda putar · ${tanggal}`, 620, 400);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 30px Inter, system-ui, sans-serif';
+      ctx.fillText('arc.ai.id', 620, 460);
+      return c;
+    }
+    btnUnduh.addEventListener('click', async () => {
+      const c = kanvasKartu();
+      if (!c || !pemenang) return;
+      const ok = await unduhGambar(c,
+        namaBerkasHasil('pemenang-spin-wheel', 'png', pemenang.item));
+      status.textContent = ok
+        ? 'Kartu pemenang PNG diunduh.'
+        : 'Unduhan gagal di browser ini — salin teks pemenang sebagai gantinya.';
+    });
+    if (dukunganSalinGambar(navigator)) btnSalinGambar.hidden = false;
+    btnSalinGambar.addEventListener('click', async () => {
+      const c = kanvasKartu();
+      if (!c) return;
+      status.textContent = await salinGambar(c)
+        ? 'Gambar pemenang disalin — tempel di chat atau dokumen.'
+        : 'Salin gambar ditolak browser — gunakan unduh PNG.';
+    });
+    btnSalinTeks.addEventListener('click', async () => {
+      if (!pemenang) return;
+      try {
+        await navigator.clipboard.writeText(teksPemenangRoda(pemenang.item));
+        status.textContent = 'Teks pemenang disalin — siap tempel ke WhatsApp.';
+      } catch {
+        status.textContent = `Salin ditolak browser. Pemenang: ${pemenang.item}`;
+      }
+    });
+    if (perangkatSentuhApple(navigator)) $<HTMLElement>('[data-sw-ios]').hidden = false;
+
+    // ---------- Panel ----------
+    $<HTMLButtonElement>('[data-sw-acak-urutan]').addEventListener('click', () => {
+      if (berputar || nama.length < 2) return;
+      suara.gestur();
+      nama = kocok(nama);
+      editor.atur(nama);
+      simpanDaftar(localStorage, 'spin-wheel', nama);
+      pemenang = null;
+      hasilAksi.hidden = true;
+      gambar();
+      perbaruiStatus();
+      status.textContent = 'Urutan segmen diacak ulang.';
+    });
+    $<HTMLButtonElement>('[data-sw-hapus-simpan]').addEventListener('click', () => {
+      if (berputar) return;
+      hapusDaftar(localStorage, 'spin-wheel');
+      nama = [];
+      editor.atur([]);
+      elContoh.hidden = true;
+      pemenang = null;
+      hasilAksi.hidden = true;
+      heroLabel.textContent = 'Siapa berikutnya?';
+      hero.textContent = 'Siap diputar';
+      gambar();
+      perbaruiStatus();
+      status.textContent = 'Daftar tersimpan dihapus dari perangkat ini.';
+    });
+    $<HTMLButtonElement>('[data-sw-presentasi]').addEventListener('click', async () => {
+      suara.gestur();
+      const pegangan = await masukPresentasi(panggung);
+      root!.dataset.swPresentasi = pegangan.mode;
+      gambar();
+    });
+    document.addEventListener('fullscreenchange', () => gambar());
+
+    gambar();
+    perbaruiStatus();
+    root.dataset.swSiap = '1';
+  }
+</script>

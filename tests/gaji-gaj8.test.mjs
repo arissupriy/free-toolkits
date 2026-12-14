@@ -6,7 +6,7 @@
 // patungan sisa Rp1 deterministik + arisan/.ics. Dataset hash
 // cocok meta + banner basi jam dimock (PLN validUntil 2027-01-01).
 // Registry keywords=tags FAQ 5, gradien/glyph, pencarian dua
-// jalur, dan (bila dist ada) aritmetika 212/16/229/230, FAQ
+// jalur, dan (bila dist ada) aritmetika 232/18/251/252, FAQ
 // tampil=schema, nol tautan mati, dataset lazy, CSP utuh.
 // Jalankan: node --test tests/gaji-gaj8.test.mjs (sesudah build)
 import { test } from 'node:test';
@@ -228,9 +228,9 @@ const SEO = {
   },
 };
 
-test('registry GAJ-8: 212 tool / 16 kategori, keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 212);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 16);
+test('registry GAJ-8: 232 tool / 18 kategori, keywords=tags FAQ 5 SEO spec', () => {
+  assert.equal(registry.length, 232);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   for (const [slug, seo] of Object.entries(SEO)) {
     const t = bySlug.get(slug);
     assert.ok(t, slug);
@@ -339,12 +339,12 @@ function htmlFiles() {
   return out;
 }
 
-test('dist GAJ-8: aritmetika 229 sitemap / 230 halaman, llms.txt', { skip: !hasDist && 'dist pajak-kendaraan belum dibangun' }, () => {
+test('dist GAJ-8: aritmetika 251 sitemap / 252 halaman, llms.txt', { skip: !hasDist && 'dist pajak-kendaraan belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 229);
+  assert.equal(locs.length, 251);
   for (const slug of Object.keys(SEO)) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), slug);
-  assert.equal(htmlFiles().length, 230);
+  assert.equal(htmlFiles().length, 252);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const slug of Object.keys(SEO)) assert.ok(llms.includes(slug), `llms ${slug}`);
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

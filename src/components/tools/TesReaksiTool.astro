@@ -1,0 +1,591 @@
+---
+// tes-reaksi (PER-4, spec §2.7): arena warna memenuhi
+// workspace — mulai -> merah "tunggu hijau…" jeda acak 1–4
+// detik -> hijau "KLIK!" -> ms besar animasi hitung; klik
+// terlalu awal = keadaan terdesain mulai ulang satu ketuk.
+// Skor sesi = rata-rata 5 percobaan + terbaik + grafik batang
+// sesi tumbuh. Mode klik mouse / ketuk sentuh / tombol spasi
+// terpisah riwayatnya. Caveat latensi tampil: kamu +
+// perangkatmu; tanpa angka "rata-rata manusia" tak bersumber
+// (U5). Kartu PNG + riwayat dari fondasi perangkat. Logika
+// murni di src/lib/perangkat/reaksi.ts (teruji Node).
+import { MODE_REAKSI, PERCOBAAN_SESI } from '../../lib/perangkat/reaksi.ts';
+import { LABEL_LOKAL } from '../../lib/perangkat/probe.ts';
+---
+<div class="rk-root" data-file-tool="tes-reaksi">
+  <div class="rk-banner" role="note">
+    <strong>Mobile-valid penuh.</strong>
+    <span>Arena ketuk sebesar layar; mode <em>klik mouse</em>, <em>ketuk sentuh</em>, dan <em>tombol spasi</em> dipisah riwayatnya karena latensi inputnya berbeda — mencampurnya tidak adil.</span>
+    <span class="rk-banner-lokal">{LABEL_LOKAL}</span>
+  </div>
+
+  <div class="rk-kontrol">
+    <div class="rk-chips" role="group" aria-label="Pilih mode reaksi">
+      {MODE_REAKSI.map((m) => (
+        <button type="button" class="rk-chip" data-rk-mode={m.id}
+          aria-pressed={m.id === 'mouse' ? 'true' : 'false'}>{m.label}</button>
+      ))}
+    </div>
+    <button type="button" class="rk-btn-baru" data-rk-baru>Sesi baru</button>
+  </div>
+
+  <div class="rk-arena is-siap" data-rk-arena role="button" tabindex="0"
+    aria-label="Arena tes reaksi. Klik atau ketuk untuk mulai, tunggu arena berubah hijau, lalu klik secepatnya.">
+    <p class="rk-arena-judul" data-rk-arena-judul>Klik untuk mulai</p>
+    <p class="rk-arena-sub" data-rk-arena-sub>Arena akan memerah — tunggu sampai hijau, lalu klik secepatnya. Skor sesi = rata-rata {PERCOBAAN_SESI} percobaan.</p>
+    <p class="rk-arena-ms" data-rk-arena-ms hidden></p>
+  </div>
+
+  <dl class="rk-stat">
+    <div><dt>Percobaan</dt><dd data-rk-progres>0/{PERCOBAAN_SESI}</dd></div>
+    <div><dt>Terakhir</dt><dd data-rk-terakhir>—</dd></div>
+    <div><dt>Terbaik sesi</dt><dd data-rk-terbaik-sesi>—</dd></div>
+    <div><dt>Rata-rata berjalan</dt><dd data-rk-rata>—</dd></div>
+    <div><dt>Terbaik pribadi (mode ini)</dt><dd data-rk-terbaik-pribadi>—</dd></div>
+  </dl>
+
+  <section class="fin-card" aria-label="Grafik batang percobaan sesi">
+    <h3 class="fin-h">Percobaan sesi ini</h3>
+    <div class="rk-batang" data-rk-batang></div>
+    <p class="fin-note" data-rk-batang-kosong>Belum ada percobaan. Batang tumbuh tiap percobaan selesai — makin pendek makin cepat; garis rata-rata berjalan membantumu melihat konsistensi.</p>
+  </section>
+
+  <section class="fin-card rk-hasil" data-rk-hasil hidden aria-label="Hasil sesi">
+    <h3 class="fin-h">Hasil sesi <span class="rk-rekor" data-rk-rekor hidden>Rekor pribadi baru!</span></h3>
+    <div class="rk-hasil-atas">
+      <div class="rk-hasil-ms"><strong data-rk-hasil-rata>0</strong><span>ms rata-rata {PERCOBAAN_SESI}</span></div>
+      <dl class="rk-hasil-grid">
+        <div><dt>Percobaan terbaik</dt><dd data-rk-hasil-terbaik>—</dd></div>
+        <div><dt>Percobaan terlambat</dt><dd data-rk-hasil-terburuk>—</dd></div>
+        <div><dt>Median</dt><dd data-rk-hasil-median>—</dd></div>
+        <div><dt>Mode</dt><dd data-rk-hasil-mode>—</dd></div>
+      </dl>
+    </div>
+    <p class="fin-note">Skor tersimpan otomatis ke riwayat lokal mode ini di bawah. Klik arena atau tekan Sesi baru untuk mengulang — bandingkan hanya dengan perangkat dan mode yang sama.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat per mode</h3>
+    <div class="rk-kartu-grid">
+      <canvas class="rk-kartu" data-rk-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG 1200 kali 630 berisi rata-rata milidetik dan grafik batang percobaan"></canvas>
+      <div class="rk-aksi">
+        <button type="button" class="rk-btn rk-btn-primer" data-rk-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="rk-btn" data-rk-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu PNG 1200×630 berisi rata-rata {PERCOBAAN_SESI} percobaan, terbaik, mode, dan grafik batang sesi. Riwayat (<code>free.tes-reaksi.history.v1</code>, maks. 20) memisahkan klik mouse, ketuk sentuh, dan tombol spasi.</p>
+      </div>
+    </div>
+    <ul class="rk-riwayat" data-rk-riwayat></ul>
+    <p class="fin-note" data-rk-riwayat-kosong>Belum ada sesi tersimpan. Selesaikan {PERCOBAAN_SESI} percobaan dan hasilnya masuk riwayat otomatis.</p>
+    <button type="button" class="rk-btn rk-btn-hapus" data-rk-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Cara diukur dan batas jujur">
+    <h3 class="fin-h">Cara diukur &amp; batas jujurnya</h3>
+    <ul class="rk-catatan">
+      <li><strong>Angka ini waktu reaksi kamu + perangkatmu</strong>, bukan murni saraf: ia mencakup laju refresh layar, latensi input mouse/sentuh/spasi, dan kompositor sistem. Warna hijau diganti pada frame animasi dan cap waktunya diambil sedekat mungkin dengan tampilnya (<code>performance.now()</code>), tetapi tidak ada klaim presisi di bawah satu frame layar.</li>
+      <li><strong>Perbandingan adil hanya di perangkat &amp; mode yang sama.</strong> Skor ketuk sentuh, klik mouse, dan spasi tidak sebanding satu sama lain — karena itu riwayat dan terbaik pribadi dipisah per mode.</li>
+      <li>Tidak ada angka “rata-rata manusia” di halaman ini: angka konteks seperti itu wajib bersumber tepercaya, dan kami belum memverifikasinya. Pembandingmu hanya <strong>terbaik pribadimu</strong> dan konsistensi grafik batang sesimu.</li>
+      <li>Jeda merah acak 1–4 detik dan klik terlalu awal tidak dihitung — menebak hijau tidak menguntungkan. Refleks juga dipengaruhi perangkat klikmu: periksa CPS dan tombol di <a href="/tools/tes-mouse/">tes mouse &amp; CPS</a>, atau latih jari di <a href="/tools/typing-test/">typing test</a>.</li>
+    </ul>
+  </section>
+  <p class="rk-live" data-rk-live aria-live="polite"></p>
+</div>
+
+<style>
+  .rk-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .rk-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #06b6d4; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(6,182,212,.14), rgba(220,38,38,.12));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .rk-banner-lokal { font-weight: 700; }
+  .rk-kontrol { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center;
+    justify-content: space-between; }
+  .rk-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .rk-chip { min-height: 48px; padding: .5rem 1.05rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-elevated); color: var(--ink);
+    font-weight: 700; font-size: 15.5px; cursor: pointer; touch-action: manipulation;
+    transition: background .2s ease, color .2s ease, border-color .2s ease, transform .15s ease; }
+  .rk-chip:active { transform: scale(.96); }
+  .rk-chip[aria-pressed="true"] { background: linear-gradient(120deg, #06b6d4, #dc2626);
+    color: #fff; border-color: transparent; }
+  .rk-chip:focus-visible, .rk-btn:focus-visible, .rk-btn-baru:focus-visible,
+  .rk-arena:focus-visible { outline: 3px solid #06b6d4; outline-offset: 2px; }
+  .rk-btn-baru { min-height: 52px; min-width: 132px; border-radius: 14px; border: 0;
+    color: #fff; font-weight: 800; font-size: 16px; cursor: pointer;
+    background: linear-gradient(120deg, #06b6d4, #dc2626);
+    box-shadow: 0 10px 24px rgba(220,38,38,.3); touch-action: manipulation;
+    transition: transform .12s ease; }
+  .rk-btn-baru:active { transform: scale(.97); }
+
+  .rk-arena { min-height: 420px; border-radius: 24px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .6rem; text-align: center; padding: 1.4rem; color: #fff;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.28);
+    transition: background .18s ease; }
+  .rk-arena.is-siap { background: linear-gradient(160deg, #0b3b4d, #155e75 55%, #7f1d1d); }
+  .rk-arena.is-tunggu { background: linear-gradient(160deg, #991b1b, #dc2626 60%, #ef4444); }
+  .rk-arena.is-hijau { background: linear-gradient(160deg, #166534, #16a34a 60%, #22c55e); }
+  .rk-arena.is-cepat { background: linear-gradient(160deg, #78350f, #b45309 60%, #d97706); }
+  .rk-arena.is-hasil { background: linear-gradient(160deg, #0b1220, #164e63 60%, #155e75); }
+  .rk-arena-judul { margin: 0; font-size: clamp(38px, 8vw, 68px); font-weight: 800;
+    line-height: 1.05; letter-spacing: -.01em; }
+  .rk-arena.is-tunggu .rk-arena-judul { animation: rk-bernapas 1.6s ease-in-out infinite; }
+  @keyframes rk-bernapas { 0%, 100% { opacity: .82; } 50% { opacity: 1; } }
+  .rk-arena.is-hijau .rk-arena-judul { animation: rk-hijau-pop .22s ease; }
+  @keyframes rk-hijau-pop { 0% { transform: scale(.86); } 100% { transform: scale(1); } }
+  .rk-arena-sub { margin: 0; font-size: 16.5px; font-weight: 600; line-height: 1.5;
+    max-width: 560px; opacity: .94; }
+  .rk-arena-ms { margin: 0; font-size: clamp(64px, 14vw, 116px); font-weight: 800;
+    line-height: 1; font-variant-numeric: tabular-nums; }
+  .rk-arena-ms[hidden] { display: none; }
+  @media (max-width: 640px) {
+    .rk-banner { font-size: 14px; padding: .65rem .8rem; }
+    .rk-arena { min-height: 55vh; padding: 1rem; }
+    .rk-btn-baru { flex: 1; }
+  }
+
+  .rk-stat { display: flex; gap: 1.4rem; flex-wrap: wrap; margin: 0;
+    border: 1px solid var(--line); border-radius: 16px; padding: .8rem 1rem;
+    background: var(--bg-elevated); }
+  .rk-stat dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .rk-stat dd { margin: .1rem 0 0; font-size: 24px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .rk-rekor { display: inline-block; margin-left: .5rem; padding: .2rem .7rem;
+    border-radius: 999px; font-size: 13px; font-weight: 800; color: #fff;
+    background: linear-gradient(120deg, #06b6d4, #dc2626);
+    animation: rk-rekor-pop .5s ease; }
+  .rk-rekor[hidden] { display: none; }
+  @keyframes rk-rekor-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .rk-hasil-atas { display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
+  .rk-hasil-ms { display: flex; align-items: baseline; gap: .5rem; }
+  .rk-hasil-ms strong { font-size: 76px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; color: var(--ink); }
+  .rk-hasil-ms span { font-weight: 800; letter-spacing: .04em; color: var(--ink); opacity: .7; }
+  .rk-hasil-grid { display: grid; grid-template-columns: repeat(2, minmax(130px, 1fr));
+    gap: .8rem 1.4rem; margin: 0; flex: 1; min-width: 260px; }
+  @media (max-width: 640px) {
+    .rk-hasil-atas { flex-direction: column; align-items: flex-start; gap: .9rem; }
+    .rk-hasil-grid { min-width: 0; width: 100%; }
+    .rk-hasil-ms strong { font-size: 60px; }
+    .rk-stat { gap: .9rem; }
+    .rk-stat dd { font-size: 20px; }
+  }
+  .rk-hasil-grid dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; opacity: .7; color: var(--ink); }
+  .rk-hasil-grid dd { margin: .1rem 0 0; font-size: 22px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .rk-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .rk-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .rk-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .rk-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .rk-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .2s ease; }
+  .rk-btn:active { transform: scale(.98); }
+  .rk-btn-primer { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #06b6d4, #dc2626);
+    box-shadow: 0 10px 24px rgba(220,38,38,.3); }
+  .rk-btn-hapus { min-height: 48px; align-self: flex-start; }
+  .rk-catatan { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column;
+    gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .rk-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-chip, .rk-btn, .rk-btn-baru, .rk-arena { transition: none; }
+    .rk-arena.is-tunggu .rk-arena-judul, .rk-arena.is-hijau .rk-arena-judul { animation: none; }
+    .rk-chip:active, .rk-btn:active, .rk-btn-baru:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Batang sesi & baris riwayat dibuat JS — scoped CSS Astro
+     tidak menjangkaunya, jadi root-anchored :global. */
+  [data-file-tool="tes-reaksi"] .rk-batang { display: flex; align-items: flex-end;
+    gap: 10px; height: 132px; padding-top: 24px; position: relative; }
+  [data-file-tool="tes-reaksi"] .rk-batang:empty { display: none; }
+  [data-file-tool="tes-reaksi"] .rk-batang-satu { flex: 1; max-width: 120px;
+    border-radius: 10px 10px 4px 4px; position: relative; min-height: 10px;
+    background: linear-gradient(180deg, #22d3ee, #dc2626);
+    transition: height .45s ease; }
+  [data-file-tool="tes-reaksi"] .rk-batang-satu.is-terbaik {
+    background: linear-gradient(180deg, #4ade80, #16a34a); }
+  [data-file-tool="tes-reaksi"] .rk-batang-satu span { position: absolute;
+    top: -23px; left: 50%; transform: translateX(-50%); font-size: 13px;
+    font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums;
+    white-space: nowrap; }
+  [data-file-tool="tes-reaksi"] .rk-batang-rata { position: absolute; left: 0; right: 0;
+    border-top: 2px dashed rgba(220,38,38,.65); pointer-events: none; }
+  [data-file-tool="tes-reaksi"] .rk-batang-rata span { position: absolute; right: 0;
+    top: -20px; font-size: 12px; font-weight: 800; color: #dc2626;
+    font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="tes-reaksi"] .rk-batang-satu { transition: none; }
+  }
+  [data-file-tool="tes-reaksi"] .rk-riwayat { list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-reaksi"] .rk-riwayat li { display: flex; justify-content: space-between;
+    align-items: center; gap: .8rem; min-height: 48px; border: 1px solid var(--line);
+    border-radius: 12px; padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-reaksi"] .rk-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-reaksi"] .rk-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-reaksi"] .rk-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    jedaAcak, statistikReaksi, labelModeReaksi, PERCOBAAN_SESI,
+    ringkasanHasilReaksi, detailHasilReaksi, terbaikPribadiReaksi,
+    type ModeReaksi, type HasilReaksi,
+  } from '../../lib/perangkat/reaksi.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+  import { sentuhUtama, sinyalSentuhBrowser } from '../../lib/perangkat/probe.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-reaksi"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) =>
+      root.querySelector<T>(sel)!;
+    const arena = $<HTMLElement>('[data-rk-arena]');
+    const elJudul = $<HTMLElement>('[data-rk-arena-judul]');
+    const elSub = $<HTMLElement>('[data-rk-arena-sub]');
+    const elMs = $<HTMLElement>('[data-rk-arena-ms]');
+    const elHasil = $<HTMLElement>('[data-rk-hasil]');
+    const elLive = $<HTMLElement>('[data-rk-live]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-rk-kartu]');
+
+    type Keadaan = 'siap' | 'tunggu' | 'hijau' | 'cepat' | 'hasil' | 'selesai';
+    let mode: ModeReaksi = sentuhUtama(sinyalSentuhBrowser())
+      ? 'sentuh' : 'mouse';
+    let keadaan: Keadaan = 'siap';
+    let percobaan: number[] = [];
+    let hijauPada = 0; // cap rAF saat hijau tampil
+    let timer = 0;
+    let hasilTerakhir: HasilReaksi | null = null;
+    let percobaanTerakhirSesi: number[] = [];
+
+    const kataKerja = () => mode === 'sentuh' ? 'Ketuk'
+      : mode === 'spasi' ? 'Tekan spasi' : 'Klik';
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function setArena(kelas: string, judul: string, sub: string): void {
+      arena.className = `rk-arena ${kelas}`;
+      elJudul.textContent = judul;
+      elSub.textContent = sub;
+      elMs.hidden = true;
+    }
+
+    function animasiMs(el: HTMLElement, nilai: number, akhiran = ' ms'): void {
+      const kurangi = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (kurangi) { el.textContent = `${Math.round(nilai)}${akhiran}`; return; }
+      const t0 = performance.now();
+      const naik = (t: number) => {
+        const p = Math.min(1, (t - t0) / 650);
+        el.textContent = `${Math.round(nilai * (1 - (1 - p) ** 3))}${akhiran}`;
+        if (p < 1) requestAnimationFrame(naik);
+      };
+      requestAnimationFrame(naik);
+    }
+
+    // ---------- Statistik, batang, riwayat ----------
+    function renderStat(): void {
+      const s = statistikReaksi(percobaan);
+      $<HTMLElement>('[data-rk-progres]').textContent =
+        `${s.jumlah}/${PERCOBAAN_SESI}`;
+      $<HTMLElement>('[data-rk-terakhir]').textContent = s.jumlah
+        ? `${Math.round(percobaan[percobaan.length - 1])} ms` : '—';
+      $<HTMLElement>('[data-rk-terbaik-sesi]').textContent =
+        s.terbaik === null ? '—' : `${Math.round(s.terbaik)} ms`;
+      $<HTMLElement>('[data-rk-rata]').textContent =
+        s.rataRata === null ? '—' : `${Math.round(s.rataRata)} ms`;
+      const terbaik = terbaikPribadiReaksi(
+        bacaRiwayat(localStorage, 'tes-reaksi'), mode);
+      $<HTMLElement>('[data-rk-terbaik-pribadi]').textContent =
+        terbaik ? `${terbaik.rataRata} ms` : '—';
+      // Grafik batang sesi tumbuh + garis rata-rata berjalan.
+      const kotak = $<HTMLElement>('[data-rk-batang]');
+      kotak.innerHTML = '';
+      $<HTMLElement>('[data-rk-batang-kosong]').hidden = s.jumlah > 0;
+      if (s.jumlah > 0 && s.terburuk !== null && s.rataRata !== null) {
+        const skala = 104 / s.terburuk;
+        for (const ms of percobaan) {
+          const b = document.createElement('div');
+          b.className = 'rk-batang-satu'
+            + (ms === s.terbaik ? ' is-terbaik' : '');
+          b.style.height = `${Math.max(12, ms * skala)}px`;
+          const label = document.createElement('span');
+          label.textContent = `${Math.round(ms)} ms`;
+          b.appendChild(label);
+          kotak.appendChild(b);
+        }
+        const garis = document.createElement('div');
+        garis.className = 'rk-batang-rata';
+        garis.style.bottom = `${s.rataRata * skala}px`;
+        const gl = document.createElement('span');
+        gl.textContent = `rata-rata ${Math.round(s.rataRata)} ms`;
+        garis.appendChild(gl);
+        kotak.appendChild(garis);
+      }
+    }
+
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-reaksi');
+      const ul = $<HTMLUListElement>('[data-rk-riwayat]');
+      ul.innerHTML = '';
+      for (const e of list) {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'rk-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'rk-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'rk-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        ul.appendChild(li);
+      }
+      $<HTMLElement>('[data-rk-riwayat-kosong]').hidden = list.length > 0;
+    }
+
+    // ---------- Kartu ----------
+    function modelKartu() {
+      if (!hasilTerakhir) {
+        return buatModelKartu({
+          judul: 'Tes Waktu Reaksi',
+          skor: '— ms',
+          subjudul: `selesaikan ${PERCOBAAN_SESI} percobaan untuk kartu hasilmu`,
+          baris: [`Mode ${labelModeReaksi(mode).toLowerCase()}`,
+            'Waktu reaksi kamu + perangkatmu'],
+          gradien: ['#06b6d4', '#dc2626'],
+          tanggal: tanggalTeks(),
+        });
+      }
+      const h = hasilTerakhir;
+      return buatModelKartu({
+        judul: 'Tes Waktu Reaksi',
+        skor: `${Math.round(h.rataRata)} ms`,
+        subjudul: `rata-rata ${PERCOBAAN_SESI} percobaan · mode ${labelModeReaksi(h.mode).toLowerCase()}`,
+        baris: [
+          `Terbaik ${Math.round(h.terbaik)} ms · percobaan: ${percobaanTerakhirSesi.map((v) => Math.round(v)).join(', ')} ms`,
+          'Waktu reaksi kamu + perangkatmu',
+        ],
+        gradien: ['#06b6d4', '#dc2626'],
+        tanggal: tanggalTeks(),
+      });
+    }
+
+    function gambarKartuHasil(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (ctx, x, y, w, h) => {
+        // Aksen: batang percobaan sesi terakhir.
+        const data = percobaanTerakhirSesi.length
+          ? percobaanTerakhirSesi : [0, 0, 0, 0, 0];
+        const maks = Math.max(...data, 1);
+        const bw = w / data.length;
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillText('percobaan sesi (ms)', x, y + 4);
+        data.forEach((ms, i) => {
+          const tinggi = ms ? Math.max(18, (ms / maks) * (h - 110)) : 10;
+          ctx.fillStyle = ms && ms === Math.min(...data.filter(Boolean))
+            ? '#4ade80' : 'rgba(255,255,255,.85)';
+          ctx.beginPath();
+          ctx.roundRect(x + i * bw + 8, y + h - 46 - tinggi, bw - 16, tinggi, 9);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 25px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(ms ? String(Math.round(ms)) : '—',
+            x + i * bw + bw / 2, y + h - 12);
+          ctx.textAlign = 'left';
+        });
+      });
+    }
+
+    // ---------- Alur arena ----------
+    function sesiBaru(): void {
+      clearTimeout(timer);
+      percobaan = [];
+      keadaan = 'siap';
+      elHasil.hidden = true;
+      setArena('is-siap', `${kataKerja()} untuk mulai`,
+        `Arena akan memerah — tunggu sampai hijau, lalu ${kataKerja().toLowerCase()} secepatnya. Skor sesi = rata-rata ${PERCOBAAN_SESI} percobaan, mode ${labelModeReaksi(mode).toLowerCase()}.`);
+      renderStat();
+      gambarKartuHasil();
+    }
+
+    function mulaiTunggu(): void {
+      keadaan = 'tunggu';
+      setArena('is-tunggu', 'Tunggu hijau…',
+        `Jangan ${kataKerja().toLowerCase()} dulu. Begitu arena hijau, ${kataKerja().toLowerCase()} secepatnya!`);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        // Hijau diganti pada frame animasi; cap waktu rAF adalah
+        // sedekat mungkin dengan tampilnya warna (spec §2.7).
+        requestAnimationFrame((t) => {
+          if (keadaan !== 'tunggu') return;
+          keadaan = 'hijau';
+          hijauPada = t;
+          setArena('is-hijau', 'KLIK!', '');
+        });
+      }, jedaAcak());
+    }
+
+    function terlaluCepat(): void {
+      clearTimeout(timer);
+      keadaan = 'cepat';
+      setArena('is-cepat', 'Terlalu cepat!',
+        `Hijau belum datang — percobaan ini tidak dihitung. ${kataKerja()} arena untuk mencoba lagi (${percobaan.length}/${PERCOBAAN_SESI} selesai).`);
+      elLive.textContent = 'Terlalu cepat. Percobaan tidak dihitung, coba lagi.';
+    }
+
+    function catatPercobaan(ms: number): void {
+      percobaan.push(ms);
+      const s = statistikReaksi(percobaan);
+      renderStat();
+      if (percobaan.length < PERCOBAAN_SESI) {
+        keadaan = 'hasil';
+        setArena('is-hasil', 'Bagus!',
+          `Percobaan ${percobaan.length}/${PERCOBAAN_SESI} · rata-rata berjalan ${Math.round(s.rataRata ?? ms)} ms. ${kataKerja()} arena untuk percobaan berikutnya.`);
+        elMs.hidden = false;
+        animasiMs(elMs, ms);
+        elLive.textContent =
+          `Percobaan ${percobaan.length}: ${Math.round(ms)} milidetik.`;
+        return;
+      }
+      // Sesi selesai: simpan, hasil beranimasi, kartu.
+      keadaan = 'selesai';
+      const hasil: HasilReaksi = {
+        rataRata: s.rataRata ?? ms,
+        terbaik: s.terbaik ?? ms,
+        mode,
+      };
+      const sebelum = terbaikPribadiReaksi(
+        bacaRiwayat(localStorage, 'tes-reaksi'), mode);
+      hasilTerakhir = hasil;
+      percobaanTerakhirSesi = [...percobaan];
+      simpanRiwayat(localStorage, 'tes-reaksi', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-reaksi'),
+        { t: Date.now(), ringkasan: ringkasanHasilReaksi(hasil),
+          detail: detailHasilReaksi(hasil) },
+      ));
+      setArena('is-hasil', 'Sesi selesai!',
+        `Rata-rata ${PERCOBAAN_SESI} percobaan mode ${labelModeReaksi(mode).toLowerCase()}. ${kataKerja()} arena untuk sesi baru.`);
+      elMs.hidden = false;
+      animasiMs(elMs, hasil.rataRata);
+      elHasil.hidden = false;
+      $<HTMLElement>('[data-rk-rekor]').hidden =
+        !(sebelum && Math.round(hasil.rataRata) < sebelum.rataRata);
+      animasiMs($<HTMLElement>('[data-rk-hasil-rata]'), hasil.rataRata, '');
+      $<HTMLElement>('[data-rk-hasil-terbaik]').textContent =
+        `${Math.round(s.terbaik ?? ms)} ms`;
+      $<HTMLElement>('[data-rk-hasil-terburuk]').textContent =
+        `${Math.round(s.terburuk ?? ms)} ms`;
+      $<HTMLElement>('[data-rk-hasil-median]').textContent =
+        `${Math.round(s.median ?? ms)} ms`;
+      $<HTMLElement>('[data-rk-hasil-mode]').textContent =
+        labelModeReaksi(mode);
+      elLive.textContent =
+        `Sesi selesai. Rata-rata ${Math.round(hasil.rataRata)} milidetik, terbaik ${Math.round(hasil.terbaik)} milidetik.`;
+      renderStat();
+      renderRiwayat();
+      gambarKartuHasil();
+    }
+
+    /** Satu aksi pengguna sesuai mode; sumber tak cocok diabaikan berpetunjuk. */
+    function aksi(sumber: ModeReaksi): void {
+      if (sumber !== mode) {
+        elSub.textContent =
+          `Mode aktif: ${labelModeReaksi(mode).toLowerCase()} — gunakan ${kataKerja().toLowerCase()}, atau ganti mode dengan chip di atas arena.`;
+        return;
+      }
+      if (keadaan === 'siap' || keadaan === 'cepat' || keadaan === 'hasil') {
+        mulaiTunggu();
+      } else if (keadaan === 'selesai') {
+        sesiBaru();
+        mulaiTunggu();
+      } else if (keadaan === 'tunggu') {
+        terlaluCepat();
+      } else if (keadaan === 'hijau') {
+        catatPercobaan(performance.now() - hijauPada);
+      }
+    }
+
+    arena.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      aksi(e.pointerType === 'touch' ? 'sentuh' : 'mouse');
+    });
+    arena.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      const target = e.target instanceof HTMLElement ? e.target : document.body;
+      // Spasi di atas tombol/chip adalah aktivasi tombol itu,
+      // bukan aksi arena — kecuali arena sendiri yang fokus.
+      if (target !== arena && target.closest('button, a, input, textarea, select')) return;
+      if (!root.contains(target) && keadaan !== 'tunggu' && keadaan !== 'hijau') return;
+      e.preventDefault();
+      aksi('spasi');
+    });
+
+    // ---------- Kontrol ----------
+    function tandaiChips(): void {
+      root.querySelectorAll<HTMLElement>('[data-rk-mode]').forEach((c) => {
+        c.setAttribute('aria-pressed',
+          c.dataset.rkMode === mode ? 'true' : 'false');
+      });
+    }
+    root.querySelectorAll<HTMLElement>('[data-rk-mode]').forEach((c) => {
+      c.addEventListener('click', () => {
+        mode = c.dataset.rkMode as ModeReaksi;
+        tandaiChips();
+        sesiBaru();
+        renderRiwayat();
+      });
+    });
+    $<HTMLElement>('[data-rk-baru]').addEventListener('click', sesiBaru);
+    $<HTMLElement>('[data-rk-unduh]').addEventListener('click', async () => {
+      gambarKartuHasil();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-reaksi', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-rk-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan hasil disalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-rk-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-reaksi');
+      renderRiwayat();
+      renderStat();
+      elLive.textContent = 'Riwayat tes-reaksi dihapus dari perangkat ini.';
+    });
+
+    tandaiChips();
+    sesiBaru();
+    renderRiwayat();
+  }
+</script>

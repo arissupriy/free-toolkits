@@ -1,0 +1,690 @@
+---
+// tes-mic (PER-6, spec §2.3): kartu penjelasan + "Nyalakan mic"
+// >=64px, waveform canvas bernapas + meter zona hijau-kuning-merah
+// + peak tertahan, dBFS hidup/peak sesi, clipping, noise floor,
+// pemilih perangkat sesudah izin, diagnosis berambang dinyatakan.
+// Privasi konstruksi (spec §1.D.3-4): getUserMedia HANYA dari klik
+// tombol nyalakan/ganti perangkat; tanpa jalur rekam/unduh media;
+// trek + AudioContext berhenti saat Berhenti, navigasi SPA, atau
+// tab tersembunyi >5 detik sesuai label UI. Logika murni di
+// src/lib/perangkat/mic.ts + izin.ts (teruji Node).
+import { LABEL_PRATINJAU, LABEL_SEMBUNYI } from '../../lib/perangkat/izin.ts';
+---
+<div class="mc-root" data-file-tool="tes-mic">
+  <div class="mc-banner" role="note">
+    <strong>Mobile-valid penuh.</strong>
+    <span>Mic HP untuk kelas daring sama sahnya dengan headset desktop. Mikrofon hanya menyala sesudah kamu menekan tombol nyalakan dan memberi izin — tidak pernah otomatis saat halaman dibuka.</span>
+    <span class="mc-banner-lokal">{LABEL_PRATINJAU}</span>
+  </div>
+
+  <section class="mc-panggung" aria-label="Panggung tes mikrofon">
+    <p class="mc-privasi" data-mc-privasi>🔒 {LABEL_PRATINJAU}</p>
+
+    <div class="mc-awal" data-mc-awal>
+      <p class="mc-awal-judul">Siap memeriksa mic-mu?</p>
+      <p class="mc-awal-teks">Sesudah izin, waveform suaramu tampil hidup beserta meter level, peak, clipping, dan noise floor ruangan — semua dihitung di perangkat ini. Tidak ada tombol rekam di halaman ini.</p>
+      <button type="button" class="mc-nyalakan" data-mc-nyalakan>Nyalakan mic</button>
+      <p class="mc-awal-catatan">{LABEL_SEMBUNYI}</p>
+    </div>
+
+    <div class="mc-galat" data-mc-galat hidden>
+      <p class="mc-galat-judul" data-mc-galat-judul></p>
+      <p class="mc-galat-teks" data-mc-galat-teks></p>
+      <ol class="mc-galat-langkah" data-mc-galat-langkah></ol>
+      <p class="mc-galat-teknis" data-mc-galat-teknis></p>
+      <button type="button" class="mc-btn mc-btn-primer" data-mc-coba-lagi>Coba nyalakan lagi</button>
+    </div>
+
+    <div class="mc-hidup" data-mc-hidup hidden>
+      <div class="mc-angka">
+        <strong data-mc-dbfs>senyap</strong>
+        <span class="mc-zona" data-mc-zona>Senyap</span>
+        <span class="mc-clip" data-mc-clip hidden>CLIPPING</span>
+      </div>
+      <canvas class="mc-wave" data-mc-wave width="960" height="240"
+        aria-label="Waveform suara mikrofon hidup"></canvas>
+      <div class="mc-meter" aria-hidden="true">
+        <div class="mc-meter-isi" data-mc-meter></div>
+        <span class="mc-meter-batas" style="left:60%"></span>
+        <span class="mc-meter-batas" style="left:90%"></span>
+        <span class="mc-meter-peak" data-mc-meter-peak></span>
+        <span class="mc-meter-tanda" style="left:60%">−24</span>
+        <span class="mc-meter-tanda" style="left:90%">−6</span>
+        <span class="mc-meter-tanda" style="left:98%">0</span>
+      </div>
+      <p class="mc-meter-label">Meter level RMS dBFS — zona hijau −24 s.d. −6 adalah panduan rapat (heuristik), garis putih = peak tertahan.</p>
+      <div class="mc-diagnosis" data-mc-diagnosis>
+        <strong data-mc-diagnosis-judul>Belum ada suara terdeteksi</strong>
+        <span data-mc-diagnosis-saran>Bicara dengan volume rapat biasa.</span>
+      </div>
+      <button type="button" class="mc-berhenti" data-mc-berhenti>Berhenti — matikan mic</button>
+      <p class="mc-awal-catatan">{LABEL_SEMBUNYI}</p>
+    </div>
+  </section>
+
+  <dl class="mc-stat">
+    <div><dt>Level hidup</dt><dd data-mc-stat-dbfs>—</dd></div>
+    <div><dt>Peak sesi</dt><dd data-mc-stat-peak>—</dd></div>
+    <div><dt>Noise floor</dt><dd data-mc-stat-noise>—</dd></div>
+    <div><dt>Clipping</dt><dd data-mc-stat-clip>—</dd></div>
+  </dl>
+
+  <section class="fin-card" aria-label="Pemilih perangkat mikrofon">
+    <h3 class="fin-h">Perangkat mikrofon</h3>
+    <p class="fin-note" data-mc-perangkat-catatan>Daftar perangkat tampil sesudah izin diberikan — browser menyembunyikan nama perangkat sebelum itu, demi privasi. Nama yang tetap tidak diekspos browser dinyatakan apa adanya.</p>
+    <div class="mc-perangkat" data-mc-perangkat></div>
+    <dl class="mc-readout" data-mc-readout></dl>
+    <p class="fin-note">Pemrosesan browser (echo cancellation, noise suppression, auto gain control) <strong>diminta nonaktif</strong> agar level mendekati mentah, tetapi browser/perangkat dapat tetap menerapkannya. Angka di halaman ini adalah <strong>level sesudah pemrosesan browser</strong> apa pun yang benar-benar diterapkan — keadaan aktualnya terbaca pada readout di atas dari nilai trek yang diberikan browser.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat</h3>
+    <div class="mc-kartu-grid">
+      <canvas class="mc-kartu" data-mc-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG 1200 kali 630 berisi angka peak, noise floor, dan clipping"></canvas>
+      <div class="mc-aksi">
+        <button type="button" class="mc-btn mc-btn-primer" data-mc-simpan>Simpan ringkasan ke riwayat</button>
+        <button type="button" class="mc-btn" data-mc-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="mc-btn" data-mc-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu dan riwayat (<code>free.tes-mic.history.v1</code>, maks. 20) hanya berisi angka ringkasan — tidak pernah suara dan tidak pernah nama perangkat.</p>
+      </div>
+    </div>
+    <ul class="mc-riwayat" data-mc-riwayat></ul>
+    <p class="fin-note" data-mc-riwayat-kosong>Belum ada ringkasan tersimpan. Nyalakan mic, bicara sebentar, lalu simpan ringkasannya.</p>
+    <button type="button" class="mc-btn mc-btn-hapus" data-mc-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Cara diukur, batas jujur, dan tautan terkait">
+    <h3 class="fin-h">Cara diukur &amp; batas jujurnya</h3>
+    <ul class="mc-catatan">
+      <li><strong>Pratinjau lokal, bukan rekaman.</strong> Suara hanya melewati <code>AnalyserNode</code> untuk digambar sebagai waveform dan dihitung levelnya; tidak disambungkan ke speaker (tidak ada umpan balik), tidak direkam, tidak dikirim. Indikator mic sistem operasi padam sesudah Berhenti — silakan buktikan dari indikator perangkatmu sendiri.</li>
+      <li><strong>Zona level adalah panduan heuristik</strong> (ambang dinyatakan: senyap ≤ −50, pelan &lt; −24, baik −24 s.d. −6, keras &gt; −6 dBFS RMS; clipping bila peak menyentuh ≥ 0,99). Mic dan ruangan berbeda-beda; gunakan sebagai panduan membandingkan perangkat, bukan vonis kualitas.</li>
+      <li><strong>Noise floor</strong> adalah persentil-10 level jendela terakhir — diam beberapa detik agar terbaca sebagai kebisingan ruanganmu, bukan jeda bicara.</li>
+      <li>Pasangan cek sebelum rapat: <a href="/tools/tes-webcam/">tes webcam</a> untuk kamera, resolusi, dan fps. Pasangan keluarannya: <a href="/tools/tes-speaker/">tes speaker</a> untuk kanal kiri/kanan headset. Ingin benar-benar merekam suara? Gunakan <a href="/tools/screen-webcam-recorder/">perekam layar, webcam &amp; audio lokal</a> — halaman tes ini sengaja tidak merekam.</li>
+    </ul>
+  </section>
+  <p class="mc-live" data-mc-live aria-live="polite"></p>
+</div>
+
+<style>
+  .mc-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .mc-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #06b6d4; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(6,182,212,.14), rgba(5,150,105,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .mc-banner-lokal { font-weight: 800; }
+
+  .mc-panggung { border-radius: 24px; padding: 1.1rem 1.2rem 1.2rem; color: #fff;
+    background: linear-gradient(160deg, #083344, #0e7490 52%, #065f46);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.3); }
+  .mc-privasi { margin: 0 0 .9rem; display: inline-block; font-weight: 800;
+    font-size: 14.5px; background: rgba(4,32,24,.55); border: 1px solid rgba(110,231,183,.55);
+    border-radius: 999px; padding: .45rem .9rem; }
+  .mc-awal { text-align: center; padding: .6rem 0 .2rem; }
+  .mc-awal-judul { margin: 0; font-size: clamp(26px, 6vw, 38px); font-weight: 800; }
+  .mc-awal-teks { margin: .6rem auto 1.1rem; max-width: 560px; line-height: 1.55;
+    font-size: 16px; opacity: .95; }
+  .mc-nyalakan { min-height: 68px; min-width: min(340px, 100%); border: 0;
+    border-radius: 18px; padding: .8rem 2rem; font-size: 21px; font-weight: 800;
+    color: #fff; cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(120deg, #06b6d4, #059669);
+    box-shadow: 0 14px 34px rgba(5,150,105,.45), inset 0 1px 0 rgba(255,255,255,.35);
+    transition: transform .12s ease, filter .12s ease; }
+  .mc-nyalakan:hover { filter: brightness(1.08); }
+  .mc-nyalakan:active { transform: scale(.98); }
+  .mc-nyalakan:disabled { opacity: .65; cursor: wait; }
+  .mc-awal-catatan { margin: .8rem auto 0; max-width: 560px; font-size: 13.5px;
+    line-height: 1.5; opacity: .88; text-align: center; }
+
+  .mc-galat { background: rgba(4,32,24,.5); border: 1.5px solid rgba(252,211,77,.6);
+    border-radius: 18px; padding: 1rem 1.1rem; }
+  .mc-galat-judul { margin: 0; font-size: 22px; font-weight: 800; }
+  .mc-galat-teks { margin: .45rem 0 0; line-height: 1.55; }
+  .mc-galat-langkah { margin: .7rem 0 0; padding-left: 1.3rem; display: flex;
+    flex-direction: column; gap: .4rem; line-height: 1.5; }
+  .mc-galat-teknis { margin: .7rem 0 0; font-size: 12.5px; opacity: .75;
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .mc-galat .mc-btn { margin-top: .9rem; width: 100%; }
+
+  .mc-angka { display: flex; align-items: baseline; justify-content: center;
+    gap: .8rem; flex-wrap: wrap; text-align: center; }
+  .mc-angka strong { font-size: clamp(44px, 10vw, 72px); font-weight: 800;
+    line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .mc-zona { font-weight: 800; font-size: 16px; background: rgba(255,255,255,.16);
+    border-radius: 999px; padding: .4rem .9rem; }
+  .mc-clip { font-weight: 900; font-size: 15px; letter-spacing: .06em;
+    background: #dc2626; border-radius: 999px; padding: .45rem .9rem;
+    animation: mc-clip-denyut .7s ease-in-out infinite alternate; }
+  @keyframes mc-clip-denyut { from { filter: brightness(.85); } to { filter: brightness(1.25); } }
+  .mc-wave { width: 100%; height: auto; display: block; border-radius: 16px;
+    margin-top: .8rem; background: rgba(3,24,32,.55); }
+  .mc-meter { position: relative; height: 22px; border-radius: 999px;
+    margin: 1rem 0 1.6rem; background: rgba(255,255,255,.14);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .mc-meter-isi { position: absolute; inset: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #22d3ee 0%, #34d399 60%, #f59e0b 90%, #ef4444 100%);
+    clip-path: inset(0 100% 0 0); }
+  .mc-meter-batas { position: absolute; top: -3px; bottom: -3px; width: 2px;
+    background: rgba(255,255,255,.75); }
+  .mc-meter-peak { position: absolute; top: -4px; bottom: -4px; width: 3px;
+    left: 0%; background: #fff; border-radius: 2px;
+    box-shadow: 0 0 8px rgba(255,255,255,.9); }
+  .mc-meter-tanda { position: absolute; top: 26px; transform: translateX(-50%);
+    font-size: 12.5px; font-weight: 800; opacity: .88;
+    font-variant-numeric: tabular-nums; }
+  .mc-meter-label { margin: 0; font-size: 13.5px; font-weight: 600; opacity: .9;
+    text-align: center; line-height: 1.5; }
+  .mc-diagnosis { margin-top: .9rem; background: rgba(4,32,24,.5);
+    border: 1px solid rgba(110,231,183,.4); border-radius: 16px;
+    padding: .85rem 1rem; display: flex; flex-direction: column; gap: .3rem;
+    line-height: 1.55; }
+  .mc-diagnosis strong { font-size: 18px; }
+  .mc-berhenti { margin-top: 1rem; width: 100%; min-height: 60px; border: 0;
+    border-radius: 16px; font-size: 18px; font-weight: 800; color: #fff;
+    cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(120deg, #b91c1c, #dc2626);
+    box-shadow: 0 12px 28px rgba(220,38,38,.35);
+    transition: transform .12s ease; }
+  .mc-berhenti:active { transform: scale(.985); }
+
+  .mc-stat { display: flex; gap: 1.4rem; flex-wrap: wrap; margin: 0;
+    border: 1px solid var(--line); border-radius: 16px; padding: .8rem 1rem;
+    background: var(--bg-elevated); }
+  .mc-stat dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .mc-stat dd { margin: .1rem 0 0; font-size: 23px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .mc-perangkat { display: flex; flex-direction: column; gap: .55rem; }
+  .mc-readout { display: flex; gap: 1.2rem; flex-wrap: wrap; margin: 0; }
+  .mc-readout dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .mc-readout dd { margin: .1rem 0 0; font-size: 16.5px; font-weight: 800;
+    color: var(--ink); overflow-wrap: anywhere; }
+
+  .mc-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .mc-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .mc-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .mc-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .mc-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .mc-btn:active { transform: scale(.98); }
+  .mc-btn-primer { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #06b6d4, #059669);
+    box-shadow: 0 10px 24px rgba(5,150,105,.3); }
+  .mc-btn-hapus { min-height: 48px; align-self: flex-start; margin-top: .6rem; }
+  .mc-catatan { margin: 0; padding-left: 1.15rem; display: flex;
+    flex-direction: column; gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .mc-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 640px) {
+    .mc-banner { font-size: 14px; padding: .65rem .8rem; }
+    .mc-panggung { padding: 1rem .85rem 1.1rem; }
+    .mc-stat { gap: .9rem; }
+    .mc-stat dd { font-size: 19px; }
+    .mc-nyalakan { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mc-btn, .mc-nyalakan, .mc-berhenti { transition: none; }
+    .mc-clip { animation: none; }
+    .mc-btn:active, .mc-nyalakan:active, .mc-berhenti:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Tombol perangkat + baris riwayat + readout dibuat JS — scoped
+     CSS Astro tidak menjangkaunya, root-anchored :global. */
+  [data-file-tool="tes-mic"] .mc-pilih { min-height: 52px; text-align: left;
+    border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 700;
+    font-size: 15.5px; padding: .65rem 1rem; cursor: pointer;
+    touch-action: manipulation; overflow-wrap: anywhere; }
+  [data-file-tool="tes-mic"] .mc-pilih[aria-pressed="true"] {
+    border-color: #059669; background: linear-gradient(120deg,
+      rgba(6,182,212,.16), rgba(5,150,105,.16)); }
+  [data-file-tool="tes-mic"] .mc-riwayat { list-style: none; margin: 0;
+    padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-mic"] .mc-riwayat li { display: flex;
+    justify-content: space-between; align-items: center; gap: .8rem;
+    min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
+    padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-mic"] .mc-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-mic"] .mc-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-mic"] .mc-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    transisiIzin, peristiwaGalat, teksKeadaan, labelPilihanPerangkat,
+    hentikanTrek, SEMBUNYI_MS, type KeadaanIzin,
+  } from '../../lib/perangkat/izin.ts';
+  import {
+    rmsDariSampel, peakDariSampel, dbfsDariAmplitudo, formatDbfs,
+    persenMeter, zonaLevel, LABEL_ZONA, noiseFloorDariDb, diagnosisMic,
+    readoutAudio, ringkasanHasilMic, detailHasilMic, type HasilMic,
+  } from '../../lib/perangkat/mic.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-mic"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const elAwal = $<HTMLElement>('[data-mc-awal]');
+    const elHidup = $<HTMLElement>('[data-mc-hidup]');
+    const elGalat = $<HTMLElement>('[data-mc-galat]');
+    const btnNyalakan = $<HTMLButtonElement>('[data-mc-nyalakan]');
+    const btnBerhenti = $<HTMLButtonElement>('[data-mc-berhenti]');
+    const btnCobaLagi = $<HTMLButtonElement>('[data-mc-coba-lagi]');
+    const elDbfs = $<HTMLElement>('[data-mc-dbfs]');
+    const elZona = $<HTMLElement>('[data-mc-zona]');
+    const elClip = $<HTMLElement>('[data-mc-clip]');
+    const wave = $<HTMLCanvasElement>('[data-mc-wave]');
+    const elMeter = $<HTMLElement>('[data-mc-meter]');
+    const elMeterPeak = $<HTMLElement>('[data-mc-meter-peak]');
+    const elDiagJudul = $<HTMLElement>('[data-mc-diagnosis-judul]');
+    const elDiagSaran = $<HTMLElement>('[data-mc-diagnosis-saran]');
+    const elPerangkat = $<HTMLElement>('[data-mc-perangkat]');
+    const elPerangkatCatatan = $<HTMLElement>('[data-mc-perangkat-catatan]');
+    const elReadout = $<HTMLElement>('[data-mc-readout]');
+    const elLive = $<HTMLElement>('[data-mc-live]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-mc-kartu]');
+
+    let keadaan: KeadaanIzin = 'awal';
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    let raf = 0;
+    let timerSembunyi = 0;
+    let peakSesiDb = -100;
+    let peakTertahanDb = -100;
+    let clipping = false;
+    let pernahBicara = false;
+    let noiseDb: number[] = [];
+    let hasil: HasilMic | null = null;
+    let terakhirTeks = 0;
+    let generasi = 0; // naik tiap berhenti: hasil izin basi dibuang
+
+    const didukung = Boolean(navigator.mediaDevices?.getUserMedia)
+      && typeof AudioContext !== 'undefined';
+
+    function tampilkan(k: KeadaanIzin): void {
+      elAwal.hidden = k !== 'awal' && k !== 'meminta';
+      elHidup.hidden = k !== 'hidup';
+      const teks = teksKeadaan(k, 'mikrofon');
+      elGalat.hidden = !teks;
+      if (teks) {
+        $<HTMLElement>('[data-mc-galat-judul]').textContent = teks.judul;
+        $<HTMLElement>('[data-mc-galat-teks]').textContent = teks.penjelasan;
+        const ol = $<HTMLOListElement>('[data-mc-galat-langkah]');
+        ol.replaceChildren(...teks.langkah.map((l) => {
+          const li = document.createElement('li');
+          li.textContent = l;
+          return li;
+        }));
+        btnCobaLagi.hidden = k === 'tidak-didukung';
+      }
+      btnNyalakan.disabled = k === 'meminta';
+      btnNyalakan.textContent = k === 'meminta'
+        ? 'Meminta izin mikrofon…' : 'Nyalakan mic';
+    }
+
+    function atur(k: KeadaanIzin): void {
+      keadaan = k;
+      tampilkan(k);
+    }
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function modelKartu() {
+      const h = hasil;
+      return buatModelKartu({
+        judul: 'Tes Mikrofon',
+        skor: h ? formatDbfs(h.peakDbfsSesi).replace(' dBFS', '') : '—',
+        subjudul: h ? 'dBFS peak sesi' : 'belum ada sesi',
+        baris: h ? [
+          h.noiseFloorDbfs === null
+            ? 'Noise floor: belum terukur'
+            : `Noise floor: ${formatDbfs(h.noiseFloorDbfs)}`,
+          h.clipping ? 'Clipping: terdeteksi' : 'Clipping: tidak terdeteksi',
+          diagnosisMic({ ...h, pernahBicara: h.peakDbfsSesi > -50 }).judul,
+          'Pratinjau lokal — tidak direkam, tidak dikirim',
+        ] : ['Nyalakan mic untuk mengisi kartu ini'],
+        gradien: ['#06b6d4', '#059669'],
+        tanggal: tanggalTeks(),
+      });
+    }
+
+    function gambarKartuMic(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (c, x, y, w, h) => {
+        // Aksen: batang waveform + zona meter, tanpa suara pengguna.
+        c.fillStyle = 'rgba(255,255,255,.16)';
+        c.beginPath(); c.roundRect(x, y, w, h, 24); c.fill();
+        const batang = 28;
+        for (let i = 0; i < batang; i++) {
+          const t = i / (batang - 1);
+          const tinggi = (0.18 + 0.72 * Math.abs(Math.sin(t * Math.PI * 3.2))
+            * (0.55 + 0.45 * Math.sin(t * Math.PI))) * (h - 90);
+          const bx = x + 26 + t * (w - 52);
+          c.fillStyle = t < 0.6 ? '#67e8f9' : t < 0.9 ? '#6ee7b7' : '#fbbf24';
+          c.beginPath();
+          c.roundRect(bx - 4, y + h / 2 - tinggi / 2, 8, tinggi, 4);
+          c.fill();
+        }
+        c.fillStyle = 'rgba(255,255,255,.92)';
+        c.font = '700 25px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.fillText('waveform + zona level', x + w / 2, y + h - 22);
+        c.textAlign = 'left';
+      });
+    }
+
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-mic');
+      const ul = $<HTMLUListElement>('[data-mc-riwayat]');
+      ul.replaceChildren(...list.map((e) => {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'mc-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'mc-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'mc-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        return li;
+      }));
+      $<HTMLElement>('[data-mc-riwayat-kosong]').hidden = list.length > 0;
+    }
+
+    function perbaruiStat(db: number | null): void {
+      $<HTMLElement>('[data-mc-stat-dbfs]').textContent =
+        db === null ? '—' : formatDbfs(db);
+      $<HTMLElement>('[data-mc-stat-peak]').textContent =
+        peakSesiDb <= -100 ? '—' : formatDbfs(peakSesiDb);
+      const nf = noiseFloorDariDb(noiseDb);
+      $<HTMLElement>('[data-mc-stat-noise]').textContent =
+        nf === null ? 'mengukur…' : formatDbfs(nf);
+      $<HTMLElement>('[data-mc-stat-clip]').textContent =
+        clipping ? 'Ya' : pernahBicara ? 'Tidak' : '—';
+    }
+
+    function gambarWave(sampel: Float32Array): void {
+      const c = wave.getContext('2d');
+      if (!c) return;
+      const { width: w, height: h } = wave;
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = 'rgba(255,255,255,.14)';
+      c.lineWidth = 1.5;
+      for (const f of [0.25, 0.5, 0.75]) {
+        c.beginPath(); c.moveTo(0, h * f); c.lineTo(w, h * f); c.stroke();
+      }
+      c.strokeStyle = 'rgba(255,255,255,.3)';
+      c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke();
+      const grad = c.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, '#22d3ee');
+      grad.addColorStop(0.6, '#34d399');
+      grad.addColorStop(1, '#a3e635');
+      const langkah = Math.max(1, Math.floor(sampel.length / w));
+      c.beginPath();
+      for (let x = 0; x < w; x++) {
+        let maks = 0;
+        for (let i = 0; i < langkah; i++) {
+          const v = Math.abs(sampel[x * langkah + i] ?? 0);
+          if (v > maks) maks = v;
+        }
+        const y = Math.max(2, maks * (h / 2 - 8));
+        c.moveTo(x, h / 2 - y);
+        c.lineTo(x, h / 2 + y);
+      }
+      c.strokeStyle = grad;
+      c.lineWidth = 2;
+      c.stroke();
+      if (peakDariSampel(sampel) < 0.01) {
+        c.fillStyle = 'rgba(255,255,255,.75)';
+        c.font = '700 27px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.fillText('senyap — bicara untuk melihat waveform', w / 2, h / 2 - 18);
+        c.textAlign = 'left';
+      }
+    }
+
+    function putaran(): void {
+      if (!analyser || keadaan !== 'hidup') return;
+      const sampel = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(sampel);
+      const rms = rmsDariSampel(sampel);
+      const peak = peakDariSampel(sampel);
+      const db = dbfsDariAmplitudo(rms);
+      const peakDb = dbfsDariAmplitudo(peak);
+      if (peakDb > peakSesiDb) peakSesiDb = peakDb;
+      if (peakDb > peakTertahanDb) peakTertahanDb = peakDb;
+      else peakTertahanDb = Math.max(db, peakTertahanDb - 0.35);
+      if (peak >= 0.99) clipping = true;
+      if (db > -50) pernahBicara = true;
+      if (db > -90) {
+        noiseDb.push(db);
+        if (noiseDb.length > 900) noiseDb = noiseDb.slice(-900);
+      }
+      gambarWave(sampel);
+      elMeter.style.clipPath = `inset(0 ${100 - persenMeter(db)}% 0 0)`;
+      elMeterPeak.style.left = `${persenMeter(peakTertahanDb)}%`;
+      const kini = performance.now();
+      if (kini - terakhirTeks > 120) {
+        terakhirTeks = kini;
+        const zona = zonaLevel(db, peak);
+        elDbfs.textContent = formatDbfs(db);
+        elZona.textContent = LABEL_ZONA[zona];
+        elClip.hidden = !clipping;
+        perbaruiStat(db);
+        const d = diagnosisMic({
+          peakDbfsSesi: peakSesiDb,
+          noiseFloorDbfs: noiseFloorDariDb(noiseDb),
+          clipping, pernahBicara,
+        });
+        elDiagJudul.textContent = d.judul;
+        elDiagSaran.textContent = d.saran;
+        if (pernahBicara) {
+          hasil = { peakDbfsSesi: peakSesiDb,
+            noiseFloorDbfs: noiseFloorDariDb(noiseDb), clipping };
+        }
+      }
+      raf = requestAnimationFrame(putaran);
+    }
+
+    async function renderPerangkat(aktifId: string): Promise<void> {
+      try {
+        const semua = await navigator.mediaDevices.enumerateDevices();
+        const masuk = semua.filter((d) => d.kind === 'audioinput');
+        const pilihan = labelPilihanPerangkat(masuk, 'mikrofon');
+        elPerangkat.replaceChildren(...pilihan.map((p) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'mc-pilih';
+          b.dataset.mcPilih = p.deviceId;
+          b.setAttribute('aria-pressed', String(p.deviceId === aktifId));
+          b.textContent = (p.deviceId === aktifId ? '● ' : '○ ') + p.teks;
+          b.addEventListener('click', () => {
+            if (p.deviceId !== aktifId) void mulai(p.deviceId);
+          });
+          return b;
+        }));
+        elPerangkatCatatan.textContent = masuk.length <= 1
+          ? 'Browser hanya mengekspos satu perangkat masukan di sini — sebagian browser mobile membatasi pilihan perangkat. Itu batas browser/perangkat, bukan halaman ini.'
+          : 'Ketuk perangkat lain untuk berganti tanpa memuat ulang halaman. Nama tampil sesudah izin; yang tidak diekspos browser dinyatakan apa adanya.';
+      } catch {
+        elPerangkatCatatan.textContent =
+          'Daftar perangkat tidak dapat dibaca browser ini (enumerateDevices gagal) — pratinjau tetap berjalan dengan perangkat bawaan.';
+      }
+    }
+
+    function renderReadout(trek: MediaStreamTrack): void {
+      const s = typeof trek.getSettings === 'function'
+        ? trek.getSettings() : {};
+      const baris = readoutAudio({
+        sampleRate: s.sampleRate ?? ctx?.sampleRate,
+        channelCount: s.channelCount,
+        echoCancellation: s.echoCancellation,
+        noiseSuppression: s.noiseSuppression,
+        autoGainControl: s.autoGainControl,
+      });
+      elReadout.replaceChildren(...baris.map((b) => {
+        const div = document.createElement('div');
+        const dt = document.createElement('dt');
+        dt.textContent = b.label;
+        const dd = document.createElement('dd');
+        dd.textContent = b.nilai;
+        div.append(dt, dd);
+        return div;
+      }));
+    }
+
+    function berhenti(alasan: string): void {
+      generasi++;
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timerSembunyi);
+      if (stream) hentikanTrek(stream.getTracks());
+      stream = null;
+      analyser = null;
+      if (ctx) { void ctx.close().catch(() => {}); ctx = null; }
+      if (pernahBicara || peakSesiDb > -100) {
+        hasil = {
+          peakDbfsSesi: peakSesiDb,
+          noiseFloorDbfs: noiseFloorDariDb(noiseDb),
+          clipping,
+        };
+        gambarKartuMic();
+      }
+      atur(transisiIzin(keadaan, 'berhenti'));
+      perbaruiStat(null);
+      if (alasan) elLive.textContent = alasan;
+    }
+
+    async function mulai(deviceId?: string): Promise<void> {
+      if (!didukung) {
+        atur(transisiIzin(keadaan, 'galat-tidak-didukung'));
+        return;
+      }
+      if (keadaan === 'hidup') berhenti('');
+      atur(transisiIzin(keadaan, 'mulai'));
+      const gen = generasi;
+      $<HTMLElement>('[data-mc-galat-teknis]').textContent = '';
+      try {
+        // Satu-satunya panggilan getUserMedia tool ini: dari klik
+        // Nyalakan/Coba lagi/pilih perangkat (gestur eksplisit).
+        const s = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          },
+          video: false,
+        });
+        if (gen !== generasi) { // pengguna pergi saat prompt tampil
+          hentikanTrek(s.getTracks());
+          return;
+        }
+        stream = s;
+        ctx = new AudioContext();
+        const sumber = ctx.createMediaStreamSource(s);
+        analyser = ctx.createAnalyser();
+        analyser.fftSize = 2048;
+        sumber.connect(analyser); // tidak ke destination: tanpa umpan balik
+        peakSesiDb = -100; peakTertahanDb = -100;
+        clipping = false; pernahBicara = false; noiseDb = [];
+        const trek = s.getAudioTracks()[0];
+        if (trek) {
+          trek.addEventListener('ended', () => {
+            if (keadaan === 'hidup') {
+              berhenti('Mikrofon terputus.');
+              atur('tidak-ada');
+            }
+          });
+          renderReadout(trek);
+          void renderPerangkat(trek.getSettings?.().deviceId ?? deviceId ?? '');
+        }
+        atur(transisiIzin(keadaan, 'berhasil'));
+        elLive.textContent = 'Mikrofon menyala. Pratinjau lokal — tidak direkam, tidak dikirim.';
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(putaran);
+      } catch (e) {
+        const nama = e instanceof Error ? e.name : 'Error';
+        atur(transisiIzin(keadaan, peristiwaGalat(nama)));
+        $<HTMLElement>('[data-mc-galat-teknis]').textContent =
+          `Nama teknis dari browser: ${nama}`;
+        elLive.textContent = teksKeadaan(keadaan, 'mikrofon')?.judul ?? '';
+      }
+    }
+
+    btnNyalakan.addEventListener('click', () => void mulai());
+    btnCobaLagi.addEventListener('click', () => void mulai());
+    btnBerhenti.addEventListener('click', () =>
+      berhenti('Mikrofon dimatikan. Trek dihentikan.'));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && keadaan === 'hidup') {
+        timerSembunyi = window.setTimeout(() =>
+          berhenti('Pratinjau dihentikan karena tab tersembunyi lebih dari 5 detik.'),
+          SEMBUNYI_MS);
+      } else {
+        window.clearTimeout(timerSembunyi);
+      }
+    });
+    document.addEventListener('astro:before-swap',
+      () => berhenti(''), { once: true });
+    window.addEventListener('pagehide', () => berhenti(''));
+
+    $<HTMLButtonElement>('[data-mc-simpan]').addEventListener('click', () => {
+      if (!hasil) {
+        elLive.textContent = 'Belum ada sesi untuk disimpan — nyalakan mic dan bicara sebentar dulu.';
+        return;
+      }
+      simpanRiwayat(localStorage, 'tes-mic', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-mic'),
+        { t: Date.now(), ringkasan: ringkasanHasilMic(hasil),
+          detail: detailHasilMic(hasil) }));
+      renderRiwayat();
+      elLive.textContent = 'Ringkasan angka tersimpan di perangkat ini.';
+    });
+    $<HTMLButtonElement>('[data-mc-unduh]').addEventListener('click', async () => {
+      gambarKartuMic();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-mic', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan kartu gagal di browser ini.';
+    });
+    $<HTMLButtonElement>('[data-mc-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan teks tersalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLButtonElement>('[data-mc-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-mic');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat tes-mic dihapus dari perangkat ini.';
+    });
+
+    if (!didukung) atur('tidak-didukung');
+    else tampilkan(keadaan);
+    gambarKartuMic();
+    renderRiwayat();
+  }
+</script>

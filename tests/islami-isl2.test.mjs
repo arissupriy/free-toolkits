@@ -3,7 +3,7 @@
 // lingkaran besar independen, Ramadan tabular 29/30, helper
 // kompas low-pass/selaras, registry keywords=tags FAQ spec,
 // gradien/glyph, pencarian dua jalur, dan (bila dist ada)
-// aritmetika 212/16/229/230, FAQ tampil=schema, nol tautan
+// aritmetika 232/18/251/252, FAQ tampil=schema, nol tautan
 // mati, chunk lazy, beranda/kategori 0 wasm/0 chunk kategori,
 // CSP utuh, print CSS A4 + label D-3.5 di lembar.
 // Jalankan: node --test tests/islami-isl2.test.mjs (sesudah build)
@@ -131,9 +131,9 @@ const registry = readdirSync(join(root, 'src/content/tools'))
   .map((f) => ({ slug: f.replace(/\.json$/, ''), ...readJson(`src/content/tools/${f}`) }));
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
-test('registry ISL-2: 212/16, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 212);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 16);
+test('registry ISL-2: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
+  assert.equal(registry.length, 232);
+  assert.equal(new Set(registry.map((x) => x.category)).size, 18);
   const kiblat = bySlug.get('arah-kiblat');
   assert.equal(kiblat.category, 'Islami & Budaya');
   assert.equal(kiblat.component, 'arah-kiblat');
@@ -269,14 +269,14 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ISL-2: aritmetika 229 sitemap / 230 halaman, llms, kategori 3 kartu', { skip: !hasDist && 'dist ISL-2 belum dibangun' }, () => {
+test('dist ISL-2: aritmetika 251 sitemap / 252 halaman, llms, kategori 3 kartu', { skip: !hasDist && 'dist ISL-2 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 229);
+  assert.equal(locs.length, 251);
   for (const slug of ['arah-kiblat', 'imsakiyah-cetak']) {
     assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   }
-  assert.equal(htmlFiles().length, 230);
+  assert.equal(htmlFiles().length, 252);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('arah-kiblat') && llms.includes('imsakiyah-cetak'), 'llms dua tool');
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

@@ -161,7 +161,7 @@ test('tarif kustom mengubah hasil + terlabel', () => {
   assert.equal(des.ptkp, 108000000);
 });
 
-test('aritmetika registry GAJ-2: 212 tool', () => {
+test('aritmetika registry GAJ-2: 232 tool', () => {
   const tools = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(tools.length, 212);
+  assert.equal(tools.length, 232);
 });

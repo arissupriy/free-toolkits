@@ -27,6 +27,8 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Karier & Administrasi Indonesia': ['#0284c7', '#0f766e'], // sky-600 -> teal-700 (Fase 1 ekspansi; tampil bersama tool pertama KAR-2)
   'Kalkulator Gaji, Pajak & UMKM': ['#15803d', '#a16207'], // green-700 -> yellow-700 (Fase 2 ekspansi GAJ-2; pasangan ter-audit bebas tabrakan dua arah)
   'Islami & Budaya': ['#047857', '#b45309'], // emerald-700 -> amber-700 (Fase 3 ekspansi ISL-1; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
+  'Tes Perangkat & Ketik': ['#0891b2', '#7c3aed'], // cyan-600 -> violet-600 (Fase 4 ekspansi PER-2; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
+  'Acak, Permainan & Kreator Sosial': ['#db2777', '#f59e0b'], // pink-600 -> amber-500 (Fase 5 ekspansi ACAK-1 shell; halaman lahir bersama tool pertama ACAK-2, pasangan ter-audit bebas tabrakan dua arah, spec §1.B)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -258,6 +260,26 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'waris-faraid': ['#134e4a', '#a16207'], // teal-900 -> yellow-700 (ISL-6; delta D-8 ter-audit bebas tabrakan dua arah)
   'konverter-satuan-tanah': ['#854d0e', '#4d7c0f'], // yellow-800 -> lime-700 (ISL-7; delta D-8 ter-audit bebas tabrakan dua arah)
   'nama-bayi-islami': ['#0d9488', '#f59e0b'], // teal-600 -> amber-500 (ISL-8; delta D-8 ter-audit bebas tabrakan dua arah)
+  'tes-keyboard': ['#0891b2', '#2563eb'], // cyan-600 -> blue-600 (PER-2; delta D-9 ter-audit bebas tabrakan dua arah)
+  'typing-test': ['#0e7490', '#7c3aed'], // cyan-700 -> violet-600 (PER-3; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-reaksi': ['#06b6d4', '#dc2626'], // cyan-500 -> red-600 (PER-4; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-mouse': ['#0284c7', '#9333ea'], // sky-600 -> purple-600 (PER-4; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-layar': ['#0891b2', '#db2777'], // cyan-600 -> pink-600 (PER-5; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-refresh-rate': ['#0284c7', '#4f46e5'], // sky-600 -> indigo-600 (PER-5; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-mic': ['#06b6d4', '#059669'], // cyan-500 -> emerald-600 (PER-6; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-webcam': ['#155e75', '#6d28d9'], // cyan-800 -> violet-700 (PER-6; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-speaker': ['#0891b2', '#d97706'], // cyan-600 -> amber-600 (PER-7; delta D-9 ter-audit bebas tabrakan dua arah)
+  'tes-gamepad': ['#164e63', '#a21caf'], // cyan-900 -> fuchsia-700 (PER-7; delta D-9 ter-audit bebas tabrakan dua arah)
+  'spin-wheel': ['#db2777', '#f97316'], // pink-600 -> orange-500 (ACAK-2; delta D-9 ter-audit bebas tabrakan dua arah)
+  'acak-nama': ['#e11d48', '#f59e0b'], // rose-600 -> amber-500 (ACAK-2; delta D-9 ter-audit bebas tabrakan dua arah)
+  'dadu-koin-kartu': ['#dc2626', '#b45309'], // red-600 -> amber-700 (ACAK-3; delta D-9 ter-audit bebas tabrakan dua arah)
+  'truth-or-dare': ['#a21caf', '#db2777'], // fuchsia-700 -> pink-600 (ACAK-3; delta D-9 ter-audit bebas tabrakan dua arah)
+  'bingo-generator': ['#c026d3', '#f59e0b'], // fuchsia-600 -> amber-500 (ACAK-4; delta D-9 ter-audit bebas tabrakan dua arah)
+  'bracket-turnamen': ['#be185d', '#ea580c'], // pink-700 -> orange-600 (ACAK-4; delta D-9 ter-audit bebas tabrakan dua arah)
+  'og-image-generator': ['#db2777', '#2563eb'], // pink-600 -> blue-600 (ACAK-5; delta D-9 ter-audit bebas tabrakan dua arah)
+  'kode-ke-gambar': ['#7c2d12', '#db2777'], // orange-900 -> pink-600 (ACAK-5; delta D-9 ter-audit bebas tabrakan dua arah)
+  'meme-generator': ['#f97316', '#a21caf'], // orange-500 -> fuchsia-700 (ACAK-6; delta D-9 ter-audit bebas tabrakan dua arah)
+  'mockup-postingan': ['#9d174d', '#f97316'], // pink-800 -> orange-500 (ACAK-6; delta D-9 ter-audit bebas tabrakan dua arah)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -349,16 +371,36 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
     'Sepuluh tool gratis untuk ibadah dan budaya Nusantara yang berjalan sepenuhnya di browser: jadwal sholat dengan hitung mundur waktu berikutnya, arah kiblat berkompas, dan imsakiyah Ramadan siap cetak A4 untuk masjid; kalkulator zakat penghasilan, maal, emas, fitrah, dan fidyah dengan nisab berlabel SK BAZNAS; pembagian waris faraid dengan pohon keluarga interaktif; konverter tanggal Hijriah, Masehi, dan Jawa lengkap dengan pasaran, weton, dan neptu; kalender puasa sunnah dan hari besar Islam; tasbih digital sentuh besar; pencari nama bayi Islami beserta artinya; dan konverter satuan tanah lokal tumbak, bata, rante, dan bau.',
     'Semua dihitung di perangkatmu — lokasi untuk jadwal sholat dan kiblat tidak pernah dikirim ke server, angka zakat dan warismu tidak pernah diunggah, tanpa akun dan tanpa iklan. Parameter hisab, sumber nisab, dan batas kejujuran tiap tool (termasuk selisih ±1 hari kalender Hijriah terhadap keputusan isbat pemerintah) dinyatakan terbuka di halaman masing-masing.',
   ],
+  'Tes Perangkat & Ketik': [
+    'Tes perangkat online yang berjalan langsung di browser: tekan tombol keyboard fisikmu dan lihat tombol padanannya menyala di panggung visual, ukur kecepatan mengetikmu dalam WPM dengan kata-kata Indonesia yang mengalir, uji waktu reaksimu di arena warna tunggu-hijau, ukur CPS mouse lengkap dengan panel tombol dan estimasi polling rate, periksa dead pixel dengan pola warna layar penuh, buktikan refresh rate monitor atau HP-mu dalam Hz terukur, lihat waveform dan level mikrofonmu hidup, periksa resolusi serta fps webcam yang benar-benar diberikan browser, buktikan kanal kiri/kanan speaker atau headphone tidak tertukar atau mati sebelah, dan lihat tombol serta stik gamepad menyala sambil mengukur drift-nya — tanpa memasang aplikasi dan tanpa membuat akun.',
+    'Semua tes berjalan 100% lokal di perangkatmu. Kamera dan mikrofon hanya pratinjau lokal atas klik eksplisitmu: tidak direkam dan tidak dikirim ke server mana pun. Angka yang merupakan estimasi dilabeli apa adanya beserta metodenya, dan skor hanya tersimpan di perangkatmu sendiri.',
+  ],
+  'Acak, Permainan & Kreator Sosial': [
+    'Tool gratis untuk memilih, bermain, dan membuat konten langsung di browser — dua bahasa dalam satu kategori. Sisi panggung untuk kelas dan acara: roda putar (spin wheel) dan acak nama untuk memilih siswa atau membagi kelompok, bracket turnamen dan generator bingo untuk lomba, serta dadu, koin, kartu, dan truth or dare untuk bermain. Sisi studio untuk kreator: generator OG image dan banner sosmed, ubah kode menjadi gambar, meme generator dari gambarmu sendiri, dan mockup postingan berlabel jelas untuk contoh tampilan.',
+    'Semua berjalan 100% lokal di perangkatmu — daftar nama siswa, foto, dan gambarmu tidak pernah diunggah ke server mana pun, tanpa akun. Hasil acak yang menentukan pemenang ditarik dengan CSPRNG (crypto.getRandomValues) dan rejection sampling tanpa bias modulo, diputuskan sebelum animasi bergerak, jadi putaran roda dan kocokan hanya berhenti pada hasil yang adil itu. Mockup postingan selalu membawa label MOCKUP yang terbakar ke gambar hasil.',
+  ],
 };
 
 /** Judul <title> SEO khusus per kategori bila spec menetapkannya. */
 export const CATEGORY_SEO_TITLES: Record<string, string> = {
   'Kalkulator Gaji, Pajak & UMKM': 'Kalkulator Gaji, Pajak & UMKM Indonesia — Gratis, Tanpa Upload',
+  'Acak, Permainan & Kreator Sosial': 'Acak, Permainan & Kreator Sosial — Tool Gratis Online',
+};
+
+/**
+ * Slug kategori yang menyimpang dari turunan nama (URL direncanakan
+ * spec): "Acak, Permainan & Kreator Sosial" -> "acak-permainan-kreator"
+ * (turunan polos memberi "...-kreator-sosial"; spec §1.A keliru
+ * menurunkan, URL rencana dipertahankan — ACAK-1). WAJIB sinkron
+ * dengan categorySlug() di scripts/generate-sitemap.mjs.
+ */
+export const CATEGORY_SLUG_OVERRIDES: Record<string, string> = {
+  'Acak, Permainan & Kreator Sosial': 'acak-permainan-kreator',
 };
 
 /** "Gambar & Grafik" -> "gambar-grafik" (id rak & tautan chip). */
 export function categorySlug(name: string): string {
-  return name
+  return CATEGORY_SLUG_OVERRIDES[name] ?? name
     .toLowerCase()
     .replace(/&/g, ' ')
     .replace(/[^a-z0-9]+/g, '-')

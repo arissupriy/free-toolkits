@@ -1,0 +1,732 @@
+---
+// tes-speaker (PER-7, spec §2.9): dua panel kanal besar KIRI/KANAN
+// menyala beranimasi saat kanal berbunyi, tombol Kiri saja /
+// Tengah / Kanan saja >=52px, pertanyaan terpandu "bunyi datang
+// dari sisi mana?" -> diagnosis tertukar/mati sebelah/dugaan mono,
+// sweep terpandu 20 Hz->20 kHz log + tombol "sudah tidak
+// terdengar" berlabel bukan tes pendengaran medis. Volume mulai
+// rendah + peringatan (warisan tone-noise-generator), AudioContext
+// hanya dari gestur, StereoPannerNode probe + fallback
+// ChannelMerger jujur (U2), mono browser/OS dinyatakan, mobile
+// speaker mono berlabel headphone dianjurkan. Batas §1.C: tanpa
+// noise/binaural/ekspor WAV — tautan jelas ke tone-noise-generator.
+// Audio berhenti saat Berhenti, navigasi SPA, tab tersembunyi
+// >5 detik sesuai label UI. Logika murni di lib/perangkat/speaker.ts.
+import { LABEL_LOKAL } from '../../lib/perangkat/probe.ts';
+---
+<div class="sp-root" data-file-tool="tes-speaker">
+  <div class="sp-banner" role="note">
+    <strong>Mobile-valid berlabel:</strong>
+    <span>speaker HP sering mono/satu sisi sehingga tes kanal di speaker HP terbatas — <strong>headphone dianjurkan</strong> untuk hasil yang sah. Suara hanya dibuat sesudah kamu menekan tombol kanal atau sweep, tidak pernah otomatis.</span>
+    <span class="sp-banner-lokal">{LABEL_LOKAL}</span>
+  </div>
+
+  <section class="sp-panggung" aria-label="Panggung tes speaker dan kanal stereo">
+    <div class="sp-panel-grid">
+      <div class="sp-panel" data-sp-panel="kiri">
+        <span class="sp-panel-label">KIRI</span>
+        <span class="sp-speaker" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="sp-panel-status" data-sp-status="kiri">belum diuji</span>
+      </div>
+      <div class="sp-panel sp-panel-tengah" data-sp-panel="tengah">
+        <span class="sp-panel-label">TENGAH</span>
+        <span class="sp-speaker" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="sp-panel-status" data-sp-status="tengah">belum diuji</span>
+      </div>
+      <div class="sp-panel" data-sp-panel="kanan">
+        <span class="sp-panel-label">KANAN</span>
+        <span class="sp-speaker" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="sp-panel-status" data-sp-status="kanan">belum diuji</span>
+      </div>
+    </div>
+
+    <div class="sp-kanal-btns" role="group" aria-label="Mainkan nada penanda kanal">
+      <button type="button" class="sp-kanal" data-sp-main="kiri">▶ Kiri saja</button>
+      <button type="button" class="sp-kanal" data-sp-main="tengah">▶ Tengah (kedua)</button>
+      <button type="button" class="sp-kanal" data-sp-main="kanan">▶ Kanan saja</button>
+    </div>
+
+    <div class="sp-tanya" data-sp-tanya hidden>
+      <p class="sp-tanya-judul" data-sp-tanya-judul>Bunyi datang dari sisi mana?</p>
+      <div class="sp-tanya-btns" role="group" aria-label="Jawaban sisi bunyi">
+        <button type="button" data-sp-jawab="kiri">Dari kiri</button>
+        <button type="button" data-sp-jawab="tengah">Dari tengah</button>
+        <button type="button" data-sp-jawab="kanan">Dari kanan</button>
+        <button type="button" data-sp-jawab="tidak-terdengar">Tidak terdengar</button>
+      </div>
+    </div>
+
+    <div class="sp-diagnosis" data-sp-diagnosis>
+      <strong data-sp-diagnosis-judul>Belum ada kanal yang diuji</strong>
+      <span data-sp-diagnosis-saran>Tekan “Kiri saja”, dengarkan, lalu jawab bunyi datang dari sisi mana.</span>
+    </div>
+
+    <div class="sp-volume">
+      <label class="sp-volume-label" for="sp-volume">Volume tes — <span data-sp-volume-nilai>12%</span> (mulai rendah, naikkan perlahan)</label>
+      <input id="sp-volume" class="sp-range" data-sp-volume type="range"
+        min="0" max="60" step="1" value="12" aria-label="Volume tes speaker" />
+      <p class="sp-peringatan"><strong>Keamanan dengar:</strong> nada murni terasa jauh lebih keras daripada musik pada volume yang sama dan dapat merusak pendengaran. Volume mulai rendah (gain 0,12) dengan sengaja dan dibatasi maks. 60% di tool ini — naikkan perlahan hanya bila belum terdengar.</p>
+    </div>
+    <p class="sp-metode" data-sp-metode>Metode pan: memeriksa dukungan browser…</p>
+    <button type="button" class="sp-berhenti" data-sp-berhenti hidden>Berhenti — matikan suara</button>
+    <p class="sp-catatan-audio">Audio berhenti saat kamu menekan Berhenti, meninggalkan halaman, atau menyembunyikan tab lebih dari 5 detik.</p>
+  </section>
+
+  <section class="sp-sweep" aria-label="Sweep frekuensi terpandu">
+    <div class="sp-sweep-angka">
+      <strong data-sp-sweep-hz>20 Hz</strong>
+      <span>sweep terpandu 20 Hz → 20 kHz (logaritmik, ±20 detik, kedua kanal)</span>
+    </div>
+    <div class="sp-sweep-track" aria-hidden="true">
+      <div class="sp-sweep-isi" data-sp-sweep-isi></div>
+      <span class="sp-sweep-tanda" style="left:0%">20 Hz</span>
+      <span class="sp-sweep-tanda" style="left:33%">200 Hz</span>
+      <span class="sp-sweep-tanda" style="left:67%">2 kHz</span>
+      <span class="sp-sweep-tanda" style="left:98%">20 kHz</span>
+    </div>
+    <p class="sp-sweep-status" data-sp-sweep-status>Belum dijalankan. Frekuensi sangat rendah dan sangat tinggi memang tidak direproduksi speaker HP dengan baik — itu keterbatasan perangkat keras, bukan kerusakan.</p>
+    <div class="sp-sweep-btns">
+      <button type="button" class="sp-btn sp-btn-primer" data-sp-sweep-mulai>Mulai sweep</button>
+      <button type="button" class="sp-btn sp-btn-tidak" data-sp-sweep-tidak hidden>Sudah tidak terdengar</button>
+      <button type="button" class="sp-btn" data-sp-sweep-berhenti hidden>Berhenti sweep</button>
+    </div>
+    <p class="fin-note">Hasil sweep adalah <strong>rentang terdengar sesi ini</strong> pada volume dan perangkat saat ini — <strong>bukan tes pendengaran medis</strong> dan bukan audiogram.</p>
+  </section>
+
+  <dl class="sp-stat">
+    <div><dt>Kanal kiri</dt><dd data-sp-stat="kiri">—</dd></div>
+    <div><dt>Kanal tengah</dt><dd data-sp-stat="tengah">—</dd></div>
+    <div><dt>Kanal kanan</dt><dd data-sp-stat="kanan">—</dd></div>
+    <div><dt>Sweep sesi</dt><dd data-sp-stat-sweep>—</dd></div>
+  </dl>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat</h3>
+    <div class="sp-kartu-grid">
+      <canvas class="sp-kartu" data-sp-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG berisi diagnosis kanal dan titik sweep"></canvas>
+      <div class="sp-aksi">
+        <button type="button" class="sp-btn sp-btn-primer" data-sp-simpan>Simpan ringkasan ke riwayat</button>
+        <button type="button" class="sp-btn" data-sp-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="sp-btn" data-sp-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu dan riwayat (<code>free.tes-speaker.history.v1</code>, maks. 20) hanya berisi jawaban kanal dan angka sweep.</p>
+      </div>
+    </div>
+    <ul class="sp-riwayat" data-sp-riwayat></ul>
+    <p class="fin-note" data-sp-riwayat-kosong>Belum ada ringkasan tersimpan. Uji ketiga kanal, lalu simpan ringkasannya.</p>
+    <button type="button" class="sp-btn sp-btn-hapus" data-sp-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Batas jujur dan tautan terkait">
+    <h3 class="fin-h">Batas jujurnya &amp; pasangan cek</h3>
+    <ul class="sp-catatan">
+      <li><strong>Diagnostik kanal, bukan generator nada.</strong> Halaman ini tidak membuat white noise, binaural, timer tidur, atau ekspor WAV. Untuk nada presisi, noise, dan binaural gunakan <a href="/tools/tone-noise-generator/">generator nada, frekuensi &amp; white noise</a>.</li>
+      <li><strong>Browser/sistem operasi dapat mencampur mono</strong> (aksesibilitas mono audio, Bluetooth mode panggilan/headset hands-free). Hasil “kedua kanal sama di tengah” dapat berarti pengaturan, bukan kerusakan — diagnosis di atas menyatakannya sebagai dugaan mono.</li>
+      <li><strong>Titik sweep bergantung</strong> volume, perangkat, ruangan, dan pendengaran — bukan audiogram. Ulangi pada volume yang sama untuk membandingkan dua headphone.</li>
+      <li>Pasangan cek headset sebelum rapat: <a href="/tools/tes-mic/">tes mic</a> untuk level suara dan <a href="/tools/tes-webcam/">tes webcam</a> untuk kamera.</li>
+    </ul>
+  </section>
+  <p class="sp-live" data-sp-live aria-live="polite"></p>
+</div>
+
+<style>
+  .sp-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .sp-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #0891b2; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(8,145,178,.14), rgba(217,119,6,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .sp-banner-lokal { font-weight: 800; }
+
+  .sp-panggung { border-radius: 24px; padding: 1.1rem 1.2rem 1.2rem; color: #fff;
+    background: linear-gradient(160deg, #082f3a, #0e7490 52%, #92400e);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.3); }
+  .sp-panel-grid { display: grid; grid-template-columns: 1fr .8fr 1fr; gap: .7rem; }
+  .sp-panel { min-width: 0; border-radius: 20px; padding: 1rem .6rem .9rem; text-align: center;
+    background: rgba(3,24,32,.5); border: 1.5px solid rgba(255,255,255,.18);
+    display: flex; flex-direction: column; align-items: center; gap: .55rem;
+    transition: background .25s ease, border-color .25s ease, transform .25s ease; }
+  .sp-panel-label { font-size: clamp(19px, 5vw, 30px); font-weight: 900;
+    letter-spacing: .08em; }
+  .sp-speaker { position: relative; width: 74px; height: 74px; border-radius: 50%;
+    background: radial-gradient(circle, #fde68a 0 18%, rgba(255,255,255,.22) 19% 34%,
+      rgba(255,255,255,.1) 35% 52%, rgba(255,255,255,.05) 53% 100%);
+    border: 2px solid rgba(255,255,255,.35); }
+  .sp-speaker i { position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid rgba(253,230,138,.0); }
+  .sp-panel-status { font-size: 13.5px; font-weight: 800; opacity: .9;
+    background: rgba(255,255,255,.13); border-radius: 999px; padding: .32rem .8rem; }
+  .sp-panel[data-keadaan="berbunyi"] { background: linear-gradient(160deg,
+      rgba(8,145,178,.85), rgba(217,119,6,.85));
+    border-color: #fde68a; transform: translateY(-3px);
+    box-shadow: 0 16px 36px rgba(217,119,6,.45); }
+  .sp-panel[data-keadaan="berbunyi"] .sp-speaker i {
+    animation: sp-gelombang 1s ease-out infinite; }
+  .sp-panel[data-keadaan="berbunyi"] .sp-speaker i:nth-child(2) { animation-delay: .33s; }
+  .sp-panel[data-keadaan="berbunyi"] .sp-speaker i:nth-child(3) { animation-delay: .66s; }
+  @keyframes sp-gelombang {
+    from { transform: scale(.55); border-color: rgba(253,230,138,.95); }
+    to { transform: scale(1.45); border-color: rgba(253,230,138,0); } }
+  .sp-panel[data-keadaan="benar"] { border-color: #6ee7b7;
+    background: rgba(6,78,59,.55); }
+  .sp-panel[data-keadaan="salah"] { border-color: #fca5a5;
+    background: rgba(127,29,29,.5); }
+
+  .sp-kanal-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .7rem;
+    margin-top: .9rem; }
+  .sp-kanal { min-width: 0; min-height: 60px; border: 0; border-radius: 16px; padding: .7rem .5rem;
+    font-size: clamp(15px, 4vw, 19px); font-weight: 900; color: #fff; cursor: pointer;
+    touch-action: manipulation; background: linear-gradient(120deg, #0891b2, #d97706);
+    box-shadow: 0 12px 28px rgba(8,145,178,.4), inset 0 1px 0 rgba(255,255,255,.35);
+    transition: transform .12s ease, filter .12s ease; }
+  .sp-kanal:hover { filter: brightness(1.09); }
+  .sp-kanal:active { transform: scale(.98); }
+  .sp-kanal[aria-pressed="true"] { outline: 3px solid #fde68a; outline-offset: 2px; }
+
+  .sp-tanya { margin-top: .9rem; background: rgba(3,24,32,.55);
+    border: 1.5px solid rgba(253,230,138,.65); border-radius: 18px;
+    padding: .95rem 1rem; }
+  .sp-tanya-judul { margin: 0 0 .7rem; font-size: 20px; font-weight: 900;
+    text-align: center; }
+  .sp-tanya-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+  .sp-tanya-btns button { min-height: 56px; border-radius: 14px; cursor: pointer;
+    border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.12);
+    color: #fff; font-weight: 900; font-size: 15.5px; padding: .55rem .4rem;
+    touch-action: manipulation; transition: transform .12s ease, background .12s ease; }
+  .sp-tanya-btns button:hover { background: rgba(255,255,255,.24); }
+  .sp-tanya-btns button:active { transform: scale(.97); }
+
+  .sp-diagnosis { margin-top: .9rem; background: rgba(3,24,32,.5);
+    border: 1px solid rgba(253,230,138,.4); border-radius: 16px;
+    padding: .85rem 1rem; display: flex; flex-direction: column; gap: .3rem;
+    line-height: 1.55; }
+  .sp-diagnosis strong { font-size: 19px; }
+  .sp-volume { margin-top: 1rem; }
+  .sp-volume-label { font-weight: 800; font-size: 15.5px; }
+  .sp-range { width: 100%; min-height: 48px; accent-color: #f59e0b; cursor: pointer; }
+  .sp-peringatan { margin: .2rem 0 0; font-size: 13.5px; line-height: 1.55;
+    opacity: .94; }
+  .sp-metode { margin: .7rem 0 0; font-size: 13.5px; font-weight: 700; opacity: .9; }
+  .sp-berhenti { margin-top: .9rem; width: 100%; min-height: 56px; border: 0;
+    border-radius: 16px; font-size: 17px; font-weight: 900; color: #fff;
+    cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(120deg, #b91c1c, #dc2626);
+    box-shadow: 0 12px 28px rgba(220,38,38,.35); }
+  .sp-catatan-audio { margin: .6rem 0 0; font-size: 13px; opacity: .85;
+    text-align: center; }
+
+  .sp-sweep { border-radius: 24px; padding: 1.1rem 1.2rem 1.2rem; color: #fff;
+    background: linear-gradient(160deg, #164e63, #155e75 55%, #78350f);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.28); }
+  .sp-sweep-angka { display: flex; align-items: baseline; gap: .9rem; flex-wrap: wrap; }
+  .sp-sweep-angka strong { font-size: clamp(44px, 10vw, 72px); font-weight: 900;
+    line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .sp-sweep-angka span { font-weight: 700; opacity: .92; }
+  .sp-sweep-track { position: relative; height: 22px; border-radius: 999px;
+    margin: 1rem 0 1.7rem; background: rgba(255,255,255,.14);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .sp-sweep-isi { position: absolute; inset: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #22d3ee, #f59e0b, #ef4444);
+    clip-path: inset(0 100% 0 0); }
+  .sp-sweep-tanda { position: absolute; top: 26px; transform: translateX(-50%);
+    font-size: 12.5px; font-weight: 800; opacity: .88; white-space: nowrap; }
+  .sp-sweep-status { margin: 0 0 .9rem; line-height: 1.55; font-weight: 600; }
+  .sp-sweep-btns { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .sp-sweep .fin-note { color: rgba(255,255,255,.92); margin-top: .8rem; }
+
+  .sp-stat { display: flex; gap: 1.4rem; flex-wrap: wrap; margin: 0;
+    border: 1px solid var(--line); border-radius: 16px; padding: .8rem 1rem;
+    background: var(--bg-elevated); }
+  .sp-stat dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .sp-stat dd { margin: .1rem 0 0; font-size: 21px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .sp-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .sp-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .sp-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .sp-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .sp-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .sp-sweep .sp-btn { border-color: rgba(255,255,255,.45);
+    background: rgba(255,255,255,.13); color: #fff; }
+  .sp-btn:active { transform: scale(.98); }
+  .sp-btn-primer, .sp-sweep .sp-btn-primer { min-height: 56px;
+    border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #0891b2, #d97706);
+    box-shadow: 0 10px 24px rgba(217,119,6,.3); }
+  .sp-sweep .sp-btn-tidak { min-height: 60px; font-size: 17px; font-weight: 900;
+    border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #b45309, #dc2626); }
+  .sp-btn-hapus { min-height: 48px; align-self: flex-start; margin-top: .6rem; }
+  .sp-catatan { margin: 0; padding-left: 1.15rem; display: flex;
+    flex-direction: column; gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .sp-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 640px) {
+    .sp-banner { font-size: 14px; padding: .65rem .8rem; }
+    .sp-panggung, .sp-sweep { padding: 1rem .85rem 1.1rem; }
+    .sp-speaker { width: 52px; height: 52px; }
+    .sp-panel { padding: .8rem .35rem .75rem; gap: .45rem; }
+    .sp-panel-label { font-size: 15px; letter-spacing: 0; }
+    .sp-panel-status { font-size: 11.5px; padding: .3rem .55rem;
+      max-width: 100%; }
+    .sp-panel-grid, .sp-kanal-btns { gap: .5rem; }
+    .sp-kanal { font-size: 14.5px; padding: .6rem .3rem; }
+    .sp-tanya-btns { grid-template-columns: 1fr 1fr; }
+    .sp-stat { gap: .9rem; } .sp-stat dd { font-size: 18px; }
+    .sp-sweep-btns .sp-btn { flex: 1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sp-panel, .sp-kanal, .sp-btn, .sp-tanya-btns button { transition: none; }
+    .sp-panel[data-keadaan="berbunyi"] .sp-speaker i { animation: none; }
+    .sp-kanal:active, .sp-btn:active, .sp-tanya-btns button:active { transform: none; }
+  }
+</style>
+<style is:global>
+  [data-file-tool="tes-speaker"] .sp-riwayat { list-style: none; margin: 0;
+    padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-speaker"] .sp-riwayat li { display: flex;
+    justify-content: space-between; align-items: center; gap: .8rem;
+    min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
+    padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-speaker"] .sp-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-speaker"] .sp-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-speaker"] .sp-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    LABEL_KANAL, panUntukKanal, gainMergerUntukKanal, gainDariPersen,
+    VOLUME_AWAL_PERSEN, frekuensiSweep, fraksiFrekuensi, formatHz,
+    diagnosisSpeaker, ringkasanHasilSpeaker, detailHasilSpeaker,
+    SWEEP_DURASI_MS, type Kanal, type JawabanKanal, type HasilSpeaker,
+  } from '../../lib/perangkat/speaker.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+  import { SEMBUNYI_MS } from '../../lib/perangkat/izin.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-speaker"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const elLive = $<HTMLElement>('[data-sp-live]');
+    const elMetode = $<HTMLElement>('[data-sp-metode]');
+    const elTanya = $<HTMLElement>('[data-sp-tanya]');
+    const btnBerhenti = $<HTMLButtonElement>('[data-sp-berhenti]');
+    const slider = $<HTMLInputElement>('[data-sp-volume]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-sp-kartu]');
+
+    // Probe jujur (U2): StereoPannerNode ada atau fallback merger.
+    const adaPanner = typeof StereoPannerNode !== 'undefined';
+    const adaAudio = typeof AudioContext !== 'undefined'
+      || typeof (window as unknown as { webkitAudioContext?: unknown })
+        .webkitAudioContext !== 'undefined';
+    elMetode.textContent = !adaAudio
+      ? 'Web Audio tidak diekspos browser ini — nada tes tidak dapat dimainkan di sini. Coba browser desktop/mobile lain; panel dan diagnosis tetap dapat dibaca.'
+      : adaPanner
+        ? 'Metode pan: StereoPannerNode (terprobe ada di browser ini). AudioContext hanya dibuat/dilanjutkan dari tekanan tombolmu.'
+        : 'Metode pan: ChannelMerger (fallback — StereoPannerNode tidak diekspos browser ini). AudioContext hanya dibuat/dilanjutkan dari tekanan tombolmu.';
+
+    let ctx: AudioContext | null = null;
+    let master: GainNode | null = null;
+    let oscAktif: OscillatorNode | null = null;
+    let gainAktif: GainNode | null = null;
+    let rafSweep = 0;
+    let timerSembunyi = 0;
+    let kanalDimainkan: Kanal | null = null;
+    let sweepMulai = 0;
+    let sweepJalan = false;
+    const jawaban: Partial<Record<Kanal, JawabanKanal>> = {};
+    let sweepBerhentiHz: number | null = null;
+    let sweepSelesai = false;
+
+    const hasil = (): HasilSpeaker => ({
+      jawaban: { ...jawaban }, sweepBerhentiHz, sweepSelesai,
+    });
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function modelKartu() {
+      const h = hasil();
+      const d = diagnosisSpeaker(h.jawaban);
+      const adaJawaban = Object.keys(h.jawaban).length > 0;
+      return buatModelKartu({
+        judul: 'Tes Speaker & Kanal Stereo',
+        skor: adaJawaban
+          ? `${(['kiri', 'tengah', 'kanan'] as Kanal[])
+              .filter((k) => h.jawaban[k] === k).length}/3`
+          : '—',
+        subjudul: adaJawaban ? 'kanal terdengar dari sisi benar' : 'belum ada sesi',
+        baris: [
+          d.judul,
+          h.sweepSelesai ? 'Sweep: terdengar s.d. 20 kHz sesi ini'
+            : h.sweepBerhentiHz !== null
+              ? `Sweep: berhenti terdengar ±${formatHz(h.sweepBerhentiHz)} sesi ini`
+              : 'Sweep: belum dijalankan',
+          'Bukan tes pendengaran medis',
+        ],
+        gradien: ['#0891b2', '#d97706'],
+        tanggal: tanggalTeks(),
+      });
+    }
+
+    function gambarKartuSpeaker(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (c, x, y, w, h) => {
+        // Aksen: dua panel kanal + penunjuk sweep, angka saja.
+        c.fillStyle = 'rgba(255,255,255,.16)';
+        c.beginPath(); c.roundRect(x, y, w, h, 24); c.fill();
+        const h2 = hasil();
+        (['kiri', 'kanan'] as Kanal[]).forEach((k, i) => {
+          const px = x + 28 + i * (w / 2);
+          const benar = h2.jawaban[k] === k;
+          c.fillStyle = benar ? 'rgba(110,231,183,.85)' : 'rgba(255,255,255,.28)';
+          c.beginPath(); c.roundRect(px, y + 34, w / 2 - 52, 130, 18); c.fill();
+          c.fillStyle = '#082f3a';
+          c.font = '900 34px system-ui, sans-serif';
+          c.textAlign = 'center';
+          c.fillText(k.toUpperCase(), px + (w / 2 - 52) / 2, y + 92);
+          c.font = '800 24px system-ui, sans-serif';
+          c.fillText(benar ? '✓ benar' : h2.jawaban[k] ? 'periksa' : 'belum diuji',
+            px + (w / 2 - 52) / 2, y + 132);
+        });
+        const fraksi = h2.sweepSelesai ? 1
+          : h2.sweepBerhentiHz !== null ? fraksiFrekuensi(h2.sweepBerhentiHz) : 0;
+        c.fillStyle = 'rgba(255,255,255,.25)';
+        c.beginPath(); c.roundRect(x + 28, y + 205, w - 56, 20, 10); c.fill();
+        c.fillStyle = '#fbbf24';
+        c.beginPath();
+        c.roundRect(x + 28, y + 205, Math.max(20, (w - 56) * fraksi), 20, 10);
+        c.fill();
+        c.fillStyle = 'rgba(255,255,255,.92)';
+        c.font = '700 24px system-ui, sans-serif';
+        c.fillText('kanal + titik sweep sesi', x + w / 2, y + h - 24);
+        c.textAlign = 'left';
+      });
+    }
+
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-speaker');
+      const ul = $<HTMLUListElement>('[data-sp-riwayat]');
+      ul.replaceChildren(...list.map((e) => {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'sp-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'sp-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'sp-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        return li;
+      }));
+      $<HTMLElement>('[data-sp-riwayat-kosong]').hidden = list.length > 0;
+    }
+
+    function teksJawaban(j: JawabanKanal | undefined): string {
+      return j === undefined ? 'belum diuji'
+        : j === 'tidak-terdengar' ? 'tidak terdengar' : `terdengar di ${j}`;
+    }
+
+    function renderKeadaan(): void {
+      for (const k of ['kiri', 'tengah', 'kanan'] as Kanal[]) {
+        const panel = $<HTMLElement>(`[data-sp-panel="${k}"]`);
+        const status = $<HTMLElement>(`[data-sp-status="${k}"]`);
+        const stat = $<HTMLElement>(`[data-sp-stat="${k}"]`);
+        if (kanalDimainkan === k && oscAktif) {
+          panel.dataset.keadaan = 'berbunyi';
+          status.textContent = 'berbunyi… dengarkan sisinya';
+        } else if (jawaban[k] === k) {
+          panel.dataset.keadaan = 'benar';
+          status.textContent = '✓ ' + teksJawaban(jawaban[k]);
+        } else if (jawaban[k]) {
+          panel.dataset.keadaan = 'salah';
+          status.textContent = teksJawaban(jawaban[k]);
+        } else {
+          delete panel.dataset.keadaan;
+          status.textContent = 'belum diuji';
+        }
+        stat.textContent = jawaban[k] ? teksJawaban(jawaban[k]) : '—';
+        const btn = $<HTMLButtonElement>(`[data-sp-main="${k}"]`);
+        btn.setAttribute('aria-pressed',
+          String(kanalDimainkan === k && Boolean(oscAktif)));
+      }
+      const d = diagnosisSpeaker(jawaban);
+      $<HTMLElement>('[data-sp-diagnosis-judul]').textContent = d.judul;
+      $<HTMLElement>('[data-sp-diagnosis-saran]').textContent = d.saran;
+      $<HTMLElement>('[data-sp-stat-sweep]').textContent = sweepSelesai
+        ? 'terdengar s.d. 20 kHz'
+        : sweepBerhentiHz !== null
+          ? `berhenti ±${formatHz(sweepBerhentiHz)}` : '—';
+      btnBerhenti.hidden = !oscAktif && !sweepJalan;
+      gambarKartuSpeaker();
+    }
+
+    function hentikanNada(): void {
+      cancelAnimationFrame(rafSweep);
+      if (oscAktif && ctx) {
+        try {
+          gainAktif?.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+          oscAktif.stop(ctx.currentTime + 0.12);
+        } catch { /* sudah berhenti */ }
+      }
+      oscAktif = null;
+      gainAktif = null;
+      sweepJalan = false;
+      $<HTMLButtonElement>('[data-sp-sweep-tidak]').hidden = true;
+      $<HTMLButtonElement>('[data-sp-sweep-berhenti]').hidden = true;
+      $<HTMLButtonElement>('[data-sp-sweep-mulai]').hidden = false;
+    }
+
+    function berhentiTotal(alasan: string): void {
+      hentikanNada();
+      kanalDimainkan = null;
+      window.clearTimeout(timerSembunyi);
+      if (ctx && ctx.state === 'running') void ctx.suspend().catch(() => {});
+      renderKeadaan();
+      if (alasan) elLive.textContent = alasan;
+    }
+
+    // AudioContext HANYA dibuat/dilanjutkan dari gestur tombol.
+    function pastikanCtx(): AudioContext | null {
+      if (!adaAudio) {
+        elLive.textContent = 'Web Audio tidak diekspos browser ini — nada tidak dapat dimainkan.';
+        return null;
+      }
+      if (!ctx) {
+        const Ctor = window.AudioContext
+          ?? (window as unknown as { webkitAudioContext: typeof AudioContext })
+            .webkitAudioContext;
+        ctx = new Ctor();
+        master = ctx.createGain();
+        master.gain.value = gainDariPersen(Number(slider.value));
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function sambungKanal(osc: OscillatorNode, kanal: Kanal): GainNode {
+      const c = ctx!;
+      const g = c.createGain();
+      g.gain.value = 0;
+      osc.connect(g);
+      if (adaPanner && typeof c.createStereoPanner === 'function') {
+        const panner = c.createStereoPanner();
+        panner.pan.value = panUntukKanal(kanal);
+        g.connect(panner);
+        panner.connect(master!);
+      } else {
+        // Fallback ChannelMerger: gain terpisah per kanal keluaran.
+        const merger = c.createChannelMerger(2);
+        const gL = c.createGain();
+        const gR = c.createGain();
+        const gm = gainMergerUntukKanal(kanal);
+        gL.gain.value = gm.kiri;
+        gR.gain.value = gm.kanan;
+        g.connect(gL); g.connect(gR);
+        gL.connect(merger, 0, 0);
+        gR.connect(merger, 0, 1);
+        merger.connect(master!);
+      }
+      return g;
+    }
+
+    function mainkanKanal(kanal: Kanal): void {
+      const c = pastikanCtx();
+      if (!c) return;
+      hentikanNada();
+      kanalDimainkan = kanal;
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = 660;
+      const g = sambungKanal(osc, kanal);
+      const t = c.currentTime;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(1, t + 0.06);
+      g.gain.setValueAtTime(1, t + 1.15);
+      g.gain.linearRampToValueAtTime(0, t + 1.45);
+      osc.start(t);
+      osc.stop(t + 1.5);
+      oscAktif = osc;
+      gainAktif = g;
+      osc.onended = () => {
+        if (oscAktif === osc) {
+          oscAktif = null;
+          gainAktif = null;
+          renderKeadaan();
+        }
+      };
+      $<HTMLElement>('[data-sp-tanya-judul]').textContent =
+        `Nada ${LABEL_KANAL[kanal].toLowerCase()} dimainkan — bunyi datang dari sisi mana?`;
+      elTanya.hidden = false;
+      elLive.textContent =
+        `Nada kanal ${LABEL_KANAL[kanal].toLowerCase()} berbunyi. Jawab bunyi datang dari sisi mana.`;
+      renderKeadaan();
+    }
+
+    function putaranSweep(): void {
+      if (!sweepJalan || !oscAktif || !ctx) return;
+      const fraksi = (performance.now() - sweepMulai) / SWEEP_DURASI_MS;
+      if (fraksi >= 1) {
+        sweepSelesai = true;
+        sweepBerhentiHz = null;
+        hentikanNada();
+        $<HTMLElement>('[data-sp-sweep-hz]').textContent = '20 kHz';
+        $<HTMLElement>('[data-sp-sweep-isi]').style.clipPath = 'inset(0 0% 0 0)';
+        $<HTMLElement>('[data-sp-sweep-status]').textContent =
+          'Sweep selesai: nada terdengar sampai 20 kHz sesi ini pada volume ini — rentang terdengar sesi, bukan tes pendengaran medis.';
+        elLive.textContent = 'Sweep selesai sampai 20 kHz.';
+        renderKeadaan();
+        return;
+      }
+      const hz = frekuensiSweep(fraksi);
+      oscAktif.frequency.setTargetAtTime(hz, ctx.currentTime, 0.03);
+      $<HTMLElement>('[data-sp-sweep-hz]').textContent = formatHz(hz);
+      $<HTMLElement>('[data-sp-sweep-isi]').style.clipPath =
+        `inset(0 ${100 - fraksi * 100}% 0 0)`;
+      rafSweep = requestAnimationFrame(putaranSweep);
+    }
+
+    function mulaiSweep(): void {
+      const c = pastikanCtx();
+      if (!c) return;
+      hentikanNada();
+      kanalDimainkan = 'tengah';
+      sweepBerhentiHz = null;
+      sweepSelesai = false;
+      const osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = frekuensiSweep(0);
+      const g = sambungKanal(osc, 'tengah');
+      g.gain.setValueAtTime(0, c.currentTime);
+      g.gain.linearRampToValueAtTime(1, c.currentTime + 0.08);
+      osc.start();
+      oscAktif = osc;
+      gainAktif = g;
+      sweepJalan = true;
+      sweepMulai = performance.now();
+      $<HTMLButtonElement>('[data-sp-sweep-mulai]').hidden = true;
+      $<HTMLButtonElement>('[data-sp-sweep-tidak]').hidden = false;
+      $<HTMLButtonElement>('[data-sp-sweep-berhenti]').hidden = false;
+      $<HTMLElement>('[data-sp-sweep-status]').textContent =
+        'Sweep berjalan naik… tekan “Sudah tidak terdengar” segera saat nada hilang dari telingamu.';
+      elLive.textContent = 'Sweep frekuensi dimulai dari 20 Hz.';
+      renderKeadaan();
+      rafSweep = requestAnimationFrame(putaranSweep);
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-sp-main]')
+      .forEach((b) => b.addEventListener('click', () =>
+        mainkanKanal(b.dataset.spMain as Kanal)));
+    root.querySelectorAll<HTMLButtonElement>('[data-sp-jawab]')
+      .forEach((b) => b.addEventListener('click', () => {
+        if (!kanalDimainkan) return;
+        jawaban[kanalDimainkan] = b.dataset.spJawab as JawabanKanal;
+        hentikanNada(); // sudah terdengar: panel langsung tunjukkan hasil
+        elTanya.hidden = true;
+        elLive.textContent = diagnosisSpeaker(jawaban).judul;
+        renderKeadaan();
+      }));
+
+    slider.value = String(VOLUME_AWAL_PERSEN);
+    slider.addEventListener('input', () => {
+      $<HTMLElement>('[data-sp-volume-nilai]').textContent =
+        `${slider.value}%`;
+      if (master && ctx) {
+        master.gain.setTargetAtTime(
+          gainDariPersen(Number(slider.value)), ctx.currentTime, 0.02);
+      }
+    });
+
+    $<HTMLButtonElement>('[data-sp-sweep-mulai]')
+      .addEventListener('click', mulaiSweep);
+    $<HTMLButtonElement>('[data-sp-sweep-tidak]')
+      .addEventListener('click', () => {
+        if (!sweepJalan) return;
+        const fraksi = Math.min(1,
+          (performance.now() - sweepMulai) / SWEEP_DURASI_MS);
+        sweepBerhentiHz = frekuensiSweep(fraksi);
+        sweepSelesai = false;
+        hentikanNada();
+        $<HTMLElement>('[data-sp-sweep-status]').textContent =
+          `Tercatat: nada berhenti terdengar di sekitar ${formatHz(sweepBerhentiHz)} sesi ini pada volume ini. Itu rentang terdengar sesi — bukan tes pendengaran medis, dan speaker HP memang lemah di frekuensi sangat tinggi/rendah.`;
+        elLive.textContent =
+          `Sweep berhenti terdengar di sekitar ${formatHz(sweepBerhentiHz)}.`;
+        renderKeadaan();
+      });
+    $<HTMLButtonElement>('[data-sp-sweep-berhenti]')
+      .addEventListener('click', () => {
+        hentikanNada();
+        $<HTMLElement>('[data-sp-sweep-status]').textContent =
+          'Sweep dihentikan sebelum titik dengar tercatat.';
+        renderKeadaan();
+      });
+    btnBerhenti.addEventListener('click', () =>
+      berhentiTotal('Suara dimatikan. AudioContext ditangguhkan.'));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && (oscAktif || sweepJalan)) {
+        timerSembunyi = window.setTimeout(() =>
+          berhentiTotal('Audio dihentikan karena tab tersembunyi lebih dari 5 detik.'),
+          SEMBUNYI_MS);
+      } else {
+        window.clearTimeout(timerSembunyi);
+      }
+    });
+    document.addEventListener('astro:before-swap',
+      () => berhentiTotal(''), { once: true });
+    window.addEventListener('pagehide', () => berhentiTotal(''));
+
+    $<HTMLButtonElement>('[data-sp-simpan]').addEventListener('click', () => {
+      if (Object.keys(jawaban).length === 0 && sweepBerhentiHz === null
+        && !sweepSelesai) {
+        elLive.textContent = 'Belum ada hasil untuk disimpan — uji kanal atau jalankan sweep dulu.';
+        return;
+      }
+      simpanRiwayat(localStorage, 'tes-speaker', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-speaker'),
+        { t: Date.now(), ringkasan: ringkasanHasilSpeaker(hasil()),
+          detail: detailHasilSpeaker(hasil()) }));
+      renderRiwayat();
+      elLive.textContent = 'Ringkasan tersimpan di perangkat ini.';
+    });
+    $<HTMLButtonElement>('[data-sp-unduh]').addEventListener('click', async () => {
+      gambarKartuSpeaker();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-speaker', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan kartu gagal di browser ini.';
+    });
+    $<HTMLButtonElement>('[data-sp-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan teks tersalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLButtonElement>('[data-sp-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-speaker');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat tes-speaker dihapus dari perangkat ini.';
+    });
+
+    renderKeadaan();
+    renderRiwayat();
+  }
+</script>

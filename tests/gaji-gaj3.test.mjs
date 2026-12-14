@@ -3,7 +3,7 @@
 // CSV (grup ribuan, baris rusak dilaporkan, duplikat, status tidak
 // dikenal, pemisah ;), dokumen cetak anti-pemalsuan + escape, profil
 // opt-in hanya perusahaan. Registry keywords=tags FAQ 5, gradien/glyph,
-// pencarian dua jalur, dan (bila dist ada) aritmetika 212/16/229/230,
+// pencarian dua jalur, dan (bila dist ada) aritmetika 232/18/251/252,
 // FAQ tampil=schema, nol tautan mati, dataset lazy, CSP utuh.
 // Jalankan: node --test tests/gaji-gaj3.test.mjs (sesudah build)
 import { test } from 'node:test';
@@ -160,9 +160,9 @@ test('profil opt-in hanya nama+alamat perusahaan, dapat dihapus', () => {
 });
 
 // ---------- Registry / gradien / glyph ----------
-test('registry GAJ-3: 212 tool / 16 kategori, slip-gaji keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 212);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 16);
+test('registry GAJ-3: 232 tool / 18 kategori, slip-gaji keywords=tags FAQ 5 SEO spec', () => {
+  assert.equal(registry.length, 232);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug),
     ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik'],
@@ -279,12 +279,12 @@ function htmlFiles() {
   return out;
 }
 
-test('dist GAJ-3: aritmetika 229 sitemap / 230 halaman, llms.txt', { skip: !hasDist && 'dist slip-gaji belum dibangun' }, () => {
+test('dist GAJ-3: aritmetika 251 sitemap / 252 halaman, llms.txt', { skip: !hasDist && 'dist slip-gaji belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 229);
+  assert.equal(locs.length, 251);
   assert.ok(locs.some((u) => u.includes('/tools/slip-gaji')));
-  assert.equal(htmlFiles().length, 230);
+  assert.equal(htmlFiles().length, 252);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('slip-gaji'), 'llms slip-gaji');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

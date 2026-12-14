@@ -1,9 +1,26 @@
 // Syntax highlighter ringan (tanpa library) — murni, tanpa DOM,
 // supaya tokenizer bisa dites Node (RETRO-4). workspace.ts me-re-export.
 
-export type HighlightLang = 'json' | 'go' | 'ts' | 'xml' | 'sql' | 'yaml' | 'toml';
+export type HighlightLang = 'json' | 'go' | 'ts' | 'xml' | 'sql' | 'yaml' | 'toml'
+  | 'python' | 'php' | 'java' | 'bash';
+
+// ACAK-5 (delta D-7): tokenizer difaktorkan menjadi aliran token
+// murni tokenize() yang dikonsumsi renderer HTML existing
+// (highlightCode, output identik byte-per-byte — fixture
+// tests/fixtures/highlight-acak5.json dibuat SEBELUM refactor)
+// dan renderer canvas kode-ke-gambar. Bahasa python/php/java/
+// bash = set kata kunci tambahan pada tokenizer yang sama,
+// masing-masing dengan fixture tesnya (tests/acak-acak5.test.mjs).
+export type TokenType = 'plain' | 'tok-str' | 'tok-com' | 'tok-num'
+  | 'tok-kw' | 'tok-key' | 'tok-bool';
+export interface CodeToken { type: TokenType; text: string }
 const GO_KEYWORDS = new Set('break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var'.split(' '));
 const TS_KEYWORDS = new Set('const let var function return if else for while do switch case break continue class extends implements interface type enum import from export default new typeof instanceof in of try catch finally throw async await true false null undefined this super void delete'.split(' '));
+
+const PYTHON_KEYWORDS = new Set('and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield print'.split(' '));
+const PHP_KEYWORDS = new Set('abstract as break case catch class const continue declare default do echo else elseif enddeclare endfor endforeach endif endswitch endwhile extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface match namespace new private protected public require require_once return static switch throw trait try use var while yield'.split(' '));
+const JAVA_KEYWORDS = new Set('abstract assert break case catch class const continue default do else enum extends final finally for goto if implements import instanceof interface native new package private protected public return static strictfp super switch synchronized this throw throws transient try void volatile while var record sealed permits yield'.split(' '));
+const BASH_KEYWORDS = new Set('if then else elif fi case esac for while until do done function select in echo local export readonly declare typeset return break continue shift source set unset test'.split(' '));
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -30,8 +47,8 @@ function splitHashComment(line: string): [string, string] {
 
 // Warnai nilai skalar YAML/TOML: string kutip, bool/null, angka/tanggal,
 // jangkar/alias/tag YAML (&x, *x, !!str). Sisanya polos.
-function highlightScalar(text: string): string {
-  let out = '';
+function scalarTokens(text: string): CodeToken[] {
+  const out: CodeToken[] = [];
   let i = 0;
   const n = text.length;
   while (i < n) {
@@ -46,7 +63,7 @@ function highlightScalar(text: string): string {
         j++;
       }
       j = Math.min(n, j + (triple ? 3 : 1));
-      out += `<span class="tok-str">${esc(text.slice(i, j))}</span>`;
+      out.push({ type: 'tok-str', text: text.slice(i, j) });
       i = j;
       continue;
     }
@@ -55,7 +72,7 @@ function highlightScalar(text: string): string {
       while (j < n && /[0-9a-fA-FxXoObB._:eE+-]/.test(text[j])) j++;
       // Jangan telan tanda +/- di tengah ekspresi (mis. rentang) selain eksponen.
       while (j > i + 1 && (text[j - 1] === '+' || text[j - 1] === '-') && !/[eE]/.test(text[j - 2])) j--;
-      out += `<span class="tok-num">${esc(text.slice(i, j))}</span>`;
+      out.push({ type: 'tok-num', text: text.slice(i, j) });
       i = j;
       continue;
     }
@@ -64,59 +81,107 @@ function highlightScalar(text: string): string {
       while (j < n && /[A-Za-z0-9_-]/.test(text[j])) j++;
       const word = text.slice(i, j);
       const low = word.toLowerCase();
-      out += ['true', 'false', 'null', 'yes', 'no', 'on', 'off', 'nan', 'inf'].includes(low)
-        ? `<span class="tok-bool">${esc(word)}</span>` : esc(word);
+      out.push({ type: ['true', 'false', 'null', 'yes', 'no', 'on', 'off', 'nan', 'inf'].includes(low)
+        ? 'tok-bool' : 'plain', text: word });
       i = j;
       continue;
     }
     if ((c === '&' || c === '*' || c === '!') && /[A-Za-z!]/.test(text[i + 1] ?? '')) {
       let j = i + 1;
       while (j < n && /[A-Za-z0-9_!-]/.test(text[j])) j++;
-      out += `<span class="tok-kw">${esc(text.slice(i, j))}</span>`;
+      out.push({ type: 'tok-kw', text: text.slice(i, j) });
       i = j;
       continue;
     }
-    out += esc(c);
+    out.push({ type: 'plain', text: c });
     i++;
   }
   return out;
 }
 
-function highlightYaml(code: string): string {
-  return code.split('\n').map((line) => {
+function yamlTokens(code: string): CodeToken[] {
+  const out: CodeToken[] = [];
+  code.split('\n').forEach((line, idx) => {
+    if (idx > 0) out.push({ type: 'plain', text: '\n' });
     const [body, comment] = splitHashComment(line);
-    const com = comment ? `<span class="tok-com">${esc(comment)}</span>` : '';
-    if (/^\s*(---|\.\.\.)\s*$/.test(body)) return `<span class="tok-kw">${esc(body)}</span>${com}`;
+    const com: CodeToken[] = comment ? [{ type: 'tok-com', text: comment }] : [];
+    if (/^\s*(---|\.\.\.)\s*$/.test(body)) {
+      out.push({ type: 'tok-kw', text: body }, ...com);
+      return;
+    }
     const m = body.match(/^(\s*(?:-\s+)?)("[^"]*"|'[^']*'|[^\s:#][^:#]*?)(:)(\s.*)?$/);
-    if (m) return `${esc(m[1])}<span class="tok-key">${esc(m[2])}</span>${esc(m[3])}${highlightScalar(m[4] ?? '')}${com}`;
-    return highlightScalar(body) + com;
-  }).join('\n');
+    if (m) {
+      out.push({ type: 'plain', text: m[1] }, { type: 'tok-key', text: m[2] },
+        { type: 'plain', text: m[3] }, ...scalarTokens(m[4] ?? ''), ...com);
+      return;
+    }
+    out.push(...scalarTokens(body), ...com);
+  });
+  return out;
 }
 
-function highlightToml(code: string): string {
-  return code.split('\n').map((line) => {
+function tomlTokens(code: string): CodeToken[] {
+  const out: CodeToken[] = [];
+  code.split('\n').forEach((line, idx) => {
+    if (idx > 0) out.push({ type: 'plain', text: '\n' });
     const [body, comment] = splitHashComment(line);
-    const com = comment ? `<span class="tok-com">${esc(comment)}</span>` : '';
+    const com: CodeToken[] = comment ? [{ type: 'tok-com', text: comment }] : [];
     const table = body.match(/^(\s*)(\[\[?[^\]]*\]\]?)(\s*)$/);
-    if (table) return `${esc(table[1])}<span class="tok-key">${esc(table[2])}</span>${esc(table[3])}${com}`;
+    if (table) {
+      out.push({ type: 'plain', text: table[1] }, { type: 'tok-key', text: table[2] },
+        { type: 'plain', text: table[3] }, ...com);
+      return;
+    }
     const m = body.match(/^(\s*)("[^"]*"|'[^']*'|[A-Za-z0-9_.-]+)(\s*=\s*)(.*)$/);
-    if (m) return `${esc(m[1])}<span class="tok-key">${esc(m[2])}</span>${esc(m[3])}${highlightScalar(m[4])}${com}`;
-    return highlightScalar(body) + com;
-  }).join('\n');
+    if (m) {
+      out.push({ type: 'plain', text: m[1] }, { type: 'tok-key', text: m[2] },
+        { type: 'plain', text: m[3] }, ...scalarTokens(m[4]), ...com);
+      return;
+    }
+    out.push(...scalarTokens(body), ...com);
+  });
+  return out;
 }
 
-export function highlightCode(code: string, lang: HighlightLang): string {
-  if (lang === 'yaml') return highlightYaml(code);
-  if (lang === 'toml') return highlightToml(code);
-  const keywords = lang === 'go' ? GO_KEYWORDS : lang === 'ts' ? TS_KEYWORDS : null;
-  let out = '';
+export function tokenize(code: string, lang: HighlightLang): CodeToken[] {
+  if (lang === 'yaml') return yamlTokens(code);
+  if (lang === 'toml') return tomlTokens(code);
+  const keywords = lang === 'go' ? GO_KEYWORDS : lang === 'ts' ? TS_KEYWORDS
+    : lang === 'python' ? PYTHON_KEYWORDS : lang === 'php' ? PHP_KEYWORDS
+    : lang === 'java' ? JAVA_KEYWORDS : lang === 'bash' ? BASH_KEYWORDS : null;
+  const out: CodeToken[] = [];
   let i = 0;
   const n = code.length;
   const push = (cls: string, text: string) => {
-    out += cls ? `<span class="${cls}">${esc(text)}</span>` : esc(text);
+    if (text) out.push({ type: (cls || 'plain') as TokenType, text });
   };
   while (i < n) {
     const c = code[i];
+    // --- ACAK-5 bahasa tambahan: komentar # (python/php/bash),
+    // variabel $ (php/bash), dekorator @ (python) ---
+    if (c === '#' && (lang === 'python' || lang === 'php' || lang === 'bash')) {
+      const end = code.indexOf('\n', i);
+      const j = end === -1 ? n : end;
+      push('tok-com', code.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (c === '$' && (lang === 'php' || lang === 'bash')
+      && /[A-Za-z_{]/.test(code[i + 1] ?? '')) {
+      let j = i + 1;
+      if (code[j] === '{') { while (j < n && code[j] !== '}') j++; if (j < n) j++; }
+      else while (j < n && /[A-Za-z0-9_]/.test(code[j])) j++;
+      push('tok-key', code.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (c === '@' && lang === 'python' && /[A-Za-z_]/.test(code[i + 1] ?? '')) {
+      let j = i + 1;
+      while (j < n && /[A-Za-z0-9_.]/.test(code[j])) j++;
+      push('tok-kw', code.slice(i, j));
+      i = j;
+      continue;
+    }
     // --- SQL: komentar -- /* */, string '...' ('' = kutip lolos),
     // identifier terkutip "..." / `...` sebagai kunci ---
     if (lang === 'sql') {
@@ -183,16 +248,19 @@ export function highlightCode(code: string, lang: HighlightLang): string {
       continue;
     }
     // String "..." (dan `...` untuk Go/TS, '...' untuk TS char literal)
-    if (c === '"' || c === '`' || (c === "'" && lang === 'ts')) {
+    if (c === '"' || c === '`'
+      || (c === "'" && (lang === 'ts' || lang === 'python' || lang === 'php'
+        || lang === 'bash' || lang === 'java'))) {
       const q = c;
-      let j = i + 1;
+      const triple = lang === 'python' && code.startsWith(q.repeat(3), i);
+      let j = i + (triple ? 3 : 1);
       while (j < n) {
-        if (code[j] === '\\') { j += 2; continue; }
-        if (code[j] === q) break;
-        if (q !== '`' && code[j] === '\n') break;
+        if (code[j] === '\\' && !(lang === 'bash' && q === "'")) { j += 2; continue; }
+        if (triple ? code.startsWith(q.repeat(3), j) : code[j] === q) break;
+        if (!triple && q !== '`' && code[j] === '\n') break;
         j++;
       }
-      if (j < n) j++;
+      if (j < n) j += triple ? 3 : 1;
       const text = code.slice(i, j);
       // JSON: string yang diikuti ':' adalah kunci objek.
       let cls = 'tok-str';
@@ -234,7 +302,8 @@ export function highlightCode(code: string, lang: HighlightLang): string {
       const word = code.slice(i, j);
       const low = word.toLowerCase();
       if (keywords?.has(word) || (lang === 'sql' && SQL_KEYWORDS.has(low))) push('tok-kw', word);
-      else if (low === 'true' || low === 'false' || low === 'null') push('tok-bool', word);
+      else if (low === 'true' || low === 'false' || low === 'null'
+        || (lang === 'python' && (word === 'True' || word === 'False' || word === 'None'))) push('tok-bool', word);
       else push('', word);
       i = j;
       continue;
@@ -243,4 +312,11 @@ export function highlightCode(code: string, lang: HighlightLang): string {
     i++;
   }
   return out;
+}
+
+// Renderer HTML existing: mengonsumsi aliran token yang sama;
+// output identik byte-per-byte dengan sebelum refactor (fixture).
+export function highlightCode(code: string, lang: HighlightLang): string {
+  return tokenize(code, lang).map((t) => t.type === 'plain'
+    ? esc(t.text) : `<span class="${t.type}">${esc(t.text)}</span>`).join('');
 }

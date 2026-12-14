@@ -5,7 +5,7 @@
 // terpasang di tool berdataset, pencarian dua jalur (palet cermin
 // jsSearch + search.wasm) posisi 0 kueri representatif 13 tool,
 // kanibalisasi tercatat apa adanya (tidak di-hack), dan (bila
-// dist/ ada) aritmetika 212/16/229/230, FAQ tampil = schema =
+// dist/ ada) aritmetika 232/18/251/252, FAQ tampil = schema =
 // registry, kategori tepat 13 kartu, nol tautan mati, tautan
 // silang dua arah pasangan bernama, chunk dataset lazy hanya
 // halaman pemilik, beranda/kategori 0 .wasm + 0 chunk dataset,
@@ -39,9 +39,9 @@ const registry = readdirSync(join(root, 'src/content/tools'))
   .map((f) => ({ slug: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')) }));
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
-test('registry GAJ-9: 212 tool / 16 kategori / 13 tool gaji persis', () => {
-  assert.equal(registry.length, 212);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 16);
+test('registry GAJ-9: 232 tool / 18 kategori / 13 tool gaji persis', () => {
+  assert.equal(registry.length, 232);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug).sort(),
     [...NEW].sort(),
@@ -247,14 +247,14 @@ function htmlFiles() {
 }
 const pageHtml = (slug) => readFileSync(join(DIST, `tools/${slug}/index.html`), 'utf8');
 
-test('dist GAJ-9: aritmetika 229 sitemap / 230 halaman, llms.txt, kategori tepat 13', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
+test('dist GAJ-9: aritmetika 251 sitemap / 252 halaman, llms.txt, kategori tepat 13', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 229);
+  assert.equal(locs.length, 251);
   assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id')));
   for (const slug of NEW) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   assert.ok(locs.some((u) => u.includes('/kategori/kalkulator-gaji-pajak-umkm')));
-  assert.equal(htmlFiles().length, 230);
+  assert.equal(htmlFiles().length, 252);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.match(llms, /## Kalkulator Gaji, Pajak & UMKM/);
   for (const slug of NEW) assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

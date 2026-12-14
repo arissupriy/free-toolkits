@@ -1,0 +1,899 @@
+---
+// dadu-koin-kartu (ACAK-3, spec §2.5): satu slug tiga mode meja
+// permainan — dadu d6 visual berguling, koin 3D Kepala/Ekor,
+// kartu remi 52 digambar vektor sendiri. Hasil diputuskan
+// CSPRNG (hasilDulu) SEBELUM animasi; ketuk meja/tombol saat
+// animasi = lewati, prefers-reduced-motion = hasil langsung,
+// keduanya tidak mengubah hasil (delta D-4). Batas vs
+// random-picker §4.A: di sini meja bermain; dadu d4-d100 +
+// statistik audit di random-picker. Tanpa devicemotion v1.
+import { SALINAN_UNDUH_IOS } from '../../lib/acak-pipeline/ekspor.ts';
+---
+<div class="dkk-root" data-file-tool="dadu-koin-kartu">
+  <div class="dkk-banner" role="note">
+    <strong>Meja permainan satu layar.</strong>
+    <span>Hasil dadu, koin, dan kocokan kartu diputuskan CSPRNG sebelum animasi bergerak — melewati animasi tidak mengubah hasil. Butuh dadu d4–d100 atau statistik audit? Itu wilayah <a href="/tools/random-picker/">random picker</a>; di sini d6 visual, koin, dan kartu remi untuk bermain.</span>
+  </div>
+
+  <div class="dkk-tab" role="tablist" aria-label="Mode meja permainan">
+    <button type="button" role="tab" data-dkk-tab="dadu" aria-selected="true">Dadu</button>
+    <button type="button" role="tab" data-dkk-tab="koin" aria-selected="false">Koin</button>
+    <button type="button" role="tab" data-dkk-tab="kartu" aria-selected="false">Kartu Remi</button>
+  </div>
+
+  <section class="dkk-meja" data-dkk-meja aria-label="Meja permainan">
+    <!-- Mode Dadu -->
+    <div class="dkk-panel" data-dkk-panel="dadu">
+      <div class="dkk-dadu-area" data-dkk-dadu-area aria-label="Area dadu. Ketuk untuk melempar; ketuk lagi saat berguling untuk langsung ke hasil."></div>
+      <p class="dkk-hero-label">Total</p>
+      <p class="dkk-hero acak-hero" data-dkk-dadu-hero aria-live="polite">Siap dilempar</p>
+      <p class="dkk-status" data-dkk-dadu-status role="status">Pilih jumlah dadu, lalu lempar. Ketuk meja juga bisa.</p>
+      <div class="dkk-stepper" aria-label="Jumlah dadu">
+        <button type="button" data-dkk-dadu-kurang aria-label="Kurangi jumlah dadu">−</button>
+        <span data-dkk-dadu-jumlah aria-live="polite">2 dadu</span>
+        <button type="button" data-dkk-dadu-tambah aria-label="Tambah jumlah dadu">+</button>
+      </div>
+      <button type="button" class="dkk-aksi-besar" data-dkk-lempar>LEMPAR DADU</button>
+      <div class="dkk-hasil-aksi" data-dkk-dadu-aksi hidden>
+        <button type="button" class="dkk-btn dkk-btn-primer" data-dkk-dadu-unduh>Unduh gambar hasil PNG</button>
+        <button type="button" class="dkk-btn dkk-sembunyi-presentasi" data-dkk-dadu-salin>Salin teks hasil</button>
+        <button type="button" class="dkk-btn dkk-sembunyi-presentasi" data-dkk-dadu-salin-gambar hidden>Salin gambar</button>
+      </div>
+      <div class="dkk-riwayat dkk-sembunyi-presentasi">
+        <h3>Riwayat lemparan sesi ini</h3>
+        <ol data-dkk-dadu-riwayat></ol>
+        <p class="dkk-note" data-dkk-dadu-riwayat-kosong>Belum ada lemparan. Riwayat hanya catatan sesi di halaman ini, bukan bukti keadilan atau prediksi lemparan berikutnya.</p>
+      </div>
+    </div>
+
+    <!-- Mode Koin -->
+    <div class="dkk-panel" data-dkk-panel="koin" hidden>
+      <div class="dkk-koin-area" data-dkk-koin-area aria-label="Area koin. Ketuk untuk melempar; ketuk lagi saat berputar untuk langsung ke hasil.">
+        <div class="dkk-koin" data-dkk-koin>
+          <div class="dkk-koin-sisi dkk-koin-kepala"><span class="dkk-koin-simbol">★</span><span>KEPALA</span></div>
+          <div class="dkk-koin-sisi dkk-koin-ekor"><span class="dkk-koin-simbol">●</span><span>EKOR</span></div>
+        </div>
+      </div>
+      <p class="dkk-hero acak-hero" data-dkk-koin-hero aria-live="polite">Kepala atau Ekor?</p>
+      <p class="dkk-status" data-dkk-koin-status role="status">Ketuk koin atau tombol di bawah untuk melempar.</p>
+      <p class="dkk-hitungan" data-dkk-koin-hitungan>Catatan sesi: Kepala 0× · Ekor 0×</p>
+      <p class="dkk-note dkk-note-terang">Hitungan itu frekuensi observasi sesi ini saja — bukan bukti koin berat sebelah dan bukan prediksi lemparan berikutnya. Setiap lemparan peluangnya tetap 50:50.</p>
+      <button type="button" class="dkk-aksi-besar" data-dkk-koin-lempar>LEMPAR KOIN</button>
+      <div class="dkk-hasil-aksi" data-dkk-koin-aksi hidden>
+        <button type="button" class="dkk-btn dkk-btn-primer" data-dkk-koin-unduh>Unduh gambar hasil PNG</button>
+        <button type="button" class="dkk-btn dkk-sembunyi-presentasi" data-dkk-koin-salin>Salin teks hasil</button>
+        <button type="button" class="dkk-btn dkk-sembunyi-presentasi" data-dkk-koin-salin-gambar hidden>Salin gambar</button>
+      </div>
+    </div>
+
+    <!-- Mode Kartu -->
+    <div class="dkk-panel" data-dkk-panel="kartu" hidden>
+      <div class="dkk-kartu-atas">
+        <button type="button" class="dkk-tumpukan" data-dkk-tumpukan aria-label="Ambil kartu teratas dari tumpukan">
+          <span class="dkk-punggung" aria-hidden="true"></span>
+          <span class="dkk-tumpukan-label" data-dkk-tumpukan-label>Ambil kartu</span>
+        </button>
+        <div class="dkk-kartu-info">
+          <p class="dkk-hero acak-hero" data-dkk-kartu-hero aria-live="polite">Tumpukan siap</p>
+          <p class="dkk-status" data-dkk-kartu-status role="status">Tumpukan sudah dikocok — ketuk tumpukan untuk mengambil kartu teratas.</p>
+          <p class="dkk-hitungan" data-dkk-kartu-sisa>Sisa tumpukan: 52 kartu</p>
+        </div>
+      </div>
+      <div class="dkk-terambil" data-dkk-terambil aria-label="Kartu yang sudah terambil"></div>
+      <div class="dkk-kartu-kontrol">
+        <button type="button" class="dkk-aksi-besar" data-dkk-kocok>KOCOK ULANG</button>
+        <button type="button" class="dkk-btn" data-dkk-joker aria-pressed="false">Sertakan 2 Joker: mati</button>
+      </div>
+      <div class="dkk-hasil-aksi" data-dkk-kartu-aksi hidden>
+        <button type="button" class="dkk-btn dkk-btn-primer" data-dkk-kartu-unduh>Unduh gambar kartu PNG</button>
+        <button type="button" class="dkk-btn dkk-sembunyi-presentasi" data-dkk-kartu-salin>Salin teks kartu terambil</button>
+        <button type="button" class="dkk-btn dkk-sembunyi-presentasi" data-dkk-kartu-salin-gambar hidden>Salin gambar</button>
+      </div>
+      <p class="dkk-note dkk-note-terang">Kartu diambil tanpa pengulangan dari satu tumpukan yang dikocok Fisher–Yates CSPRNG. Bila tumpukan habis, halaman menyatakannya — tidak pernah mengambil dari tumpukan kosong.</p>
+    </div>
+    <p class="dkk-ios" data-dkk-ios hidden>{SALINAN_UNDUH_IOS}</p>
+  </section>
+
+  <div class="dkk-bawah">
+    <div data-dkk-saklar></div>
+    <button type="button" class="dkk-btn dkk-btn-presentasi" data-dkk-presentasi>Mode presentasi</button>
+  </div>
+
+  <section class="dkk-detail" aria-label="Tiga mode meja permainan">
+    <h2>Mode Dadu — 1 sampai 6 dadu d6 visual</h2>
+    <p>Dadu besar berguling di meja dan berhenti pada wajah yang sudah diputuskan CSPRNG (<code>crypto.getRandomValues</code>, rejection sampling tanpa bias modulo) sebelum animasi dimulai. Total tampil besar, riwayat lemparan sesi tercatat, dan hasil dapat diunduh sebagai gambar atau disalin sebagai teks. Untuk dadu bersisi lain — d4, d8, d10, d12, d20 sampai d100 — gunakan <a href="/tools/random-picker/">random picker</a> yang memang rumah dadu audit; meja ini khusus d6 visual untuk bermain, misalnya saat dadu ular tangga atau board game hilang.</p>
+    <h2>Mode Koin — Kepala atau Ekor</h2>
+    <p>Koin tiga dimensi berputar dan mendarat pada sisi yang diputuskan CSPRNG sebelum putaran dimulai. Hitungan Kepala/Ekor sesi ditampilkan sebagai frekuensi observasi, dinyatakan terang-terangan bukan bukti dan bukan prediksi: lemparan berikutnya tetap berpeluang 50:50 berapa pun riwayatnya. Statistik observasi yang lebih rinci ada di <a href="/tools/random-picker/">random picker</a>.</p>
+    <h2>Mode Kartu Remi — kocok dan ambil tanpa pengulangan</h2>
+    <p>Setumpuk 52 kartu remi digambar vektor sendiri di halaman ini, dikocok Fisher–Yates penuh dengan CSPRNG, lalu diambil satu per satu dari atas dengan animasi terbalik. Kartu terambil berjejer, sisa tumpukan terhitung, dan opsi menyertakan 2 Joker tersedia. Kembalikan &amp; kocok ulang kapan pun; tumpukan yang habis dinyatakan jelas. Ini kapabilitas yang tidak ada di random picker — pembeda meja permainan ini. Untuk kartu pertanyaan dan tantangan, lanjut ke <a href="/tools/truth-or-dare/">truth or dare Bahasa Indonesia</a>.</p>
+    <h2>Keadilan &amp; batas jujurnya</h2>
+    <ul class="dkk-catatan">
+      <li><strong>Hasil diputuskan sebelum animasi.</strong> Wajah dadu, sisi koin, dan urutan kocokan kartu ditarik CSPRNG terlebih dulu; animasi hanya berhenti pada hasil itu. Ketuk untuk melewati animasi dan mode kurangi gerak menampilkan hasil yang sama persis.</li>
+      <li><strong>Untuk bermain, bukan taruhan.</strong> Meja ini untuk permainan keluarga, kelas, dan board game — bukan alat perjudian, taruhan, atau keputusan resmi yang diatur hukum.</li>
+      <li><strong>Tanpa goyang perangkat.</strong> Versi ini tidak memakai sensor gerak (devicemotion) — ketuk meja yang besar atau tombol aksi adalah cara melempar, agar tetap dapat diakses semua orang tanpa izin sensor.</li>
+    </ul>
+  </section>
+  <p class="dkk-live" data-dkk-live aria-live="polite"></p>
+</div>
+
+<style>
+  .dkk-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0;
+    --acak-garis: var(--line); --acak-latar: var(--bg-surface); }
+  .dkk-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #dc2626; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(220,38,38,.1), rgba(180,83,9,.14));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .dkk-banner a { color: #b91c1c; font-weight: 700; }
+  .dark .dkk-banner a { color: #fca5a5; }
+  .dkk-tab { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+  .dkk-tab button { min-height: 56px; padding: .7rem .5rem; border-radius: 16px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-size: 1.05rem; font-weight: 800; cursor: pointer;
+    touch-action: manipulation; transition: transform .12s ease; }
+  .dkk-tab button:active { transform: scale(.97); }
+  .dkk-tab button[aria-selected="true"] { border-color: transparent; color: #fff;
+    background: linear-gradient(135deg, #dc2626, #b45309);
+    box-shadow: 0 10px 26px rgba(220,38,38,.35); }
+  .dkk-tab button:focus-visible, .dkk-btn:focus-visible,
+  .dkk-aksi-besar:focus-visible, .dkk-stepper button:focus-visible,
+  .dkk-tumpukan:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .dkk-meja { border-radius: 24px; padding: 1.5rem 1rem 1.7rem; text-align: center;
+    color: #fff; display: flex; flex-direction: column; align-items: center; gap: .6rem;
+    background:
+      radial-gradient(90% 70% at 50% 0%, rgba(245,158,11,.22), transparent 60%),
+      radial-gradient(120% 120% at 50% 0%, #14532d 0%, #0b3d20 55%, #062915 100%);
+    box-shadow: 0 18px 44px rgba(6,41,21,.45), inset 0 0 0 6px rgba(180,83,9,.55),
+      inset 0 0 60px rgba(0,0,0,.45); }
+  .dkk-panel { display: flex; flex-direction: column; align-items: center;
+    gap: .6rem; width: 100%; min-width: 0; }
+  .dkk-panel[hidden] { display: none; }
+  .dkk-hero-label { margin: .3rem 0 0; letter-spacing: .22em; font-size: .8rem;
+    font-weight: 800; opacity: .85; text-transform: uppercase; }
+  .dkk-hero { margin: 0; font-size: clamp(2.2rem, 8vw, 4.4rem); line-height: 1.05;
+    font-weight: 850; letter-spacing: -.01em; overflow-wrap: anywhere; min-height: 1.05em; }
+  .dkk-hero.dkk-pop { animation: dkk-pop .55s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes dkk-pop { 0% { transform: scale(.6); opacity: .2; }
+    100% { transform: scale(1); opacity: 1; } }
+  .dkk-status { margin: 0; min-height: 1.45em; font-size: .98rem; opacity: .94;
+    line-height: 1.45; max-width: 36rem; }
+  .dkk-hitungan { margin: 0; font-size: 1.05rem; font-weight: 750; }
+  .dkk-note { margin: 0; font-size: .93rem; line-height: 1.5; color: var(--ink-2); }
+  .dkk-note-terang { color: rgba(255,255,255,.82); max-width: 36rem; }
+  .dkk-aksi-besar { min-height: 64px; min-width: min(340px, 100%); padding: .8rem 2.2rem;
+    border: none; border-radius: 999px; color: #fff; font: inherit;
+    font-size: 1.3rem; font-weight: 850; letter-spacing: .05em; cursor: pointer;
+    background: linear-gradient(135deg, #dc2626, #b45309);
+    box-shadow: 0 14px 34px rgba(220,38,38,.45); touch-action: manipulation;
+    transition: transform .12s ease, opacity .2s ease; }
+  .dkk-aksi-besar:active { transform: scale(.97); }
+  .dkk-aksi-besar:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .dkk-hasil-aksi { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: center; }
+  .dkk-hasil-aksi[hidden] { display: none; }
+  .dkk-btn { min-height: 52px; padding: .65rem 1.2rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .dkk-btn:active { transform: scale(.97); }
+  .dkk-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .dkk-meja .dkk-btn { border-color: rgba(255,255,255,.5);
+    background: rgba(255,255,255,.08); color: #fff; }
+  .dkk-btn-primer, .dkk-meja .dkk-btn-primer { border: none; color: #fff;
+    background: linear-gradient(135deg, #dc2626, #f59e0b);
+    box-shadow: 0 10px 26px rgba(220,38,38,.4); }
+  .dkk-btn[aria-pressed="true"] { border-color: transparent; color: #fff;
+    background: linear-gradient(135deg, #b45309, #f59e0b); }
+  .dkk-ios { margin: 0; font-size: .88rem; opacity: .85; max-width: 30rem; }
+  /* Dadu */
+  .dkk-dadu-area { display: flex; flex-wrap: wrap; gap: .9rem; justify-content: center;
+    align-items: center; min-height: 150px; width: 100%; padding: 1rem .5rem;
+    border-radius: 20px; cursor: pointer; touch-action: manipulation; }
+  .dkk-root :global(.dkk-dadu) { width: clamp(84px, 22vw, 124px); aspect-ratio: 1;
+    border-radius: 20%; position: relative; flex: none;
+    background: linear-gradient(145deg, #ffffff, #e7e2d9);
+    box-shadow: 0 16px 30px rgba(0,0,0,.45), inset 0 -6px 14px rgba(0,0,0,.14),
+      inset 0 4px 8px rgba(255,255,255,.9); }
+  .dkk-root :global(.dkk-dadu.dkk-berguling) { animation: dkk-guling .16s linear infinite; }
+  @keyframes dkk-guling {
+    0% { transform: translateY(0) rotate(-7deg); }
+    50% { transform: translateY(-16px) rotate(6deg); }
+    100% { transform: translateY(0) rotate(-7deg); } }
+  .dkk-root :global(.dkk-pip) { position: absolute; width: 17%; aspect-ratio: 1;
+    border-radius: 999px; transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 35% 30%, #57534e, #1c1917 70%);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.6); }
+  .dkk-root :global(.dkk-pip-merah) {
+    background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c 70%); }
+  .dkk-stepper { display: flex; align-items: center; gap: .8rem; }
+  .dkk-stepper button { width: 56px; height: 56px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.1);
+    color: #fff; font: inherit; font-size: 1.6rem; font-weight: 850; cursor: pointer;
+    touch-action: manipulation; }
+  .dkk-stepper button:disabled { opacity: .4; cursor: not-allowed; }
+  .dkk-stepper span { font-size: 1.15rem; font-weight: 800; min-width: 5.5rem; }
+  .dkk-riwayat { width: min(560px, 100%); text-align: left;
+    background: rgba(0,0,0,.22); border-radius: 16px; padding: .9rem 1.1rem; }
+  .dkk-riwayat h3 { margin: 0 0 .45rem; font-size: 1rem; }
+  .dkk-riwayat ol { margin: 0; padding-left: 1.4rem; display: grid; gap: .25rem;
+    font-weight: 650; }
+  .dkk-riwayat .dkk-note { color: rgba(255,255,255,.8); }
+  /* Koin */
+  .dkk-koin-area { width: 100%; padding: 1.2rem .5rem; border-radius: 20px;
+    cursor: pointer; touch-action: manipulation; perspective: 900px;
+    display: flex; justify-content: center; }
+  .dkk-koin { position: relative; width: clamp(150px, 42vw, 210px); aspect-ratio: 1;
+    transform-style: preserve-3d; }
+  .dkk-koin-sisi { position: absolute; inset: 0; border-radius: 999px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .1rem; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    font-weight: 850; letter-spacing: .14em; font-size: 1.05rem; color: #713f12;
+    background: radial-gradient(circle at 32% 28%, #fef3c7, #f59e0b 58%, #b45309);
+    box-shadow: 0 20px 38px rgba(0,0,0,.5), inset 0 0 0 7px rgba(255,255,255,.35),
+      inset 0 0 0 13px rgba(180,83,9,.55); }
+  .dkk-koin-ekor { transform: rotateY(180deg);
+    background: radial-gradient(circle at 32% 28%, #e7e5e4, #a8a29e 58%, #57534e);
+    color: #292524; box-shadow: 0 20px 38px rgba(0,0,0,.5),
+      inset 0 0 0 7px rgba(255,255,255,.4), inset 0 0 0 13px rgba(87,83,78,.55); }
+  .dkk-koin-simbol { font-size: 3.4rem; line-height: 1; }
+  /* Kartu */
+  .dkk-kartu-atas { display: flex; flex-wrap: wrap; gap: 1.2rem;
+    align-items: center; justify-content: center; width: 100%; }
+  .dkk-tumpukan { position: relative; width: 132px; height: 186px; flex: none;
+    margin-bottom: 2.4rem;
+    border: none; background: transparent; cursor: pointer; padding: 0;
+    touch-action: manipulation; font: inherit; }
+  .dkk-punggung { position: absolute; inset: 0; border-radius: 14px;
+    background:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.16) 0 7px, transparent 7px 14px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.16) 0 7px, transparent 7px 14px),
+      linear-gradient(150deg, #b91c1c, #7f1d1d);
+    border: 5px solid #fff7ed;
+    box-shadow: 5px 5px 0 rgba(255,247,237,.85), 10px 10px 0 rgba(255,247,237,.55),
+      0 20px 36px rgba(0,0,0,.5); transition: transform .15s ease; }
+  .dkk-tumpukan:active .dkk-punggung { transform: translateY(3px) scale(.98); }
+  .dkk-tumpukan:disabled { cursor: not-allowed; opacity: .55; }
+  .dkk-tumpukan.dkk-riffle .dkk-punggung { animation: dkk-riffle .55s ease; }
+  @keyframes dkk-riffle {
+    0% { transform: rotate(0); } 25% { transform: rotate(-6deg) translateX(-9px); }
+    55% { transform: rotate(5deg) translateX(9px); }
+    80% { transform: rotate(-3deg); } 100% { transform: rotate(0); } }
+  .dkk-tumpukan-label { position: absolute; left: 50%; bottom: -2.1rem;
+    transform: translateX(-50%); white-space: nowrap; color: #fff;
+    font-weight: 800; font-size: .95rem; }
+  .dkk-kartu-info { display: flex; flex-direction: column; align-items: center;
+    gap: .5rem; min-width: min(320px, 100%); }
+  .dkk-terambil { display: flex; flex-wrap: wrap; gap: .65rem; justify-content: center;
+    width: 100%; min-height: 118px; padding: .4rem; }
+  .dkk-root :global(.dkk-kartu-remi) { position: relative; width: 82px; height: 116px;
+    flex: none; border-radius: 10px; background: linear-gradient(160deg, #fff, #f5f0e8);
+    color: #1c1917; box-shadow: 0 12px 24px rgba(0,0,0,.42);
+    animation: dkk-flip-masuk .5s cubic-bezier(.2,1.4,.4,1); }
+  .dkk-root :global(.dkk-kartu-remi.dkk-merah) { color: #b91c1c; }
+  .dkk-root :global(.dkk-kartu-remi.dkk-joker) { color: #7c2d12;
+    background: linear-gradient(160deg, #fef3c7, #fde68a); }
+  @keyframes dkk-flip-masuk {
+    0% { transform: rotateY(90deg) translateY(-14px) scale(.85); opacity: .3; }
+    100% { transform: rotateY(0) translateY(0) scale(1); opacity: 1; } }
+  .dkk-root :global(.dkk-sudut) { position: absolute; top: 5px; left: 7px;
+    display: flex; flex-direction: column; align-items: center; line-height: 1.02;
+    font-weight: 850; font-size: .98rem; }
+  .dkk-root :global(.dkk-sudut-bawah) { top: auto; left: auto; bottom: 5px; right: 7px;
+    transform: rotate(180deg); }
+  .dkk-root :global(.dkk-tengah) { position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center; font-size: 2.5rem; }
+  .dkk-root :global(.dkk-joker-teks) { font-size: .82rem; font-weight: 900;
+    letter-spacing: .12em; writing-mode: vertical-rl; }
+  .dkk-kartu-kontrol { display: flex; flex-wrap: wrap; gap: .6rem;
+    justify-content: center; align-items: center; }
+  .dkk-bawah { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center;
+    justify-content: space-between; }
+  .dkk-btn-presentasi { border: none; color: #fff;
+    background: linear-gradient(135deg, #062915, #14532d); }
+  .dkk-detail { border: 1.5px solid var(--line); border-radius: 20px;
+    padding: 1.1rem; background: var(--bg-surface); }
+  .dkk-detail h2 { font-size: 1.12rem; margin: 1rem 0 .4rem; }
+  .dkk-detail h2:first-child { margin-top: 0; }
+  .dkk-detail p { margin: 0; line-height: 1.6; color: var(--ink-2); }
+  .dkk-detail a { color: #b91c1c; font-weight: 700; }
+  .dark .dkk-detail a { color: #fca5a5; }
+  .dkk-catatan { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .55rem;
+    line-height: 1.55; color: var(--ink-2); font-size: .96rem; }
+  .dkk-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  .dkk-root :global(.acak-saklar) { --acak-garis: var(--line); }
+  .dkk-meja:global(.acak-presentasi) { justify-content: center;
+    min-height: 100%; border-radius: 0; }
+  .dkk-meja:global(.acak-presentasi) .dkk-sembunyi-presentasi,
+  .dkk-meja:global(.acak-presentasi) .dkk-ios { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .dkk-hero.dkk-pop, .dkk-root :global(.dkk-dadu.dkk-berguling),
+    .dkk-root :global(.dkk-kartu-remi),
+    .dkk-tumpukan.dkk-riffle .dkk-punggung { animation: none; }
+    .dkk-tab button, .dkk-btn, .dkk-aksi-besar, .dkk-punggung { transition: none; }
+  }
+</style>
+
+<script>
+  import { hasilDulu } from '../../lib/acak-pipeline/acak.ts';
+  import {
+    MAKS_DADU, lemparDadu, lemparKoin, LABEL_KOIN, buatDek, kocokDek,
+    teksHasilDadu, teksHasilKoin, teksHasilKartu, type KartuRemi,
+    type HasilDadu, type SisiKoin,
+  } from '../../lib/acak-pipeline/meja.ts';
+  import { ledakkanKonfeti, kurangiGerakBrowser } from '../../lib/acak-pipeline/konfeti.ts';
+  import { buatSuara, buatSaklarPrefs } from '../../lib/acak-pipeline/suara.ts';
+  import { masukPresentasi } from '../../lib/acak-pipeline/presentasi.ts';
+  import {
+    unduhGambar, salinGambar, dukunganSalinGambar, namaBerkasHasil,
+    perangkatSentuhApple,
+  } from '../../lib/acak-pipeline/ekspor.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="dadu-koin-kartu"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const meja = $<HTMLElement>('[data-dkk-meja]');
+    const elLive = $<HTMLElement>('[data-dkk-live]');
+    const suara = buatSuara();
+    const saklar = buatSaklarPrefs($('[data-dkk-saklar]'), {
+      onUbah: (p) => suara.aturBisu(!p.suara),
+    });
+    if (perangkatSentuhApple(navigator)) $<HTMLElement>('[data-dkk-ios]').hidden = false;
+
+    // ---------- Tab mode ----------
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-dkk-tab]')];
+    function pilihMode(mode: string): void {
+      for (const t of tabs) {
+        t.setAttribute('aria-selected', String(t.dataset.dkkTab === mode));
+      }
+      for (const p of root!.querySelectorAll<HTMLElement>('[data-dkk-panel]')) {
+        p.hidden = p.dataset.dkkPanel !== mode;
+      }
+      root!.dataset.dkkMode = mode;
+    }
+    for (const t of tabs) {
+      t.addEventListener('click', () => { suara.gestur(); pilihMode(t.dataset.dkkTab!); });
+    }
+    // Anchor mode dari tautan luar: #koin / #kartu (termasuk
+    // perubahan hash tanpa muat ulang halaman).
+    function modeDariHash(): void {
+      if (location.hash === '#koin') pilihMode('koin');
+      else if (location.hash === '#kartu') pilihMode('kartu');
+      else pilihMode('dadu');
+    }
+    modeDariHash();
+    window.addEventListener('hashchange', modeDariHash);
+
+    function pop(hero: HTMLElement): void {
+      hero.classList.remove('dkk-pop');
+      void hero.offsetWidth;
+      hero.classList.add('dkk-pop');
+    }
+    async function salinTeks(teks: string, status: HTMLElement, gagal: string): Promise<void> {
+      try {
+        await navigator.clipboard.writeText(teks);
+        status.textContent = 'Teks hasil disalin — siap tempel ke WhatsApp.';
+      } catch {
+        status.textContent = gagal;
+      }
+    }
+
+    // ================= Mode Dadu =================
+    const daduArea = $<HTMLElement>('[data-dkk-dadu-area]');
+    const daduHero = $<HTMLElement>('[data-dkk-dadu-hero]');
+    const daduStatus = $<HTMLElement>('[data-dkk-dadu-status]');
+    const daduJumlahEl = $<HTMLElement>('[data-dkk-dadu-jumlah]');
+    const btnLempar = $<HTMLButtonElement>('[data-dkk-lempar]');
+    const btnKurang = $<HTMLButtonElement>('[data-dkk-dadu-kurang]');
+    const btnTambah = $<HTMLButtonElement>('[data-dkk-dadu-tambah]');
+    const daduAksi = $<HTMLElement>('[data-dkk-dadu-aksi]');
+    const elRiwayat = $<HTMLOListElement>('[data-dkk-dadu-riwayat]');
+    const elRiwayatKosong = $<HTMLElement>('[data-dkk-dadu-riwayat-kosong]');
+    const PIP: Record<number, [number, number][]> = {
+      1: [[50, 50]],
+      2: [[28, 28], [72, 72]],
+      3: [[26, 26], [50, 50], [74, 74]],
+      4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+      5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]],
+      6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
+    };
+    let jumlahDadu = 2;
+    let wajahKini: number[] = [3, 4];
+    let hasilDadu: HasilDadu | null = null;
+    let daduBergerak = false;
+    let lewatiDadu: (() => void) | null = null;
+    const riwayatDadu: string[] = [];
+
+    function gambarDadu(wajah: readonly number[], berguling = false): void {
+      daduArea.replaceChildren(...wajah.map((w) => {
+        const d = document.createElement('div');
+        d.className = 'dkk-dadu' + (berguling ? ' dkk-berguling' : '');
+        d.setAttribute('role', 'img');
+        d.setAttribute('aria-label', `Dadu menunjukkan ${w}`);
+        d.dataset.dkkWajah = String(w);
+        for (const [x, y] of PIP[w]) {
+          const pip = document.createElement('span');
+          pip.className = 'dkk-pip' + (w === 1 ? ' dkk-pip-merah' : '');
+          pip.style.left = `${x}%`;
+          pip.style.top = `${y}%`;
+          d.appendChild(pip);
+        }
+        return d;
+      }));
+    }
+    function perbaruiStepper(): void {
+      daduJumlahEl.textContent = `${jumlahDadu} dadu`;
+      btnKurang.disabled = jumlahDadu <= 1 || daduBergerak;
+      btnTambah.disabled = jumlahDadu >= MAKS_DADU || daduBergerak;
+    }
+    btnKurang.addEventListener('click', () => {
+      if (jumlahDadu > 1) { jumlahDadu--; wajahKini = wajahKini.slice(0, jumlahDadu); gambarDadu(wajahKini); perbaruiStepper(); }
+    });
+    btnTambah.addEventListener('click', () => {
+      if (jumlahDadu < MAKS_DADU) { jumlahDadu++; wajahKini = [...wajahKini, 6].slice(0, jumlahDadu); gambarDadu(wajahKini); perbaruiStepper(); }
+    });
+
+    async function lemparDaduKini(): Promise<void> {
+      if (daduBergerak) return;
+      suara.gestur();
+      daduBergerak = true;
+      perbaruiStepper();
+      btnLempar.textContent = 'LEWATI ANIMASI';
+      daduStatus.textContent = 'Hasil sudah diputuskan — ketuk meja untuk langsung melihatnya.';
+      root!.dataset.dkkDaduKeadaan = 'berguling';
+      const jumlah = jumlahDadu;
+      await hasilDulu(
+        () => lemparDadu(jumlah),
+        async (hasil, mode) => {
+          hasilDadu = hasil;
+          if (mode !== 'langsung') {
+            await new Promise<void>((resolve) => {
+              let langkah = 0;
+              const mulai = performance.now();
+              let selesai = false;
+              const akhiri = () => {
+                if (selesai) return;
+                selesai = true;
+                lewatiDadu = null;
+                clearInterval(timer);
+                resolve();
+              };
+              lewatiDadu = akhiri;
+              const timer = setInterval(() => {
+                langkah++;
+                // Wajah selama berguling murni visual (siklus
+                // deterministik), bukan penentu hasil.
+                gambarDadu(hasil.wajah.map((w) => ((w + langkah - 1) % 6) + 1), true);
+                if (langkah % 3 === 0) suara.ketukan();
+                if (performance.now() - mulai > 1050 || document.hidden) akhiri();
+              }, 110);
+            });
+          }
+          wajahKini = [...hasil.wajah];
+          gambarDadu(wajahKini);
+          daduHero.textContent = String(hasil.total);
+          pop(daduHero);
+          suara.ketukan();
+          suara.fanfare();
+          ledakkanKonfeti({ aktif: saklar.ambil().konfeti, jumlah: 90 });
+          daduStatus.textContent = jumlah === 1
+            ? `Dadu menunjukkan ${hasil.wajah[0]}.`
+            : `${hasil.wajah.join(' + ')} = ${hasil.total}.`;
+          riwayatDadu.push(`${hasil.wajah.join(' + ')} = ${hasil.total}`);
+          elRiwayat.replaceChildren(...riwayatDadu.map((r) => {
+            const li = document.createElement('li');
+            li.textContent = r;
+            return li;
+          }));
+          elRiwayatKosong.hidden = true;
+          daduAksi.hidden = false;
+          elLive.textContent = `Hasil lempar dadu: ${hasil.wajah.join(', ')}, total ${hasil.total}`;
+          root!.dataset.dkkDaduHasil = hasil.wajah.join(',');
+          root!.dataset.dkkDaduKeadaan = 'berhenti';
+        },
+        { kurangiGerak: kurangiGerakBrowser() },
+      );
+      daduBergerak = false;
+      btnLempar.textContent = 'LEMPAR DADU';
+      perbaruiStepper();
+    }
+    btnLempar.addEventListener('click', () => {
+      if (daduBergerak) lewatiDadu?.();
+      else void lemparDaduKini();
+    });
+    daduArea.addEventListener('click', () => {
+      if (daduBergerak) lewatiDadu?.();
+      else void lemparDaduKini();
+    });
+
+    // ================= Mode Koin =================
+    const koinArea = $<HTMLElement>('[data-dkk-koin-area]');
+    const koinEl = $<HTMLElement>('[data-dkk-koin]');
+    const koinHero = $<HTMLElement>('[data-dkk-koin-hero]');
+    const koinStatus = $<HTMLElement>('[data-dkk-koin-status]');
+    const koinHitungan = $<HTMLElement>('[data-dkk-koin-hitungan]');
+    const btnKoin = $<HTMLButtonElement>('[data-dkk-koin-lempar]');
+    const koinAksi = $<HTMLElement>('[data-dkk-koin-aksi]');
+    let sisiKini: SisiKoin | null = null;
+    let hitungKepala = 0;
+    let hitungEkor = 0;
+    let rotasiKoin = 0;
+    let koinBergerak = false;
+    let lewatiKoin: (() => void) | null = null;
+
+    async function lemparKoinKini(): Promise<void> {
+      if (koinBergerak) return;
+      suara.gestur();
+      koinBergerak = true;
+      btnKoin.textContent = 'LEWATI ANIMASI';
+      koinStatus.textContent = 'Sisi sudah diputuskan — ketuk koin untuk langsung melihatnya.';
+      root!.dataset.dkkKoinKeadaan = 'berputar';
+      await hasilDulu(
+        () => lemparKoin(),
+        async (sisi, mode) => {
+          sisiKini = sisi;
+          // Target rotasi kongruen dengan sisi hasil: Kepala
+          // kelipatan 360, Ekor 180 mod 360 — animasi berhenti
+          // tepat pada sisi yang diputuskan CSPRNG.
+          const sisaTarget = sisi === 'kepala' ? 0 : 180;
+          let target = rotasiKoin + 1800;
+          target += ((sisaTarget - target) % 360 + 360) % 360;
+          if (mode === 'langsung') {
+            koinEl.style.transition = 'none';
+            koinEl.style.transform = `rotateY(${target}deg)`;
+          } else {
+            await new Promise<void>((resolve) => {
+              let selesai = false;
+              const akhiri = () => {
+                if (selesai) return;
+                selesai = true;
+                lewatiKoin = null;
+                koinEl.style.transition = 'none';
+                koinEl.style.transform = `rotateY(${target}deg)`;
+                resolve();
+              };
+              lewatiKoin = akhiri;
+              koinEl.style.transition = 'transform 1.25s cubic-bezier(.15,.6,.25,1)';
+              requestAnimationFrame(() => {
+                koinEl.style.transform = `rotateY(${target}deg) translateY(-14px)`;
+              });
+              suara.flip();
+              setTimeout(akhiri, 1300);
+            });
+          }
+          rotasiKoin = target;
+          if (sisi === 'kepala') hitungKepala++; else hitungEkor++;
+          koinHero.textContent = LABEL_KOIN[sisi];
+          pop(koinHero);
+          suara.fanfare();
+          ledakkanKonfeti({ aktif: saklar.ambil().konfeti, jumlah: 90 });
+          koinHitungan.textContent =
+            `Catatan sesi: Kepala ${hitungKepala}× · Ekor ${hitungEkor}×`;
+          koinStatus.textContent = `Koin mendarat ${LABEL_KOIN[sisi]}.`;
+          koinAksi.hidden = false;
+          elLive.textContent = `Hasil lempar koin: ${LABEL_KOIN[sisi]}`;
+          root!.dataset.dkkKoinHasil = sisi;
+          root!.dataset.dkkKoinKeadaan = 'berhenti';
+        },
+        { kurangiGerak: kurangiGerakBrowser() },
+      );
+      koinBergerak = false;
+      btnKoin.textContent = 'LEMPAR KOIN';
+    }
+    btnKoin.addEventListener('click', () => {
+      if (koinBergerak) lewatiKoin?.();
+      else void lemparKoinKini();
+    });
+    koinArea.addEventListener('click', () => {
+      if (koinBergerak) lewatiKoin?.();
+      else void lemparKoinKini();
+    });
+
+    // ================= Mode Kartu =================
+    const btnTumpukan = $<HTMLButtonElement>('[data-dkk-tumpukan]');
+    const tumpukanLabel = $<HTMLElement>('[data-dkk-tumpukan-label]');
+    const kartuHero = $<HTMLElement>('[data-dkk-kartu-hero]');
+    const kartuStatus = $<HTMLElement>('[data-dkk-kartu-status]');
+    const kartuSisa = $<HTMLElement>('[data-dkk-kartu-sisa]');
+    const elTerambil = $<HTMLElement>('[data-dkk-terambil]');
+    const btnKocok = $<HTMLButtonElement>('[data-dkk-kocok]');
+    const btnJoker = $<HTMLButtonElement>('[data-dkk-joker]');
+    const kartuAksi = $<HTMLElement>('[data-dkk-kartu-aksi]');
+    let sertakanJoker = false;
+    let tumpukan: KartuRemi[] = [];
+    let terambil: KartuRemi[] = [];
+    let kartuBergerak = false;
+
+    function elemenKartu(k: KartuRemi): HTMLElement {
+      const el = document.createElement('div');
+      el.className = 'dkk-kartu-remi' + (k.merah ? ' dkk-merah' : '')
+        + (k.joker ? ' dkk-joker' : '');
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', k.label);
+      el.dataset.dkkKartuId = k.id;
+      const sudut = (bawah: boolean) => {
+        const s = document.createElement('span');
+        s.className = 'dkk-sudut' + (bawah ? ' dkk-sudut-bawah' : '');
+        const r = document.createElement('span');
+        r.textContent = k.joker ? '★' : k.peringkat;
+        const l = document.createElement('span');
+        l.textContent = k.simbol;
+        s.append(r, l);
+        return s;
+      };
+      const tengah = document.createElement('span');
+      tengah.className = 'dkk-tengah';
+      if (k.joker) {
+        const t = document.createElement('span');
+        t.className = 'dkk-joker-teks';
+        t.textContent = 'JOKER';
+        tengah.appendChild(t);
+      } else {
+        tengah.textContent = k.simbol;
+      }
+      el.append(sudut(false), tengah, sudut(true));
+      return el;
+    }
+    function perbaruiKartu(): void {
+      kartuSisa.textContent = `Sisa tumpukan: ${tumpukan.length} kartu`;
+      btnTumpukan.disabled = tumpukan.length === 0 || kartuBergerak;
+      tumpukanLabel.textContent = tumpukan.length === 0
+        ? 'Tumpukan habis' : `Ambil kartu (${tumpukan.length})`;
+      elTerambil.replaceChildren(...terambil.map(elemenKartu));
+      kartuAksi.hidden = terambil.length === 0;
+      root!.dataset.dkkKartuSisa = String(tumpukan.length);
+      root!.dataset.dkkKartuTerambil = terambil.map((k) => k.id).join(',');
+    }
+    async function kocokUlang(pesan: string): Promise<void> {
+      if (kartuBergerak) return;
+      suara.gestur();
+      kartuBergerak = true;
+      btnKocok.disabled = true;
+      await hasilDulu(
+        () => kocokDek(buatDek(sertakanJoker)),
+        async (dekBaru, mode) => {
+          tumpukan = dekBaru;
+          terambil = [];
+          if (mode !== 'langsung') {
+            btnTumpukan.classList.remove('dkk-riffle');
+            void btnTumpukan.offsetWidth;
+            btnTumpukan.classList.add('dkk-riffle');
+            suara.flip();
+            await new Promise((r) => setTimeout(r, 580));
+            btnTumpukan.classList.remove('dkk-riffle');
+          }
+          kartuHero.textContent = 'Tumpukan siap';
+          kartuStatus.textContent = pesan;
+          perbaruiKartu();
+        },
+        { kurangiGerak: kurangiGerakBrowser() },
+      );
+      kartuBergerak = false;
+      btnKocok.disabled = false;
+      perbaruiKartu();
+    }
+    btnTumpukan.addEventListener('click', () => {
+      if (kartuBergerak) return;
+      if (tumpukan.length === 0) {
+        kartuStatus.textContent = 'Tumpukan habis — kembalikan kartu dan kocok ulang untuk bermain lagi.';
+        return;
+      }
+      suara.gestur();
+      // Kartu teratas sudah ditentukan urutan kocokan CSPRNG;
+      // flip hanya presentasi kartu itu.
+      const kartu = tumpukan[0];
+      tumpukan = tumpukan.slice(1);
+      terambil = [...terambil, kartu];
+      suara.flip();
+      kartuHero.textContent = `${kartu.label} ${kartu.simbol}`;
+      pop(kartuHero);
+      if (tumpukan.length === 0) {
+        kartuStatus.textContent = 'Kartu terakhir terambil — tumpukan habis. Kocok ulang untuk putaran berikutnya.';
+        ledakkanKonfeti({ aktif: saklar.ambil().konfeti, jumlah: 110 });
+      } else {
+        kartuStatus.textContent = `Terambil ${terambil.length} kartu tanpa pengulangan. Ketuk tumpukan untuk kartu berikutnya.`;
+      }
+      elLive.textContent = `Kartu terambil: ${kartu.label}. Sisa ${tumpukan.length}.`;
+      perbaruiKartu();
+    });
+    btnKocok.addEventListener('click', () => {
+      void kocokUlang('Semua kartu dikembalikan dan dikocok ulang — ketuk tumpukan untuk mengambil kartu teratas.');
+    });
+    btnJoker.addEventListener('click', () => {
+      sertakanJoker = !sertakanJoker;
+      btnJoker.setAttribute('aria-pressed', String(sertakanJoker));
+      btnJoker.textContent = `Sertakan 2 Joker: ${sertakanJoker ? 'nyala' : 'mati'}`;
+      void kocokUlang(sertakanJoker
+        ? 'Dek kini 54 kartu termasuk 2 Joker, sudah dikocok.'
+        : 'Dek kembali 52 kartu tanpa Joker, sudah dikocok.');
+    });
+    // Tumpukan awal dikocok CSPRNG saat halaman dibuka.
+    tumpukan = kocokDek(buatDek(false));
+    perbaruiKartu();
+
+    // ================= Ekspor gambar =================
+    function latarMeja(ctx: CanvasRenderingContext2D, judul: string): void {
+      ctx.fillStyle = '#0b3d20'; ctx.fillRect(0, 0, 1200, 630);
+      ctx.fillStyle = '#14532d'; ctx.fillRect(0, 0, 1200, 150);
+      ctx.strokeStyle = 'rgba(180,83,9,.8)'; ctx.lineWidth = 10;
+      ctx.strokeRect(14, 14, 1172, 602);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 34px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(judul, 600, 92);
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.font = '700 28px Inter, system-ui, sans-serif';
+      const tanggal = new Date().toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+      ctx.fillText(`Dadu, Koin & Kartu · ${tanggal} · arc.ai.id`, 600, 566);
+    }
+    function gambarDaduCanvas(
+      ctx: CanvasRenderingContext2D, cx: number, cy: number, sisi: number, w: number,
+    ): void {
+      const x = cx - sisi / 2; const y = cy - sisi / 2; const r = sisi * 0.2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, sisi, sisi, r);
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3; ctx.stroke();
+      for (const [px, py] of PIP[w]) {
+        ctx.beginPath();
+        ctx.arc(x + (px / 100) * sisi, y + (py / 100) * sisi, sisi * 0.085, 0, Math.PI * 2);
+        ctx.fillStyle = w === 1 ? '#b91c1c' : '#1c1917';
+        ctx.fill();
+      }
+    }
+    function kanvasDadu(): HTMLCanvasElement | null {
+      if (!hasilDadu) return null;
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 630;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      latarMeja(ctx, 'H A S I L   D A D U');
+      const n = hasilDadu.wajah.length;
+      const sisi = n <= 2 ? 230 : n <= 4 ? 190 : 160;
+      const totalLebar = n * sisi + (n - 1) * 34;
+      hasilDadu.wajah.forEach((w, i) => {
+        gambarDaduCanvas(ctx, 600 - totalLebar / 2 + sisi / 2 + i * (sisi + 34), 290, sisi, w);
+      });
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '850 84px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Total ${hasilDadu.total}`, 600, 492);
+      return c;
+    }
+    function kanvasKoin(): HTMLCanvasElement | null {
+      if (!sisiKini) return null;
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 630;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      latarMeja(ctx, 'H A S I L   K O I N');
+      const grad = ctx.createRadialGradient(540, 240, 40, 600, 300, 190);
+      if (sisiKini === 'kepala') {
+        grad.addColorStop(0, '#fef3c7'); grad.addColorStop(0.6, '#f59e0b');
+        grad.addColorStop(1, '#b45309');
+      } else {
+        grad.addColorStop(0, '#e7e5e4'); grad.addColorStop(0.6, '#a8a29e');
+        grad.addColorStop(1, '#57534e');
+      }
+      ctx.beginPath(); ctx.arc(600, 300, 175, 0, Math.PI * 2);
+      ctx.fillStyle = grad; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 8; ctx.stroke();
+      ctx.fillStyle = sisiKini === 'kepala' ? '#713f12' : '#292524';
+      ctx.textAlign = 'center';
+      ctx.font = '850 110px Inter, system-ui, sans-serif';
+      ctx.fillText(sisiKini === 'kepala' ? '★' : '●', 600, 330);
+      ctx.font = '850 52px Inter, system-ui, sans-serif';
+      ctx.fillText(LABEL_KOIN[sisiKini].toUpperCase(), 600, 420);
+      return c;
+    }
+    function gambarKartuCanvas(
+      ctx: CanvasRenderingContext2D, cx: number, cy: number,
+      lebar: number, k: KartuRemi,
+    ): void {
+      const tinggi = lebar * 1.42;
+      const x = cx - lebar / 2; const y = cy - tinggi / 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, lebar, tinggi, lebar * 0.09);
+      ctx.fillStyle = k.joker ? '#fef3c7' : '#ffffff'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = k.merah ? '#b91c1c' : k.joker ? '#7c2d12' : '#1c1917';
+      ctx.textAlign = 'left';
+      ctx.font = `850 ${Math.round(lebar * 0.24)}px Inter, system-ui, sans-serif`;
+      ctx.fillText(k.joker ? '★' : k.peringkat, x + lebar * 0.09, y + lebar * 0.3);
+      ctx.font = `${Math.round(lebar * 0.22)}px Inter, system-ui, sans-serif`;
+      ctx.fillText(k.simbol, x + lebar * 0.09, y + lebar * 0.54);
+      ctx.textAlign = 'center';
+      if (k.joker) {
+        ctx.font = `900 ${Math.round(lebar * 0.17)}px Inter, system-ui, sans-serif`;
+        ctx.fillText('JOKER', cx, cy + lebar * 0.06);
+      } else {
+        ctx.font = `${Math.round(lebar * 0.52)}px Inter, system-ui, sans-serif`;
+        ctx.fillText(k.simbol, cx, cy + lebar * 0.2);
+      }
+    }
+    function kanvasKartu(): HTMLCanvasElement | null {
+      if (terambil.length === 0) return null;
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 630;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      latarMeja(ctx, 'K A R T U   T E R A M B I L');
+      const tampil = terambil.slice(-6);
+      const lebar = tampil.length <= 2 ? 230 : tampil.length <= 4 ? 190 : 158;
+      const totalLebar = tampil.length * lebar + (tampil.length - 1) * 28;
+      tampil.forEach((k, i) => {
+        gambarKartuCanvas(ctx, 600 - totalLebar / 2 + lebar / 2 + i * (lebar + 28), 305, lebar, k);
+      });
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '750 34px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const terakhir = terambil[terambil.length - 1];
+      ctx.fillText(
+        `${terakhir.label} ${terakhir.simbol} · terambil ${terambil.length} · sisa ${tumpukan.length}`,
+        600, 512);
+      return c;
+    }
+    function pasangEkspor(
+      btnUnduh: HTMLButtonElement, btnSalin: HTMLButtonElement,
+      btnSalinGambar: HTMLButtonElement, buatKanvas: () => HTMLCanvasElement | null,
+      namaBerkas: () => string, teks: () => string, status: HTMLElement,
+    ): void {
+      btnUnduh.addEventListener('click', async () => {
+        const c = buatKanvas();
+        if (!c) return;
+        const ok = await unduhGambar(c, namaBerkas());
+        status.textContent = ok
+          ? 'Gambar hasil PNG diunduh.'
+          : 'Unduhan gagal di browser ini — salin teks hasil sebagai gantinya.';
+      });
+      if (dukunganSalinGambar(navigator)) btnSalinGambar.hidden = false;
+      btnSalinGambar.addEventListener('click', async () => {
+        const c = buatKanvas();
+        if (!c) return;
+        status.textContent = await salinGambar(c)
+          ? 'Gambar hasil disalin — tempel di chat atau dokumen.'
+          : 'Salin gambar ditolak browser — gunakan unduh PNG.';
+      });
+      btnSalin.addEventListener('click', () => {
+        void salinTeks(teks(), status, 'Salin ditolak browser.');
+      });
+    }
+    pasangEkspor(
+      $<HTMLButtonElement>('[data-dkk-dadu-unduh]'),
+      $<HTMLButtonElement>('[data-dkk-dadu-salin]'),
+      $<HTMLButtonElement>('[data-dkk-dadu-salin-gambar]'),
+      kanvasDadu,
+      () => namaBerkasHasil('hasil-dadu', 'png', hasilDadu?.wajah.join('-')),
+      () => (hasilDadu ? teksHasilDadu(hasilDadu) : ''),
+      daduStatus,
+    );
+    pasangEkspor(
+      $<HTMLButtonElement>('[data-dkk-koin-unduh]'),
+      $<HTMLButtonElement>('[data-dkk-koin-salin]'),
+      $<HTMLButtonElement>('[data-dkk-koin-salin-gambar]'),
+      kanvasKoin,
+      () => namaBerkasHasil('hasil-koin', 'png', sisiKini ?? ''),
+      () => (sisiKini ? teksHasilKoin(sisiKini, hitungKepala, hitungEkor) : ''),
+      koinStatus,
+    );
+    pasangEkspor(
+      $<HTMLButtonElement>('[data-dkk-kartu-unduh]'),
+      $<HTMLButtonElement>('[data-dkk-kartu-salin]'),
+      $<HTMLButtonElement>('[data-dkk-kartu-salin-gambar]'),
+      kanvasKartu,
+      () => namaBerkasHasil('kartu-terambil', 'png',
+        terambil[terambil.length - 1]?.label ?? ''),
+      () => teksHasilKartu(terambil, tumpukan.length),
+      kartuStatus,
+    );
+
+    $<HTMLButtonElement>('[data-dkk-presentasi]').addEventListener('click', async () => {
+      suara.gestur();
+      const pegangan = await masukPresentasi(meja);
+      root!.dataset.dkkPresentasi = pegangan.mode;
+    });
+
+    gambarDadu(wajahKini);
+    perbaruiStepper();
+    root.dataset.dkkSiap = '1';
+  }
+</script>

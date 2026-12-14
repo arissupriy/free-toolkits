@@ -7,7 +7,7 @@
 // kontrak D-5, parameter status bukti + hash, Hijriah tabular,
 // opsi Muhammadiyah, registry keywords=tags FAQ, gradien/glyph,
 // pencarian dua jalur, dan (bila dist ada) aritmetika
-// 212/16/229/230, FAQ tampil=schema, nol tautan mati, chunk lazy,
+// 232/18/251/252, FAQ tampil=schema, nol tautan mati, chunk lazy,
 // beranda/kategori 0 wasm/0 chunk adhan-suncalc, CSP utuh.
 // Jalankan: node --test tests/islami-isl1.test.mjs (sesudah build)
 import { test } from 'node:test';
@@ -173,8 +173,8 @@ test('registry jadwal-sholat: kategori, keywords=tags, FAQ 6, meta kalimat perta
   assert.equal(t.faq.length, 6);
   assert.ok(t.description.startsWith('Jadwal sholat hari ini kriteria umum Indonesia'));
   assert.ok(!t.title.includes('Kemenag'), 'title tidak mengklaim Kemenag (D-3.5)');
-  assert.equal(registry.length, 212);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 16);
+  assert.equal(registry.length, 232);
+  assert.equal(new Set(registry.map((x) => x.category)).size, 18);
 });
 
 test('gradien kategori/tool bebas tabrakan dua arah + glyph unik', () => {
@@ -265,13 +265,13 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ISL-1: aritmetika 229 sitemap / 230 halaman, llms, kategori', { skip: !hasDist && 'dist jadwal-sholat belum dibangun' }, () => {
+test('dist ISL-1: aritmetika 251 sitemap / 252 halaman, llms, kategori', { skip: !hasDist && 'dist jadwal-sholat belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 229);
+  assert.equal(locs.length, 251);
   assert.ok(locs.some((u) => u.includes('/tools/jadwal-sholat')), 'sitemap tool');
   assert.ok(locs.some((u) => u.includes('/kategori/islami-budaya')), 'sitemap kategori');
-  assert.equal(htmlFiles().length, 230);
+  assert.equal(htmlFiles().length, 252);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('jadwal-sholat'), 'llms tool');
   assert.ok(llms.includes('Islami'), 'llms seksi kategori');

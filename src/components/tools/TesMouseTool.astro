@@ -1,0 +1,842 @@
+---
+// tes-mouse (PER-4, spec §2.2): arena CPS raksasa ripple +
+// penghitung berdenyut + hitung mundur melingkar + CPS hidup
+// + grafik CPS per detik langsung; durasi chip 1/5/10/30/60.
+// Panel diagram mouse menyala per tombol (kiri/kanan/tengah/
+// samping 4/5 bila terbaca) + roda gulir penghitung notch +
+// dugaan double-click ambang <25 ms berlabel heuristik (U4).
+// Mode polling: area gerak melingkar, meter Hz animasi, label
+// estimasi metode event browser (getCoalescedEvents probe
+// U2 — tidak pernah "terverifikasi"). Desktop-first: CPS
+// sentuh terlabel tak sebanding, polling disembunyikan di
+// sentuh murni berpenjelasan. Kartu PNG + riwayat per durasi
+// dari fondasi perangkat. Logika murni di
+// src/lib/perangkat/mouse.ts (teruji Node).
+import { DURASI_CPS, AMBANG_DOUBLE_MS } from '../../lib/perangkat/mouse.ts';
+import { LABEL_LOKAL } from '../../lib/perangkat/probe.ts';
+---
+<div class="tm-root" data-file-tool="tes-mouse">
+  <div class="tm-banner" role="note">
+    <strong>Desktop-first untuk mouse fisik.</strong>
+    <span>Di HP arena yang sama sah sebagai tes ketuk — <em>mode sentuh, skor tidak sebanding dengan mouse</em> — dan mode polling disembunyikan karena mengestimasi polling dari ketukan layar tidak bermakna.</span>
+    <span class="tm-banner-lokal">{LABEL_LOKAL}</span>
+  </div>
+
+  <div class="tm-kontrol">
+    <div class="tm-chips" role="group" aria-label="Pilih durasi tes CPS">
+      {DURASI_CPS.map((d) => (
+        <button type="button" class="tm-chip" data-tm-durasi={d}
+          aria-pressed={d === 5 ? 'true' : 'false'}>{d} dtk</button>
+      ))}
+    </div>
+    <div class="tm-chips" role="group" aria-label="Pilih sumber klik">
+      <button type="button" class="tm-chip" data-tm-sumber="mouse" aria-pressed="true">Mouse</button>
+      <button type="button" class="tm-chip" data-tm-sumber="sentuh" aria-pressed="false">Sentuh (tak sebanding)</button>
+    </div>
+  </div>
+
+  <section class="tm-arena-panel" aria-label="Arena tes CPS">
+    <div class="tm-arena" data-tm-arena role="button" tabindex="0"
+      aria-label="Arena klik CPS. Klik kiri secepatnya; tes mulai pada klik pertama. Klik kanan tidak dihitung dan menu konteks dicegah hanya di arena ini.">
+      <div class="tm-arena-atas">
+        <div class="tm-cincin-wrap" aria-hidden="true">
+          <svg class="tm-cincin" viewBox="0 0 100 100">
+            <circle class="tm-cincin-latar" cx="50" cy="50" r="44"></circle>
+            <circle class="tm-cincin-isi" data-tm-cincin cx="50" cy="50" r="44"></circle>
+          </svg>
+          <span class="tm-sisa" data-tm-sisa>5,0</span>
+        </div>
+        <div class="tm-arena-stat">
+          <p class="tm-cps-hidup"><strong data-tm-cps>0,0</strong><span>CPS hidup</span></p>
+          <p class="tm-terbaik" >Terbaik pribadi: <strong data-tm-terbaik>—</strong></p>
+        </div>
+        <canvas class="tm-grafik-hidup" data-tm-grafik-hidup width="520" height="120"
+          aria-label="Grafik CPS per detik selama tes berjalan"></canvas>
+      </div>
+      <p class="tm-hitung" data-tm-hitung>0</p>
+      <p class="tm-instruksi" data-tm-instruksi>Klik kiri di sini secepatnya — tes mulai pada klik pertama.</p>
+    </div>
+    <div class="tm-arena-bawah">
+      <p class="tm-catatan-arena">Yang dihitung hanya klik kiri (mode sentuh: ketuk layar). Klik kanan tidak ikut CPS dan menu konteksnya dicegah hanya di dalam arena &amp; panel tombol selama pemeriksaan — di luar itu menu browsermu normal.</p>
+      <button type="button" class="tm-btn-ulang" data-tm-ulang>Ulang</button>
+    </div>
+  </section>
+
+  <section class="fin-card tm-hasil" data-tm-hasil hidden aria-label="Hasil tes CPS">
+    <h3 class="fin-h">Hasil CPS <span class="tm-rekor" data-tm-rekor hidden>Rekor pribadi baru!</span></h3>
+    <div class="tm-hasil-atas">
+      <div class="tm-hasil-cps"><strong data-tm-hasil-cps>0,0</strong><span>CPS</span></div>
+      <dl class="tm-hasil-grid">
+        <div><dt>Total klik</dt><dd data-tm-hasil-klik>—</dd></div>
+        <div><dt>Durasi · sumber</dt><dd data-tm-hasil-kelas>—</dd></div>
+        <div><dt>Peringkat (perkiraan kasar)</dt><dd data-tm-hasil-peringkat>—</dd></div>
+        <div><dt>Detik tercepat</dt><dd data-tm-hasil-puncak>—</dd></div>
+      </dl>
+    </div>
+    <h4 class="tm-h4">Grafik CPS per detik sesi ini</h4>
+    <canvas class="tm-grafik-sesi" data-tm-grafik-sesi width="640" height="220"
+      aria-label="Grafik CPS per detik sesi yang selesai"></canvas>
+    <p class="fin-note">Peringkat hanya deskripsi kasar dari besar CPS — bukan persentil populasi. Teknik klik (jitter, butterfly, drag) mengubah angka besar-besaran; bandingkan dengan terbaik pribadimu pada durasi dan teknik yang sama. Skor tersimpan otomatis ke riwayat lokal per durasi di bawah.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Panel tombol mouse dan roda gulir">
+    <h3 class="fin-h">Panel tombol &amp; roda gulir</h3>
+    <p class="fin-note">Klik tombol mouse apa pun dan gulir roda di atas panel ini — diagram menyala per tombol, notch roda dihitung, dan dugaan double-click ditandai. Menu konteks dicegah hanya di panel ini agar klik kanan bisa diperiksa.</p>
+    <div class="tm-panel" data-tm-panel>
+      <div class="tm-diagram" aria-hidden="true">
+        <span class="tm-samping tm-samping-4" data-tm-tombol="3"></span>
+        <span class="tm-samping tm-samping-5" data-tm-tombol="4"></span>
+        <span class="tm-tombol tm-tombol-kiri" data-tm-tombol="0"></span>
+        <span class="tm-tombol tm-tombol-kanan" data-tm-tombol="2"></span>
+        <span class="tm-roda" data-tm-tombol="1"></span>
+        <span class="tm-badan"></span>
+      </div>
+      <dl class="tm-panel-stat">
+        <div><dt>Kiri</dt><dd data-tm-hitungan="0">0</dd></div>
+        <div><dt>Kanan</dt><dd data-tm-hitungan="2">0</dd></div>
+        <div><dt>Tengah (roda)</dt><dd data-tm-hitungan="1">0</dd></div>
+        <div><dt>Samping 4</dt><dd data-tm-hitungan="3">0</dd></div>
+        <div><dt>Samping 5</dt><dd data-tm-hitungan="4">0</dd></div>
+        <div><dt>Roda atas</dt><dd data-tm-roda-atas>0 notch</dd></div>
+        <div><dt>Roda bawah</dt><dd data-tm-roda-bawah>0 notch</dd></div>
+        <div><dt>Tombol terakhir</dt><dd data-tm-terakhir>—</dd></div>
+      </dl>
+    </div>
+    <div class="tm-double">
+      <h4 class="tm-h4">Dugaan double-click <span class="tm-double-jumlah" data-tm-double-jumlah>0 kejadian</span></h4>
+      <p class="fin-note">Heuristik berlabel dugaan: dua klik kiri berjarak di bawah ambang <strong>{AMBANG_DOUBLE_MS} ms</strong> — di luar pola klik yang disengaja — ditandai di sini. Ini bukan vonis kerusakan; ulangi klik tunggal yang tenang beberapa kali, dan curigai switch bila dugaan muncul berulang tanpa maksud klik ganda.</p>
+      <ul class="tm-double-list" data-tm-double-list></ul>
+      <p class="fin-note" data-tm-double-kosong>Belum ada dugaan double-click. Klik kiri beberapa kali di panel untuk memeriksanya.</p>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Estimasi polling rate">
+    <h3 class="fin-h">Estimasi polling rate</h3>
+    <div data-tm-polling-isi>
+      <div class="tm-polling-atas">
+        <p class="tm-hz"><strong data-tm-hz>?</strong><span>Hz estimasi</span></p>
+        <div class="tm-meter-wrap">
+          <div class="tm-meter" aria-hidden="true"><span data-tm-meter></span></div>
+          <p class="fin-note" data-tm-polling-detail>Gerakkan mouse cepat melingkar di area di bawah untuk mulai mengestimasi.</p>
+        </div>
+        <button type="button" class="tm-btn tm-btn-reset-polling" data-tm-reset-polling>Reset estimasi</button>
+      </div>
+      <div class="tm-area-gerak" data-tm-area-gerak role="img"
+        aria-label="Area gerak polling: gerakkan mouse melingkar cepat di sini">
+        <span>Gerakkan mouse melingkar cepat di sini</span>
+      </div>
+      <p class="fin-note"><strong>Estimasi dari event browser — angka sebenarnya bisa lebih tinggi; gerakkan mouse cepat &amp; melingkar.</strong> Browser tidak mengekspos polling USB; yang diukur adalah interval antar-event gerak yang benar-benar dikirim browser (median), dibatasi refresh layar dan penggabungan event. <span data-tm-polling-metode></span> Angka ini tidak pernah “terverifikasi”.</p>
+    </div>
+    <p class="fin-note" data-tm-polling-sentuh hidden>Mode sentuh: estimasi polling disembunyikan — polling adalah urusan mouse fisik, dan mengestimasinya dari ketukan layar tidak bermakna. Sambungkan mouse Bluetooth/USB lalu pilih sumber Mouse untuk mengukurnya.</p>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat per durasi</h3>
+    <div class="tm-kartu-grid">
+      <canvas class="tm-kartu" data-tm-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG 1200 kali 630 berisi CPS dan grafik per detik"></canvas>
+      <div class="tm-aksi">
+        <button type="button" class="tm-btn tm-btn-primer" data-tm-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="tm-btn" data-tm-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu PNG 1200×630 berisi CPS, total klik, durasi, dan grafik per detik sesi. Riwayat (<code>free.tes-mouse.history.v1</code>, maks. 20) memisahkan durasi dan mouse vs sentuh.</p>
+      </div>
+    </div>
+    <ul class="tm-riwayat" data-tm-riwayat></ul>
+    <p class="fin-note" data-tm-riwayat-kosong>Belum ada sesi tersimpan. Selesaikan satu tes CPS dan hasilnya masuk riwayat otomatis.</p>
+    <button type="button" class="tm-btn tm-btn-hapus" data-tm-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Batas jujur pengukuran">
+    <h3 class="fin-h">Batas jujur pengukuran</h3>
+    <ul class="tm-catatan">
+      <li><strong>Polling adalah estimasi event browser</strong>, bukan polling USB: refresh layar dan coalescing membatasinya, <code>getCoalescedEvents()</code> dipakai bila browser menyediakannya dan metodenya dinyatakan di panel polling. Mouse berspesifikasi tinggi bisa terbaca lebih rendah — itu batas browser, bukan bukti mouse-mu lambat.</li>
+      <li><strong>Dugaan double-click adalah heuristik</strong> ambang {AMBANG_DOUBLE_MS} ms, bukan vonis. <strong>Peringkat CPS adalah perkiraan kasar</strong> tanpa persentil karangan; teknik klik mengubah angka besar-besaran.</li>
+      <li><strong>Skor sentuh tidak sebanding dengan mouse</strong> dan riwayatnya dipisah. Refleks yang menggerakkan klikmu bisa diukur terpisah di <a href="/tools/tes-reaksi/">tes waktu reaksi</a>; tombol keyboard yang nyangkut diperiksa di <a href="/tools/tes-keyboard/">tes keyboard</a>.</li>
+    </ul>
+  </section>
+  <p class="tm-live" data-tm-live aria-live="polite"></p>
+</div>
+
+<style>
+  .tm-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .tm-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #0284c7; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(2,132,199,.14), rgba(147,51,234,.14));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .tm-banner-lokal { font-weight: 700; }
+  .tm-kontrol { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; }
+  .tm-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .tm-chip { min-height: 48px; padding: .5rem 1.05rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-elevated); color: var(--ink);
+    font-weight: 700; font-size: 15.5px; cursor: pointer; touch-action: manipulation;
+    transition: background .2s ease, color .2s ease, border-color .2s ease, transform .15s ease; }
+  .tm-chip:active { transform: scale(.96); }
+  .tm-chip[aria-pressed="true"] { background: linear-gradient(120deg, #0284c7, #9333ea);
+    color: #fff; border-color: transparent; }
+  .tm-chip:focus-visible, .tm-btn:focus-visible, .tm-btn-ulang:focus-visible,
+  .tm-arena:focus-visible { outline: 3px solid #0284c7; outline-offset: 2px; }
+
+  .tm-arena-panel { display: flex; flex-direction: column; gap: .6rem; }
+  .tm-arena { position: relative; overflow: hidden; min-height: 380px;
+    border-radius: 24px; cursor: pointer; color: #e5e7eb;
+    background: linear-gradient(160deg, #0b1220, #0c2d48 55%, #3b0764);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 18px 44px rgba(8,20,36,.28);
+    display: flex; flex-direction: column; padding: 1.1rem;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent; }
+  .tm-arena-atas { display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; }
+  .tm-cincin-wrap { position: relative; width: 92px; height: 92px; flex: none; }
+  .tm-cincin { width: 92px; height: 92px; transform: rotate(-90deg); }
+  .tm-cincin circle { fill: none; stroke-width: 9; }
+  .tm-cincin-latar { stroke: rgba(255,255,255,.14); }
+  .tm-cincin-isi { stroke: url(#tm-grad); stroke: #38bdf8; stroke-linecap: round;
+    stroke-dasharray: 276.5; stroke-dashoffset: 0; }
+  .tm-sisa { position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 24px; font-weight: 800; color: #fff;
+    font-variant-numeric: tabular-nums; }
+  .tm-arena-stat { display: flex; flex-direction: column; gap: .15rem; }
+  .tm-cps-hidup { margin: 0; display: flex; align-items: baseline; gap: .45rem; }
+  .tm-cps-hidup strong { font-size: 56px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    background: linear-gradient(120deg, #38bdf8, #c084fc);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; }
+  .tm-cps-hidup span { font-weight: 800; letter-spacing: .1em; font-size: 13px; opacity: .85; }
+  .tm-terbaik { margin: 0; font-size: 14.5px; opacity: .9; }
+  .tm-grafik-hidup { margin-left: auto; width: 250px; max-width: 100%; height: 62px; }
+  .tm-hitung { margin: auto 0 .2rem; text-align: center; font-size: clamp(84px, 16vw, 132px);
+    font-weight: 800; line-height: 1; color: #fff;
+    font-variant-numeric: tabular-nums; }
+  .tm-hitung.is-denyut { animation: tm-denyut .18s ease; }
+  @keyframes tm-denyut { 0% { transform: scale(1.09); } 100% { transform: scale(1); } }
+  .tm-instruksi { margin: .4rem 0 auto; text-align: center; font-weight: 700;
+    font-size: 16.5px; }
+  .tm-arena-bawah { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .tm-catatan-arena { margin: 0; flex: 1; min-width: 240px; font-size: 13.5px;
+    line-height: 1.5; color: var(--ink); opacity: .85; }
+  .tm-btn-ulang { min-height: 56px; min-width: 132px; border-radius: 14px; border: 0;
+    color: #fff; font-weight: 800; font-size: 17px; cursor: pointer;
+    background: linear-gradient(120deg, #0284c7, #9333ea);
+    box-shadow: 0 10px 24px rgba(2,132,199,.4); touch-action: manipulation;
+    transition: transform .12s ease; }
+  .tm-btn-ulang:active { transform: scale(.97); }
+  @media (max-width: 640px) {
+    .tm-banner { font-size: 14px; padding: .65rem .8rem; }
+    .tm-arena { min-height: 55vh; padding: .85rem; }
+    .tm-grafik-hidup { display: none; }
+    .tm-cps-hidup strong { font-size: 44px; }
+    .tm-cincin-wrap, .tm-cincin { width: 76px; height: 76px; }
+    .tm-btn-ulang { flex: 1; }
+  }
+
+  .tm-rekor { display: inline-block; margin-left: .5rem; padding: .2rem .7rem;
+    border-radius: 999px; font-size: 13px; font-weight: 800; color: #fff;
+    background: linear-gradient(120deg, #0284c7, #9333ea);
+    animation: tm-rekor-pop .5s ease; }
+  .tm-rekor[hidden] { display: none; }
+  @keyframes tm-rekor-pop { 0% { transform: scale(.7); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .tm-hasil-atas { display: flex; gap: 1.4rem; align-items: center; flex-wrap: wrap; }
+  .tm-hasil-cps { display: flex; align-items: baseline; gap: .5rem; }
+  .tm-hasil-cps strong { font-size: 76px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; color: var(--ink); }
+  .tm-hasil-cps span { font-weight: 800; letter-spacing: .12em; color: var(--ink); opacity: .7; }
+  .tm-hasil-grid { display: grid; grid-template-columns: repeat(2, minmax(140px, 1fr));
+    gap: .8rem 1.4rem; margin: 0; flex: 1; min-width: 280px; }
+  @media (max-width: 640px) {
+    .tm-hasil-atas { flex-direction: column; align-items: flex-start; gap: .9rem; }
+    .tm-hasil-grid { min-width: 0; width: 100%; }
+    .tm-hasil-cps strong { font-size: 60px; }
+  }
+  .tm-hasil-grid dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; opacity: .7; color: var(--ink); }
+  .tm-hasil-grid dd { margin: .1rem 0 0; font-size: 21px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .tm-h4 { margin: 1rem 0 .55rem; font-size: 15px; font-weight: 800; color: var(--ink); }
+  .tm-grafik-sesi { width: 100%; height: 110px; display: block; }
+
+  .tm-panel { display: flex; gap: 1.4rem; flex-wrap: wrap; align-items: center;
+    border: 1.5px dashed var(--line); border-radius: 18px; padding: 1.1rem;
+    background: var(--bg-elevated); cursor: pointer; touch-action: manipulation;
+    user-select: none; -webkit-user-select: none; }
+  .tm-diagram { position: relative; width: 150px; height: 220px; flex: none;
+    margin: 0 auto; }
+  .tm-badan { position: absolute; inset: 0; border-radius: 70px 70px 64px 64px;
+    border: 3px solid var(--line); background: linear-gradient(180deg, rgba(2,132,199,.08), rgba(147,51,234,.1)); }
+  .tm-tombol { position: absolute; top: 0; width: calc(50% - 3px); height: 96px;
+    border: 3px solid var(--line); background: var(--bg-elevated);
+    transition: background .12s ease, box-shadow .12s ease; z-index: 1; }
+  .tm-tombol-kiri { left: 0; border-radius: 70px 10px 10px 10px; }
+  .tm-tombol-kanan { right: 0; border-radius: 10px 70px 10px 10px; }
+  .tm-roda { position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    width: 22px; height: 52px; border-radius: 11px; border: 3px solid var(--line);
+    background: var(--bg-elevated); z-index: 2;
+    transition: background .12s ease, box-shadow .12s ease; }
+  .tm-samping { position: absolute; left: -13px; width: 16px; height: 44px;
+    border-radius: 8px; border: 3px solid var(--line); background: var(--bg-elevated);
+    z-index: 1; transition: background .12s ease, box-shadow .12s ease; }
+  .tm-samping-4 { top: 108px; }
+  .tm-samping-5 { top: 160px; }
+  .tm-diagram .is-nyala { background: linear-gradient(160deg, #38bdf8, #9333ea);
+    box-shadow: 0 0 22px rgba(56,189,248,.75); border-color: transparent; }
+  .tm-panel-stat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7rem 1.6rem; margin: 0; flex: 1 1 280px; min-width: 0; }
+  .tm-panel-stat dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; opacity: .7; color: var(--ink); }
+  .tm-panel-stat dd { margin: .1rem 0 0; font-size: 22px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) { .tm-panel-stat { min-width: 0; width: 100%; } }
+  .tm-double-jumlah { font-size: 13px; font-weight: 800; color: #fff;
+    background: #b45309; border-radius: 999px; padding: .15rem .65rem;
+    margin-left: .4rem; vertical-align: middle; }
+
+  .tm-polling-atas { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; }
+  .tm-hz { margin: 0; display: flex; align-items: baseline; gap: .45rem; }
+  .tm-hz strong { font-size: 64px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; color: var(--ink); }
+  .tm-hz span { font-weight: 800; letter-spacing: .06em; color: var(--ink); opacity: .7; }
+  .tm-meter-wrap { flex: 1; min-width: 220px; }
+  .tm-meter { height: 16px; border-radius: 999px; overflow: hidden;
+    background: rgba(100,116,139,.22); }
+  .tm-meter span { display: block; height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #0284c7, #9333ea);
+    transition: width .25s ease; }
+  .tm-area-gerak { margin-top: .9rem; min-height: 220px; border-radius: 18px;
+    border: 2px dashed #0284c7; display: flex; align-items: center;
+    justify-content: center; text-align: center; padding: 1rem;
+    font-weight: 800; font-size: 18px; color: var(--ink);
+    background: radial-gradient(circle at 50% 50%, rgba(2,132,199,.13), rgba(147,51,234,.07) 70%);
+    touch-action: none; user-select: none; -webkit-user-select: none; }
+
+  .tm-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .tm-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .tm-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .tm-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .tm-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .2s ease; }
+  .tm-btn:active { transform: scale(.98); }
+  .tm-btn-primer { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #0284c7, #9333ea);
+    box-shadow: 0 10px 24px rgba(2,132,199,.35); }
+  .tm-btn-hapus { min-height: 48px; align-self: flex-start; }
+  .tm-btn-reset-polling { min-height: 52px; }
+  .tm-catatan { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column;
+    gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .tm-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) {
+    .tm-chip, .tm-btn, .tm-btn-ulang, .tm-meter span,
+    .tm-tombol, .tm-roda, .tm-samping { transition: none; }
+    .tm-hitung.is-denyut { animation: none; }
+    .tm-chip:active, .tm-btn:active, .tm-btn-ulang:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Riak arena, daftar double-click & baris riwayat dibuat JS —
+     scoped CSS Astro tidak menjangkaunya, jadi root-anchored
+     :global. */
+  [data-file-tool="tes-mouse"] .tm-riak { position: absolute; width: 18px; height: 18px;
+    border-radius: 50%; border: 3px solid rgba(125,211,252,.95);
+    transform: translate(-50%, -50%); pointer-events: none;
+    animation: tm-riak .55s ease-out forwards; }
+  @keyframes tm-riak {
+    0% { width: 14px; height: 14px; opacity: 1; }
+    100% { width: 130px; height: 130px; opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="tes-mouse"] .tm-riak { animation-duration: .01s; }
+  }
+  [data-file-tool="tes-mouse"] .tm-double-list { list-style: none; margin: 0;
+    padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-mouse"] .tm-double-list li { min-height: 48px;
+    display: flex; align-items: center; gap: .6rem;
+    border: 1.5px solid #b45309; border-radius: 12px; padding: .45rem .9rem;
+    color: var(--ink); background: rgba(245,158,11,.12); font-weight: 700; }
+  [data-file-tool="tes-mouse"] .tm-riwayat { list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-mouse"] .tm-riwayat li { display: flex; justify-content: space-between;
+    align-items: center; gap: .8rem; min-height: 48px; border: 1px solid var(--line);
+    border-radius: 12px; padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-mouse"] .tm-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-mouse"] .tm-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-mouse"] .tm-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    cpsDari, cpsPerDetik, formatCps, peringkatCps, namaTombol,
+    deteksiDoubleClick, estimasiPolling, AMBANG_DOUBLE_MS,
+    ringkasanHasilMouse, detailHasilMouse, terbaikPribadiMouse,
+    type SumberMouse, type HasilMouse,
+  } from '../../lib/perangkat/mouse.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+  import { sentuhUtama, sinyalSentuhBrowser } from '../../lib/perangkat/probe.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-mouse"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) =>
+      root.querySelector<T>(sel)!;
+    const arena = $<HTMLElement>('[data-tm-arena]');
+    const elHitung = $<HTMLElement>('[data-tm-hitung]');
+    const elCps = $<HTMLElement>('[data-tm-cps]');
+    const elSisa = $<HTMLElement>('[data-tm-sisa]');
+    const elCincin = root.querySelector<SVGCircleElement>('[data-tm-cincin]')!;
+    const elInstruksi = $<HTMLElement>('[data-tm-instruksi]');
+    const elHasil = $<HTMLElement>('[data-tm-hasil]');
+    const elLive = $<HTMLElement>('[data-tm-live]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-tm-kartu]');
+    const grafikHidup = $<HTMLCanvasElement>('[data-tm-grafik-hidup]');
+    const grafikSesi = $<HTMLCanvasElement>('[data-tm-grafik-sesi]');
+    const KELILING = 2 * Math.PI * 44;
+
+    let durasi = 5;
+    let sumber: SumberMouse = sentuhUtama(sinyalSentuhBrowser())
+      ? 'sentuh' : 'mouse';
+    let berjalan = false;
+    let selesai = false;
+    let mulaiPada = 0;
+    let capKlik: number[] = []; // relatif ms sejak klik pertama
+    let raf = 0;
+    let hasilTerakhir: HasilMouse | null = null;
+    let batangTerakhir: number[] = [];
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    // ---------- Grafik batang CPS per detik ----------
+    function gambarGrafik(
+      kanvas: HTMLCanvasElement, batang: number[], gelap: boolean,
+    ): void {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = kanvas.clientWidth || 250;
+      const h = kanvas.clientHeight || 62;
+      kanvas.width = w * dpr;
+      kanvas.height = h * dpr;
+      const ctx = kanvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+      if (batang.every((v) => v === 0)) {
+        ctx.fillStyle = gelap ? 'rgba(255,255,255,.5)' : 'rgba(100,116,139,.85)';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText('grafik CPS per detik muncul saat tes berjalan', 4, h / 2);
+        return;
+      }
+      const maks = Math.max(...batang, 1);
+      const bw = (w - 8) / batang.length;
+      batang.forEach((v, i) => {
+        const tinggi = Math.max(3, (v / maks) * (h - 26));
+        const grad = ctx.createLinearGradient(0, h - tinggi, 0, h);
+        grad.addColorStop(0, '#38bdf8');
+        grad.addColorStop(1, '#9333ea');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(4 + i * bw + 2, h - 16 - tinggi,
+          Math.max(4, bw - 4), tinggi, 4);
+        ctx.fill();
+        ctx.fillStyle = gelap ? '#e5e7eb' : '#334155';
+        ctx.font = '700 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(v), 4 + i * bw + bw / 2, h - 3);
+        ctx.textAlign = 'left';
+      });
+    }
+
+    // ---------- Kartu & riwayat ----------
+    function modelKartu() {
+      if (!hasilTerakhir) {
+        return buatModelKartu({
+          judul: 'Tes Mouse & CPS',
+          skor: '— CPS',
+          subjudul: 'selesaikan satu tes untuk kartu hasilmu',
+          baris: [`Durasi ${durasi} detik · ${sumber === 'sentuh' ? 'sentuh (tak sebanding mouse)' : 'mouse'}`],
+          gradien: ['#0284c7', '#9333ea'],
+          tanggal: tanggalTeks(),
+        });
+      }
+      const h = hasilTerakhir;
+      return buatModelKartu({
+        judul: 'Tes Mouse & CPS',
+        skor: `${formatCps(h.cps)} CPS`,
+        subjudul: `${h.klik} klik dalam ${h.durasi} detik · ${h.sumber === 'sentuh' ? 'sentuh (tak sebanding mouse)' : 'mouse'}`,
+        baris: [`Peringkat perkiraan kasar: ${peringkatCps(h.cps)}`],
+        gradien: ['#0284c7', '#9333ea'],
+        tanggal: tanggalTeks(),
+      });
+    }
+
+    function gambarKartuHasil(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (ctx, x, y, w, h) => {
+        const data = batangTerakhir.length ? batangTerakhir : [0];
+        const maks = Math.max(...data, 1);
+        const bw = w / data.length;
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillText('klik per detik', x, y + 4);
+        data.forEach((v, i) => {
+          const tinggi = v ? Math.max(16, (v / maks) * (h - 110)) : 10;
+          ctx.fillStyle = 'rgba(255,255,255,.88)';
+          ctx.beginPath();
+          ctx.roundRect(x + i * bw + 5, y + h - 46 - tinggi,
+            Math.max(8, bw - 10), tinggi, 7);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 23px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          if (data.length <= 12) {
+            ctx.fillText(String(v), x + i * bw + bw / 2, y + h - 12);
+          }
+          ctx.textAlign = 'left';
+        });
+      });
+    }
+
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-mouse');
+      const ul = $<HTMLUListElement>('[data-tm-riwayat]');
+      ul.innerHTML = '';
+      for (const e of list) {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'tm-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'tm-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'tm-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        ul.appendChild(li);
+      }
+      $<HTMLElement>('[data-tm-riwayat-kosong]').hidden = list.length > 0;
+      const terbaik = terbaikPribadiMouse(list, durasi, sumber);
+      $<HTMLElement>('[data-tm-terbaik]').textContent = terbaik
+        ? `${formatCps(terbaik.cps)} CPS (${durasi} dtk)` : '—';
+    }
+
+    // ---------- Arena CPS ----------
+    function perbaruiArena(detikBerjalan: number): void {
+      const sisa = Math.max(0, durasi - detikBerjalan);
+      elSisa.textContent = formatCps(sisa);
+      elCincin.style.strokeDashoffset =
+        String(KELILING * (1 - sisa / durasi));
+      elCps.textContent = formatCps(
+        cpsDari(capKlik.length, Math.max(detikBerjalan, 0.001)));
+      elHitung.textContent = String(capKlik.length);
+    }
+
+    function putaran(): void {
+      if (!berjalan) return;
+      const detik = (performance.now() - mulaiPada) / 1000;
+      if (detik >= durasi) { akhiri(); return; }
+      perbaruiArena(detik);
+      gambarGrafik(grafikHidup, cpsPerDetik(capKlik, durasi), true);
+      raf = requestAnimationFrame(putaran);
+    }
+
+    function ulang(): void {
+      cancelAnimationFrame(raf);
+      berjalan = false;
+      selesai = false;
+      capKlik = [];
+      elHasil.hidden = true;
+      elInstruksi.textContent = sumber === 'sentuh'
+        ? 'Mode sentuh — skor tidak sebanding dengan mouse. Ketuk di sini secepatnya; tes mulai pada ketukan pertama.'
+        : 'Klik kiri di sini secepatnya — tes mulai pada klik pertama.';
+      perbaruiArena(0);
+      elCps.textContent = '0,0';
+      gambarGrafik(grafikHidup, cpsPerDetik([], durasi), true);
+      gambarKartuHasil();
+      renderRiwayat();
+    }
+
+    function akhiri(): void {
+      berjalan = false;
+      selesai = true;
+      cancelAnimationFrame(raf);
+      const klik = capKlik.length;
+      const cps = cpsDari(klik, durasi);
+      const batang = cpsPerDetik(capKlik, durasi);
+      const hasil: HasilMouse = { cps, klik, durasi, sumber };
+      const sebelum = terbaikPribadiMouse(
+        bacaRiwayat(localStorage, 'tes-mouse'), durasi, sumber);
+      hasilTerakhir = hasil;
+      batangTerakhir = batang;
+      simpanRiwayat(localStorage, 'tes-mouse', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-mouse'),
+        { t: Date.now(), ringkasan: ringkasanHasilMouse(hasil),
+          detail: detailHasilMouse(hasil) },
+      ));
+      perbaruiArena(durasi);
+      elInstruksi.textContent =
+        'Selesai! Lihat hasilmu di bawah, atau klik arena / Ulang untuk tes lagi.';
+      elHasil.hidden = false;
+      $<HTMLElement>('[data-tm-rekor]').hidden =
+        !(sebelum && cps > sebelum.cps);
+      const elHasilCps = $<HTMLElement>('[data-tm-hasil-cps]');
+      const kurangi = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (kurangi) {
+        elHasilCps.textContent = formatCps(cps);
+      } else {
+        const t0 = performance.now();
+        const naik = (t: number) => {
+          const p = Math.min(1, (t - t0) / 800);
+          elHasilCps.textContent = formatCps(cps * (1 - (1 - p) ** 3));
+          if (p < 1) requestAnimationFrame(naik);
+        };
+        requestAnimationFrame(naik);
+      }
+      $<HTMLElement>('[data-tm-hasil-klik]').textContent = String(klik);
+      $<HTMLElement>('[data-tm-hasil-kelas]').textContent =
+        `${durasi} dtk · ${sumber === 'sentuh' ? 'sentuh' : 'mouse'}`;
+      $<HTMLElement>('[data-tm-hasil-peringkat]').textContent =
+        peringkatCps(cps);
+      $<HTMLElement>('[data-tm-hasil-puncak]').textContent =
+        `${Math.max(...batang, 0)} klik/dtk`;
+      gambarGrafik(grafikSesi, batang, false);
+      gambarGrafik(grafikHidup, batang, true);
+      elLive.textContent =
+        `Tes selesai. ${formatCps(cps)} CPS, ${klik} klik dalam ${durasi} detik.`;
+      gambarKartuHasil();
+      renderRiwayat();
+    }
+
+    function riak(x: number, y: number): void {
+      const r = document.createElement('span');
+      r.className = 'tm-riak';
+      r.style.left = `${x}px`;
+      r.style.top = `${y}px`;
+      arena.appendChild(r);
+      setTimeout(() => r.remove(), 600);
+    }
+
+    arena.addEventListener('pointerdown', (e) => {
+      const cocok = sumber === 'sentuh'
+        ? e.pointerType === 'touch'
+        : e.pointerType !== 'touch' && e.button === 0;
+      if (!cocok) {
+        if (!berjalan) {
+          elInstruksi.textContent = sumber === 'sentuh'
+            ? 'Mode sentuh aktif — ketuk layar untuk mulai, atau ganti sumber ke Mouse.'
+            : 'Yang dihitung klik kiri mouse. Untuk ketuk layar, pilih sumber Sentuh.';
+        }
+        return;
+      }
+      if (selesai) ulang();
+      const kini = performance.now();
+      if (!berjalan) {
+        berjalan = true;
+        mulaiPada = kini;
+        elInstruksi.textContent = sumber === 'sentuh'
+          ? 'Terus ketuk secepatnya…'
+          : 'Terus klik secepatnya…';
+        raf = requestAnimationFrame(putaran);
+      }
+      if (kini - mulaiPada >= durasi * 1000) return;
+      capKlik.push(kini - mulaiPada);
+      const kotak = arena.getBoundingClientRect();
+      riak(e.clientX - kotak.left, e.clientY - kotak.top);
+      elHitung.classList.remove('is-denyut');
+      void elHitung.offsetWidth; // restart animasi denyut
+      elHitung.classList.add('is-denyut');
+      perbaruiArena((kini - mulaiPada) / 1000);
+    });
+    arena.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ---------- Panel tombol & roda ----------
+    const panel = $<HTMLElement>('[data-tm-panel]');
+    const hitungan: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
+    let rodaAtas = 0;
+    let rodaBawah = 0;
+    const capKiriPanel: number[] = [];
+    const panelMulai = performance.now();
+
+    function renderDouble(): void {
+      const kejadian = deteksiDoubleClick(capKiriPanel);
+      $<HTMLElement>('[data-tm-double-jumlah]').textContent =
+        `${kejadian.length} kejadian`;
+      const ul = $<HTMLUListElement>('[data-tm-double-list]');
+      ul.innerHTML = '';
+      for (const k of kejadian.slice(-8).reverse()) {
+        const li = document.createElement('li');
+        li.textContent =
+          `Dugaan double-click: dua klik kiri berjarak ${Math.round(k.jedaMs)} ms (ambang <${AMBANG_DOUBLE_MS} ms) pada detik ke-${formatCps(k.padaMs / 1000)} pemeriksaan panel.`;
+        ul.appendChild(li);
+      }
+      $<HTMLElement>('[data-tm-double-kosong]').hidden = kejadian.length > 0;
+    }
+
+    panel.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        $<HTMLElement>('[data-tm-terakhir]').textContent =
+          'ketuk sentuh (panel ini untuk mouse fisik)';
+        return;
+      }
+      const b = e.button;
+      if (b in hitungan) {
+        hitungan[b]++;
+        const el = root.querySelector<HTMLElement>(`[data-tm-hitungan="${b}"]`);
+        if (el) el.textContent = String(hitungan[b]);
+      }
+      $<HTMLElement>('[data-tm-terakhir]').textContent = namaTombol(b);
+      const visual = root.querySelector<HTMLElement>(`[data-tm-tombol="${b}"]`);
+      if (visual) {
+        visual.classList.add('is-nyala');
+        setTimeout(() => visual.classList.remove('is-nyala'), 260);
+      }
+      if (b === 0) {
+        capKiriPanel.push(performance.now() - panelMulai);
+        renderDouble();
+      }
+    });
+    panel.addEventListener('contextmenu', (e) => e.preventDefault());
+    panel.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.deltaY < 0) rodaAtas++;
+      else if (e.deltaY > 0) rodaBawah++;
+      else return;
+      $<HTMLElement>('[data-tm-roda-atas]').textContent = `${rodaAtas} notch`;
+      $<HTMLElement>('[data-tm-roda-bawah]').textContent = `${rodaBawah} notch`;
+      const roda = root.querySelector<HTMLElement>('[data-tm-tombol="1"]');
+      if (roda) {
+        roda.classList.add('is-nyala');
+        setTimeout(() => roda.classList.remove('is-nyala'), 180);
+      }
+      $<HTMLElement>('[data-tm-terakhir]').textContent =
+        e.deltaY < 0 ? 'roda gulir atas' : 'roda gulir bawah';
+    }, { passive: false });
+
+    // ---------- Polling (probe getCoalescedEvents, U2) ----------
+    const areaGerak = $<HTMLElement>('[data-tm-area-gerak]');
+    const adaCoalesced = typeof PointerEvent !== 'undefined'
+      && 'getCoalescedEvents' in PointerEvent.prototype;
+    let capGerak: number[] = [];
+    let coalescedTerpakai = false;
+
+    function labelMetodePolling(): void {
+      $<HTMLElement>('[data-tm-polling-metode]').textContent = adaCoalesced
+        ? (coalescedTerpakai
+          ? 'Metode sesi ini: getCoalescedEvents() tersedia dan dipakai, jadi interval sub-frame ikut terbaca — estimasi lebih rapat.'
+          : 'Metode: getCoalescedEvents() tersedia di browser ini dan akan dipakai bila event-nya ter-coalesce.')
+        : 'Metode: getCoalescedEvents() tidak tersedia di browser ini, jadi estimasi memakai cap waktu event biasa dan lebih kasar — angka sebenarnya bisa jauh lebih tinggi.';
+    }
+
+    function resetPolling(): void {
+      capGerak = [];
+      coalescedTerpakai = false;
+      $<HTMLElement>('[data-tm-hz]').textContent = '?';
+      $<HTMLElement>('[data-tm-meter]').style.width = '0';
+      $<HTMLElement>('[data-tm-polling-detail]').textContent =
+        'Gerakkan mouse cepat melingkar di area di bawah untuk mulai mengestimasi.';
+      labelMetodePolling();
+    }
+
+    areaGerak.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      let caps = [e.timeStamp];
+      if (adaCoalesced) {
+        const gabung = e.getCoalescedEvents();
+        if (gabung.length > 1) {
+          caps = gabung.map((g) => g.timeStamp);
+          if (!coalescedTerpakai) {
+            coalescedTerpakai = true;
+            labelMetodePolling();
+          }
+        }
+      }
+      capGerak.push(...caps);
+      // Jendela 2 detik terakhir agar estimasi mengikuti gerak kini.
+      const batas = e.timeStamp - 2000;
+      capGerak = capGerak.filter((t) => t >= batas);
+      const est = estimasiPolling(capGerak);
+      if (!est) {
+        $<HTMLElement>('[data-tm-polling-detail]').textContent =
+          `Mengumpulkan event gerak… (${capGerak.length} cap waktu) terus gerakkan melingkar cepat.`;
+        return;
+      }
+      $<HTMLElement>('[data-tm-hz]').textContent =
+        String(Math.round(est.hz));
+      // Meter skala log ke 1000 Hz agar 125/250/500/1000 terbaca.
+      const porsi = Math.min(1, Math.log10(Math.max(est.hz, 1)) / 3);
+      $<HTMLElement>('[data-tm-meter]').style.width = `${porsi * 100}%`;
+      $<HTMLElement>('[data-tm-polling-detail]').textContent =
+        `Median interval antar-event ${formatCps(est.medianIntervalMs)} ms dari ${est.sampel} interval (jendela 2 detik terakhir). Estimasi event browser — bukan polling USB terverifikasi.`;
+    });
+    $<HTMLElement>('[data-tm-reset-polling]')
+      .addEventListener('click', resetPolling);
+
+    function perbaruiPollingTampil(): void {
+      const sentuh = sumber === 'sentuh';
+      $<HTMLElement>('[data-tm-polling-isi]').hidden = sentuh;
+      $<HTMLElement>('[data-tm-polling-sentuh]').hidden = !sentuh;
+    }
+
+    // ---------- Kontrol ----------
+    function tandaiChips(sel: string, nilai: string): void {
+      root.querySelectorAll<HTMLElement>(sel).forEach((c) => {
+        const v = c.dataset.tmDurasi ?? c.dataset.tmSumber;
+        c.setAttribute('aria-pressed', v === nilai ? 'true' : 'false');
+      });
+    }
+    root.querySelectorAll<HTMLElement>('[data-tm-durasi]').forEach((c) => {
+      c.addEventListener('click', () => {
+        durasi = Number(c.dataset.tmDurasi);
+        tandaiChips('[data-tm-durasi]', String(durasi));
+        ulang();
+      });
+    });
+    root.querySelectorAll<HTMLElement>('[data-tm-sumber]').forEach((c) => {
+      c.addEventListener('click', () => {
+        sumber = c.dataset.tmSumber as SumberMouse;
+        tandaiChips('[data-tm-sumber]', sumber);
+        perbaruiPollingTampil();
+        ulang();
+      });
+    });
+    $<HTMLElement>('[data-tm-ulang]').addEventListener('click', ulang);
+    $<HTMLElement>('[data-tm-unduh]').addEventListener('click', async () => {
+      gambarKartuHasil();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-mouse', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-tm-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan hasil disalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-tm-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-mouse');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat tes-mouse dihapus dari perangkat ini.';
+    });
+    window.addEventListener('resize', () => {
+      gambarGrafik(grafikHidup, cpsPerDetik(capKlik, durasi), true);
+      if (!elHasil.hidden) gambarGrafik(grafikSesi, batangTerakhir, false);
+    });
+
+    tandaiChips('[data-tm-sumber]', sumber);
+    perbaruiPollingTampil();
+    resetPolling();
+    renderDouble();
+    ulang();
+  }
+</script>

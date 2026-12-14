@@ -1,0 +1,654 @@
+---
+// tes-layar (PER-5, spec §2.5): panggung pola uji layar penuh —
+// 9 pola (putih/hitam/merah/hijau/biru/abu/gradien/catur/teks)
+// ketuk/klik/spasi berikutnya, geser sebelumnya, penanda memudar
+// 2 detik, baris "yang dicari" per pola. Fullscreen dari gestur
+// dengan fallback viewport penuh berlabel jujur (iOS UNVERIFIED
+// U2), Wake Lock probe + pengingat kecerahan. Mode tandai temuan:
+// denah mini ketuk posisi perkiraan -> kartu catatan garansi
+// berlabel perkiraan ketukan, bukan deteksi otomatis; perbaikan
+// dead pixel tidak dijanjikan. Mobile-valid penuh ibu jari.
+// Logika murni di src/lib/perangkat/layar.ts (teruji Node).
+import { POLA_LAYAR } from '../../lib/perangkat/layar.ts';
+import { LABEL_LOKAL } from '../../lib/perangkat/probe.ts';
+---
+<div class="ly-root" data-file-tool="tes-layar">
+  <div class="ly-banner" role="note">
+    <strong>Mobile-valid penuh.</strong>
+    <span>Memeriksa layar HP adalah kasus utamanya: pola layar penuh ketuk-ganti dirancang untuk ibu jari. Naikkan kecerahan layar dan matikan redup otomatis sebelum mulai — hasil bergantung kecerahan dan ruangan.</span>
+    <span class="ly-banner-lokal">{LABEL_LOKAL}</span>
+  </div>
+
+  <div class="ly-panggung" data-ly-panggung aria-label="Pratinjau pola uji layar">
+    <span class="ly-panggung-label" data-ly-panggung-label>Putih · 1/9</span>
+    <div class="ly-teks" data-ly-teks hidden aria-hidden="true"></div>
+  </div>
+  <p class="ly-cari" data-ly-cari><strong>Yang dicari di pola ini:</strong> <span data-ly-cari-isi></span></p>
+
+  <div class="ly-chips" role="group" aria-label="Pilih pola uji">
+    {POLA_LAYAR.map((p, i) => (
+      <button type="button" class="ly-chip" data-ly-chip={p.id}
+        aria-pressed={i === 0 ? 'true' : 'false'}>
+        <span class="ly-chip-swatch" style={`background:${p.id === 'catur'
+          ? 'repeating-conic-gradient(#000 0% 25%, #fff 0% 50%) 0 0 / 10px 10px'
+          : p.id === 'teks'
+            ? 'repeating-linear-gradient(180deg, #111 0 2px, #fff 2px 6px)'
+            : p.latar}`} aria-hidden="true"></span>
+        {p.label}<span class="ly-chip-centang" data-ly-centang={p.id} hidden>✓</span>
+      </button>
+    ))}
+  </div>
+
+  <div class="ly-aksi-utama">
+    <button type="button" class="ly-btn-primer" data-ly-mulai>Mulai layar penuh</button>
+    <p class="ly-status" data-ly-status>
+      Di layar penuh: ketuk/klik/spasi = pola berikutnya, geser = pola sebelumnya, Esc = keluar. <span data-ly-wakelock></span>
+    </p>
+  </div>
+
+  <section class="fin-card" aria-label="Tandai temuan pada denah layar">
+    <h3 class="fin-h">Tandai temuan <span class="ly-progres" data-ly-progres>0/9 pola diperiksa</span></h3>
+    <p class="fin-note">Sesudah memeriksa, ketuk posisi perkiraan titik bermasalah pada denah layar mini ini. Penanda adalah <strong>catatan perkiraan dari ketukanmu</strong> untuk garansi — browser tidak dapat melihat piksel fisik layar, jadi ini bukan deteksi otomatis.</p>
+    <div class="ly-denah" data-ly-denah role="button" tabindex="0"
+      aria-label="Denah layar mini. Ketuk untuk menandai posisi perkiraan titik bermasalah.">
+      <span class="ly-denah-kosong" data-ly-denah-kosong>Ketuk di sini untuk menandai temuan</span>
+    </div>
+    <ul class="ly-temuan" data-ly-temuan></ul>
+    <p class="fin-note" data-ly-temuan-kosong>Belum ada temuan ditandai. Layar bersih juga hasil yang sah — simpan sesinya sebagai catatan.</p>
+    <div class="ly-denah-aksi">
+      <button type="button" class="ly-btn ly-btn-primer2" data-ly-simpan>Simpan hasil sesi</button>
+      <button type="button" class="ly-btn" data-ly-hapus-temuan>Hapus semua penanda</button>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu catatan &amp; riwayat</h3>
+    <div class="ly-kartu-grid">
+      <canvas class="ly-kartu" data-ly-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu PNG 1200 kali 630 berisi denah layar dan penanda temuan perkiraan"></canvas>
+      <div class="ly-aksi">
+        <button type="button" class="ly-btn ly-btn-primer2" data-ly-unduh>Unduh kartu catatan PNG</button>
+        <button type="button" class="ly-btn" data-ly-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu PNG 1200×630 berisi pola yang diperiksa, denah + penanda perkiraan, dan tanggal — artefak catatan garansi, bukan bukti resmi (kebijakan toko berbeda). Riwayat (<code>free.tes-layar.history.v1</code>, maks. 20) hanya di perangkatmu.</p>
+      </div>
+    </div>
+    <ul class="ly-riwayat" data-ly-riwayat></ul>
+    <p class="fin-note" data-ly-riwayat-kosong>Belum ada sesi tersimpan. Periksa pola lalu tekan Simpan hasil sesi.</p>
+    <button type="button" class="ly-btn ly-btn-hapus" data-ly-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Cara memeriksa dan batas jujur">
+    <h3 class="fin-h">Cara memeriksa &amp; batas jujurnya</h3>
+    <ul class="ly-catatan">
+      <li><strong>Mata kamu adalah sensornya.</strong> Browser tidak dapat mendeteksi piksel mati secara otomatis dan halaman ini tidak menjanjikan perbaikan dead/stuck pixel — tool ini menyediakan kondisi pemeriksaannya: warna penuh, layar penuh, dan catatan temuan.</li>
+      <li>Periksa di ruangan redup dengan kecerahan tinggi, lihat dari jarak normal lalu dekat, dan sapukan pandangan ke tepi layar pada pola hitam (bleeding) serta ke seluruh permukaan pada pola putih dan abu (noda dan ketidakrataan).</li>
+      <li>Bila layar penuh tidak tersedia atau ditolak browser, pola tampil memenuhi viewport halaman dan dilabeli apa adanya — bilah browser mungkin masih terlihat, jadi tepi paling atas layar belum terperiksa penuh.</li>
+      <li>Lanjut cek perangkat lain: <a href="/tools/tes-refresh-rate/">tes refresh rate</a> untuk Hz layar yang sama, <a href="/tools/tes-reaksi/">tes waktu reaksi</a>, dan <a href="/tools/tes-mouse/">tes mouse &amp; CPS</a>.</li>
+    </ul>
+  </section>
+
+  <div class="ly-overlay" data-ly-overlay hidden role="dialog" aria-modal="true"
+    aria-label="Pola uji memenuhi layar. Ketuk untuk pola berikutnya, geser untuk sebelumnya, Esc untuk keluar.">
+    <div class="ly-teks ly-teks-overlay" data-ly-teks-overlay hidden aria-hidden="true"></div>
+    <div class="ly-pill" data-ly-pill>
+      <span class="ly-pill-judul" data-ly-pill-judul>Putih · 1/9</span>
+      <span class="ly-pill-cari" data-ly-pill-cari></span>
+      <span class="ly-pill-mode" data-ly-pill-mode></span>
+      <span class="ly-pill-tombol">
+        <button type="button" data-ly-sebelumnya>‹ Sebelumnya</button>
+        <button type="button" data-ly-berikutnya>Berikutnya ›</button>
+        <button type="button" data-ly-keluar>Keluar ✕</button>
+      </span>
+    </div>
+    <button type="button" class="ly-panggil" data-ly-panggil
+      aria-label="Tampilkan penanda pola dan tombol keluar">i</button>
+  </div>
+  <p class="ly-live" data-ly-live aria-live="polite"></p>
+</div>
+
+<style>
+  .ly-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .ly-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #0891b2; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(8,145,178,.14), rgba(219,39,119,.12));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .ly-banner-lokal { font-weight: 700; }
+
+  .ly-panggung { position: relative; min-height: 340px; border-radius: 24px;
+    overflow: hidden; border: 1px solid var(--line); background: #fff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.22);
+    transition: background .25s ease; }
+  .ly-panggung-label { position: absolute; left: 14px; bottom: 14px; z-index: 2;
+    padding: .45rem .9rem; border-radius: 999px; font-weight: 800; font-size: 15px;
+    color: #fff; background: rgba(8,20,36,.72); backdrop-filter: blur(4px); }
+  .ly-teks { position: absolute; inset: 0; overflow: hidden; padding: 18px;
+    color: #111; font-size: 13px; line-height: 1.55; background: #fff; }
+  .ly-teks[hidden] { display: none; }
+  .ly-cari { margin: 0; color: var(--ink); font-size: 16px; line-height: 1.5;
+    border-left: 4px solid #db2777; padding: .2rem 0 .2rem .8rem; }
+
+  .ly-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .ly-chip { min-height: 52px; display: inline-flex; align-items: center; gap: .55rem;
+    padding: .5rem 1rem; border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 700;
+    font-size: 15.5px; cursor: pointer; touch-action: manipulation;
+    transition: border-color .2s ease, transform .15s ease, box-shadow .2s ease; }
+  .ly-chip:active { transform: scale(.96); }
+  .ly-chip[aria-pressed="true"] { border-color: #db2777;
+    box-shadow: 0 0 0 2px rgba(219,39,119,.35); }
+  .ly-chip-swatch { width: 26px; height: 26px; border-radius: 8px; flex: none;
+    border: 1px solid rgba(8,20,36,.35); }
+  .ly-chip-centang { color: #16a34a; font-weight: 900; }
+  .ly-chip-centang[hidden] { display: none; }
+  .ly-chip:focus-visible, .ly-btn:focus-visible, .ly-btn-primer:focus-visible,
+  .ly-denah:focus-visible, .ly-panggil:focus-visible,
+  .ly-pill button:focus-visible { outline: 3px solid #0891b2; outline-offset: 2px; }
+
+  .ly-aksi-utama { display: flex; flex-direction: column; gap: .55rem; }
+  .ly-btn-primer { min-height: 60px; border-radius: 16px; border: 0; color: #fff;
+    font-weight: 800; font-size: 18px; cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(120deg, #0891b2, #db2777);
+    box-shadow: 0 12px 28px rgba(219,39,119,.32); transition: transform .12s ease; }
+  .ly-btn-primer:active { transform: scale(.98); }
+  .ly-status { margin: 0; color: var(--ink); opacity: .85; line-height: 1.5; font-size: 14.5px; }
+
+  .ly-progres { display: inline-block; margin-left: .5rem; padding: .2rem .7rem;
+    border-radius: 999px; font-size: 13px; font-weight: 800; color: #fff;
+    background: linear-gradient(120deg, #0891b2, #db2777); vertical-align: middle; }
+  .ly-denah { position: relative; aspect-ratio: 16 / 9; border-radius: 16px;
+    border: 2px dashed rgba(8,145,178,.55); cursor: crosshair; overflow: hidden;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    background:
+      linear-gradient(rgba(8,145,178,.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(8,145,178,.12) 1px, transparent 1px),
+      linear-gradient(150deg, rgba(8,145,178,.10), rgba(219,39,119,.10));
+    background-size: 33.333% 33.333%, 33.333% 33.333%, 100% 100%; }
+  .ly-denah-kosong { position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; color: var(--ink); opacity: .65; font-weight: 700;
+    padding: 1rem; text-align: center; pointer-events: none; }
+  .ly-denah-kosong[hidden] { display: none; }
+  .ly-denah-aksi { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .7rem; }
+  .ly-denah-aksi .ly-btn { flex: 1 1 200px; }
+
+  .ly-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .ly-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .ly-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .ly-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .ly-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .ly-btn:active { transform: scale(.98); }
+  .ly-btn-primer2 { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #0891b2, #db2777);
+    box-shadow: 0 10px 24px rgba(219,39,119,.3); }
+  .ly-btn-hapus { min-height: 48px; align-self: flex-start; margin-top: .6rem; }
+  .ly-catatan { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column;
+    gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .ly-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+
+  .ly-overlay { position: fixed; inset: 0; z-index: 999; background: #fff;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent; cursor: pointer; }
+  .ly-overlay[hidden] { display: none; }
+  .ly-teks-overlay { font-size: clamp(12px, 2.6vw, 15px); }
+  .ly-pill { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-50%); z-index: 3; display: flex; flex-direction: column;
+    gap: .35rem; align-items: center; text-align: center; width: min(94vw, 620px);
+    padding: .8rem 1rem; border-radius: 20px; color: #fff;
+    background: rgba(8,20,36,.78); backdrop-filter: blur(6px);
+    transition: opacity .45s ease; }
+  .ly-pill.is-pudar { opacity: 0; pointer-events: none; }
+  .ly-pill-judul { font-weight: 800; font-size: 19px; }
+  .ly-pill-cari { font-size: 14.5px; line-height: 1.45; opacity: .94; }
+  .ly-pill-mode { font-size: 13px; font-weight: 700; opacity: .85; }
+  .ly-pill-mode:empty { display: none; }
+  .ly-pill-tombol { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center; width: 100%; }
+  .ly-pill-tombol button { flex: 1 1 140px; }
+  .ly-pill button { min-height: 52px; padding: .5rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.55); background: rgba(255,255,255,.14);
+    color: #fff; font-weight: 800; font-size: 15.5px; cursor: pointer;
+    touch-action: manipulation; }
+  .ly-pill button:active { transform: scale(.96); }
+  .ly-panggil { position: absolute; right: max(14px, env(safe-area-inset-right));
+    top: max(14px, env(safe-area-inset-top)); z-index: 4;
+    width: 52px; height: 52px; border-radius: 50%; border: 1.5px solid rgba(128,128,128,.6);
+    background: rgba(8,20,36,.45); color: #fff; font-weight: 800; font-size: 20px;
+    opacity: .55; cursor: pointer; touch-action: manipulation; }
+
+  @media (max-width: 640px) {
+    .ly-banner { font-size: 14px; padding: .65rem .8rem; }
+    .ly-panggung { min-height: 42vh; }
+    .ly-chip { flex: 1 1 30%; justify-content: center; padding: .5rem .6rem; }
+    /* Mode viewport: pill di atas bilah navigasi bawah situs. */
+    .ly-pill { bottom: 92px; }
+    .ly-panggil { top: 132px; } /* di bawah bilah situs mode viewport */
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ly-chip, .ly-btn, .ly-btn-primer, .ly-panggung, .ly-pill { transition: none; }
+    .ly-chip:active, .ly-btn:active, .ly-btn-primer:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Penanda denah, daftar temuan & riwayat dibuat JS — scoped CSS
+     Astro tidak menjangkaunya, jadi root-anchored :global. */
+  [data-file-tool="tes-layar"] .ly-penanda { position: absolute; z-index: 2;
+    width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: #db2777; color: #fff; font-weight: 900; font-size: 15px;
+    border: 2.5px solid #fff; box-shadow: 0 4px 14px rgba(219,39,119,.55);
+    pointer-events: none; animation: ly-penanda-pop .35s ease; }
+  @keyframes ly-penanda-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) {
+    [data-file-tool="tes-layar"] .ly-penanda { animation: none; }
+  }
+  [data-file-tool="tes-layar"] .ly-temuan { list-style: none; margin: .7rem 0 0;
+    padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-layar"] .ly-temuan:empty { display: none; }
+  [data-file-tool="tes-layar"] .ly-temuan li { display: flex; align-items: center;
+    gap: .8rem; min-height: 52px; border: 1px solid var(--line); border-radius: 12px;
+    padding: .35rem .5rem .35rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-layar"] .ly-t-nomor { flex: none; width: 30px; height: 30px;
+    border-radius: 50%; background: #db2777; color: #fff; font-weight: 900;
+    display: flex; align-items: center; justify-content: center; }
+  [data-file-tool="tes-layar"] .ly-t-label { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+  [data-file-tool="tes-layar"] .ly-t-hapus { flex: none; min-height: 48px; min-width: 72px;
+    border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg-elevated);
+    color: var(--ink); font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  [data-file-tool="tes-layar"] .ly-riwayat { list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-layar"] .ly-riwayat li { display: flex; justify-content: space-between;
+    align-items: center; gap: .8rem; min-height: 48px; border: 1px solid var(--line);
+    border-radius: 12px; padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-layar"] .ly-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-layar"] .ly-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-layar"] .ly-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    POLA_LAYAR, JUMLAH_POLA, polaBerikutnya, polaSebelumnya,
+    buatTemuan, labelPosisi, ringkasanHasilLayar, detailHasilLayar,
+    type Temuan,
+  } from '../../lib/perangkat/layar.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-layar"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const panggung = $<HTMLElement>('[data-ly-panggung]');
+    const overlay = $<HTMLElement>('[data-ly-overlay]');
+    const pill = $<HTMLElement>('[data-ly-pill]');
+    const elLive = $<HTMLElement>('[data-ly-live]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-ly-kartu]');
+    const denah = $<HTMLElement>('[data-ly-denah]');
+
+    let indeks = 0;
+    let terbuka = false;
+    let modeLayarPenuh = false;
+    const terperiksa = new Set<string>();
+    let temuan: Temuan[] = [];
+    let timerPudar = 0;
+    let wakeLock: { release: () => Promise<void> } | null = null;
+
+    const teksKecil = Array.from({ length: 60 },
+      () => 'The quick brown fox 0123456789 — periksa ketajaman huruf kecil ini di semua sudut layar. ')
+      .join('');
+    $<HTMLElement>('[data-ly-teks]').textContent = teksKecil;
+    $<HTMLElement>('[data-ly-teks-overlay]').textContent = teksKecil;
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    /** Latar pola: catur halus digambar gradien kerucut berulang. */
+    function latarPola(id: string): string {
+      if (id === 'catur') {
+        return 'repeating-conic-gradient(#000 0% 25%, #fff 0% 50%) 0 0 / 16px 16px';
+      }
+      return POLA_LAYAR.find((p) => p.id === id)?.latar ?? '#fff';
+    }
+
+    function tampilPola(tandaiTerperiksa: boolean): void {
+      const pola = POLA_LAYAR[indeks];
+      const judul = `${pola.label} · ${indeks + 1}/${JUMLAH_POLA}`;
+      panggung.style.background = latarPola(pola.id);
+      overlay.style.background = latarPola(pola.id);
+      $<HTMLElement>('[data-ly-teks]').hidden = pola.id !== 'teks';
+      $<HTMLElement>('[data-ly-teks-overlay]').hidden = pola.id !== 'teks';
+      $<HTMLElement>('[data-ly-panggung-label]').textContent = judul;
+      $<HTMLElement>('[data-ly-cari-isi]').textContent = pola.cari;
+      $<HTMLElement>('[data-ly-pill-judul]').textContent = judul;
+      $<HTMLElement>('[data-ly-pill-cari]').textContent =
+        `Yang dicari: ${pola.cari}`;
+      root.querySelectorAll<HTMLElement>('[data-ly-chip]').forEach((c) => {
+        c.setAttribute('aria-pressed',
+          c.dataset.lyChip === pola.id ? 'true' : 'false');
+      });
+      if (tandaiTerperiksa) terperiksa.add(pola.id);
+      renderProgres();
+      gambarKartuHasil();
+    }
+
+    function renderProgres(): void {
+      $<HTMLElement>('[data-ly-progres]').textContent =
+        `${terperiksa.size}/${JUMLAH_POLA} pola diperiksa`;
+      root.querySelectorAll<HTMLElement>('[data-ly-centang]').forEach((c) => {
+        c.hidden = !terperiksa.has(c.dataset.lyCentang ?? '');
+      });
+    }
+
+    function tampilPill(): void {
+      pill.classList.remove('is-pudar');
+      clearTimeout(timerPudar);
+      // Penanda memudar sesudah 2 detik agar tidak mengganggu
+      // pemeriksaan; tombol "i" memanggilnya kembali (spec §2.5).
+      timerPudar = window.setTimeout(() => pill.classList.add('is-pudar'), 2000);
+    }
+
+    // ---------- Wake Lock probe (U2: ketersediaan per browser) ----------
+    const adaWakeLock = 'wakeLock' in navigator;
+    $<HTMLElement>('[data-ly-wakelock]').textContent = adaWakeLock
+      ? 'Wake Lock tersedia di browser ini dan akan diminta saat pola tampil agar layar tidak redup.'
+      : 'Wake Lock tidak tersedia di browser ini — naikkan kecerahan dan matikan redup otomatis secara manual.';
+    async function mintaWakeLock(): Promise<void> {
+      if (!adaWakeLock || wakeLock) return;
+      try {
+        wakeLock = await (navigator as any).wakeLock.request('screen');
+        wakeLock?.release && (wakeLock as any).addEventListener?.('release',
+          () => { wakeLock = null; });
+      } catch {
+        $<HTMLElement>('[data-ly-wakelock]').textContent =
+          'Wake Lock ditolak browser ini — naikkan kecerahan dan matikan redup otomatis secara manual.';
+      }
+    }
+    async function lepasWakeLock(): Promise<void> {
+      try { await wakeLock?.release(); } catch { /* sudah lepas */ }
+      wakeLock = null;
+    }
+
+    // ---------- Buka/tutup pola memenuhi layar ----------
+    async function buka(): Promise<void> {
+      terbuka = true;
+      overlay.hidden = false;
+      document.body.style.overflow = 'hidden';
+      tampilPola(true);
+      tampilPill();
+      void mintaWakeLock();
+      modeLayarPenuh = false;
+      const modeEl = $<HTMLElement>('[data-ly-pill-mode]');
+      if (typeof overlay.requestFullscreen === 'function') {
+        try {
+          await overlay.requestFullscreen();
+          modeLayarPenuh = document.fullscreenElement === overlay;
+        } catch { modeLayarPenuh = false; }
+      }
+      modeEl.textContent = modeLayarPenuh
+        ? 'Layar penuh aktif · ketuk = berikutnya · geser = sebelumnya · Esc = keluar'
+        : 'Mode viewport: layar penuh tidak tersedia/ditolak di browser ini, bilah browser mungkin masih terlihat · ketuk = berikutnya · geser = sebelumnya';
+      elLive.textContent = modeLayarPenuh
+        ? 'Pola tampil layar penuh. Ketuk untuk pola berikutnya.'
+        : 'Pola tampil memenuhi viewport. Layar penuh tidak tersedia atau ditolak di browser ini.';
+    }
+
+    async function tutup(): Promise<void> {
+      if (!terbuka) return;
+      terbuka = false;
+      overlay.hidden = true;
+      document.body.style.overflow = '';
+      clearTimeout(timerPudar);
+      void lepasWakeLock();
+      if (document.fullscreenElement === overlay) {
+        try { await document.exitFullscreen(); } catch { /* abaikan */ }
+      }
+      modeLayarPenuh = false;
+      elLive.textContent =
+        `Pemeriksaan ditutup. ${terperiksa.size} dari ${JUMLAH_POLA} pola sudah diperiksa. Tandai temuan pada denah bila ada.`;
+      gambarKartuHasil();
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      // Esc di layar penuh: browser keluar sendiri -> tutup overlay.
+      if (terbuka && modeLayarPenuh && document.fullscreenElement !== overlay) {
+        void tutup();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (terbuka && document.visibilityState === 'visible') void mintaWakeLock();
+    });
+
+    function berikutnya(): void {
+      indeks = polaBerikutnya(indeks);
+      tampilPola(true);
+      tampilPill();
+    }
+    function sebelumnya(): void {
+      indeks = polaSebelumnya(indeks);
+      tampilPola(true);
+      tampilPill();
+    }
+
+    // Ketuk = berikutnya; geser horizontal = sebelumnya (ibu jari).
+    let sentuhAwal: { x: number; y: number } | null = null;
+    overlay.addEventListener('pointerdown', (e) => {
+      if ((e.target as HTMLElement).closest('button')) return;
+      sentuhAwal = { x: e.clientX, y: e.clientY };
+    });
+    overlay.addEventListener('pointerup', (e) => {
+      if ((e.target as HTMLElement).closest('button') || !sentuhAwal) return;
+      const dx = e.clientX - sentuhAwal.x;
+      sentuhAwal = null;
+      if (Math.abs(dx) > 56) sebelumnya();
+      else berikutnya();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (!terbuka) return;
+      if (e.code === 'Space' || e.code === 'ArrowRight') {
+        e.preventDefault(); berikutnya();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault(); sebelumnya();
+      } else if (e.code === 'Escape' && !modeLayarPenuh) {
+        void tutup();
+      } else if (e.code === 'KeyI') {
+        tampilPill();
+      }
+    });
+    $<HTMLElement>('[data-ly-mulai]').addEventListener('click', () => void buka());
+    $<HTMLElement>('[data-ly-berikutnya]').addEventListener('click', berikutnya);
+    $<HTMLElement>('[data-ly-sebelumnya]').addEventListener('click', sebelumnya);
+    $<HTMLElement>('[data-ly-keluar]').addEventListener('click', () => void tutup());
+    $<HTMLElement>('[data-ly-panggil]').addEventListener('click', tampilPill);
+    root.querySelectorAll<HTMLElement>('[data-ly-chip]').forEach((c) => {
+      c.addEventListener('click', () => {
+        indeks = POLA_LAYAR.findIndex((p) => p.id === c.dataset.lyChip);
+        tampilPola(false);
+      });
+    });
+
+    // ---------- Denah tandai temuan ----------
+    function renderTemuan(): void {
+      denah.querySelectorAll('.ly-penanda').forEach((n) => n.remove());
+      $<HTMLElement>('[data-ly-denah-kosong]').hidden = temuan.length > 0;
+      temuan.forEach((t, i) => {
+        const dot = document.createElement('span');
+        dot.className = 'ly-penanda';
+        dot.style.left = `${t.x * 100}%`;
+        dot.style.top = `${t.y * 100}%`;
+        dot.textContent = String(i + 1);
+        denah.appendChild(dot);
+      });
+      const ul = $<HTMLUListElement>('[data-ly-temuan]');
+      ul.innerHTML = '';
+      temuan.forEach((t, i) => {
+        const li = document.createElement('li');
+        const nomor = document.createElement('span');
+        nomor.className = 'ly-t-nomor';
+        nomor.textContent = String(i + 1);
+        const label = document.createElement('span');
+        label.className = 'ly-t-label';
+        label.textContent =
+          `Perkiraan ${labelPosisi(t)} (${Math.round(t.x * 100)}%, ${Math.round(t.y * 100)}%)`;
+        const hapus = document.createElement('button');
+        hapus.type = 'button';
+        hapus.className = 'ly-t-hapus';
+        hapus.textContent = 'Hapus';
+        hapus.setAttribute('aria-label', `Hapus penanda temuan ${i + 1}`);
+        hapus.addEventListener('click', () => {
+          temuan = temuan.filter((_, j) => j !== i);
+          renderTemuan();
+          gambarKartuHasil();
+        });
+        li.append(nomor, label, hapus);
+        ul.appendChild(li);
+      });
+      $<HTMLElement>('[data-ly-temuan-kosong]').hidden = temuan.length > 0;
+    }
+    denah.addEventListener('pointerdown', (e) => {
+      const r = denah.getBoundingClientRect();
+      const t = buatTemuan((e.clientX - r.left) / r.width,
+        (e.clientY - r.top) / r.height);
+      if (!t) return;
+      if (temuan.length >= 20) {
+        elLive.textContent = 'Maksimal 20 penanda temuan per sesi.';
+        return;
+      }
+      temuan = [...temuan, t];
+      renderTemuan();
+      gambarKartuHasil();
+      elLive.textContent =
+        `Temuan ${temuan.length} ditandai di perkiraan ${labelPosisi(t)}.`;
+    });
+    $<HTMLElement>('[data-ly-hapus-temuan]').addEventListener('click', () => {
+      temuan = [];
+      renderTemuan();
+      gambarKartuHasil();
+      elLive.textContent = 'Semua penanda temuan dihapus.';
+    });
+
+    // ---------- Kartu + riwayat ----------
+    function modelKartu() {
+      return buatModelKartu({
+        judul: 'Tes Layar & Dead Pixel',
+        skor: temuan.length === 0 ? '0 temuan' : `${temuan.length} temuan`,
+        subjudul: `${terperiksa.size}/${JUMLAH_POLA} pola diperiksa`,
+        baris: [
+          temuan.length === 0
+            ? 'Tidak ada titik bermasalah ditandai sesi ini'
+            : `Perkiraan: ${temuan.map(labelPosisi).join(', ')}`,
+          'Posisi perkiraan ketukan — bukan deteksi otomatis',
+        ],
+        gradien: ['#0891b2', '#db2777'],
+        tanggal: tanggalTeks(),
+      });
+    }
+    function gambarKartuHasil(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (ctx, x, y, w, h) => {
+        // Aksen: denah layar + penanda temuan.
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillText('denah temuan (perkiraan)', x, y + 4);
+        const dy = y + 28;
+        const dh = Math.min(h - 60, w * 9 / 16);
+        ctx.strokeStyle = 'rgba(255,255,255,.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(x, dy, w, dh, 14);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.35)';
+        ctx.lineWidth = 1.5;
+        for (let i = 1; i < 3; i++) {
+          ctx.beginPath();
+          ctx.moveTo(x + (w * i) / 3, dy); ctx.lineTo(x + (w * i) / 3, dy + dh);
+          ctx.moveTo(x, dy + (dh * i) / 3); ctx.lineTo(x + w, dy + (dh * i) / 3);
+          ctx.stroke();
+        }
+        temuan.forEach((t, i) => {
+          const cx = x + t.x * w;
+          const cy = dy + t.y * dh;
+          ctx.fillStyle = '#db2777';
+          ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.font = '900 22px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(i + 1), cx, cy + 8);
+          ctx.textAlign = 'left';
+        });
+        if (temuan.length === 0) {
+          ctx.fillStyle = 'rgba(255,255,255,.9)';
+          ctx.font = '700 26px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('tanpa penanda', x + w / 2, dy + dh / 2 + 9);
+          ctx.textAlign = 'left';
+        }
+      });
+    }
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-layar');
+      const ul = $<HTMLUListElement>('[data-ly-riwayat]');
+      ul.innerHTML = '';
+      for (const e of list) {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'ly-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'ly-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'ly-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        ul.appendChild(li);
+      }
+      $<HTMLElement>('[data-ly-riwayat-kosong]').hidden = list.length > 0;
+    }
+    $<HTMLElement>('[data-ly-simpan]').addEventListener('click', () => {
+      simpanRiwayat(localStorage, 'tes-layar', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-layar'),
+        { t: Date.now(),
+          ringkasan: ringkasanHasilLayar(
+            { terperiksa: terperiksa.size, temuan: temuan.length }),
+          detail: detailHasilLayar(temuan) },
+      ));
+      renderRiwayat();
+      elLive.textContent = 'Hasil sesi tes layar tersimpan ke riwayat lokal.';
+    });
+    $<HTMLElement>('[data-ly-unduh]').addEventListener('click', async () => {
+      gambarKartuHasil();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-layar', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu catatan PNG diunduh.' : 'Unduhan gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-ly-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan hasil disalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-ly-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-layar');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat tes-layar dihapus dari perangkat ini.';
+    });
+
+    tampilPola(false);
+    renderTemuan();
+    renderRiwayat();
+  }
+</script>

@@ -1,0 +1,726 @@
+---
+// tes-webcam (PER-6, spec §2.4): kartu penjelasan + "Nyalakan
+// kamera" >=64px, pratinjau video besar mirror dapat dimatikan
+// berlabel, overlay readout resolusi aktual track.getSettings() +
+// fps terukur metode berlabel (requestVideoFrameCallback probe,
+// fallback rAF) + nama perangkat, kisi rule-of-thirds, luminansi
+// perkiraan berlabel, pemilih kamera, chip 480p/720p/1080p/
+// maksimal diminta vs diberikan, ganti depan/belakang satu ketuk,
+// fullscreen hanya bila API ada. Tanpa tombol foto/rekam v1
+// (delta D-3.4); kartu hasil tanpa gambar wajah. Privasi
+// konstruksi: getUserMedia HANYA dari klik; trek berhenti saat
+// Berhenti/navigasi SPA/tab tersembunyi >5 detik sesuai label UI.
+// Logika murni di src/lib/perangkat/webcam.ts + izin.ts.
+import { LABEL_PRATINJAU, LABEL_SEMBUNYI } from '../../lib/perangkat/izin.ts';
+---
+<div class="wc-root" data-file-tool="tes-webcam">
+  <div class="wc-banner" role="note">
+    <strong>Mobile-valid penuh.</strong>
+    <span>Kamera depan/belakang HP berganti satu ketuk. Kamera hanya menyala sesudah kamu menekan tombol nyalakan dan memberi izin — tidak pernah otomatis saat halaman dibuka.</span>
+    <span class="wc-banner-lokal">{LABEL_PRATINJAU}</span>
+  </div>
+
+  <section class="wc-panggung" data-wc-panggung aria-label="Panggung tes webcam">
+    <p class="wc-privasi" data-wc-privasi>🔒 {LABEL_PRATINJAU}</p>
+
+    <div class="wc-awal" data-wc-awal>
+      <p class="wc-awal-judul">Siap memeriksa kameramu?</p>
+      <p class="wc-awal-teks">Sesudah izin, pratinjau tampil besar beserta resolusi aktual, fps terukur, dan nama perangkat yang benar-benar diberikan browser. Tidak ada tombol foto atau rekam di halaman ini.</p>
+      <button type="button" class="wc-nyalakan" data-wc-nyalakan>Nyalakan kamera</button>
+      <p class="wc-awal-catatan">{LABEL_SEMBUNYI}</p>
+    </div>
+
+    <div class="wc-galat" data-wc-galat hidden>
+      <p class="wc-galat-judul" data-wc-galat-judul></p>
+      <p class="wc-galat-teks" data-wc-galat-teks></p>
+      <ol class="wc-galat-langkah" data-wc-galat-langkah></ol>
+      <p class="wc-galat-teknis" data-wc-galat-teknis></p>
+      <button type="button" class="wc-btn wc-btn-primer" data-wc-coba-lagi>Coba nyalakan lagi</button>
+    </div>
+
+    <div class="wc-hidup" data-wc-hidup hidden>
+      <div class="wc-video-bungkus" data-wc-video-bungkus>
+        <video class="wc-video wc-mirror" data-wc-video playsinline muted
+          aria-label="Pratinjau video kamera lokal"></video>
+        <div class="wc-kisi" data-wc-kisi hidden aria-hidden="true"></div>
+        <div class="wc-overlay" data-wc-overlay>
+          <strong data-wc-overlay-resolusi>—</strong>
+          <span data-wc-overlay-fps>fps mengukur…</span>
+          <span data-wc-overlay-perangkat></span>
+        </div>
+        <span class="wc-mirror-label" data-wc-mirror-label>Pratinjau cermin (mirror) aktif</span>
+      </div>
+      <p class="wc-banding" data-wc-banding></p>
+      <p class="wc-cahaya" data-wc-cahaya>
+        <strong data-wc-cahaya-label>Cahaya: belum terukur</strong>
+        <span data-wc-cahaya-saran></span>
+      </p>
+
+      <div class="wc-chip-baris" role="group" aria-label="Permintaan resolusi">
+        <button type="button" class="wc-chip" data-wc-preset="480p" aria-pressed="false">480p</button>
+        <button type="button" class="wc-chip" data-wc-preset="720p" aria-pressed="true">720p</button>
+        <button type="button" class="wc-chip" data-wc-preset="1080p" aria-pressed="false">1080p</button>
+        <button type="button" class="wc-chip" data-wc-preset="maksimal" aria-pressed="false">Maksimal</button>
+      </div>
+      <div class="wc-kontrol">
+        <button type="button" class="wc-btn wc-btn-ganti" data-wc-ganti>Ganti kamera depan/belakang</button>
+        <button type="button" class="wc-btn" data-wc-mirror aria-pressed="true">Mirror: aktif</button>
+        <button type="button" class="wc-btn" data-wc-kisi-btn aria-pressed="false">Kisi thirds: mati</button>
+        <button type="button" class="wc-btn" data-wc-fullscreen hidden>Layar penuh pratinjau</button>
+      </div>
+      <button type="button" class="wc-berhenti" data-wc-berhenti>Berhenti — matikan kamera</button>
+      <p class="wc-awal-catatan">{LABEL_SEMBUNYI}</p>
+    </div>
+  </section>
+
+  <dl class="wc-stat">
+    <div><dt>Resolusi aktual</dt><dd data-wc-stat-resolusi>—</dd></div>
+    <div><dt>FPS terukur</dt><dd data-wc-stat-fps>—</dd></div>
+    <div><dt>Diminta</dt><dd data-wc-stat-diminta>720p</dd></div>
+  </dl>
+  <p class="fin-note wc-metode" data-wc-metode>FPS adalah frame yang benar-benar sampai ke halaman ini — dipengaruhi cahaya (kamera menurunkan fps di gelap) dan beban perangkat, bukan janji spesifikasi sensor.</p>
+
+  <section class="fin-card" aria-label="Pemilih perangkat kamera">
+    <h3 class="fin-h">Perangkat kamera</h3>
+    <p class="fin-note" data-wc-perangkat-catatan>Daftar perangkat tampil sesudah izin diberikan — browser menyembunyikan nama perangkat sebelum itu, demi privasi. Nama yang tetap tidak diekspos browser dinyatakan apa adanya.</p>
+    <div class="wc-perangkat" data-wc-perangkat></div>
+    <dl class="wc-readout" data-wc-readout></dl>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat</h3>
+    <div class="wc-kartu-grid">
+      <canvas class="wc-kartu" data-wc-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG 1200 kali 630 berisi angka resolusi dan fps, tanpa gambar wajah"></canvas>
+      <div class="wc-aksi">
+        <button type="button" class="wc-btn wc-btn-primer" data-wc-simpan>Simpan ringkasan ke riwayat</button>
+        <button type="button" class="wc-btn" data-wc-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="wc-btn" data-wc-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Kartu dan riwayat (<code>free.tes-webcam.history.v1</code>, maks. 20) hanya berisi angka — <strong>tanpa gambar wajahmu</strong>, tidak pernah video.</p>
+      </div>
+    </div>
+    <ul class="wc-riwayat" data-wc-riwayat></ul>
+    <p class="fin-note" data-wc-riwayat-kosong>Belum ada ringkasan tersimpan. Nyalakan kamera, lihat readout-nya, lalu simpan ringkasannya.</p>
+    <button type="button" class="wc-btn wc-btn-hapus" data-wc-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Cara diukur, batas jujur, dan tautan terkait">
+    <h3 class="fin-h">Cara diukur &amp; batas jujurnya</h3>
+    <ul class="wc-catatan">
+      <li><strong>Pratinjau lokal, bukan rekaman.</strong> Video hanya tampil di elemen pratinjau halaman ini; tidak ada tombol foto/rekam dan tidak ada jalur perekaman media di kode tool ini. Cuplikan kecil frame hanya dibaca luminansinya untuk indikator terang/gelap perkiraan, tidak disimpan. Indikator kamera sistem operasi padam sesudah Berhenti — silakan buktikan sendiri.</li>
+      <li><strong>Resolusi/fps dari nilai aktual.</strong> Readout membaca <code>track.getSettings()</code> trek yang diberikan browser; bila browser tidak mengeksposnya, tampil “tidak dilaporkan browser”, bukan tebakan. FPS dihitung dari frame yang benar-benar tampil dengan metode yang dilabeli di halaman.</li>
+      <li><strong>Mirror hanya pratinjau.</strong> Cermin aktif secara bawaan seperti aplikasi rapat dan dapat dimatikan; itu hanya tampilan lokal, bukan mengubah trek kamera.</li>
+      <li>Pasangan cek sebelum rapat: <a href="/tools/tes-mic/">tes mikrofon</a> untuk level suara dan noise floor, serta <a href="/tools/tes-speaker/">tes speaker</a> untuk kanal kiri/kanan headset. Ingin merekam video? Gunakan <a href="/tools/screen-webcam-recorder/">perekam layar, webcam &amp; audio lokal</a>. Ingin memindai QR? Gunakan <a href="/tools/qr-barcode-scanner/">QR code &amp; barcode scanner</a>.</li>
+    </ul>
+  </section>
+  <p class="wc-live" data-wc-live aria-live="polite"></p>
+</div>
+
+<style>
+  .wc-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .wc-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #155e75; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(21,94,117,.15), rgba(109,40,217,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .wc-banner-lokal { font-weight: 800; }
+
+  .wc-panggung { border-radius: 24px; padding: 1.1rem 1.2rem 1.2rem; color: #fff;
+    background: linear-gradient(160deg, #082f3a, #155e75 52%, #4c1d95);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.3); }
+  .wc-panggung:fullscreen { border-radius: 0; overflow: auto; }
+  .wc-privasi { margin: 0 0 .9rem; display: inline-block; font-weight: 800;
+    font-size: 14.5px; background: rgba(10,16,40,.55);
+    border: 1px solid rgba(196,181,253,.55);
+    border-radius: 999px; padding: .45rem .9rem; }
+  .wc-awal { text-align: center; padding: .6rem 0 .2rem; }
+  .wc-awal-judul { margin: 0; font-size: clamp(26px, 6vw, 38px); font-weight: 800; }
+  .wc-awal-teks { margin: .6rem auto 1.1rem; max-width: 560px; line-height: 1.55;
+    font-size: 16px; opacity: .95; }
+  .wc-nyalakan { min-height: 68px; min-width: min(340px, 100%); border: 0;
+    border-radius: 18px; padding: .8rem 2rem; font-size: 21px; font-weight: 800;
+    color: #fff; cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(120deg, #0891b2, #6d28d9);
+    box-shadow: 0 14px 34px rgba(109,40,217,.45), inset 0 1px 0 rgba(255,255,255,.35);
+    transition: transform .12s ease, filter .12s ease; }
+  .wc-nyalakan:hover { filter: brightness(1.1); }
+  .wc-nyalakan:active { transform: scale(.98); }
+  .wc-nyalakan:disabled { opacity: .65; cursor: wait; }
+  .wc-awal-catatan { margin: .8rem auto 0; max-width: 560px; font-size: 13.5px;
+    line-height: 1.5; opacity: .88; text-align: center; }
+
+  .wc-galat { background: rgba(10,16,40,.5); border: 1.5px solid rgba(252,211,77,.6);
+    border-radius: 18px; padding: 1rem 1.1rem; }
+  .wc-galat-judul { margin: 0; font-size: 22px; font-weight: 800; }
+  .wc-galat-teks { margin: .45rem 0 0; line-height: 1.55; }
+  .wc-galat-langkah { margin: .7rem 0 0; padding-left: 1.3rem; display: flex;
+    flex-direction: column; gap: .4rem; line-height: 1.5; }
+  .wc-galat-teknis { margin: .7rem 0 0; font-size: 12.5px; opacity: .75;
+    overflow-wrap: anywhere; }
+  .wc-galat .wc-btn { margin-top: .9rem; width: 100%; }
+
+  .wc-video-bungkus { position: relative; border-radius: 18px; overflow: hidden;
+    background: #050b14; aspect-ratio: 16 / 9; max-height: 72vh; margin: 0 auto; }
+  .wc-video { width: 100%; height: 100%; display: block; object-fit: contain;
+    background: #050b14; }
+  .wc-video.wc-mirror { transform: scaleX(-1); }
+  .wc-kisi { position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(90deg, transparent calc(33.333% - 1px), rgba(255,255,255,.55) 33.333%, transparent calc(33.333% + 1px)),
+      linear-gradient(90deg, transparent calc(66.666% - 1px), rgba(255,255,255,.55) 66.666%, transparent calc(66.666% + 1px)),
+      linear-gradient(0deg, transparent calc(33.333% - 1px), rgba(255,255,255,.55) 33.333%, transparent calc(33.333% + 1px)),
+      linear-gradient(0deg, transparent calc(66.666% - 1px), rgba(255,255,255,.55) 66.666%, transparent calc(66.666% + 1px)); }
+  .wc-overlay { position: absolute; top: .7rem; left: .7rem; display: flex;
+    flex-direction: column; gap: .1rem; background: rgba(3,10,20,.68);
+    border: 1px solid rgba(255,255,255,.25); border-radius: 14px;
+    padding: .55rem .85rem; max-width: calc(100% - 1.4rem); }
+  .wc-overlay strong { font-size: 21px; font-variant-numeric: tabular-nums; }
+  .wc-overlay span { font-size: 13.5px; font-weight: 700; opacity: .92;
+    overflow-wrap: anywhere; }
+  .wc-mirror-label { position: absolute; right: .7rem; bottom: .7rem;
+    background: rgba(3,10,20,.68); border: 1px solid rgba(255,255,255,.25);
+    border-radius: 999px; padding: .35rem .8rem; font-size: 12.5px;
+    font-weight: 800; }
+  .wc-banding { margin: .85rem 0 0; line-height: 1.55; font-weight: 650;
+    background: rgba(10,16,40,.45); border-radius: 14px; padding: .75rem 1rem; }
+  .wc-cahaya { margin: .7rem 0 0; display: flex; flex-direction: column; gap: .2rem;
+    line-height: 1.5; background: rgba(10,16,40,.45); border-radius: 14px;
+    padding: .75rem 1rem; }
+  .wc-chip-baris { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .95rem; }
+  .wc-chip { min-height: 52px; flex: 1 1 70px; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.4); background: rgba(255,255,255,.1);
+    color: #fff; font-weight: 800; font-size: 16px; cursor: pointer;
+    touch-action: manipulation; padding: .5rem .8rem; }
+  .wc-chip[aria-pressed="true"] { background: linear-gradient(120deg, #0891b2, #6d28d9);
+    border-color: transparent; }
+  .wc-kontrol { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: .6rem; }
+  .wc-kontrol .wc-btn { flex: 1 1 150px; }
+  .wc-kontrol .wc-btn-ganti { min-height: 56px; }
+  .wc-berhenti { margin-top: .8rem; width: 100%; min-height: 60px; border: 0;
+    border-radius: 16px; font-size: 18px; font-weight: 800; color: #fff;
+    cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(120deg, #b91c1c, #dc2626);
+    box-shadow: 0 12px 28px rgba(220,38,38,.35);
+    transition: transform .12s ease; }
+  .wc-berhenti:active { transform: scale(.985); }
+
+  .wc-stat { display: flex; gap: 1.4rem; flex-wrap: wrap; margin: 0;
+    border: 1px solid var(--line); border-radius: 16px; padding: .8rem 1rem;
+    background: var(--bg-elevated); }
+  .wc-stat dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .wc-stat dd { margin: .1rem 0 0; font-size: 23px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+  .wc-metode { padding: 0 .2rem; }
+
+  .wc-perangkat { display: flex; flex-direction: column; gap: .55rem; }
+  .wc-readout { display: flex; gap: 1.2rem; flex-wrap: wrap; margin: 0; }
+  .wc-readout dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .wc-readout dd { margin: .1rem 0 0; font-size: 16.5px; font-weight: 800;
+    color: var(--ink); overflow-wrap: anywhere; }
+
+  .wc-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .wc-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .wc-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .wc-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .wc-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .wc-btn:active { transform: scale(.98); }
+  .wc-btn-primer { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #155e75, #6d28d9);
+    box-shadow: 0 10px 24px rgba(109,40,217,.3); }
+  .wc-btn-hapus { min-height: 48px; align-self: flex-start; margin-top: .6rem; }
+  .wc-catatan { margin: 0; padding-left: 1.15rem; display: flex;
+    flex-direction: column; gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .wc-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 640px) {
+    .wc-banner { font-size: 14px; padding: .65rem .8rem; }
+    .wc-panggung { padding: 1rem .85rem 1.1rem; }
+    .wc-stat { gap: .9rem; }
+    .wc-stat dd { font-size: 19px; }
+    .wc-nyalakan { width: 100%; }
+    .wc-video-bungkus { aspect-ratio: 4 / 3; }
+    .wc-chip { flex-basis: 40%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wc-btn, .wc-nyalakan, .wc-berhenti { transition: none; }
+    .wc-btn:active, .wc-nyalakan:active, .wc-berhenti:active { transform: none; }
+  }
+</style>
+<style is:global>
+  [data-file-tool="tes-webcam"] .wc-pilih { min-height: 52px; text-align: left;
+    border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 700;
+    font-size: 15.5px; padding: .65rem 1rem; cursor: pointer;
+    touch-action: manipulation; overflow-wrap: anywhere; }
+  [data-file-tool="tes-webcam"] .wc-pilih[aria-pressed="true"] {
+    border-color: #6d28d9; background: linear-gradient(120deg,
+      rgba(21,94,117,.16), rgba(109,40,217,.16)); }
+  [data-file-tool="tes-webcam"] .wc-riwayat { list-style: none; margin: 0;
+    padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-webcam"] .wc-riwayat li { display: flex;
+    justify-content: space-between; align-items: center; gap: .8rem;
+    min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
+    padding: .45rem .9rem; color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-webcam"] .wc-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-webcam"] .wc-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-webcam"] .wc-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    transisiIzin, peristiwaGalat, teksKeadaan, labelPilihanPerangkat,
+    hentikanTrek, SEMBUNYI_MS, type KeadaanIzin,
+  } from '../../lib/perangkat/izin.ts';
+  import {
+    PRESET_RESOLUSI, presetDariId, constraintVideo, formatResolusi,
+    readoutVideo, bandingResolusi, fpsDariCap, labelMetodeFps,
+    rataLuminansi, labelCahaya, ringkasanHasilWebcam, detailHasilWebcam,
+    type ArahKamera, type HasilWebcam, type MetodeFps,
+    type PengaturanVideo,
+  } from '../../lib/perangkat/webcam.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-webcam"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const elPanggung = $<HTMLElement>('[data-wc-panggung]');
+    const elAwal = $<HTMLElement>('[data-wc-awal]');
+    const elHidup = $<HTMLElement>('[data-wc-hidup]');
+    const elGalat = $<HTMLElement>('[data-wc-galat]');
+    const btnNyalakan = $<HTMLButtonElement>('[data-wc-nyalakan]');
+    const btnBerhenti = $<HTMLButtonElement>('[data-wc-berhenti]');
+    const btnCobaLagi = $<HTMLButtonElement>('[data-wc-coba-lagi]');
+    const btnGanti = $<HTMLButtonElement>('[data-wc-ganti]');
+    const btnMirror = $<HTMLButtonElement>('[data-wc-mirror]');
+    const btnKisi = $<HTMLButtonElement>('[data-wc-kisi-btn]');
+    const btnFullscreen = $<HTMLButtonElement>('[data-wc-fullscreen]');
+    const video = $<HTMLVideoElement>('[data-wc-video]');
+    const elKisi = $<HTMLElement>('[data-wc-kisi]');
+    const elPerangkat = $<HTMLElement>('[data-wc-perangkat]');
+    const elPerangkatCatatan = $<HTMLElement>('[data-wc-perangkat-catatan]');
+    const elReadout = $<HTMLElement>('[data-wc-readout]');
+    const elLive = $<HTMLElement>('[data-wc-live]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-wc-kartu]');
+
+    let keadaan: KeadaanIzin = 'awal';
+    let stream: MediaStream | null = null;
+    let presetId = '720p';
+    let arah: ArahKamera = 'user';
+    let deviceIdAktif = '';
+    let capFrame: number[] = [];
+    let fpsTerukur: number | null = null;
+    let pengaturan: PengaturanVideo = {};
+    let namaPerangkat = '';
+    let hasil: HasilWebcam | null = null;
+    let raf = 0;
+    let rvfc = 0;
+    let timerCahaya = 0;
+    let timerSembunyi = 0;
+    let generasi = 0;
+
+    const didukung = Boolean(navigator.mediaDevices?.getUserMedia);
+    const metodeFps: MetodeFps =
+      typeof (video as any).requestVideoFrameCallback === 'function'
+        ? 'requestVideoFrameCallback' : 'requestAnimationFrame';
+    // Fullscreen hanya ditawarkan bila API benar-benar ada (probe).
+    const bisaFullscreen = Boolean(document.fullscreenEnabled)
+      && typeof elPanggung.requestFullscreen === 'function';
+    btnFullscreen.hidden = !bisaFullscreen;
+
+    function tampilkan(k: KeadaanIzin): void {
+      elAwal.hidden = k !== 'awal' && k !== 'meminta';
+      elHidup.hidden = k !== 'hidup';
+      const teks = teksKeadaan(k, 'kamera');
+      elGalat.hidden = !teks;
+      if (teks) {
+        $<HTMLElement>('[data-wc-galat-judul]').textContent = teks.judul;
+        $<HTMLElement>('[data-wc-galat-teks]').textContent = teks.penjelasan;
+        const ol = $<HTMLOListElement>('[data-wc-galat-langkah]');
+        ol.replaceChildren(...teks.langkah.map((l) => {
+          const li = document.createElement('li');
+          li.textContent = l;
+          return li;
+        }));
+        btnCobaLagi.hidden = k === 'tidak-didukung';
+      }
+      btnNyalakan.disabled = k === 'meminta';
+      btnNyalakan.textContent = k === 'meminta'
+        ? 'Meminta izin kamera…' : 'Nyalakan kamera';
+    }
+    function atur(k: KeadaanIzin): void { keadaan = k; tampilkan(k); }
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function modelKartu() {
+      const h = hasil;
+      return buatModelKartu({
+        judul: 'Tes Webcam',
+        skor: h ? h.resolusi : '—',
+        subjudul: h
+          ? (h.fpsTerukur === null ? 'fps belum terukur'
+            : `${Math.round(h.fpsTerukur)} fps terukur`)
+          : 'belum ada sesi',
+        baris: h ? [
+          `Diminta: ${h.presetLabel} · Diberikan: ${h.resolusi}`,
+          labelMetodeFps(metodeFps),
+          'Kartu angka saja — tanpa gambar wajah',
+          'Pratinjau lokal — tidak direkam, tidak dikirim',
+        ] : ['Nyalakan kamera untuk mengisi kartu ini'],
+        gradien: ['#155e75', '#6d28d9'],
+        tanggal: tanggalTeks(),
+      });
+    }
+
+    function gambarKartuWebcam(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (c, x, y, w, h) => {
+        // Aksen: bingkai kamera + kisi thirds, TANPA gambar wajah.
+        c.fillStyle = 'rgba(255,255,255,.14)';
+        c.beginPath(); c.roundRect(x, y, w, h, 24); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,.85)';
+        c.lineWidth = 5;
+        c.beginPath(); c.roundRect(x + 34, y + 34, w - 68, h - 110, 18); c.stroke();
+        c.strokeStyle = 'rgba(255,255,255,.45)';
+        c.lineWidth = 2.5;
+        for (const t of [1 / 3, 2 / 3]) {
+          c.beginPath();
+          c.moveTo(x + 34 + (w - 68) * t, y + 34);
+          c.lineTo(x + 34 + (w - 68) * t, y + h - 76);
+          c.stroke();
+          c.beginPath();
+          c.moveTo(x + 34, y + 34 + (h - 110) * t);
+          c.lineTo(x + w - 34, y + 34 + (h - 110) * t);
+          c.stroke();
+        }
+        c.fillStyle = '#f87171';
+        c.beginPath(); c.arc(x + w - 62, y + 62, 11, 0, Math.PI * 2); c.fill();
+        c.fillStyle = 'rgba(255,255,255,.92)';
+        c.font = '700 25px system-ui, sans-serif';
+        c.textAlign = 'center';
+        c.fillText('bingkai pratinjau · tanpa wajah', x + w / 2, y + h - 22);
+        c.textAlign = 'left';
+      });
+    }
+
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-webcam');
+      const ul = $<HTMLUListElement>('[data-wc-riwayat]');
+      ul.replaceChildren(...list.map((e) => {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'wc-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'wc-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'wc-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        return li;
+      }));
+      $<HTMLElement>('[data-wc-riwayat-kosong]').hidden = list.length > 0;
+    }
+
+    function perbaruiReadout(): void {
+      const preset = presetDariId(presetId);
+      $<HTMLElement>('[data-wc-overlay-resolusi]').textContent =
+        formatResolusi(pengaturan);
+      $<HTMLElement>('[data-wc-overlay-fps]').textContent =
+        fpsTerukur === null ? 'fps mengukur…'
+          : `${Math.round(fpsTerukur)} fps terukur`;
+      $<HTMLElement>('[data-wc-overlay-perangkat]').textContent =
+        namaPerangkat || 'nama perangkat tidak diekspos browser';
+      $<HTMLElement>('[data-wc-banding]').textContent =
+        bandingResolusi(preset, pengaturan);
+      $<HTMLElement>('[data-wc-stat-resolusi]').textContent =
+        formatResolusi(pengaturan);
+      $<HTMLElement>('[data-wc-stat-fps]').textContent =
+        fpsTerukur === null ? 'mengukur…' : `${Math.round(fpsTerukur)} fps`;
+      $<HTMLElement>('[data-wc-stat-diminta]').textContent = preset.label;
+      $<HTMLElement>('[data-wc-metode]').textContent =
+        `${labelMetodeFps(metodeFps)}. FPS adalah frame yang benar-benar ` +
+        'sampai ke halaman ini — dipengaruhi cahaya (kamera menurunkan ' +
+        'fps di gelap) dan beban perangkat, bukan janji spesifikasi sensor.';
+      elReadout.replaceChildren(
+        ...readoutVideo(pengaturan, namaPerangkat).map((b) => {
+          const div = document.createElement('div');
+          const dt = document.createElement('dt');
+          dt.textContent = b.label;
+          const dd = document.createElement('dd');
+          dd.textContent = b.nilai;
+          div.append(dt, dd);
+          return div;
+        }));
+      if (pengaturan.width && pengaturan.height) {
+        hasil = {
+          resolusi: formatResolusi(pengaturan),
+          fpsTerukur,
+          presetLabel: preset.label,
+        };
+      }
+    }
+
+    function catatFrame(kini: number): void {
+      capFrame.push(kini);
+      if (capFrame.length > 180) capFrame = capFrame.slice(-180);
+      const fps = fpsDariCap(capFrame);
+      if (fps !== null && (fpsTerukur === null
+        || Math.abs(fps - fpsTerukur) >= 1)) {
+        fpsTerukur = fps;
+        perbaruiReadout();
+      }
+    }
+
+    function putaranFps(): void {
+      if (keadaan !== 'hidup') return;
+      if (metodeFps === 'requestVideoFrameCallback') {
+        rvfc = (video as any).requestVideoFrameCallback(
+          (kini: number) => { catatFrame(kini); putaranFps(); });
+      } else {
+        raf = requestAnimationFrame((kini) => {
+          catatFrame(kini);
+          putaranFps();
+        });
+      }
+    }
+
+    function ukurCahaya(): void {
+      if (keadaan !== 'hidup' || !video.videoWidth) return;
+      try {
+        const c = document.createElement('canvas');
+        c.width = 32; c.height = 18;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(video, 0, 0, 32, 18);
+        const lum = rataLuminansi(g.getImageData(0, 0, 32, 18).data);
+        const label = labelCahaya(lum);
+        $<HTMLElement>('[data-wc-cahaya-label]').textContent = label.label;
+        $<HTMLElement>('[data-wc-cahaya-saran]').textContent = label.saran;
+      } catch { /* frame belum siap: coba lagi putaran berikut */ }
+    }
+
+    async function renderPerangkat(aktifId: string): Promise<void> {
+      try {
+        const semua = await navigator.mediaDevices.enumerateDevices();
+        const masuk = semua.filter((d) => d.kind === 'videoinput');
+        const pilihan = labelPilihanPerangkat(masuk, 'kamera');
+        elPerangkat.replaceChildren(...pilihan.map((p) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'wc-pilih';
+          b.dataset.wcPilih = p.deviceId;
+          b.setAttribute('aria-pressed', String(p.deviceId === aktifId));
+          b.textContent = (p.deviceId === aktifId ? '● ' : '○ ') + p.teks;
+          b.addEventListener('click', () => {
+            if (p.deviceId !== aktifId) void mulai({ deviceId: p.deviceId });
+          });
+          return b;
+        }));
+        elPerangkatCatatan.textContent = masuk.length <= 1
+          ? 'Browser hanya mengekspos satu kamera di sini — di HP, gunakan tombol ganti kamera depan/belakang; sebagian browser mobile membatasi daftar perangkat.'
+          : 'Ketuk kamera lain untuk berganti tanpa memuat ulang halaman. Nama tampil sesudah izin; yang tidak diekspos browser dinyatakan apa adanya.';
+      } catch {
+        elPerangkatCatatan.textContent =
+          'Daftar perangkat tidak dapat dibaca browser ini (enumerateDevices gagal) — pratinjau tetap berjalan dengan kamera bawaan.';
+      }
+    }
+
+    function berhenti(alasan: string): void {
+      generasi++;
+      cancelAnimationFrame(raf);
+      if (rvfc && typeof (video as any).cancelVideoFrameCallback === 'function') {
+        (video as any).cancelVideoFrameCallback(rvfc);
+      }
+      rvfc = 0;
+      window.clearInterval(timerCahaya);
+      window.clearTimeout(timerSembunyi);
+      if (stream) hentikanTrek(stream.getTracks());
+      stream = null;
+      video.srcObject = null;
+      if (hasil) gambarKartuWebcam();
+      atur(transisiIzin(keadaan, 'berhenti'));
+      if (alasan) elLive.textContent = alasan;
+    }
+
+    async function mulai(opsi: {
+      deviceId?: string; facingMode?: ArahKamera;
+    } = {}): Promise<void> {
+      if (!didukung) {
+        atur(transisiIzin(keadaan, 'galat-tidak-didukung'));
+        return;
+      }
+      if (keadaan === 'hidup') berhenti('');
+      atur(transisiIzin(keadaan, 'mulai'));
+      const gen = generasi;
+      $<HTMLElement>('[data-wc-galat-teknis]').textContent = '';
+      try {
+        // Satu-satunya panggilan getUserMedia tool ini: dari klik
+        // Nyalakan/Coba lagi/ganti kamera/chip resolusi/pilih
+        // perangkat (gestur eksplisit).
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: constraintVideo({
+            preset: presetDariId(presetId),
+            deviceId: opsi.deviceId,
+            facingMode: opsi.deviceId ? undefined : (opsi.facingMode ?? arah),
+          }),
+          audio: false,
+        });
+        if (gen !== generasi) { // pengguna pergi saat prompt tampil
+          hentikanTrek(s.getTracks());
+          return;
+        }
+        stream = s;
+        capFrame = []; fpsTerukur = null;
+        const trek = s.getVideoTracks()[0];
+        pengaturan = trek && typeof trek.getSettings === 'function'
+          ? trek.getSettings() : {};
+        namaPerangkat = trek?.label ?? '';
+        deviceIdAktif = pengaturan && (pengaturan as any).deviceId
+          ? String((pengaturan as any).deviceId) : (opsi.deviceId ?? '');
+        if (pengaturan.facingMode === 'user'
+          || pengaturan.facingMode === 'environment') {
+          arah = pengaturan.facingMode;
+        } else if (opsi.facingMode) {
+          arah = opsi.facingMode;
+        }
+        if (trek) {
+          trek.addEventListener('ended', () => {
+            if (keadaan === 'hidup') {
+              berhenti('Kamera terputus.');
+              atur('tidak-ada');
+            }
+          });
+        }
+        video.srcObject = s;
+        await video.play().catch(() => {});
+        atur(transisiIzin(keadaan, 'berhasil'));
+        perbaruiReadout();
+        void renderPerangkat(deviceIdAktif);
+        elLive.textContent =
+          'Kamera menyala. Pratinjau lokal — tidak direkam, tidak dikirim.';
+        putaranFps();
+        window.clearInterval(timerCahaya);
+        timerCahaya = window.setInterval(ukurCahaya, 700);
+        ukurCahaya();
+      } catch (e) {
+        const nama = e instanceof Error ? e.name : 'Error';
+        atur(transisiIzin(keadaan, peristiwaGalat(nama)));
+        $<HTMLElement>('[data-wc-galat-teknis]').textContent =
+          `Nama teknis dari browser: ${nama}`;
+        elLive.textContent = teksKeadaan(keadaan, 'kamera')?.judul ?? '';
+      }
+    }
+
+    btnNyalakan.addEventListener('click', () => void mulai());
+    btnCobaLagi.addEventListener('click', () => void mulai());
+    btnBerhenti.addEventListener('click', () =>
+      berhenti('Kamera dimatikan. Trek dihentikan.'));
+    btnGanti.addEventListener('click', () => {
+      const berikut: ArahKamera = arah === 'user' ? 'environment' : 'user';
+      void mulai({ facingMode: berikut });
+    });
+    for (const chip of root.querySelectorAll<HTMLButtonElement>('[data-wc-preset]')) {
+      chip.addEventListener('click', () => {
+        presetId = chip.dataset.wcPreset ?? '720p';
+        for (const c of root.querySelectorAll('[data-wc-preset]')) {
+          c.setAttribute('aria-pressed', String(c === chip));
+        }
+        $<HTMLElement>('[data-wc-stat-diminta]').textContent =
+          presetDariId(presetId).label;
+        if (keadaan === 'hidup') {
+          void mulai(deviceIdAktif ? { deviceId: deviceIdAktif } : {});
+        }
+      });
+    }
+    btnMirror.addEventListener('click', () => {
+      const aktif = video.classList.toggle('wc-mirror');
+      btnMirror.setAttribute('aria-pressed', String(aktif));
+      btnMirror.textContent = aktif ? 'Mirror: aktif' : 'Mirror: mati';
+      $<HTMLElement>('[data-wc-mirror-label]').textContent = aktif
+        ? 'Pratinjau cermin (mirror) aktif'
+        : 'Pratinjau tanpa cermin (seperti dilihat lawan bicara)';
+    });
+    btnKisi.addEventListener('click', () => {
+      elKisi.hidden = !elKisi.hidden;
+      btnKisi.setAttribute('aria-pressed', String(!elKisi.hidden));
+      btnKisi.textContent = elKisi.hidden ? 'Kisi thirds: mati' : 'Kisi thirds: aktif';
+    });
+    btnFullscreen.addEventListener('click', async () => {
+      try {
+        await elPanggung.requestFullscreen();
+      } catch {
+        elLive.textContent =
+          'Layar penuh ditolak browser ini — pratinjau tetap berjalan di halaman.';
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && keadaan === 'hidup') {
+        timerSembunyi = window.setTimeout(() =>
+          berhenti('Pratinjau dihentikan karena tab tersembunyi lebih dari 5 detik.'),
+          SEMBUNYI_MS);
+      } else {
+        window.clearTimeout(timerSembunyi);
+      }
+    });
+    document.addEventListener('astro:before-swap',
+      () => berhenti(''), { once: true });
+    window.addEventListener('pagehide', () => berhenti(''));
+
+    $<HTMLButtonElement>('[data-wc-simpan]').addEventListener('click', () => {
+      if (!hasil) {
+        elLive.textContent = 'Belum ada sesi untuk disimpan — nyalakan kamera dulu.';
+        return;
+      }
+      simpanRiwayat(localStorage, 'tes-webcam', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-webcam'),
+        { t: Date.now(), ringkasan: ringkasanHasilWebcam(hasil),
+          detail: detailHasilWebcam() }));
+      renderRiwayat();
+      elLive.textContent = 'Ringkasan angka tersimpan di perangkat ini.';
+    });
+    $<HTMLButtonElement>('[data-wc-unduh]').addEventListener('click', async () => {
+      gambarKartuWebcam();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-webcam', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan kartu gagal di browser ini.';
+    });
+    $<HTMLButtonElement>('[data-wc-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan teks tersalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLButtonElement>('[data-wc-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-webcam');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat tes-webcam dihapus dari perangkat ini.';
+    });
+
+    void PRESET_RESOLUSI; // preset dirender statis; daftar kanonis di lib
+    if (!didukung) atur('tidak-didukung');
+    else tampilkan(keadaan);
+    gambarKartuWebcam();
+    renderRiwayat();
+  }
+</script>

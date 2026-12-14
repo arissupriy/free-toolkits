@@ -1,0 +1,489 @@
+---
+// tes-refresh-rate (PER-5, spec §2.6): Hz besar hidup + meter +
+// grafik interval frame canvas (lonjakan = frame drop terlihat),
+// bola meluncur berjejak ghosting, teks berjalan, simulasi
+// banding 30/60/120 fps berlabel simulasi. Pengukuran otomatis
+// dari timestamp requestAnimationFrame dinyatakan terbuka;
+// hasil median + sebaran, outlier tab-tidak-aktif dibuang.
+// Caveat wajib: laju frame yang diserahkan browser ke halaman,
+// bukan EDID/panel, sub-Hz tidak diklaim; catatan refresh adaptif
+// LTPO HP "refresh yang sedang aktif" (U8). Kartu + riwayat
+// sebelum/sesudah mengubah pengaturan. Logika murni di
+// src/lib/perangkat/refresh.ts (teruji Node).
+import { LABEL_LOKAL } from '../../lib/perangkat/probe.ts';
+---
+<div class="rr-root" data-file-tool="tes-refresh-rate">
+  <div class="rr-banner" role="note">
+    <strong>Mobile-valid penuh.</strong>
+    <span>Mengukur refresh layar HP (90/120 Hz) sama sahnya dengan monitor. Pengukuran berjalan otomatis — gerakkan jendela ke monitor yang ingin diuji dan tutup aplikasi berat. Sebagian HP menurunkan refresh adaptif (LTPO) saat diam: sentuh/gulir layar selama pengukuran, hasilnya adalah <em>refresh yang sedang aktif</em>.</span>
+    <span class="rr-banner-lokal">{LABEL_LOKAL}</span>
+  </div>
+
+  <section class="rr-panggung" aria-label="Pengukuran refresh rate hidup">
+    <div class="rr-angka">
+      <strong data-rr-hz>—</strong><span>Hz terukur di browser</span>
+    </div>
+    <div class="rr-meter" aria-hidden="true">
+      <div class="rr-meter-isi" data-rr-meter></div>
+      <span class="rr-meter-tanda" style="left:33%">60</span>
+      <span class="rr-meter-tanda" style="left:67%">120</span>
+      <span class="rr-meter-tanda" style="left:76%">144</span>
+      <span class="rr-meter-tanda" style="left:96%">240</span>
+    </div>
+    <p class="rr-status" data-rr-status>Mengukur… kumpulkan beberapa detik frame agar median stabil.</p>
+    <canvas class="rr-grafik" data-rr-grafik width="960" height="220"
+      aria-label="Grafik riwayat interval frame; lonjakan ke atas berarti frame drop"></canvas>
+    <p class="rr-grafik-label">Interval antar-frame (ms) — garis datar = mulus, lonjakan = frame drop.</p>
+  </section>
+
+  <dl class="rr-stat">
+    <div><dt>Median</dt><dd data-rr-median>—</dd></div>
+    <div><dt>Sebaran stabil</dt><dd data-rr-sebaran>—</dd></div>
+    <div><dt>Interval median</dt><dd data-rr-interval>—</dd></div>
+    <div><dt>Jitter</dt><dd data-rr-jitter>—</dd></div>
+    <div><dt>Frame drop</dt><dd data-rr-drop>—</dd></div>
+    <div><dt>Sampel frame</dt><dd data-rr-sampel>0</dd></div>
+  </dl>
+
+  <section class="fin-card" aria-label="Visual gerak pembuktian">
+    <h3 class="fin-h">Bukti gerak di layarmu</h3>
+    <canvas class="rr-bola" data-rr-bola width="960" height="120"
+      aria-label="Bola meluncur kecepatan tetap dengan jejak bayangan untuk melihat ghosting"></canvas>
+    <div class="rr-teks-jalan" aria-hidden="true">
+      <span>teks berjalan — keterbacaan gerak di refresh layarmu · teks berjalan — keterbacaan gerak di refresh layarmu ·&nbsp;</span>
+    </div>
+    <h4 class="rr-sub">Simulasi banding fps (bukan mengubah Hz perangkatmu)</h4>
+    <p class="fin-note">Tiga bola di bawah digerakkan dalam langkah 30/60/120 fps <strong>di dalam refresh layar yang sedang aktif</strong> — ini simulasi berlabel untuk membandingkan rasa geraknya, bukan pengukuran dan bukan pengubah Hz.</p>
+    <div class="rr-sim" data-rr-sim>
+      <div class="rr-sim-baris"><span class="rr-sim-label">30 fps</span><div class="rr-sim-lintasan"><span class="rr-sim-bola" data-rr-sim-bola="30"></span></div></div>
+      <div class="rr-sim-baris"><span class="rr-sim-label">60 fps</span><div class="rr-sim-lintasan"><span class="rr-sim-bola" data-rr-sim-bola="60"></span></div></div>
+      <div class="rr-sim-baris"><span class="rr-sim-label">120 fps</span><div class="rr-sim-lintasan"><span class="rr-sim-bola" data-rr-sim-bola="120"></span></div></div>
+    </div>
+  </section>
+
+  <section class="fin-card" aria-label="Kartu hasil dan riwayat">
+    <h3 class="fin-h">Kartu hasil &amp; riwayat</h3>
+    <div class="rr-kartu-grid">
+      <canvas class="rr-kartu" data-rr-kartu width="1200" height="630"
+        aria-label="Pratinjau kartu hasil PNG 1200 kali 630 berisi angka Hz terukur dan grafik interval frame"></canvas>
+      <div class="rr-aksi">
+        <button type="button" class="rr-btn rr-btn-primer" data-rr-simpan>Simpan hasil ke riwayat</button>
+        <button type="button" class="rr-btn" data-rr-unduh>Unduh kartu hasil PNG</button>
+        <button type="button" class="rr-btn" data-rr-salin>Salin ringkasan teks</button>
+        <p class="fin-note">Simpan sebelum dan sesudah mengubah pengaturan refresh untuk membandingkannya. Riwayat (<code>free.tes-refresh-rate.history.v1</code>, maks. 20) hanya di perangkatmu.</p>
+      </div>
+    </div>
+    <ul class="rr-riwayat" data-rr-riwayat></ul>
+    <p class="fin-note" data-rr-riwayat-kosong>Belum ada hasil tersimpan. Tunggu median stabil lalu tekan Simpan hasil ke riwayat.</p>
+    <button type="button" class="rr-btn rr-btn-hapus" data-rr-hapus-riwayat>Hapus riwayat tersimpan</button>
+  </section>
+
+  <section class="fin-card" aria-label="Cara diukur, batas jujur, dan panduan">
+    <h3 class="fin-h">Cara diukur &amp; batas jujurnya</h3>
+    <ul class="rr-catatan">
+      <li><strong>Yang diukur adalah laju frame yang diserahkan browser ke halaman ini</strong> (delta timestamp <code>requestAnimationFrame</code>, median + sebaran beberapa detik, jeda tab-tidak-aktif dibuang) — dibatasi refresh yang sedang aktif, kompositor sistem, beban perangkat, dan monitor mana jendela ini berada. Ini <strong>bukan pembacaan EDID/spesifikasi panel</strong> dan presisi sub-Hz tidak diklaim; angka dibulatkan ke Hz terdekat beserta sebarannya.</li>
+      <li><strong>Terbaca 60 padahal monitor 144 Hz?</strong> Periksa berurutan: pengaturan refresh di sistem operasi (Windows: Pengaturan → Sistem → Layar → Layar lanjutan; macOS: Pengaturan Layar), kabel dan port yang sanggup (HDMI/DisplayPort versi dan resolusi), mode hemat daya yang membatasi refresh, lalu pastikan jendela browser benar-benar di monitor itu dan tidak tertutup aplikasi berat. Halaman ini tidak dapat menaikkan Hz perangkatmu.</li>
+      <li>Di HP dengan refresh adaptif (LTPO), angka dapat turun saat layar diam dan naik saat kamu menyentuh/menggulir — itu perilaku perangkat, bukan kesalahan ukur. Hasilnya selalu dibaca sebagai <strong>refresh yang sedang aktif</strong> saat pengukuran.</li>
+      <li>Refresh lebih tinggi juga memengaruhi skor lain: periksa layarnya di <a href="/tools/tes-layar/">tes layar &amp; dead pixel</a>, lalu <a href="/tools/tes-reaksi/">tes waktu reaksi</a> dan <a href="/tools/tes-mouse/">tes mouse &amp; CPS</a> di perangkat yang sama.</li>
+    </ul>
+  </section>
+  <p class="rr-live" data-rr-live aria-live="polite"></p>
+</div>
+
+<style>
+  .rr-root { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+  .rr-banner { display: flex; flex-wrap: wrap; gap: .35rem .8rem; align-items: baseline;
+    border: 1.5px solid #0284c7; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(2,132,199,.14), rgba(79,70,229,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.45; }
+  .rr-banner-lokal { font-weight: 700; }
+
+  .rr-panggung { border-radius: 24px; padding: 1.2rem 1.2rem 1rem; color: #fff;
+    background: linear-gradient(160deg, #082f49, #075985 55%, #3730a3);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 18px 44px rgba(8,20,36,.3); }
+  .rr-angka { display: flex; align-items: baseline; justify-content: center; gap: .7rem;
+    text-align: center; flex-wrap: wrap; }
+  .rr-angka strong { font-size: clamp(84px, 18vw, 150px); font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .rr-angka span { font-size: 19px; font-weight: 800; opacity: .92; }
+  .rr-meter { position: relative; height: 16px; border-radius: 999px; margin: .9rem 0 1.5rem;
+    background: rgba(255,255,255,.18); overflow: visible; }
+  .rr-meter-isi { height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #38bdf8, #818cf8, #e879f9);
+    transition: width .35s ease; }
+  .rr-meter-tanda { position: absolute; top: 20px; transform: translateX(-50%);
+    font-size: 12.5px; font-weight: 800; opacity: .85; font-variant-numeric: tabular-nums; }
+  .rr-status { margin: 0 0 .7rem; text-align: center; font-weight: 700; line-height: 1.5; }
+  .rr-grafik { width: 100%; height: auto; display: block; border-radius: 14px;
+    background: rgba(4,18,32,.55); }
+  .rr-grafik-label { margin: .5rem 0 0; font-size: 13.5px; font-weight: 600; opacity: .88;
+    text-align: center; }
+
+  .rr-stat { display: flex; gap: 1.4rem; flex-wrap: wrap; margin: 0;
+    border: 1px solid var(--line); border-radius: 16px; padding: .8rem 1rem;
+    background: var(--bg-elevated); }
+  .rr-stat dt { font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; opacity: .7; color: var(--ink); }
+  .rr-stat dd { margin: .1rem 0 0; font-size: 24px; font-weight: 800;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .rr-bola { width: 100%; height: auto; display: block; border-radius: 14px;
+    background: linear-gradient(120deg, rgba(2,132,199,.12), rgba(79,70,229,.12));
+    border: 1px solid var(--line); }
+  .rr-teks-jalan { overflow: hidden; white-space: nowrap; margin-top: .7rem;
+    border: 1px solid var(--line); border-radius: 12px; padding: .65rem 0;
+    color: var(--ink); font-weight: 700; font-size: 17px; }
+  .rr-teks-jalan span { display: inline-block; animation: rr-jalan 14s linear infinite; }
+  @keyframes rr-jalan { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  .rr-sub { margin: 1rem 0 .3rem; color: var(--ink); font-size: 17px; }
+  .rr-sim { display: flex; flex-direction: column; gap: .55rem; margin-top: .6rem; }
+  .rr-sim-baris { display: flex; align-items: center; gap: .8rem; }
+  .rr-sim-label { flex: none; width: 74px; font-weight: 800; color: var(--ink);
+    font-variant-numeric: tabular-nums; }
+  .rr-sim-lintasan { position: relative; flex: 1; height: 44px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg-elevated); overflow: hidden; }
+  .rr-sim-bola { position: absolute; top: 50%; left: 0; width: 30px; height: 30px;
+    margin-top: -15px; border-radius: 50%; will-change: transform;
+    background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7 60%, #4f46e5); }
+
+  .rr-kartu-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+  @media (min-width: 900px) { .rr-kartu-grid { grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); align-items: start; } }
+  .rr-kartu { width: 100%; height: auto; border-radius: 16px; display: block;
+    border: 1px solid var(--line); background: #0b1220; }
+  .rr-aksi { display: flex; flex-direction: column; gap: .6rem; }
+  .rr-btn { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line);
+    background: var(--bg-elevated); color: var(--ink); font-weight: 800; font-size: 16px;
+    padding: .6rem 1rem; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .rr-btn:active { transform: scale(.98); }
+  .rr-btn-primer { min-height: 56px; border-color: transparent; color: #fff;
+    background: linear-gradient(120deg, #0284c7, #4f46e5);
+    box-shadow: 0 10px 24px rgba(79,70,229,.32); }
+  .rr-btn-hapus { min-height: 48px; align-self: flex-start; margin-top: .6rem; }
+  .rr-catatan { margin: 0; padding-left: 1.15rem; display: flex; flex-direction: column;
+    gap: .55rem; color: var(--ink); line-height: 1.55; }
+  .rr-live { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 640px) {
+    .rr-banner { font-size: 14px; padding: .65rem .8rem; }
+    .rr-panggung { padding: 1rem .8rem .8rem; }
+    .rr-stat { gap: .9rem; }
+    .rr-stat dd { font-size: 20px; }
+    .rr-sim-label { width: 62px; font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rr-meter-isi, .rr-btn { transition: none; }
+    .rr-teks-jalan span { animation: none; }
+    .rr-btn:active { transform: none; }
+  }
+</style>
+<style is:global>
+  /* Baris riwayat dibuat JS — scoped CSS Astro tidak
+     menjangkaunya, jadi root-anchored :global. */
+  [data-file-tool="tes-refresh-rate"] .rr-riwayat { list-style: none; margin: 0;
+    padding: 0; display: flex; flex-direction: column; gap: .45rem; }
+  [data-file-tool="tes-refresh-rate"] .rr-riwayat li { display: flex;
+    justify-content: space-between; align-items: center; gap: .8rem; min-height: 48px;
+    border: 1px solid var(--line); border-radius: 12px; padding: .45rem .9rem;
+    color: var(--ink); background: var(--bg-elevated); }
+  [data-file-tool="tes-refresh-rate"] .rr-r-ringkasan { font-weight: 800; overflow-wrap: anywhere; }
+  [data-file-tool="tes-refresh-rate"] .rr-r-detail { display: block; font-size: 12.5px;
+    font-weight: 600; opacity: .75; }
+  [data-file-tool="tes-refresh-rate"] .rr-r-tanggal { font-weight: 700; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 13.5px; }
+</style>
+
+<script>
+  import {
+    statistikFrame, hzBulat, formatMs, posisiSimulasi,
+    ringkasanHasilRefresh, detailHasilRefresh,
+    type StatistikFrame, type HasilRefresh,
+  } from '../../lib/perangkat/refresh.ts';
+  import {
+    buatModelKartu, gambarKartu, teksRingkasan, namaBerkasKartu,
+    unduhKartu, salinTeks,
+  } from '../../lib/perangkat/kartu.ts';
+  import {
+    bacaRiwayat, simpanRiwayat, hapusRiwayat, tambahRiwayat,
+  } from '../../lib/perangkat/riwayat.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="tes-refresh-rate"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const elHz = $<HTMLElement>('[data-rr-hz]');
+    const elStatus = $<HTMLElement>('[data-rr-status]');
+    const elLive = $<HTMLElement>('[data-rr-live]');
+    const grafik = $<HTMLCanvasElement>('[data-rr-grafik]');
+    const bola = $<HTMLCanvasElement>('[data-rr-bola]');
+    const kanvasKartu = $<HTMLCanvasElement>('[data-rr-kartu]');
+    const bolaSim = [...root.querySelectorAll<HTMLElement>('[data-rr-sim-bola]')];
+
+    const MAKS_SAMPEL = 360; // jendela geser ±6 dtk @60 Hz
+    let interval: number[] = [];
+    let terakhir = 0;
+    let statistik: StatistikFrame = statistikFrame([]);
+    let hasilTersimpan: HasilRefresh | null = null;
+    let terakhirPerbarui = 0;
+    const jejakBola: number[] = [];
+
+    function tanggalTeks(d = new Date()): string {
+      return d.toLocaleDateString('id-ID',
+        { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function gambarGrafik(): void {
+      const ctx = grafik.getContext('2d');
+      if (!ctx) return;
+      const { width: w, height: h } = grafik;
+      ctx.clearRect(0, 0, w, h);
+      const data = interval.slice(-180);
+      if (data.length < 2 || statistik.medianMs === null) {
+        ctx.fillStyle = 'rgba(255,255,255,.75)';
+        ctx.font = '700 26px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('mengumpulkan frame…', w / 2, h / 2);
+        ctx.textAlign = 'left';
+        return;
+      }
+      const skalaMaks = Math.max(statistik.medianMs * 1.6, ...data) * 1.05;
+      const x = (i: number) => (i / (data.length - 1)) * (w - 24) + 12;
+      const y = (v: number) => h - 16 - (v / skalaMaks) * (h - 40);
+      // Garis median.
+      ctx.strokeStyle = 'rgba(125,211,252,.8)';
+      ctx.setLineDash([8, 7]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(12, y(statistik.medianMs));
+      ctx.lineTo(w - 12, y(statistik.medianMs));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(186,230,253,.95)';
+      ctx.font = '700 21px system-ui, sans-serif';
+      ctx.fillText(`median ${formatMs(statistik.medianMs)} ms`,
+        18, Math.max(24, y(statistik.medianMs) - 10));
+      // Garis interval + titik frame drop.
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      data.forEach((v, i) => (i === 0 ? ctx.moveTo(x(i), y(v)) : ctx.lineTo(x(i), y(v))));
+      ctx.stroke();
+      ctx.fillStyle = '#fda4af';
+      data.forEach((v, i) => {
+        if (statistik.medianMs !== null && v > statistik.medianMs * 1.5) {
+          ctx.beginPath(); ctx.arc(x(i), y(v), 5, 0, Math.PI * 2); ctx.fill();
+        }
+      });
+    }
+
+    function gambarBola(t: number): void {
+      const ctx = bola.getContext('2d');
+      if (!ctx) return;
+      const { width: w, height: h } = bola;
+      ctx.clearRect(0, 0, w, h);
+      const pos = posisiSimulasi(1000, t, 2800); // gerak mulus refresh aktif
+      jejakBola.push(pos);
+      if (jejakBola.length > 14) jejakBola.shift();
+      jejakBola.forEach((p, i) => {
+        const cx = 50 + p * (w - 100);
+        const alpha = (i + 1) / jejakBola.length;
+        ctx.fillStyle = `rgba(2,132,199,${(alpha * 0.32).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(cx, h / 2, 26 * (0.55 + alpha * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      });
+      const cx = 50 + pos * (w - 100);
+      const grad = ctx.createRadialGradient(cx - 9, h / 2 - 9, 4, cx, h / 2, 30);
+      grad.addColorStop(0, '#bae6fd');
+      grad.addColorStop(0.55, '#0284c7');
+      grad.addColorStop(1, '#4f46e5');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, h / 2, 28, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function perbaruiStatistik(): void {
+      statistik = statistikFrame(interval);
+      const hz = hzBulat(statistik.hzMedian);
+      elHz.textContent = hz === null ? '—' : String(hz);
+      // Meter skala log 30–240 Hz.
+      const persen = hz === null ? 0
+        : Math.min(100, Math.max(0,
+          ((Math.log(hz) - Math.log(30)) / (Math.log(240) - Math.log(30))) * 100));
+      $<HTMLElement>('[data-rr-meter]').style.width = `${persen}%`;
+      $<HTMLElement>('[data-rr-median]').textContent =
+        hz === null ? '—' : `${hz} Hz`;
+      $<HTMLElement>('[data-rr-sebaran]').textContent =
+        statistik.hzRendah === null ? '—'
+          : `${hzBulat(statistik.hzRendah)}–${hzBulat(statistik.hzTinggi)} Hz`;
+      $<HTMLElement>('[data-rr-interval]').textContent =
+        statistik.medianMs === null ? '—' : `${formatMs(statistik.medianMs)} ms`;
+      $<HTMLElement>('[data-rr-jitter]').textContent =
+        statistik.jitterMs === null ? '—' : `${formatMs(statistik.jitterMs)} ms`;
+      $<HTMLElement>('[data-rr-drop]').textContent =
+        statistik.jumlah === 0 ? '—' : String(statistik.frameDrop);
+      $<HTMLElement>('[data-rr-sampel]').textContent = String(statistik.jumlah);
+      elStatus.textContent = statistik.jumlah < 60
+        ? 'Mengukur… kumpulkan beberapa detik frame agar median stabil.'
+        : `Median stabil dari ${statistik.jumlah} frame terakhir · sebaran ${hzBulat(statistik.hzRendah)}–${hzBulat(statistik.hzTinggi)} Hz · ${statistik.frameDrop} frame drop. Ini refresh yang sedang aktif sampai ke browser.`;
+      gambarGrafik();
+      gambarKartuHasil();
+    }
+
+    // Pengukuran otomatis dinyatakan: rAF timestamp delta,
+    // jeda tab-tidak-aktif dibuang statistikFrame + reset cap.
+    function frame(t: number): void {
+      if (terakhir > 0) {
+        interval.push(t - terakhir);
+        if (interval.length > MAKS_SAMPEL) {
+          interval = interval.slice(-MAKS_SAMPEL);
+        }
+      }
+      terakhir = t;
+      gambarBola(t);
+      for (const b of bolaSim) {
+        const fps = Number(b.dataset.rrSimBola);
+        const lintasan = b.parentElement;
+        const lebar = lintasan ? lintasan.clientWidth - 38 : 0;
+        b.style.transform =
+          `translateX(${(posisiSimulasi(fps, t) * Math.max(0, lebar)).toFixed(1)}px)`;
+      }
+      if (t - terakhirPerbarui > 250) {
+        terakhirPerbarui = t;
+        perbaruiStatistik();
+      }
+      requestAnimationFrame(frame);
+    }
+    document.addEventListener('visibilitychange', () => {
+      // Jeda saat tab tidak aktif tidak boleh jadi "frame drop".
+      terakhir = 0;
+      if (document.visibilityState === 'hidden') {
+        elStatus.textContent =
+          'Pengukuran dijeda saat tab tidak aktif — kembali ke tab ini untuk melanjutkan.';
+      }
+    });
+    requestAnimationFrame(frame);
+
+    // ---------- Kartu + riwayat ----------
+    function hasilSaatIni(): HasilRefresh | null {
+      if (statistik.jumlah < 30 || statistik.hzMedian === null) return null;
+      return {
+        hz: hzBulat(statistik.hzMedian) ?? 0,
+        hzRendah: hzBulat(statistik.hzRendah) ?? 0,
+        hzTinggi: hzBulat(statistik.hzTinggi) ?? 0,
+        frameDrop: statistik.frameDrop,
+        sampel: statistik.jumlah,
+      };
+    }
+    function modelKartu() {
+      const h = hasilTersimpan ?? hasilSaatIni();
+      if (!h) {
+        return buatModelKartu({
+          judul: 'Tes Refresh Rate',
+          skor: '— Hz',
+          subjudul: 'mengukur frame yang sampai ke browser…',
+          baris: ['Median + sebaran, bukan spesifikasi panel'],
+          gradien: ['#0284c7', '#4f46e5'],
+          tanggal: tanggalTeks(),
+        });
+      }
+      return buatModelKartu({
+        judul: 'Tes Refresh Rate',
+        skor: `${h.hz} Hz`,
+        subjudul: 'terukur di browser · refresh aktif',
+        baris: [
+          `Sebaran stabil ${h.hzRendah}–${h.hzTinggi} Hz`,
+          `${h.frameDrop} frame drop dari ${h.sampel} frame`,
+        ],
+        gradien: ['#0284c7', '#4f46e5'],
+        tanggal: tanggalTeks(),
+      });
+    }
+    function gambarKartuHasil(): void {
+      gambarKartu(kanvasKartu, modelKartu(), (ctx, x, y, w, h) => {
+        // Aksen: grafik interval frame sesi.
+        ctx.fillStyle = 'rgba(255,255,255,.92)';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.fillText('interval frame (ms)', x, y + 4);
+        const data = interval.slice(-120);
+        if (data.length < 2 || statistik.medianMs === null) return;
+        const maks = Math.max(statistik.medianMs * 1.6, ...data) * 1.05;
+        const gy = y + 30;
+        const gh = h - 70;
+        ctx.strokeStyle = 'rgba(125,211,252,.85)';
+        ctx.setLineDash([7, 6]);
+        ctx.lineWidth = 2;
+        const yMedian = gy + gh - (statistik.medianMs / maks) * gh;
+        ctx.beginPath(); ctx.moveTo(x, yMedian); ctx.lineTo(x + w, yMedian); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        data.forEach((v, i) => {
+          const px = x + (i / (data.length - 1)) * w;
+          const py = gy + gh - (v / maks) * gh;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      });
+    }
+    function renderRiwayat(): void {
+      const list = bacaRiwayat(localStorage, 'tes-refresh-rate');
+      const ul = $<HTMLUListElement>('[data-rr-riwayat]');
+      ul.innerHTML = '';
+      for (const e of list) {
+        const li = document.createElement('li');
+        const kiri = document.createElement('span');
+        const r = document.createElement('span');
+        r.className = 'rr-r-ringkasan';
+        r.textContent = e.ringkasan;
+        kiri.appendChild(r);
+        if (e.detail) {
+          const d = document.createElement('span');
+          d.className = 'rr-r-detail';
+          d.textContent = e.detail;
+          kiri.appendChild(d);
+        }
+        const tgl = document.createElement('span');
+        tgl.className = 'rr-r-tanggal';
+        tgl.textContent = new Date(e.t).toLocaleDateString('id-ID',
+          { day: 'numeric', month: 'short', year: 'numeric' });
+        li.append(kiri, tgl);
+        ul.appendChild(li);
+      }
+      $<HTMLElement>('[data-rr-riwayat-kosong]').hidden = list.length > 0;
+    }
+    $<HTMLElement>('[data-rr-simpan]').addEventListener('click', () => {
+      const h = hasilSaatIni();
+      if (!h) {
+        elLive.textContent = 'Belum cukup frame terkumpul — tunggu beberapa detik lalu simpan lagi.';
+        return;
+      }
+      hasilTersimpan = h;
+      simpanRiwayat(localStorage, 'tes-refresh-rate', tambahRiwayat(
+        bacaRiwayat(localStorage, 'tes-refresh-rate'),
+        { t: Date.now(), ringkasan: ringkasanHasilRefresh(h),
+          detail: detailHasilRefresh(h) },
+      ));
+      renderRiwayat();
+      gambarKartuHasil();
+      elLive.textContent = `Hasil ${h.hz} Hz tersimpan ke riwayat lokal.`;
+    });
+    $<HTMLElement>('[data-rr-unduh]').addEventListener('click', async () => {
+      gambarKartuHasil();
+      const ok = await unduhKartu(kanvasKartu,
+        namaBerkasKartu('tes-refresh-rate', new Date().toISOString().slice(0, 10)));
+      elLive.textContent = ok ? 'Kartu hasil PNG diunduh.' : 'Unduhan gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-rr-salin]').addEventListener('click', async () => {
+      const ok = await salinTeks(teksRingkasan(modelKartu()));
+      elLive.textContent = ok ? 'Ringkasan hasil disalin.' : 'Salin gagal di browser ini.';
+    });
+    $<HTMLElement>('[data-rr-hapus-riwayat]').addEventListener('click', () => {
+      hapusRiwayat(localStorage, 'tes-refresh-rate');
+      renderRiwayat();
+      elLive.textContent = 'Riwayat tes-refresh-rate dihapus dari perangkat ini.';
+    });
+
+    renderRiwayat();
+    gambarKartuHasil();
+  }
+</script>

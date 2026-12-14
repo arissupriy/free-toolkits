@@ -116,8 +116,14 @@ function gitFileDates(root) {
   return map;
 }
 
+// WAJIB sinkron dengan CATEGORY_SLUG_OVERRIDES + categorySlug()
+// di src/lib/categories.ts (URL kategori direncanakan spec).
+const CATEGORY_SLUG_OVERRIDES = {
+  'Acak, Permainan & Kreator Sosial': 'acak-permainan-kreator',
+};
+
 function categorySlug(name) {
-  return name
+  return CATEGORY_SLUG_OVERRIDES[name] ?? name
     .toLowerCase()
     .replace(/&/g, ' ')
     .replace(/[^a-z0-9]+/g, '-')
