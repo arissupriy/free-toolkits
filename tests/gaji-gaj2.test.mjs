@@ -4,7 +4,7 @@
 // tarif kustom, rekalkulasi Desember), registry keywords=tags +
 // FAQ 5, gradien/glyph bebas tabrakan dua arah, pencarian palet +
 // search.wasm posisi 0, dan (bila dist/ ada) aritmetika
-// 232/18/251/252, FAQ tampil=schema=registry, nol tautan mati,
+// 252/18/271/272, FAQ tampil=schema=registry, nol tautan mati,
 // dataset payroll lazy hanya di halaman gaji-bersih (delta D-8),
 // beranda/kategori 0 .wasm + 0 chunk dataset, CSP utuh.
 // Jalankan: node --test tests/gaji-gaj2.test.mjs (sesudah build)
@@ -97,8 +97,8 @@ test('tarif kustom mengubah hasil + terlabel; preset dari dataset', () => {
 });
 
 // ---------- Registry / gradien / glyph ----------
-test('registry GAJ-2: 232 tool / 18 kategori, gaji-bersih keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 232);
+test('registry GAJ-2: 246 tool / 18 kategori, gaji-bersih keywords=tags FAQ 5 SEO spec', () => {
+  assert.equal(registry.length, 265);
   assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.deepEqual(registry.filter((t) => t.category === CAT).map((t) => t.slug), ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik']);
   const t = bySlug.get('gaji-bersih');
@@ -229,13 +229,13 @@ function htmlFiles() {
   return out;
 }
 
-test('dist GAJ-2: aritmetika 251 sitemap / 252 halaman, llms.txt, kategori SEO', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
+test('dist GAJ-2: aritmetika 271 sitemap / 272 halaman, llms.txt, kategori SEO', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 251);
+  assert.equal(locs.length, 284);
   assert.ok(locs.some((u) => u.includes('/tools/gaji-bersih')));
   assert.ok(locs.some((u) => u.includes('/kategori/kalkulator-gaji-pajak-umkm')));
-  assert.equal(htmlFiles().length, 252);
+  assert.equal(htmlFiles().length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('gaji-bersih') && llms.includes(CAT), 'llms gaji-bersih + seksi kategori');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -1,0 +1,494 @@
+---
+// sqlite-viewer (TAM-5, spec §5.3.2): pohon skema ketuk
+// pratinjau 100 baris, editor query chip contoh dari skema
+// nyata, grid hasil header lengket sortir ketuk, riwayat
+// sesi, ekspor CSV/JSON >=52px berlabel baris+ukuran.
+// HANYA-BACA by design (keputusan sprint): tidak ada mode
+// tulis / unduh salinan DB — query tulis ditolak, worker
+// PRAGMA query_only, berkas asli tidak pernah diubah.
+// Engine sql.js 1.17.0 MIT wasm 688.280 B worker klasik
+// self-host /sqlite/ (pola wawoff2 TAM-3), lazy halaman
+// ini. Cap 50 MB + aritmetika memori dinyatakan, magic
+// bytes menolak bukan-SQLite, error SQLite apa adanya.
+// Beda dari sql-formatter (format teks SQL): di sini
+// berkas .db dibuka dan di-query.
+---
+<div class="sq-root" data-file-tool="sqlite-viewer">
+  <div class="sq-banner" role="note">
+    <strong>Database tidak diunggah, dan viewer ini hanya-baca.</strong>
+    <span>Berkas .db dibuka di Web Worker browser-mu; query tulis ditolak dan berkas aslimu tidak pernah diubah. Jangan membuka database berisi kredensial di komputer bersama. Untuk merapikan teks SQL saja, pakai <a href="/tools/sql-formatter/">SQL formatter</a>.</span>
+  </div>
+
+  <section class="sq-panel" aria-label="Pilih berkas database SQLite">
+    <div class="sq-drop" data-sq-drop>
+      <p><strong>Pilih berkas .db / .sqlite</strong> (maks 50 MB — seluruh database masuk memori tab, kira-kira 2–3× ukuran berkas) — atau seret ke sini. Database contoh toko dimuat otomatis untuk dicoba.</p>
+      <div class="sq-aksi-baris">
+        <button type="button" class="sq-primer" data-sq-pilih>Pilih berkas database</button>
+        <button type="button" class="sq-btn" data-sq-contoh>Buka contoh lagi</button>
+      </div>
+      <input type="file" data-sq-file accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3" hidden
+        aria-label="Pilih berkas database SQLite" />
+      <p class="sq-note" data-sq-info>Menyiapkan engine SQLite…</p>
+    </div>
+    <p class="sq-warn" data-sq-warn role="alert" hidden></p>
+  </section>
+
+  <div class="sq-layout">
+    <section class="sq-panel" aria-label="Pohon skema database">
+      <h3 class="sq-h">Skema — ketuk tabel untuk pratinjau 100 baris</h3>
+      <div class="sq-skema" data-sq-skema></div>
+      <details class="sq-sql-skema">
+        <summary>Definisi SQL objek terpilih</summary>
+        <pre data-sq-sql-skema tabindex="0">Ketuk tabel/view/index di pohon skema.</pre>
+      </details>
+    </section>
+
+    <section class="sq-panel" aria-label="Editor query dan hasil">
+      <h3 class="sq-h">Query SELECT (hanya-baca)</h3>
+      <div class="sq-chips" data-sq-chips role="group" aria-label="Contoh query dari skema"></div>
+      <textarea class="sq-teks" data-sq-query rows="5" spellcheck="false"
+        aria-label="Query SQL SELECT hanya-baca"></textarea>
+      <button type="button" class="sq-primer" data-sq-jalan>Jalankan query</button>
+      <p class="sq-status" data-sq-status role="status"></p>
+
+      <h3 class="sq-h">Hasil <span class="sq-note" data-sq-hasil-note></span></h3>
+      <div class="sq-grid-wrap" data-sq-grid tabindex="0"
+        aria-label="Grid hasil query, ketuk header untuk mengurutkan"></div>
+      <div class="sq-aksi-baris">
+        <button type="button" class="sq-primer sq-primer-2" data-sq-unduh-csv disabled>Ekspor CSV</button>
+        <button type="button" class="sq-primer sq-primer-2" data-sq-unduh-json disabled>Ekspor JSON</button>
+      </div>
+      <p class="sq-note">Hasil ditampilkan &amp; diekspor maks 1.000 baris (label jelas bila terpotong). CSV dilindungi formula injection. Hasil JSON bisa diubah jadi Excel di <a href="/tools/excel-ke-json/">Excel ke JSON</a>; kenali tipe berkas lain di <a href="/tools/file-type-detector/">detektor tipe berkas</a>.</p>
+
+      <h3 class="sq-h">Riwayat query sesi ini</h3>
+      <div class="sq-riwayat" data-sq-riwayat>
+        <p class="sq-note">Belum ada query dijalankan. Riwayat hanya di sesi halaman ini, tidak disimpan.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="sq-panel" aria-label="Engine dan lisensi">
+    <h3 class="sq-h">Engine &amp; lisensi</h3>
+    <p class="sq-note">SQLite di browser: <strong>sql.js 1.17.0</strong> (MIT, <a href="/licenses/sql-js-MIT.txt">teks lisensi</a>; SQLite sendiri public domain), WebAssembly 688.280 B di Web Worker self-host, dimuat lazy hanya di halaman ini. Ekstensi SQLite khusus dan database terenkripsi SQLCipher tidak tersedia; ini penampil/query, bukan pengganti DB Browser untuk administrasi.</p>
+  </section>
+</div>
+
+<style>
+  .sq-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .sq-banner { border: 1.5px solid #0284c7; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(2,132,199,.13), rgba(30,64,175,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .sq-banner a, .sq-note a { color: #0369a1; font-weight: 700; }
+  .dark .sq-banner a, .dark .sq-note a { color: #7dd3fc; }
+  .sq-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .sq-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .sq-h:first-child { margin-top: 0; }
+  .sq-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .sq-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12); font-size: .93rem; line-height: 1.55; }
+  .sq-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .sq-drop.sq-seret { border-color: #0284c7; background: rgba(2,132,199,.08); }
+  .sq-drop p { margin: 0; line-height: 1.55; }
+  .sq-aksi-baris { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .sq-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .sq-primer { min-height: 56px; padding: .75rem 1.3rem; border: none; border-radius: 999px;
+    color: #fff; font: inherit; font-weight: 800; cursor: pointer; text-align: center;
+    background: linear-gradient(135deg, #0284c7, #1e40af);
+    box-shadow: 0 10px 26px rgba(2,132,199,.35); touch-action: manipulation;
+    transition: transform .12s ease; }
+  .sq-primer-2 { background: linear-gradient(135deg, #0369a1, #1e3a8a); }
+  .sq-primer:disabled { opacity: .5; cursor: default; }
+  .sq-btn:active, .sq-primer:active, .sq-chip:active { transform: scale(.97); }
+  .sq-layout { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .sq-layout { grid-template-columns: minmax(0, 1fr); } }
+  .sq-skema { display: flex; flex-direction: column; gap: .45rem; }
+  .sq-skema :global(.sq-grup) { font-size: .82rem; font-weight: 800;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2);
+    margin-top: .4rem; }
+  .sq-skema :global(button) { min-height: 48px; text-align: left;
+    padding: .55rem .85rem; border-radius: 12px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 650; cursor: pointer; touch-action: manipulation;
+    overflow-wrap: anywhere; transition: background .15s ease, transform .12s ease;
+    animation: sq-masuk .35s ease both; }
+  .sq-skema :global(button[aria-pressed="true"]) {
+    background: linear-gradient(135deg, #0284c7, #1e40af); color: #fff;
+    border-color: transparent; }
+  @keyframes sq-masuk { from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; } }
+  .sq-sql-skema summary { min-height: 48px; display: flex; align-items: center;
+    font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .sq-sql-skema pre { margin: .4rem 0 0; border: 1.5px solid var(--line);
+    border-radius: 12px; padding: .75rem; overflow: auto; font-size: .83rem;
+    line-height: 1.55; background: var(--bg-elevated, var(--bg-surface));
+    white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sq-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .sq-root :global(.sq-chip) { min-height: 48px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .15s ease; }
+  .sq-teks { width: 100%; box-sizing: border-box; min-height: 120px;
+    border: 1.5px solid var(--line); border-radius: 14px; padding: .8rem .9rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font-family: ui-monospace, monospace; font-size: 15px; line-height: 1.55; }
+  .sq-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2);
+    overflow-wrap: anywhere; }
+  .sq-grid-wrap { overflow: auto; max-height: 460px; border: 1.5px solid var(--line);
+    border-radius: 14px; min-width: 0; }
+  .sq-grid-wrap :global(table) { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  .sq-grid-wrap :global(th), .sq-grid-wrap :global(td) {
+    padding: .45rem .65rem; border-bottom: 1px solid var(--line);
+    text-align: left; white-space: nowrap; max-width: 280px;
+    overflow: hidden; text-overflow: ellipsis; }
+  .sq-grid-wrap :global(thead th) { position: sticky; top: 0; z-index: 1; padding: 0;
+    background: linear-gradient(135deg, rgba(2,132,199,.95), rgba(30,64,175,.95)); }
+  .sq-grid-wrap :global(thead button) { min-height: 48px; width: 100%;
+    padding: .45rem .65rem; border: none; background: transparent; color: #fff;
+    font: inherit; font-weight: 800; text-align: left; cursor: pointer;
+    touch-action: manipulation; white-space: nowrap; }
+  .sq-grid-wrap :global(td.sq-angka) { text-align: right; font-variant-numeric: tabular-nums; }
+  .sq-grid-wrap :global(td.sq-null) { color: var(--ink-2); font-style: italic; }
+  .sq-grid-wrap :global(td.sq-nomor) { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .sq-grid-wrap :global(tbody tr) { animation: sq-masuk .3s ease both; }
+  .sq-riwayat { display: flex; flex-direction: column; gap: .45rem; }
+  .sq-riwayat :global(button) { min-height: 48px; text-align: left;
+    padding: .55rem .85rem; border-radius: 12px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink);
+    font-family: ui-monospace, monospace; font-size: .85rem; cursor: pointer;
+    touch-action: manipulation; overflow-wrap: anywhere; }
+  .sq-root :focus-visible { outline: 3px solid #0284c7; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .sq-btn, .sq-primer, .sq-chip, .sq-drop,
+    .sq-skema :global(button) { transition: none; animation: none; }
+    .sq-grid-wrap :global(tbody tr) { animation: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_DB_BYTES, CAP_HASIL_BARIS, PRATINJAU_DB_BARIS, adalahSqlite,
+    contohQuery, formatSelDb, hasilKeCsv, hasilKeJson, kutipIdent,
+    urutkanBaris, validasiQueryBaca,
+  } from '../../lib/tambahan-pipeline/sqlite.ts';
+  import type { HasilQuery, ObjekSkema, SelDb }
+    from '../../lib/tambahan-pipeline/sqlite.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="sqlite-viewer"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    let worker: Worker | null = null;
+    let seq = 0;
+    const menunggu = new Map<number, {
+      resolve: (v: any) => void; reject: (e: Error) => void;
+    }>();
+    let skema: ObjekSkema[] = [];
+    let hasil: HasilQuery | null = null;
+    let sortir: { kolom: number; naik: boolean } | null = null;
+    const riwayat: string[] = [];
+    const status = (p: string) => { $('[data-sq-status]').textContent = p; };
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+
+    function kirim(pesan: Record<string, unknown>,
+      transfer: Transferable[] = []): Promise<any> {
+      if (!worker) {
+        worker = new Worker('/sqlite/sqlite-worker.js');
+        worker.onmessage = (ev) => {
+          const { id, ok, error, ...sisa } = ev.data;
+          const p = menunggu.get(id);
+          if (!p) return;
+          menunggu.delete(id);
+          if (ok) p.resolve(sisa);
+          else p.reject(new Error(error || 'Worker SQLite gagal.'));
+        };
+        worker.onerror = () => {
+          for (const p of menunggu.values()) {
+            p.reject(new Error('Worker SQLite gagal dimuat.'));
+          }
+          menunggu.clear();
+        };
+      }
+      const id = ++seq;
+      return new Promise((resolve, reject) => {
+        menunggu.set(id, { resolve, reject });
+        worker!.postMessage({ id, ...pesan }, transfer);
+      });
+    }
+
+    function renderHasil() {
+      const wadah = $('[data-sq-grid]');
+      if (!hasil) { wadah.replaceChildren(); return; }
+      const barisTampil = sortir
+        ? urutkanBaris(hasil.baris, sortir.kolom, sortir.naik)
+        : hasil.baris;
+      const tabel = document.createElement('table');
+      const thead = document.createElement('thead');
+      const trH = document.createElement('tr');
+      const thNo = document.createElement('th');
+      const btnNo = document.createElement('button');
+      btnNo.type = 'button'; btnNo.textContent = '#';
+      btnNo.setAttribute('aria-label', 'Nomor baris');
+      thNo.append(btnNo); trH.append(thNo);
+      hasil.kolom.forEach((k, i) => {
+        const th = document.createElement('th');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const panah = sortir?.kolom === i ? (sortir.naik ? ' ↑' : ' ↓') : '';
+        btn.textContent = k + panah;
+        btn.setAttribute('aria-label',
+          `Urutkan menurut ${k}${panah ? (sortir!.naik ? ', sekarang naik' : ', sekarang turun') : ''}`);
+        btn.addEventListener('click', () => {
+          sortir = sortir?.kolom === i
+            ? { kolom: i, naik: !sortir.naik } : { kolom: i, naik: true };
+          renderHasil();
+        });
+        th.append(btn); trH.append(th);
+      });
+      thead.append(trH); tabel.append(thead);
+      const tbody = document.createElement('tbody');
+      barisTampil.forEach((r, i) => {
+        const tr = document.createElement('tr');
+        const tdNo = document.createElement('td');
+        tdNo.className = 'sq-nomor'; tdNo.textContent = String(i + 1);
+        tr.append(tdNo);
+        hasil!.kolom.forEach((_, c) => {
+          const td = document.createElement('td');
+          const sel: SelDb = r[c] ?? null;
+          td.textContent = formatSelDb(sel);
+          td.title = td.textContent;
+          if (typeof sel === 'number') td.className = 'sq-angka';
+          if (sel === null) td.className = 'sq-null';
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      tabel.append(tbody);
+      wadah.replaceChildren(tabel);
+      $('[data-sq-hasil-note]').textContent =
+        `— ${hasil.baris.length.toLocaleString('id-ID')} baris × ${hasil.kolom.length} kolom · ${hasil.ms} ms`
+        + (hasil.terpotong
+          ? ` · TERPOTONG di ${CAP_HASIL_BARIS.toLocaleString('id-ID')} baris (tambah LIMIT/WHERE)` : '');
+      const csv = hasilKeCsv(hasil);
+      const json = hasilKeJson(hasil);
+      const btnCsv = $<HTMLButtonElement>('[data-sq-unduh-csv]');
+      const btnJson = $<HTMLButtonElement>('[data-sq-unduh-json]');
+      btnCsv.disabled = btnJson.disabled = false;
+      btnCsv.textContent =
+        `Ekspor CSV · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(new Blob([csv]).size)}`;
+      btnJson.textContent =
+        `Ekspor JSON · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(new Blob([json]).size)}`;
+    }
+
+    function renderRiwayat() {
+      const wadah = $('[data-sq-riwayat]');
+      if (!riwayat.length) return;
+      wadah.replaceChildren(...riwayat.map((q) => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.textContent = q;
+        btn.setAttribute('aria-label', `Pakai lagi query: ${q}`);
+        btn.addEventListener('click', () => {
+          $<HTMLTextAreaElement>('[data-sq-query]').value = q;
+          void jalanQuery(q);
+        });
+        return btn;
+      }));
+    }
+
+    async function jalanQuery(sqlMentah: string) {
+      const vonis = validasiQueryBaca(sqlMentah);
+      if (!vonis.ok) { status(vonis.pesan); return; }
+      status('Menjalankan query di worker…');
+      try {
+        const r = await kirim({
+          aksi: 'query', sql: sqlMentah.trim(), cap: CAP_HASIL_BARIS,
+        });
+        hasil = {
+          kolom: r.kolom, baris: r.baris,
+          terpotong: r.terpotong, ms: r.ms,
+        };
+        sortir = null;
+        renderHasil();
+        const q = sqlMentah.trim();
+        if (riwayat[0] !== q) {
+          riwayat.unshift(q);
+          riwayat.splice(8);
+          renderRiwayat();
+        }
+        status(hasil.baris.length
+          ? `${hasil.baris.length.toLocaleString('id-ID')} baris dalam ${hasil.ms} ms. Ketuk header untuk mengurutkan.`
+          : 'Query jalan, 0 baris hasil.');
+      } catch (e) {
+        // Pesan error SQLite apa adanya.
+        status(`SQLite: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+
+    function renderSkema() {
+      const wadah = $('[data-sq-skema]');
+      const grup: [string, string][] = [
+        ['table', 'Tabel'], ['view', 'View'],
+        ['index', 'Index'], ['trigger', 'Trigger'],
+      ];
+      const anak: HTMLElement[] = [];
+      for (const [jenis, label] of grup) {
+        const objek = skema.filter((o) => o.jenis === jenis);
+        if (!objek.length) continue;
+        const h = document.createElement('div');
+        h.className = 'sq-grup'; h.textContent = `${label} (${objek.length})`;
+        anak.push(h);
+        for (const o of objek) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = jenis === 'index' || jenis === 'trigger'
+            ? `${o.nama} · di ${o.tabelInduk}` : o.nama;
+          btn.setAttribute('aria-pressed', 'false');
+          btn.addEventListener('click', () => {
+            wadah.querySelectorAll('button').forEach((b) =>
+              b.setAttribute('aria-pressed', String(b === btn)));
+            $('[data-sq-sql-skema]').textContent =
+              o.sql || '(definisi SQL tidak tercatat)';
+            if (jenis === 'table' || jenis === 'view') {
+              const q =
+                `SELECT * FROM ${kutipIdent(o.nama)} LIMIT ${PRATINJAU_DB_BARIS};`;
+              $<HTMLTextAreaElement>('[data-sq-query]').value = q;
+              void jalanQuery(q);
+            } else {
+              status(`${label} ${o.nama} di tabel ${o.tabelInduk} — definisi SQL-nya di bawah pohon skema.`);
+            }
+          });
+          anak.push(btn);
+        }
+      }
+      if (!anak.length) {
+        const p = document.createElement('p');
+        p.className = 'sq-note';
+        p.textContent = 'Database ini tidak punya tabel/view/index pengguna.';
+        anak.push(p);
+      }
+      wadah.replaceChildren(...anak);
+      const chips = $('[data-sq-chips]');
+      chips.replaceChildren(...contohQuery(skema).map((c) => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'sq-chip';
+        btn.textContent = c.label;
+        btn.addEventListener('click', () => {
+          $<HTMLTextAreaElement>('[data-sq-query]').value = c.sql;
+          void jalanQuery(c.sql);
+        });
+        return btn;
+      }));
+    }
+
+    async function sesudahBuka(r: any, info: string) {
+      skema = r.skema as ObjekSkema[];
+      $('[data-sq-info]').textContent =
+        `${info} SQLite ${r.versi} · ${skema.filter((o) => o.jenis === 'table').length} tabel · hanya-baca (query_only).`;
+      renderSkema();
+      const tabel = skema.find((o) => o.jenis === 'table');
+      if (tabel) {
+        const q = `SELECT * FROM ${kutipIdent(tabel.nama)} LIMIT ${PRATINJAU_DB_BARIS};`;
+        $<HTMLTextAreaElement>('[data-sq-query]').value = q;
+        await jalanQuery(q);
+      }
+    }
+
+    async function bukaContoh() {
+      const warn = $('[data-sq-warn]'); warn.hidden = true;
+      status('Menyiapkan database contoh toko…');
+      try {
+        const r = await kirim({ aksi: 'contoh' });
+        await sesudahBuka(r, 'Database contoh toko (produk, pesanan, view ringkasan).');
+        status('Contoh siap — ketuk tabel di skema atau jalankan query-mu.');
+      } catch (e) {
+        status(`Engine SQLite gagal: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+
+    async function terimaBerkas(file: File) {
+      const warn = $('[data-sq-warn]'); warn.hidden = true;
+      if (file.size > CAP_DB_BYTES) {
+        warn.hidden = false;
+        warn.textContent = `Berkas ${kb(file.size)} melebihi batas 50 MB — seluruh database masuk memori tab (kira-kira 2–3× ukuran berkas), jadi batas ini menjaga tab-mu.`;
+        return;
+      }
+      const kepala = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      if (!adalahSqlite(kepala)) {
+        warn.hidden = false;
+        warn.textContent = 'Isi berkas ini bukan database SQLite — header-nya tidak diawali magic bytes "SQLite format 3". Periksa berkasnya (mungkin .db dari aplikasi lain, atau terenkripsi SQLCipher).';
+        status('Berkas ditolak — bukan SQLite.');
+        return;
+      }
+      status(`Membuka ${file.name} di worker…`);
+      try {
+        const buf = await file.arrayBuffer();
+        const r = await kirim({ aksi: 'buka', bytes: buf }, [buf]);
+        await sesudahBuka(r,
+          `${file.name} · ${kb(file.size)} · berkas tetap di perangkatmu, tidak diubah.`);
+        status('Database terbuka hanya-baca — ketuk tabel atau jalankan SELECT.');
+      } catch (e) {
+        warn.hidden = false;
+        warn.textContent = `SQLite: ${e instanceof Error ? e.message : e}`;
+        status('Database gagal dibuka — lihat pesan SQLite di atas.');
+      }
+    }
+
+    const inputFile = $<HTMLInputElement>('[data-sq-file]');
+    $('[data-sq-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      const f = inputFile.files?.[0];
+      if (f) void terimaBerkas(f);
+    });
+    const drop = $('[data-sq-drop]');
+    for (const ev of ['dragover', 'dragenter']) {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('sq-seret'); });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('sq-seret'); });
+    }
+    drop.addEventListener('drop', (e) => {
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) void terimaBerkas(f);
+    });
+    $('[data-sq-contoh]').addEventListener('click', () => void bukaContoh());
+    $('[data-sq-jalan]').addEventListener('click', () =>
+      void jalanQuery($<HTMLTextAreaElement>('[data-sq-query]').value));
+    $<HTMLTextAreaElement>('[data-sq-query]').addEventListener('keydown',
+      (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          void jalanQuery((e.target as HTMLTextAreaElement).value);
+        }
+      });
+
+    function unduh(blob: Blob, nama: string) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = nama;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    $('[data-sq-unduh-csv]').addEventListener('click', () => {
+      if (!hasil) return;
+      const blob = new Blob([hasilKeCsv(hasil)], { type: 'text/csv' });
+      unduh(blob, 'hasil-query-sqlite.csv');
+      status(`hasil-query-sqlite.csv · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh (anti formula-injection).`);
+    });
+    $('[data-sq-unduh-json]').addEventListener('click', () => {
+      if (!hasil) return;
+      const blob = new Blob([hasilKeJson(hasil)],
+        { type: 'application/json' });
+      unduh(blob, 'hasil-query-sqlite.json');
+      status(`hasil-query-sqlite.json · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh.`);
+    });
+
+    void bukaContoh();
+  }
+</script>

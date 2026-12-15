@@ -153,11 +153,16 @@ type hit struct {
 }
 
 // search: semantik AND antar token; total = Σ s(q,d) + 0.5 * R_d (konsep §5C.3).
+// Bonus frasa judul +40 (TAM-10): urutan kata membedakan pasangan
+// arah-berlawanan yang tokennya identik ("word ke pdf" vs
+// "pdf ke word" seri 360 tanpa bonus dan tie-break alfabet
+// memenangkan arah yang salah).
 func search(query string, limit int) []hit {
 	qtoks := tokenize(query)
 	if len(qtoks) == 0 {
 		return nil
 	}
+	frasa := strings.Join(qtoks, " ")
 	var hits []hit
 	for i := range docs {
 		d := &docs[i]
@@ -173,6 +178,15 @@ func search(query string, limit int) []hit {
 		}
 		if !ok {
 			continue
+		}
+		if len(qtoks) > 1 && strings.Contains(strings.Join(d.titleTok, " "), frasa) {
+			sum += 40
+		}
+		// Bonus frasa keyword +70: frasa persis di keywords
+		// ("docx to pdf" vs "convert pdf docx") membedakan
+		// pasangan arah-berlawanan yang judulnya seri.
+		if len(qtoks) > 1 && strings.Contains(strings.Join(d.kwTok, " "), frasa) {
+			sum += 70
 		}
 		hits = append(hits, hit{id: d.id, title: d.title, rank: d.rank, total2: 2*sum + d.rank})
 	}

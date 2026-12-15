@@ -1,0 +1,1472 @@
+---
+// edit-pdf (TAM-11, spec §5.2.1): editor overlay PDF —
+// tambah teks/coretan/bentuk/gambar/tanda tangan dan
+// isi field AcroForm (teks/centang/radio/pilihan).
+// Toolbar bawah zona ibu jari, ketuk-posisi tambah
+// elemen, seret + handle >=44px, panel properti
+// stepper/chip, cubit zoom + tombol -/+, strip
+// thumbnail, mode formulir sorot field + Berikutnya
+// >=52px, daftar perubahan, unduh PDF >=52px.
+// KEJUJURAN: elemen adalah lapisan overlay di atas isi
+// lama; teks existing TIDAK diubah/dihapus/di-reflow
+// (redaksi-pdf untuk hapus permanen, pdf-ke-word untuk
+// sunting isi). Tanda tangan gambar != TTE PSrE.
+// Anotasi + metadata asli dipertahankan; formulir
+// tetap bisa diisi ulang kecuali diratakan. PDF
+// terenkripsi diarahkan unlock-pdf; scan tanpa field
+// dinyatakan, anotasi tetap bisa.
+---
+<div class="ep-root" data-file-tool="edit-pdf">
+  <div class="ep-banner" role="note">
+    <strong>Dokumen tidak diunggah.</strong>
+    <span>Edit berjalan di browser-mu. Yang ditambah adalah <strong>lapisan overlay</strong> (teks, coretan, bentuk, gambar, tanda tangan) plus pengisian formulir — <strong>teks lama tidak diubah atau dihapus</strong>; menutupnya dengan kotak putih tidak menghapusnya dari berkas (untuk itu pakai <a href="/tools/redaksi-pdf/">Redaksi PDF</a>). Tanda tangan gambar bukan TTE tersertifikasi PSrE.</span>
+  </div>
+
+  <section class="ep-panel" aria-label="Editor PDF">
+    <div class="ep-drop" data-ep-drop>
+      <p><strong>Pilih berkas PDF</strong> (maks 50 MB, 200 halaman) — atau seret ke sini. Contoh formulir fiktif 2 halaman di bawah sudah terisi untuk dicoba.</p>
+      <div class="ep-aksi">
+        <button type="button" class="ep-primer" data-ep-pilih>Pilih berkas PDF</button>
+        <button type="button" class="ep-btn" data-ep-contoh>Contoh formulir</button>
+        <button type="button" class="ep-btn" data-ep-contoh-scan>Contoh scan</button>
+      </div>
+      <input type="file" data-ep-file hidden accept=".pdf,application/pdf"
+        aria-label="Pilih berkas PDF" />
+      <p class="ep-note" data-ep-info>Memuat contoh…</p>
+    </div>
+    <p class="ep-warn" data-ep-warn role="alert" hidden></p>
+
+    <div class="ep-nav">
+      <button type="button" class="ep-btn" data-ep-sebelum>← Halaman</button>
+      <span class="ep-nav-info" data-ep-nav-info role="status">Halaman —</span>
+      <button type="button" class="ep-btn" data-ep-sesudah>Halaman →</button>
+      <span class="ep-zoom" role="group" aria-label="Zoom halaman">
+        <button type="button" class="ep-btn ep-zoom-btn" data-ep-zoom-kurang aria-label="Perkecil zoom">−</button>
+        <span class="ep-zoom-nilai" data-ep-zoom-nilai>100%</span>
+        <button type="button" class="ep-btn ep-zoom-btn" data-ep-zoom-tambah aria-label="Perbesar zoom">+</button>
+        <button type="button" class="ep-btn" data-ep-zoom-pas>Pas layar</button>
+      </span>
+    </div>
+    <div class="ep-strip" data-ep-strip aria-label="Thumbnail halaman"></div>
+
+    <div class="ep-layout">
+      <div class="ep-utama">
+        <div class="ep-gulir" data-ep-gulir>
+          <div class="ep-halaman-wrap" data-ep-halaman-wrap>
+            <canvas data-ep-kanvas aria-label="Pratinjau halaman PDF"></canvas>
+            <div class="ep-overlay" data-ep-overlay></div>
+          </div>
+        </div>
+        <p class="ep-note" data-ep-petunjuk>Ketuk halaman untuk menambah elemen sesuai alat terpilih. Elemen bisa diseret; handle sudut kanan-bawah mengubah ukuran.</p>
+      </div>
+      <div class="ep-samping">
+        <div data-ep-properti></div>
+        <h3 class="ep-h">Daftar perubahan</h3>
+        <div class="ep-ubah-list" data-ep-ubah-list></div>
+        <p class="ep-warn" data-ep-karakter hidden></p>
+        <p class="ep-status" data-ep-status role="status"></p>
+        <button type="button" class="ep-primer ep-unduh" data-ep-unduh disabled>Unduh PDF hasil edit</button>
+        <p class="ep-note">Anotasi dan metadata asli dipertahankan; tanggal modifikasi diperbarui mengikuti format PDF. Formulir tetap bisa diisi ulang kecuali kamu meratakannya di mode Formulir.</p>
+      </div>
+    </div>
+
+    <nav class="ep-toolbar" aria-label="Alat edit" data-ep-toolbar>
+      <button type="button" class="ep-alat" data-alat="teks" aria-pressed="true">Teks</button>
+      <button type="button" class="ep-alat" data-alat="coret" aria-pressed="false">Coret</button>
+      <button type="button" class="ep-alat" data-alat="gambar" aria-pressed="false">Gambar</button>
+      <button type="button" class="ep-alat" data-alat="tanda-tangan" aria-pressed="false">Tanda tangan</button>
+      <button type="button" class="ep-alat" data-alat="formulir" aria-pressed="false">Formulir</button>
+    </nav>
+  </section>
+
+  <section class="ep-panel" aria-label="Engine dan lisensi">
+    <h3 class="ep-h">Engine &amp; lisensi</h3>
+    <p class="ep-note">Render: <strong>pdf.js</strong> (Apache-2.0, self-host). Tulis PDF + AcroForm: <strong>pdf-lib</strong> (MIT), dimuat lazy hanya di halaman ini. Buat gambar tanda tangan transparan di <a href="/tools/tanda-tangan/">Tanda Tangan</a> lalu unggah PNG-nya di sini; gabungkan berkas dulu di <a href="/tools/merge-pdf/">Merge PDF</a> bila perlu; lindungi hasil dengan sandi di <a href="/tools/protect-pdf/">Protect PDF</a>.</p>
+  </section>
+</div>
+
+<style>
+  .ep-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .ep-banner { border: 1.5px solid #6366f1; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(99,102,241,.13), rgba(29,78,216,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .ep-banner a, .ep-note a { color: #1d4ed8; font-weight: 700; }
+  .dark .ep-banner a, .dark .ep-note a { color: #93c5fd; }
+  .ep-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .ep-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .ep-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .ep-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .ep-warn[hidden] { display: none; }
+  .ep-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .ep-drop.ep-seret { border-color: #6366f1; background: rgba(99,102,241,.08); }
+  .ep-drop p { margin: 0; line-height: 1.55; }
+  .ep-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .ep-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .ep-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center;
+    background: linear-gradient(135deg, #6366f1, #1d4ed8);
+    box-shadow: 0 10px 26px rgba(99,102,241,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .ep-primer:disabled { opacity: .5; cursor: default; }
+  .ep-btn:active, .ep-primer:active, .ep-alat:active { transform: scale(.97); }
+  .ep-nav { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .ep-nav-info { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .ep-zoom { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
+  .ep-zoom-btn { min-width: 52px; font-size: 1.25rem; padding: .4rem .7rem; }
+  .ep-zoom-nilai { min-width: 52px; text-align: center; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .ep-strip { display: flex; gap: .5rem; overflow-x: auto; padding: .25rem .1rem;
+    min-height: 0; }
+  .ep-root :global(.ep-thumb) { flex: 0 0 auto; width: 62px; min-height: 76px;
+    padding: 3px; border: 2px solid var(--line); border-radius: 10px;
+    background: #fff; cursor: pointer; touch-action: manipulation;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font: inherit; font-size: .72rem; font-weight: 800; color: #334155; }
+  .ep-root :global(.ep-thumb canvas) { width: 100%; height: auto; display: block;
+    border-radius: 6px; }
+  .ep-root :global(.ep-thumb.ep-aktif) { border-color: #6366f1;
+    box-shadow: 0 0 0 2px rgba(99,102,241,.4); }
+  .ep-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .ep-layout { grid-template-columns: minmax(0, 1fr); } }
+  .ep-utama, .ep-samping { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .ep-gulir { overflow: auto; max-height: 82vh; border-radius: 14px; }
+  .ep-halaman-wrap { position: relative; border: 1.5px solid var(--line);
+    border-radius: 14px; overflow: hidden; background: #fff; width: 100%;
+    box-shadow: 0 12px 34px rgba(15,23,42,.16); }
+  .ep-halaman-wrap canvas { display: block; width: 100%; height: auto; }
+  .ep-overlay { position: absolute; inset: 0; touch-action: none; }
+  .ep-root :global(.ep-elemen) { position: absolute; box-sizing: border-box;
+    cursor: grab; touch-action: none; }
+  .ep-root :global(.ep-elemen.ep-terpilih) { outline: 2.5px dashed #6366f1;
+    outline-offset: 2px; z-index: 5; }
+  .ep-root :global(.ep-elemen-teks) { white-space: pre-wrap; line-height: 1.28;
+    overflow: visible; padding: 0; }
+  .ep-root :global(.ep-elemen img) { width: 100%; height: 100%;
+    object-fit: fill; display: block; pointer-events: none; }
+  .ep-root :global(.ep-elemen svg) { width: 100%; height: 100%;
+    display: block; overflow: visible; pointer-events: none; }
+  .ep-root :global(.ep-handle) { position: absolute; right: -22px; bottom: -22px;
+    width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid #fff;
+    background: #6366f1; cursor: nwse-resize; touch-action: none; z-index: 6;
+    box-shadow: 0 4px 14px rgba(15,23,42,.35); }
+  .ep-root :global(.ep-field) { position: absolute; box-sizing: border-box;
+    border: 2.5px solid rgba(245,158,11,.95); border-radius: 5px;
+    background: rgba(245,158,11,.18); cursor: pointer; padding: 0; margin: 0;
+    touch-action: manipulation; animation: ep-sorot .5s ease both; }
+  .ep-root :global(.ep-field::after) { content: ''; position: absolute;
+    inset: -13px; }
+  .ep-root :global(.ep-field.ep-terisi) { border-color: rgba(34,197,94,.95);
+    background: rgba(34,197,94,.16); }
+  .ep-root :global(.ep-field.ep-aktif) { outline: 3px solid #6366f1;
+    outline-offset: 1px; z-index: 4; }
+  @keyframes ep-sorot { from { opacity: 0; } to { opacity: 1; } }
+  .ep-toolbar { position: sticky; bottom: .6rem; z-index: 20; display: flex;
+    gap: .45rem; flex-wrap: wrap; padding: .55rem; border-radius: 18px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    box-shadow: 0 14px 36px rgba(15,23,42,.22); }
+  .ep-alat { flex: 1 1 0; min-height: 56px; min-width: 0; padding: .6rem .15rem;
+    font-size: clamp(.8rem, 3.3vw, 1rem); line-height: 1.15;
+    border-radius: 13px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 800; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .15s ease; }
+  .ep-alat[aria-pressed="true"] { background: linear-gradient(135deg, #6366f1, #1d4ed8);
+    color: #fff; border-color: transparent; }
+  .ep-root :global(.ep-prop) { display: flex; flex-direction: column; gap: .55rem;
+    border: 1.5px solid var(--line); border-radius: 16px; padding: .9rem; }
+  .ep-root :global(.ep-prop h3) { margin: 0; font-size: 1rem; }
+  .ep-root :global(.ep-chips) { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .ep-root :global(.ep-chip) { min-height: 48px; padding: .5rem 1rem;
+    border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .ep-root :global(.ep-chip[aria-pressed="true"]) {
+    background: linear-gradient(135deg, #6366f1, #1d4ed8); color: #fff;
+    border-color: transparent; }
+  .ep-root :global(.ep-warna) { width: 48px; height: 48px; border-radius: 50%;
+    border: 2.5px solid var(--line); cursor: pointer; padding: 0;
+    touch-action: manipulation; }
+  .ep-root :global(.ep-warna[aria-pressed="true"]) { border-color: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245,158,11,.45); }
+  .ep-root :global(.ep-stepper) { display: flex; align-items: center; gap: .4rem;
+    flex-wrap: nowrap; }
+  .ep-root :global(.ep-stepper-label) { font-weight: 700; font-size: .92rem;
+    min-width: 0; flex: 1; }
+  .ep-root :global(.ep-step-btn) { width: 48px; height: 48px; border-radius: 12px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    color: var(--ink); font: inherit; font-size: 1.2rem; font-weight: 850;
+    cursor: pointer; touch-action: manipulation; }
+  .ep-root :global(.ep-step-nilai) { min-width: 46px; font-size: .95rem; text-align: center;
+    font-weight: 850; font-variant-numeric: tabular-nums; }
+  .ep-root :global(.ep-input) { min-height: 52px; box-sizing: border-box;
+    width: 100%; border: 1.5px solid var(--line); border-radius: 12px;
+    padding: .6rem .8rem; background: var(--bg-elevated, var(--bg-surface));
+    color: var(--ink); font: inherit; font-size: 16px; }
+  .ep-root :global(textarea.ep-input) { min-height: 76px; resize: vertical; }
+  .ep-root :global(.ep-pad) { width: 100%; height: 170px; border: 2px dashed var(--line);
+    border-radius: 14px; background: #fff; touch-action: none; cursor: crosshair; }
+  .ep-root :global(.ep-baris-aksi) { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .ep-root :global(.ep-btn2) { min-height: 48px; padding: .55rem 1rem;
+    border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .ep-root :global(.ep-btn2.ep-bahaya) { border-color: #e11d48; color: #e11d48; }
+  .ep-root :global(.ep-primer2) { min-height: 56px; width: 100%; padding: .7rem 1.2rem;
+    border: none; border-radius: 999px; color: #fff; font: inherit;
+    font-weight: 800; cursor: pointer; touch-action: manipulation;
+    background: linear-gradient(135deg, #6366f1, #1d4ed8); }
+  .ep-ubah-list { display: flex; flex-direction: column; gap: .45rem;
+    max-height: 320px; overflow: auto; }
+  .ep-root :global(.ep-ubah-item) { min-height: 48px; text-align: left;
+    border: 1.5px solid var(--line); border-left: 6px solid #6366f1;
+    border-radius: 12px; padding: .55rem .75rem; background: var(--bg-surface);
+    color: var(--ink); font: inherit; font-size: .92rem; line-height: 1.45;
+    cursor: pointer; touch-action: manipulation; overflow-wrap: anywhere; }
+  .ep-root :global(.ep-ubah-item.ep-form) { border-left-color: #f59e0b; }
+  .ep-root :global(.ep-ubah-item.ep-aktif) { outline: 3px solid #f59e0b;
+    outline-offset: 1px; }
+  .ep-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .ep-unduh { width: 100%; }
+  .ep-root :focus-visible { outline: 3px solid #6366f1; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .ep-btn, .ep-primer, .ep-alat, .ep-drop { transition: none; }
+    .ep-root :global(.ep-field) { animation: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_EDIT_BYTES, CAP_EDIT_HALAMAN, CAP_ELEMEN_EDIT,
+    CAP_GAMBAR_EDIT_BYTES, karakterTakDidukung, labelElemen,
+  } from '../../lib/tambahan-pipeline/pdf-tam11.ts';
+  import type {
+    ElemenEdit, FieldFormulir, FontEdit, JenisBentuk, NilaiFormulir,
+  } from '../../lib/tambahan-pipeline/pdf-tam11.ts';
+  import { jepitKotak, type KotakArea }
+    from '../../lib/tambahan-pipeline/pdf-tam9.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="edit-pdf"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-ep-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-ep-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+    const WARNA = ['#111827', '#1d4ed8', '#be123c', '#047857', '#b45309', '#7e22ce'];
+    type Alat = 'teks' | 'coret' | 'gambar' | 'tanda-tangan' | 'formulir';
+
+    let doc: Awaited<ReturnType<
+      typeof import('../../lib/pdf-pipeline/pdfjs-renderer.ts').openPdf>> | null = null;
+    let bufferSumber: ArrayBuffer | null = null;
+    let totalHalaman = 0;
+    let halamanAktif = 1;
+    let namaSumber = 'contoh-formulir.pdf';
+    let alat: Alat = 'teks';
+    let subCoret: 'bebas' | JenisBentuk = 'bebas';
+    let elemen: ElemenEdit[] = [];
+    let gambarBytes = new Map<number, Uint8Array>();
+    let gambarUrl = new Map<number, string>();
+    let terpilihId: number | null = null;
+    let idBerikut = 1;
+    let fields: FieldFormulir[] = [];
+    let nilaiAwal: NilaiFormulir = {};
+    let nilaiForm: NilaiFormulir = {};
+    let fieldAktif = -1;
+    let ratakan = false;
+    let zoom = 1;
+    let lebarPtAktif = 595;
+    let tinggiPtAktif = 842;
+    let hasilCache: Blob | null = null;
+    let tokenHasil = 0;
+    let tokenRender = 0;
+    // Bawaan alat (diwarisi elemen baru).
+    let bawaanWarna = '#111827';
+    let bawaanUkuran = 14;
+    let bawaanFont: FontEdit = 'helvetica';
+    let bawaanTebal = 2.5;
+    let bawaanIsi = false;
+
+    const terpilih = () => elemen.find((e) => e.id === terpilihId) ?? null;
+    const nilaiBerubah = (): NilaiFormulir => {
+      const out: NilaiFormulir = {};
+      for (const f of fields) {
+        if (nilaiForm[f.nama] !== nilaiAwal[f.nama]) {
+          out[f.nama] = nilaiForm[f.nama];
+        }
+      }
+      return out;
+    };
+    const adaPerubahan = () =>
+      elemen.length > 0 || Object.keys(nilaiBerubah()).length > 0 || ratakan;
+
+    // ---------- Render halaman + overlay ----------
+    async function renderHalamanAktif() {
+      if (!doc) return;
+      const token = ++tokenRender;
+      $('[data-ep-nav-info]').textContent =
+        `Halaman ${halamanAktif} dari ${totalHalaman}`;
+      root.querySelectorAll('.ep-thumb').forEach((el, i) =>
+        el.classList.toggle('ep-aktif', i + 1 === halamanAktif));
+      const { renderHalaman } = await import(
+        '../../lib/pdf-pipeline/page-canvas.ts');
+      const kanvas = $<HTMLCanvasElement>('[data-ep-kanvas]');
+      const wrap = $('[data-ep-halaman-wrap]');
+      const lebarTarget = Math.max(360, Math.min(1600,
+        (wrap.clientWidth || 640) * (window.devicePixelRatio || 1)));
+      let hasil;
+      try {
+        hasil = await renderHalaman(doc.doc, halamanAktif, lebarTarget, kanvas);
+      } catch { return; }
+      if (token !== tokenRender) return;
+      lebarPtAktif = hasil.lebarPt;
+      tinggiPtAktif = hasil.tinggiPt;
+      renderOverlay();
+    }
+
+    function skalaPx(): number {
+      const wrap = $('[data-ep-halaman-wrap]');
+      return (wrap.clientWidth || 640) / lebarPtAktif;
+    }
+
+    function renderOverlay() {
+      const overlay = $('[data-ep-overlay]');
+      const skala = skalaPx();
+      const anak: HTMLElement[] = [];
+      if (alat === 'formulir') {
+        fields.forEach((f, fi) => {
+          for (const w of f.widget.filter((x) => x.halaman === halamanAktif)) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            const terisi = nilaiForm[f.nama] !== '' && nilaiForm[f.nama] !== false
+              && nilaiForm[f.nama] !== undefined;
+            btn.className = 'ep-field'
+              + (terisi ? ' ep-terisi' : '')
+              + (fi === fieldAktif ? ' ep-aktif' : '');
+            btn.style.left = `${w.kotak.kiri * 100}%`;
+            btn.style.top = `${w.kotak.atas * 100}%`;
+            btn.style.width = `${w.kotak.lebar * 100}%`;
+            btn.style.height = `${Math.max(3.2, w.kotak.tinggi * 100)}%`;
+            btn.style.animationDelay = `${Math.min(fi, 8) * 45}ms`;
+            btn.setAttribute('aria-label',
+              `Field ${f.nama} (${f.jenis})${terisi ? ', terisi' : ', kosong'}`);
+            btn.addEventListener('click', () => {
+              fieldAktif = fi;
+              renderOverlay();
+              renderProperti();
+            });
+            anak.push(btn);
+          }
+        });
+      }
+      for (const e of elemen.filter((x) => x.halaman === halamanAktif)) {
+        anak.push(buatElemenEl(e, skala));
+      }
+      overlay.replaceChildren(...anak);
+    }
+
+    function buatElemenEl(e: ElemenEdit, skala: number): HTMLElement {
+      const el = document.createElement('div');
+      el.className = 'ep-elemen'
+        + (e.jenis === 'teks' ? ' ep-elemen-teks' : '')
+        + (e.id === terpilihId ? ' ep-terpilih' : '');
+      el.dataset.elemenId = String(e.id);
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label',
+        `${labelElemen(e)}. Seret untuk memindah, tombol panah juga bisa.`);
+      el.style.left = `${e.kotak.kiri * 100}%`;
+      el.style.top = `${e.kotak.atas * 100}%`;
+      el.style.width = `${e.kotak.lebar * 100}%`;
+      el.style.height = `${e.kotak.tinggi * 100}%`;
+      if (e.jenis === 'teks') {
+        el.textContent = e.teks;
+        el.style.fontSize = `${Math.max(8, e.ukuranPt * skala)}px`;
+        el.style.color = e.warna;
+        el.style.fontFamily = e.font === 'times'
+          ? 'Times New Roman, serif'
+          : e.font === 'courier' ? 'Courier New, monospace'
+          : 'Helvetica, Arial, sans-serif';
+        el.style.fontWeight = e.font === 'helvetica-bold' ? '700' : '400';
+      } else if (e.jenis === 'coret') {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        const garis = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+        const dimL = Math.max(0.001, e.kotak.lebar);
+        const dimT = Math.max(0.001, e.kotak.tinggi);
+        garis.setAttribute('points', e.titik.map((t) =>
+          `${(t.x - e.kotak.kiri) / dimL * 100},${(t.y - e.kotak.atas) / dimT * 100}`)
+          .join(' '));
+        garis.setAttribute('fill', 'none');
+        garis.setAttribute('stroke', e.warna);
+        garis.setAttribute('stroke-width', String(Math.max(1.5, e.tebalPt * skala)));
+        garis.setAttribute('stroke-linecap', 'round');
+        garis.setAttribute('vector-effect', 'non-scaling-stroke');
+        svg.append(garis);
+        el.append(svg);
+      } else if (e.jenis === 'bentuk') {
+        if (e.bentuk === 'garis') {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 100 100');
+          svg.setAttribute('preserveAspectRatio', 'none');
+          const garis = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          garis.setAttribute('x1', '0'); garis.setAttribute('y1', '0');
+          garis.setAttribute('x2', '100'); garis.setAttribute('y2', '100');
+          garis.setAttribute('stroke', e.warna);
+          garis.setAttribute('stroke-width', String(Math.max(1.5, e.tebalPt * skala)));
+          garis.setAttribute('stroke-linecap', 'round');
+          garis.setAttribute('vector-effect', 'non-scaling-stroke');
+          svg.append(garis);
+          el.append(svg);
+        } else {
+          el.style.border = `${Math.max(1.5, e.tebalPt * skala)}px solid ${e.warna}`;
+          el.style.borderRadius = e.bentuk === 'lingkaran' ? '50%' : '4px';
+          if (e.isi) el.style.background = `${e.warna}40`;
+        }
+      } else if (e.jenis === 'gambar') {
+        const img = document.createElement('img');
+        img.src = gambarUrl.get(e.id) ?? '';
+        img.alt = e.sumber === 'tanda-tangan' ? 'Tanda tangan' : 'Gambar tempel';
+        el.append(img);
+      }
+      if (e.id === terpilihId) {
+        const handle = document.createElement('div');
+        handle.className = 'ep-handle';
+        handle.dataset.handle = '1';
+        handle.setAttribute('aria-hidden', 'true');
+        el.append(handle);
+      }
+      el.addEventListener('keydown', (ev) => {
+        const langkah = ev.shiftKey ? 0.02 : 0.005;
+        let berubah = true;
+        if (ev.key === 'ArrowLeft') e.kotak.kiri -= langkah;
+        else if (ev.key === 'ArrowRight') e.kotak.kiri += langkah;
+        else if (ev.key === 'ArrowUp') e.kotak.atas -= langkah;
+        else if (ev.key === 'ArrowDown') e.kotak.atas += langkah;
+        else berubah = false;
+        if (berubah) {
+          ev.preventDefault();
+          e.kotak = jepitKotak(e.kotak);
+          geserTitik(e);
+          renderOverlay();
+          renderProperti();
+          jadwalkanHasil();
+          root.querySelector<HTMLElement>(`[data-elemen-id="${e.id}"]`)?.focus();
+        }
+      });
+      return el;
+    }
+
+    // Coretan: titik fraksi absolut mengikuti kotak.
+    let kotakSebelum = new Map<number, KotakArea>();
+    function geserTitik(e: ElemenEdit) {
+      if (e.jenis !== 'coret') return;
+      const lama = kotakSebelum.get(e.id);
+      if (!lama) { kotakSebelum.set(e.id, { ...e.kotak }); return; }
+      const sx = lama.lebar ? e.kotak.lebar / lama.lebar : 1;
+      const sy = lama.tinggi ? e.kotak.tinggi / lama.tinggi : 1;
+      e.titik = e.titik.map((t) => ({
+        x: e.kotak.kiri + (t.x - lama.kiri) * sx,
+        y: e.kotak.atas + (t.y - lama.atas) * sy,
+      }));
+      kotakSebelum.set(e.id, { ...e.kotak });
+    }
+
+    // ---------- Panel properti ----------
+    const elBaru = (tag: string, kelas: string, teks?: string) => {
+      const n = document.createElement(tag);
+      n.className = kelas;
+      if (teks) n.textContent = teks;
+      return n;
+    };
+    function chip(label: string, aktif: boolean, klik: () => void): HTMLButtonElement {
+      const b = elBaru('button', 'ep-chip', label) as HTMLButtonElement;
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(aktif));
+      b.addEventListener('click', klik);
+      return b;
+    }
+    function barisWarna(
+      nilai: string, ubah: (w: string) => void,
+    ): HTMLElement {
+      const wrap = elBaru('div', 'ep-chips');
+      for (const w of WARNA) {
+        const b = elBaru('button', 'ep-warna') as HTMLButtonElement;
+        b.type = 'button';
+        b.style.background = w;
+        b.setAttribute('aria-pressed', String(w === nilai));
+        b.setAttribute('aria-label', `Warna ${w}`);
+        b.addEventListener('click', () => ubah(w));
+        wrap.append(b);
+      }
+      const kustom = document.createElement('input');
+      kustom.type = 'color';
+      kustom.value = nilai;
+      kustom.className = 'ep-warna';
+      kustom.setAttribute('aria-label', 'Warna kustom');
+      kustom.addEventListener('input', () => ubah(kustom.value));
+      wrap.append(kustom);
+      return wrap;
+    }
+    function stepper(
+      label: string, nilaiTeks: string,
+      kurang: () => void, tambah: () => void,
+    ): HTMLElement {
+      const wrap = elBaru('div', 'ep-stepper');
+      wrap.append(elBaru('span', 'ep-stepper-label', label));
+      const bKurang = elBaru('button', 'ep-step-btn', '−') as HTMLButtonElement;
+      bKurang.type = 'button';
+      bKurang.setAttribute('aria-label', `${label} kurang`);
+      bKurang.addEventListener('click', kurang);
+      const bTambah = elBaru('button', 'ep-step-btn', '+') as HTMLButtonElement;
+      bTambah.type = 'button';
+      bTambah.setAttribute('aria-label', `${label} tambah`);
+      bTambah.addEventListener('click', tambah);
+      wrap.append(bKurang, elBaru('span', 'ep-step-nilai', nilaiTeks), bTambah);
+      return wrap;
+    }
+
+    function renderProperti() {
+      const wadah = $('[data-ep-properti]');
+      const prop = elBaru('div', 'ep-prop');
+      const e = terpilih();
+      if (alat === 'formulir') {
+        renderPropertiFormulir(prop);
+      } else if (e) {
+        renderPropertiElemen(prop, e);
+      } else if (alat === 'teks') {
+        prop.append(elBaru('h3', '', 'Alat Teks'));
+        prop.append(elBaru('p', 'ep-note',
+          'Ketuk posisi di halaman untuk menambah teks overlay, lalu sunting isinya di sini. Teks lama tidak diubah.'));
+        prop.append(barisWarna(bawaanWarna, (w) => {
+          bawaanWarna = w; renderProperti();
+        }));
+      } else if (alat === 'coret') {
+        prop.append(elBaru('h3', '', 'Alat Coret & Bentuk'));
+        const chips = elBaru('div', 'ep-chips');
+        const opsi: Array<[typeof subCoret, string]> = [
+          ['bebas', 'Coretan bebas'], ['kotak', 'Kotak'],
+          ['lingkaran', 'Lingkaran'], ['garis', 'Garis lurus'],
+        ];
+        for (const [nilai, label] of opsi) {
+          chips.append(chip(label, subCoret === nilai, () => {
+            subCoret = nilai; renderProperti(); perbaruiPetunjuk();
+          }));
+        }
+        prop.append(chips);
+        prop.append(elBaru('p', 'ep-note',
+          'Seret di halaman untuk menggambar. Bentuk adalah overlay — kotak putih di atas teks tidak menghapus teks di bawahnya.'));
+        prop.append(barisWarna(bawaanWarna, (w) => {
+          bawaanWarna = w; renderProperti();
+        }));
+        prop.append(stepper('Ketebalan', `${bawaanTebal} pt`,
+          () => { bawaanTebal = Math.max(0.5, bawaanTebal - 0.5); renderProperti(); },
+          () => { bawaanTebal = Math.min(12, bawaanTebal + 0.5); renderProperti(); }));
+        if (subCoret === 'kotak' || subCoret === 'lingkaran') {
+          const chips2 = elBaru('div', 'ep-chips');
+          chips2.append(chip('Isi transparan', bawaanIsi, () => {
+            bawaanIsi = !bawaanIsi; renderProperti();
+          }));
+          prop.append(chips2);
+        }
+      } else if (alat === 'gambar') {
+        prop.append(elBaru('h3', '', 'Alat Gambar'));
+        prop.append(elBaru('p', 'ep-note',
+          'Unggah PNG/JPG (maks 10 MB) untuk ditempel sebagai overlay, lalu seret dan atur ukurannya. Gambar tidak diunggah ke server.'));
+        const btn = elBaru('button', 'ep-primer2', 'Pilih gambar PNG/JPG') as HTMLButtonElement;
+        btn.type = 'button';
+        btn.addEventListener('click', () => inputGambar.click());
+        prop.append(btn);
+      } else if (alat === 'tanda-tangan') {
+        renderPropertiTandaTangan(prop);
+      }
+      wadah.replaceChildren(prop);
+    }
+
+    function renderPropertiElemen(prop: HTMLElement, e: ElemenEdit) {
+      prop.append(elBaru('h3', '', labelElemen(e)));
+      if (e.jenis === 'teks') {
+        const area = document.createElement('textarea');
+        area.className = 'ep-input';
+        area.value = e.teks;
+        area.setAttribute('aria-label', 'Isi teks overlay');
+        area.addEventListener('input', () => {
+          e.teks = area.value;
+          renderOverlay();
+          renderDaftarUbah();
+          perbaruiKarakter();
+          jadwalkanHasil();
+        });
+        prop.append(area);
+        const fonts: Array<[FontEdit, string]> = [
+          ['helvetica', 'Helvetica'], ['helvetica-bold', 'Helvetica tebal'],
+          ['times', 'Times'], ['courier', 'Courier'],
+        ];
+        const chips = elBaru('div', 'ep-chips');
+        for (const [nilai, label] of fonts) {
+          chips.append(chip(label, e.font === nilai, () => {
+            e.font = nilai; bawaanFont = nilai;
+            renderOverlay(); renderProperti(); jadwalkanHasil();
+          }));
+        }
+        prop.append(chips);
+        prop.append(stepper('Ukuran font', `${e.ukuranPt} pt`,
+          () => { e.ukuranPt = Math.max(6, e.ukuranPt - 1); bawaanUkuran = e.ukuranPt; segarkanElemen(); },
+          () => { e.ukuranPt = Math.min(72, e.ukuranPt + 1); bawaanUkuran = e.ukuranPt; segarkanElemen(); }));
+        prop.append(barisWarna(e.warna, (w) => {
+          e.warna = w; bawaanWarna = w; segarkanElemen();
+        }));
+      } else if (e.jenis === 'coret' || e.jenis === 'bentuk') {
+        prop.append(stepper('Ketebalan', `${e.tebalPt} pt`,
+          () => { e.tebalPt = Math.max(0.5, e.tebalPt - 0.5); segarkanElemen(); },
+          () => { e.tebalPt = Math.min(12, e.tebalPt + 0.5); segarkanElemen(); }));
+        prop.append(barisWarna(e.warna, (w) => {
+          e.warna = w; bawaanWarna = w; segarkanElemen();
+        }));
+        if (e.jenis === 'bentuk' && e.bentuk !== 'garis') {
+          const chips = elBaru('div', 'ep-chips');
+          chips.append(chip('Isi transparan', e.isi, () => {
+            e.isi = !e.isi; segarkanElemen();
+          }));
+          prop.append(chips);
+        }
+      }
+      const persen = (v: number) => `${Math.round(v * 100)}%`;
+      const geser = (dx: number, dy: number) => {
+        e.kotak = jepitKotak({
+          ...e.kotak, kiri: e.kotak.kiri + dx, atas: e.kotak.atas + dy,
+        });
+        geserTitik(e);
+        segarkanElemen();
+      };
+      const ubahUkuran = (dl: number, dt: number) => {
+        e.kotak = jepitKotak({
+          ...e.kotak, lebar: e.kotak.lebar + dl, tinggi: e.kotak.tinggi + dt,
+        });
+        geserTitik(e);
+        segarkanElemen();
+      };
+      prop.append(stepper('Posisi X', persen(e.kotak.kiri),
+        () => geser(-0.01, 0), () => geser(0.01, 0)));
+      prop.append(stepper('Posisi Y', persen(e.kotak.atas),
+        () => geser(0, -0.01), () => geser(0, 0.01)));
+      prop.append(stepper('Lebar', persen(e.kotak.lebar),
+        () => ubahUkuran(-0.02, 0), () => ubahUkuran(0.02, 0)));
+      prop.append(stepper('Tinggi', persen(e.kotak.tinggi),
+        () => ubahUkuran(0, -0.01), () => ubahUkuran(0, 0.01)));
+      const aksi = elBaru('div', 'ep-baris-aksi');
+      const duplikat = elBaru('button', 'ep-btn2', 'Duplikat') as HTMLButtonElement;
+      duplikat.type = 'button';
+      duplikat.addEventListener('click', () => {
+        if (elemen.length >= CAP_ELEMEN_EDIT) {
+          warn(`Batas berlabel ${CAP_ELEMEN_EDIT} elemen tercapai.`);
+          return;
+        }
+        const salin = JSON.parse(JSON.stringify(e)) as ElemenEdit;
+        salin.id = idBerikut++;
+        salin.kotak = jepitKotak({
+          ...salin.kotak,
+          kiri: salin.kotak.kiri + 0.03, atas: salin.kotak.atas + 0.03,
+        });
+        if (salin.jenis === 'coret') {
+          salin.titik = salin.titik.map((t) => ({ x: t.x + 0.03, y: t.y + 0.03 }));
+          kotakSebelum.set(salin.id, { ...salin.kotak });
+        }
+        if (salin.jenis === 'gambar') {
+          const bytes = gambarBytes.get(e.id);
+          if (bytes) gambarBytes.set(salin.id, bytes);
+          const url = gambarUrl.get(e.id);
+          if (url) gambarUrl.set(salin.id, url);
+        }
+        elemen.push(salin);
+        terpilihId = salin.id;
+        segarkanElemen();
+      });
+      const hapus = elBaru('button', 'ep-btn2 ep-bahaya', 'Hapus elemen') as HTMLButtonElement;
+      hapus.type = 'button';
+      hapus.addEventListener('click', () => {
+        elemen = elemen.filter((x) => x.id !== e.id);
+        terpilihId = null;
+        segarkanElemen();
+      });
+      aksi.append(duplikat, hapus);
+      prop.append(aksi);
+    }
+
+    function segarkanElemen() {
+      renderOverlay();
+      renderProperti();
+      renderDaftarUbah();
+      perbaruiKarakter();
+      jadwalkanHasil();
+    }
+
+    function renderPropertiTandaTangan(prop: HTMLElement) {
+      prop.append(elBaru('h3', '', 'Tanda Tangan Gambar'));
+      prop.append(elBaru('p', 'ep-note',
+        'Gambar tanda tanganmu di kotak ini, atau unggah PNG dari tool Tanda Tangan. Ini gambar tempel, bukan TTE tersertifikasi PSrE.'));
+      const pad = document.createElement('canvas');
+      pad.className = 'ep-pad';
+      pad.width = 640;
+      pad.height = 300;
+      pad.setAttribute('aria-label', 'Kanvas gambar tanda tangan');
+      const ctx = pad.getContext('2d')!;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#111827';
+      let menggambar = false;
+      let adaCoretan = false;
+      const titikPad = (ev: PointerEvent) => {
+        const r = pad.getBoundingClientRect();
+        return {
+          x: (ev.clientX - r.left) / r.width * pad.width,
+          y: (ev.clientY - r.top) / r.height * pad.height,
+        };
+      };
+      pad.addEventListener('pointerdown', (ev) => {
+        menggambar = true;
+        adaCoretan = true;
+        try { pad.setPointerCapture(ev.pointerId); } catch { /* pointer sintetis */ }
+        const t = titikPad(ev);
+        ctx.beginPath();
+        ctx.moveTo(t.x, t.y);
+      });
+      pad.addEventListener('pointermove', (ev) => {
+        if (!menggambar) return;
+        const t = titikPad(ev);
+        ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+      });
+      pad.addEventListener('pointerup', () => { menggambar = false; });
+      prop.append(pad);
+      const aksi = elBaru('div', 'ep-baris-aksi');
+      const pakai = elBaru('button', 'ep-btn2', 'Tempel tanda tangan') as HTMLButtonElement;
+      pakai.type = 'button';
+      pakai.addEventListener('click', () => {
+        if (!adaCoretan) {
+          status('Gambar tanda tangan dulu di kotak, atau unggah PNG.');
+          return;
+        }
+        pad.toBlob(async (blob) => {
+          if (!blob) return;
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          tambahGambar(bytes, 'tanda-tangan', 640 / 300);
+        }, 'image/png');
+      });
+      const hapus = elBaru('button', 'ep-btn2', 'Hapus coretan') as HTMLButtonElement;
+      hapus.type = 'button';
+      hapus.addEventListener('click', () => {
+        ctx.clearRect(0, 0, pad.width, pad.height);
+        adaCoretan = false;
+      });
+      const unggah = elBaru('button', 'ep-btn2', 'Unggah PNG tanda tangan') as HTMLButtonElement;
+      unggah.type = 'button';
+      unggah.addEventListener('click', () => inputTandaTangan.click());
+      aksi.append(pakai, hapus, unggah);
+      prop.append(aksi);
+    }
+
+    function renderPropertiFormulir(prop: HTMLElement) {
+      prop.append(elBaru('h3', '', 'Isi Formulir AcroForm'));
+      if (!fields.length) {
+        prop.append(elBaru('p', 'ep-note',
+          'Dokumen ini tidak punya field formulir AcroForm (mis. hasil scan atau PDF biasa) — dinyatakan apa adanya. Anotasi overlay tetap bisa ditambah dengan alat Teks/Coret/Gambar/Tanda tangan.'));
+        return;
+      }
+      const terisi = fields.filter((f) =>
+        nilaiForm[f.nama] !== '' && nilaiForm[f.nama] !== false
+        && nilaiForm[f.nama] !== undefined).length;
+      prop.append(elBaru('p', 'ep-note',
+        `${terisi} dari ${fields.length} field terisi. Field disorot kuning di halaman (hijau bila terisi); ketuk sorotan atau lompat dengan Berikutnya.`));
+      const chips = elBaru('div', 'ep-chips');
+      chips.append(chip('Ratakan formulir (jadi statis)', ratakan, () => {
+        ratakan = !ratakan;
+        renderProperti();
+        renderDaftarUbah();
+        jadwalkanHasil();
+      }));
+      prop.append(chips);
+      prop.append(elBaru('p', 'ep-note', ratakan
+        ? 'Hasil: field diratakan menjadi isi statis dan tidak bisa diisi ulang.'
+        : 'Hasil: field tetap bisa diisi ulang di pembaca PDF.'));
+      if (fieldAktif < 0 || fieldAktif >= fields.length) fieldAktif = 0;
+      const f = fields[fieldAktif];
+      prop.append(elBaru('h3', '', `Field ${fieldAktif + 1}/${fields.length}: ${f.nama}`));
+      if (f.jenis === 'teks') {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'ep-input';
+        input.value = String(nilaiForm[f.nama] ?? '');
+        input.setAttribute('aria-label', `Isi field ${f.nama}`);
+        input.dataset.fieldInput = f.nama;
+        input.addEventListener('input', () => {
+          nilaiForm[f.nama] = input.value;
+          renderOverlay();
+          renderDaftarUbah();
+          perbaruiKarakter();
+          jadwalkanHasil();
+        });
+        prop.append(input);
+      } else if (f.jenis === 'centang') {
+        const chips2 = elBaru('div', 'ep-chips');
+        chips2.append(chip(
+          nilaiForm[f.nama] ? '✓ Dicentang' : 'Belum dicentang',
+          !!nilaiForm[f.nama], () => {
+            nilaiForm[f.nama] = !nilaiForm[f.nama];
+            renderOverlay(); renderProperti(); renderDaftarUbah();
+            jadwalkanHasil();
+          }));
+        prop.append(chips2);
+      } else if (f.jenis === 'radio' || f.jenis === 'pilihan') {
+        const chips2 = elBaru('div', 'ep-chips');
+        for (const opsi of f.opsi) {
+          chips2.append(chip(opsi, nilaiForm[f.nama] === opsi, () => {
+            nilaiForm[f.nama] = opsi;
+            renderOverlay(); renderProperti(); renderDaftarUbah();
+            jadwalkanHasil();
+          }));
+        }
+        prop.append(chips2);
+      } else {
+        prop.append(elBaru('p', 'ep-note',
+          'Jenis field ini tidak didukung pengisiannya di sini; nilainya dipertahankan apa adanya.'));
+      }
+      const berikut = elBaru('button', 'ep-primer2',
+        fieldAktif >= fields.length - 1 ? 'Kembali ke field pertama' : 'Berikutnya →') as HTMLButtonElement;
+      berikut.type = 'button';
+      berikut.dataset.epBerikutnya = '1';
+      berikut.addEventListener('click', () => {
+        fieldAktif = (fieldAktif + 1) % fields.length;
+        const tujuan = fields[fieldAktif].widget[0];
+        if (tujuan && tujuan.halaman !== halamanAktif) {
+          halamanAktif = tujuan.halaman;
+          void renderHalamanAktif().then(() => renderProperti());
+        } else {
+          renderOverlay();
+          renderProperti();
+        }
+        setTimeout(() => {
+          root.querySelector<HTMLElement>('[data-field-input]')?.focus();
+        }, 60);
+      });
+      prop.append(berikut);
+    }
+
+    function renderDaftarUbah() {
+      const daftar = $('[data-ep-ubah-list]');
+      const anak: HTMLElement[] = [];
+      for (const e of elemen) {
+        const btn = elBaru('button', 'ep-ubah-item'
+          + (e.id === terpilihId ? ' ep-aktif' : ''),
+          labelElemen(e)) as HTMLButtonElement;
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          terpilihId = e.id;
+          if (alat === 'formulir') gantiAlat('teks', true);
+          if (e.halaman !== halamanAktif) {
+            halamanAktif = e.halaman;
+            void renderHalamanAktif();
+          } else renderOverlay();
+          renderProperti();
+          renderDaftarUbah();
+        });
+        anak.push(btn);
+      }
+      const berubah = nilaiBerubah();
+      for (const nama of Object.keys(berubah)) {
+        const idx = fields.findIndex((f) => f.nama === nama);
+        const btn = elBaru('button', 'ep-ubah-item ep-form',
+          `Formulir “${nama}” diisi: ${String(berubah[nama]).slice(0, 40)}`) as HTMLButtonElement;
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          fieldAktif = idx;
+          gantiAlat('formulir');
+          const tujuan = fields[idx]?.widget[0];
+          if (tujuan && tujuan.halaman !== halamanAktif) {
+            halamanAktif = tujuan.halaman;
+            void renderHalamanAktif();
+          }
+        });
+        anak.push(btn);
+      }
+      if (ratakan && fields.length) {
+        anak.push(elBaru('p', 'ep-note',
+          'Formulir akan diratakan menjadi isi statis.'));
+      }
+      if (!anak.length) {
+        anak.push(elBaru('p', 'ep-note',
+          'Belum ada perubahan. Tambah elemen atau isi formulir dulu.'));
+      }
+      daftar.replaceChildren(...anak);
+    }
+
+    function perbaruiKarakter() {
+      const hilang = new Set<string>();
+      for (const e of elemen) {
+        if (e.jenis === 'teks') {
+          for (const ch of karakterTakDidukung(e.teks)) hilang.add(ch);
+        }
+      }
+      for (const v of Object.values(nilaiBerubah())) {
+        if (typeof v === 'string') {
+          for (const ch of karakterTakDidukung(v)) hilang.add(ch);
+        }
+      }
+      const el = $('[data-ep-karakter]');
+      if (hilang.size) {
+        el.hidden = false;
+        el.textContent = `Karakter ${[...hilang].join(' ')} tidak didukung font `
+          + 'standar PDF (WinAnsi) dan akan dibuang dari hasil — '
+          + 'diakritik seperti é tetap didukung.';
+      } else el.hidden = true;
+    }
+
+    // ---------- Tambah elemen ----------
+    function tambahElemen(e: ElemenEdit) {
+      if (elemen.length >= CAP_ELEMEN_EDIT) {
+        warn(`Batas berlabel ${CAP_ELEMEN_EDIT} elemen tercapai.`);
+        return;
+      }
+      elemen.push(e);
+      terpilihId = e.id;
+      kotakSebelum.set(e.id, { ...e.kotak });
+      segarkanElemen();
+    }
+
+    function tambahGambar(
+      bytes: Uint8Array, sumber: 'gambar' | 'tanda-tangan', rasio: number,
+    ) {
+      if (bytes.length > CAP_GAMBAR_EDIT_BYTES) {
+        warn(`Gambar ${kb(bytes.length)} melebihi batas berlabel 10 MB.`);
+        return;
+      }
+      const id = idBerikut++;
+      gambarBytes.set(id, bytes);
+      const tipe = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
+      gambarUrl.set(id, URL.createObjectURL(new Blob([bytes as BlobPart], { type: tipe })));
+      const lebar = 0.34;
+      const tinggi = Math.min(0.4, lebar * (lebarPtAktif / tinggiPtAktif) / Math.max(0.2, rasio));
+      tambahElemen({
+        id, jenis: 'gambar', halaman: halamanAktif, sumber,
+        kotak: jepitKotak({
+          kiri: 0.5 - lebar / 2, atas: 0.62 - tinggi / 2, lebar, tinggi,
+        }),
+      });
+      status(sumber === 'tanda-tangan'
+        ? 'Tanda tangan ditempel — seret ke posisi garis tanda tangan.'
+        : 'Gambar ditempel — seret untuk memindah, handle untuk ukuran.');
+    }
+
+    async function berkasGambar(file: File, sumber: 'gambar' | 'tanda-tangan') {
+      warn('');
+      if (file.size > CAP_GAMBAR_EDIT_BYTES) {
+        warn(`Gambar ${kb(file.size)} melebihi batas berlabel 10 MB.`);
+        return;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+      const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+      if (!png && !jpg) {
+        warn('Gambar harus PNG atau JPG (magic bytes tidak cocok).');
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        tambahGambar(bytes, sumber,
+          img.naturalWidth / Math.max(1, img.naturalHeight));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        warn('Gambar tidak bisa dibaca browser.');
+      };
+      img.src = url;
+    }
+
+    const inputGambar = document.createElement('input');
+    inputGambar.type = 'file';
+    inputGambar.accept = '.png,.jpg,.jpeg,image/png,image/jpeg';
+    inputGambar.hidden = true;
+    inputGambar.setAttribute('aria-label', 'Pilih gambar PNG atau JPG');
+    inputGambar.addEventListener('change', () => {
+      const file = inputGambar.files?.[0];
+      if (file) void berkasGambar(file, 'gambar');
+      inputGambar.value = '';
+    });
+    const inputTandaTangan = document.createElement('input');
+    inputTandaTangan.type = 'file';
+    inputTandaTangan.accept = '.png,image/png';
+    inputTandaTangan.hidden = true;
+    inputTandaTangan.setAttribute('aria-label', 'Pilih PNG tanda tangan');
+    inputTandaTangan.addEventListener('change', () => {
+      const file = inputTandaTangan.files?.[0];
+      if (file) void berkasGambar(file, 'tanda-tangan');
+      inputTandaTangan.value = '';
+    });
+    root.append(inputGambar, inputTandaTangan);
+
+    // ---------- Interaksi overlay ----------
+    const overlay = $('[data-ep-overlay]');
+    const fraksiDariEvent = (ev: PointerEvent) => {
+      const r = overlay.getBoundingClientRect();
+      return {
+        x: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)),
+        y: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)),
+      };
+    };
+    interface SeretState {
+      jenis: 'pindah' | 'ukuran' | 'gambar' | 'bentuk' | 'cubit';
+      id?: number;
+      awal: { x: number; y: number };
+      kotakAwal?: KotakArea;
+      titik?: Array<{ x: number; y: number }>;
+      jarakAwal?: number;
+      zoomAwal?: number;
+    }
+    let seret: SeretState | null = null;
+    const penunjuk = new Map<number, { x: number; y: number }>();
+
+    overlay.addEventListener('pointerdown', (ev) => {
+      penunjuk.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (penunjuk.size === 2) {
+        const [a, b] = [...penunjuk.values()];
+        seret = {
+          jenis: 'cubit', awal: fraksiDariEvent(ev),
+          jarakAwal: Math.hypot(a.x - b.x, a.y - b.y), zoomAwal: zoom,
+        };
+        return;
+      }
+      const target = ev.target as HTMLElement;
+      const elemenEl = target.closest<HTMLElement>('.ep-elemen');
+      const fraksi = fraksiDariEvent(ev);
+      if (elemenEl) {
+        const e = elemen.find((x) => x.id === Number(elemenEl.dataset.elemenId));
+        if (!e) return;
+        terpilihId = e.id;
+        if (alat === 'formulir') gantiAlat(e.jenis === 'gambar' ? 'gambar' : 'teks', true);
+        seret = {
+          jenis: target.closest('[data-handle]') ? 'ukuran' : 'pindah',
+          id: e.id, awal: fraksi, kotakAwal: { ...e.kotak },
+        };
+        try { overlay.setPointerCapture(ev.pointerId); } catch { /* pointer sintetis */ }
+        renderOverlay();
+        renderProperti();
+        renderDaftarUbah();
+        return;
+      }
+      if (target.closest('.ep-field')) return; // klik field ditangani tombolnya
+      if (alat === 'teks') {
+        tambahElemen({
+          id: idBerikut++, jenis: 'teks', halaman: halamanAktif,
+          kotak: jepitKotak({
+            kiri: fraksi.x, atas: fraksi.y, lebar: 0.36, tinggi: 0.045,
+          }),
+          teks: 'Teks baru', ukuranPt: bawaanUkuran,
+          warna: bawaanWarna, font: bawaanFont,
+        });
+        setTimeout(() => {
+          root.querySelector<HTMLTextAreaElement>('[data-ep-properti] textarea')
+            ?.select();
+        }, 60);
+      } else if (alat === 'coret' && subCoret === 'bebas') {
+        seret = { jenis: 'gambar', awal: fraksi, titik: [fraksi] };
+        try { overlay.setPointerCapture(ev.pointerId); } catch { /* pointer sintetis */ }
+      } else if (alat === 'coret') {
+        seret = { jenis: 'bentuk', awal: fraksi };
+        try { overlay.setPointerCapture(ev.pointerId); } catch { /* pointer sintetis */ }
+      } else if (alat === 'gambar') {
+        status('Pilih gambar dulu lewat panel Gambar, lalu seret posisinya.');
+        renderProperti();
+      } else if (alat === 'tanda-tangan') {
+        status('Gambar tanda tangan di panel atau unggah PNG, lalu seret posisinya.');
+        renderProperti();
+      }
+    });
+
+    overlay.addEventListener('pointermove', (ev) => {
+      if (penunjuk.has(ev.pointerId)) {
+        penunjuk.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
+      if (!seret) return;
+      const fraksi = fraksiDariEvent(ev);
+      if (seret.jenis === 'cubit' && penunjuk.size >= 2) {
+        const [a, b] = [...penunjuk.values()];
+        const jarak = Math.hypot(a.x - b.x, a.y - b.y);
+        if (seret.jarakAwal) {
+          aturZoom((seret.zoomAwal ?? 1) * jarak / seret.jarakAwal);
+        }
+        return;
+      }
+      if ((seret.jenis === 'pindah' || seret.jenis === 'ukuran')
+        && seret.id !== undefined && seret.kotakAwal) {
+        const e = elemen.find((x) => x.id === seret!.id);
+        if (!e) return;
+        const dx = fraksi.x - seret.awal.x;
+        const dy = fraksi.y - seret.awal.y;
+        if (seret.jenis === 'pindah') {
+          e.kotak = jepitKotak({
+            ...seret.kotakAwal,
+            kiri: seret.kotakAwal.kiri + dx,
+            atas: seret.kotakAwal.atas + dy,
+          });
+        } else {
+          e.kotak = jepitKotak({
+            ...seret.kotakAwal,
+            lebar: Math.max(0.02, seret.kotakAwal.lebar + dx),
+            tinggi: Math.max(0.012, seret.kotakAwal.tinggi + dy),
+          });
+        }
+        geserTitik(e);
+        renderOverlay();
+        return;
+      }
+      if (seret.jenis === 'gambar' && seret.titik) {
+        const akhir = seret.titik[seret.titik.length - 1];
+        if (Math.hypot(fraksi.x - akhir.x, fraksi.y - akhir.y) > 0.004) {
+          seret.titik.push(fraksi);
+          gambarCoretanSementara(seret.titik);
+        }
+      }
+    });
+
+    function gambarCoretanSementara(titik: Array<{ x: number; y: number }>) {
+      let svg = overlay.querySelector<SVGSVGElement>('[data-ep-sementara]');
+      if (!svg) {
+        svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.dataset.epSementara = '1';
+        svg.setAttribute('viewBox', '0 0 100 100');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;';
+        overlay.append(svg);
+      }
+      const garis = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      garis.setAttribute('points',
+        titik.map((t) => `${t.x * 100},${t.y * 100}`).join(' '));
+      garis.setAttribute('fill', 'none');
+      garis.setAttribute('stroke', bawaanWarna);
+      garis.setAttribute('stroke-width', String(Math.max(1.5, bawaanTebal * skalaPx())));
+      garis.setAttribute('stroke-linecap', 'round');
+      garis.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.replaceChildren(garis);
+    }
+
+    const akhiriSeret = (ev: PointerEvent) => {
+      penunjuk.delete(ev.pointerId);
+      if (!seret) return;
+      const fraksi = fraksiDariEvent(ev);
+      if (seret.jenis === 'gambar' && seret.titik && seret.titik.length > 1) {
+        const xs = seret.titik.map((t) => t.x);
+        const ys = seret.titik.map((t) => t.y);
+        const kotak = jepitKotak({
+          kiri: Math.min(...xs), atas: Math.min(...ys),
+          lebar: Math.max(0.01, Math.max(...xs) - Math.min(...xs)),
+          tinggi: Math.max(0.008, Math.max(...ys) - Math.min(...ys)),
+        });
+        tambahElemen({
+          id: idBerikut++, jenis: 'coret', halaman: halamanAktif,
+          kotak, titik: seret.titik, warna: bawaanWarna, tebalPt: bawaanTebal,
+        });
+      } else if (seret.jenis === 'bentuk' && subCoret !== 'bebas') {
+        const kotak = jepitKotak({
+          kiri: Math.min(seret.awal.x, fraksi.x),
+          atas: Math.min(seret.awal.y, fraksi.y),
+          lebar: Math.max(0.02, Math.abs(fraksi.x - seret.awal.x)),
+          tinggi: Math.max(0.012, Math.abs(fraksi.y - seret.awal.y)),
+        });
+        tambahElemen({
+          id: idBerikut++, jenis: 'bentuk', halaman: halamanAktif,
+          kotak, bentuk: subCoret, warna: bawaanWarna,
+          tebalPt: bawaanTebal, isi: bawaanIsi,
+        });
+      } else if (seret.jenis === 'pindah' || seret.jenis === 'ukuran') {
+        renderProperti();
+        renderDaftarUbah();
+        jadwalkanHasil();
+      }
+      seret = null;
+      overlay.querySelector('[data-ep-sementara]')?.remove();
+    };
+    overlay.addEventListener('pointerup', akhiriSeret);
+    overlay.addEventListener('pointercancel', akhiriSeret);
+
+    // ---------- Zoom + thumbnail ----------
+    function aturZoom(z: number) {
+      zoom = Math.min(3, Math.max(0.5, z));
+      $('[data-ep-halaman-wrap]').style.width = `${zoom * 100}%`;
+      $('[data-ep-zoom-nilai]').textContent = `${Math.round(zoom * 100)}%`;
+      renderOverlay();
+    }
+    $('[data-ep-zoom-tambah]').addEventListener('click', () => aturZoom(zoom * 1.25));
+    $('[data-ep-zoom-kurang]').addEventListener('click', () => aturZoom(zoom / 1.25));
+    $('[data-ep-zoom-pas]').addEventListener('click', () => aturZoom(1));
+
+    async function renderStrip() {
+      const strip = $('[data-ep-strip]');
+      strip.replaceChildren();
+      if (!doc) return;
+      const { renderHalaman } = await import(
+        '../../lib/pdf-pipeline/page-canvas.ts');
+      const batas = Math.min(totalHalaman, 60);
+      for (let n = 1; n <= batas; n++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ep-thumb' + (n === halamanAktif ? ' ep-aktif' : '');
+        btn.setAttribute('aria-label', `Ke halaman ${n}`);
+        const kanvas = document.createElement('canvas');
+        btn.append(kanvas, document.createTextNode(String(n)));
+        btn.addEventListener('click', () => {
+          halamanAktif = n;
+          void renderHalamanAktif();
+        });
+        strip.append(btn);
+        try {
+          await renderHalaman(doc.doc, n, 110, kanvas);
+        } catch { /* thumbnail gagal: nomor halaman tetap ada */ }
+      }
+      if (totalHalaman > batas) {
+        const catatan = elBaru('span', 'ep-note',
+          `Thumbnail 60 halaman pertama; sisanya lewat tombol Halaman.`);
+        strip.append(catatan);
+      }
+    }
+
+    // ---------- Alat ----------
+    function perbaruiPetunjuk() {
+      const teks: Record<Alat, string> = {
+        teks: 'Ketuk posisi di halaman untuk menambah teks overlay, lalu sunting di panel.',
+        coret: subCoret === 'bebas'
+          ? 'Seret satu jari di halaman untuk mencoret.'
+          : 'Seret di halaman untuk menggambar bentuk overlay.',
+        gambar: 'Unggah gambar lewat panel, lalu seret posisinya di halaman.',
+        'tanda-tangan': 'Gambar/unggah tanda tangan lewat panel, lalu seret ke garis tanda tangan.',
+        formulir: fields.length
+          ? 'Ketuk sorotan kuning untuk mengisi field, atau lompat dengan Berikutnya.'
+          : 'Dokumen ini tanpa field formulir — anotasi overlay tetap bisa ditambah.',
+      };
+      $('[data-ep-petunjuk]').textContent = teks[alat];
+    }
+    function gantiAlat(a: Alat, pertahankanPilihan = false) {
+      alat = a;
+      // Klik toolbar membuka panel alatnya; pilihan
+      // elemen dilepas kecuali pemanggil mempertahankannya.
+      if (!pertahankanPilihan) terpilihId = null;
+      root.querySelectorAll<HTMLButtonElement>('[data-ep-toolbar] [data-alat]')
+        .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.alat === a)));
+      perbaruiPetunjuk();
+      renderOverlay();
+      renderProperti();
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-ep-toolbar] [data-alat]')
+      .forEach((b) => b.addEventListener('click', () =>
+        gantiAlat(b.dataset.alat as Alat)));
+
+    // ---------- Hasil ----------
+    const namaHasil = () =>
+      `${namaSumber.replace(/\.[^.]+$/, '').trim() || 'dokumen'}-edit.pdf`;
+
+    async function siapkanHasil() {
+      const token = ++tokenHasil;
+      const tombol = $<HTMLButtonElement>('[data-ep-unduh]');
+      if (!bufferSumber || !adaPerubahan()) {
+        hasilCache = null;
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh PDF hasil edit';
+        if (bufferSumber) status('Belum ada perubahan — tambah elemen atau isi formulir dulu.');
+        return;
+      }
+      tombol.disabled = true;
+      tombol.textContent = 'Menyiapkan PDF…';
+      try {
+        const engine = await import(
+          '../../lib/tambahan-pipeline/pdf-tam11-engine.ts');
+        const hasil = await engine.terapkanEditPdf(
+          bufferSumber, namaSumber, elemen, gambarBytes,
+          nilaiBerubah(), ratakan);
+        if (token !== tokenHasil) return;
+        hasilCache = new Blob([hasil.buffer], { type: 'application/pdf' });
+        tombol.disabled = false;
+        tombol.textContent = `Unduh ${namaHasil()} · ${hasil.halaman} halaman · ${kb(hasilCache.size)}`;
+        status(`${elemen.length} elemen overlay`
+          + (hasil.fieldDiisi ? ` + ${hasil.fieldDiisi} field formulir` : '')
+          + ' siap diunduh. Isi lama tidak diubah.');
+      } catch (e) {
+        if (token !== tokenHasil) return;
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh PDF hasil edit';
+        warn(e instanceof Error ? e.message : 'Gagal membuat PDF hasil.');
+      }
+    }
+    let timerHasil = 0;
+    function jadwalkanHasil() {
+      clearTimeout(timerHasil);
+      timerHasil = window.setTimeout(() => void siapkanHasil(), 500);
+    }
+
+    // ---------- Muat dokumen ----------
+    async function muatBuffer(buffer: ArrayBuffer, nama: string) {
+      warn('');
+      const { openPdf } = await import(
+        '../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      let dibuka;
+      try {
+        dibuka = await openPdf(buffer);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : '';
+        warn(/password|encrypt/i.test(pesan)
+          ? 'PDF ini dilindungi sandi/terenkripsi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.'
+          : 'Berkas ini bukan PDF yang valid atau rusak.');
+        return;
+      }
+      if (dibuka.doc.numPages > CAP_EDIT_HALAMAN) {
+        await dibuka.destroy();
+        warn(`PDF ${dibuka.doc.numPages} halaman melebihi batas berlabel `
+          + `${CAP_EDIT_HALAMAN} halaman (memori tab). Pisah dokumennya dulu.`);
+        return;
+      }
+      if (doc) await doc.destroy().catch(() => undefined);
+      doc = dibuka;
+      bufferSumber = buffer;
+      totalHalaman = dibuka.doc.numPages;
+      halamanAktif = 1;
+      namaSumber = nama;
+      elemen = [];
+      gambarBytes = new Map();
+      for (const url of gambarUrl.values()) URL.revokeObjectURL(url);
+      gambarUrl = new Map();
+      kotakSebelum = new Map();
+      terpilihId = null;
+      ratakan = false;
+      zoom = 1;
+      $('[data-ep-halaman-wrap]').style.width = '100%';
+      $('[data-ep-zoom-nilai]').textContent = '100%';
+      $('[data-ep-info]').textContent =
+        `${nama} · ${kb(buffer.byteLength)} · ${totalHalaman} halaman — dibaca lokal, tidak diunggah.`;
+      try {
+        const engine = await import(
+          '../../lib/tambahan-pipeline/pdf-tam11-engine.ts');
+        fields = await engine.bacaFormulirPdf(buffer, nama);
+      } catch (e) {
+        fields = [];
+        warn(e instanceof Error ? e.message
+          : 'Formulir dokumen tidak bisa dibaca.');
+      }
+      nilaiAwal = {};
+      nilaiForm = {};
+      for (const f of fields) {
+        nilaiAwal[f.nama] = f.nilai;
+        nilaiForm[f.nama] = f.nilai;
+      }
+      fieldAktif = fields.length ? 0 : -1;
+      await renderStrip();
+      gantiAlat(fields.length ? 'formulir' : 'teks');
+      await renderHalamanAktif();
+      renderDaftarUbah();
+      perbaruiKarakter();
+      await siapkanHasil();
+      if (fields.length) {
+        status(`${fields.length} field formulir terdeteksi dan disorot.`);
+      }
+    }
+
+    async function muatContoh(scan: boolean) {
+      status('Memuat contoh…');
+      try {
+        if (scan) {
+          const engine = await import(
+            '../../lib/tambahan-pipeline/office-engine.ts');
+          await muatBuffer(await engine.contohPdfScan(), 'contoh-scan.pdf');
+        } else {
+          const engine = await import(
+            '../../lib/tambahan-pipeline/pdf-tam11-engine.ts');
+          await muatBuffer(await engine.contohPdfFormulir(), 'contoh-formulir.pdf');
+        }
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dimuat.');
+      }
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_EDIT_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 50 MB (memori tab).`);
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      if (new TextDecoder().decode(buffer.slice(0, 5)) !== '%PDF-') {
+        warn('Berkas ini bukan PDF (magic bytes tidak cocok).');
+        return;
+      }
+      status(`Membaca ${file.name} secara lokal…`);
+      await muatBuffer(buffer, file.name);
+    }
+
+    $('[data-ep-sebelum]').addEventListener('click', () => {
+      if (halamanAktif > 1) {
+        halamanAktif--;
+        void renderHalamanAktif();
+      }
+    });
+    $('[data-ep-sesudah]').addEventListener('click', () => {
+      if (halamanAktif < totalHalaman) {
+        halamanAktif++;
+        void renderHalamanAktif();
+      }
+    });
+    const input = $<HTMLInputElement>('[data-ep-file]');
+    $('[data-ep-pilih]').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) void muatBerkas(file);
+      input.value = '';
+    });
+    $('[data-ep-contoh]').addEventListener('click', () => void muatContoh(false));
+    $('[data-ep-contoh-scan]').addEventListener('click', () => void muatContoh(true));
+    const drop = $('[data-ep-drop]');
+    for (const ev of ['dragenter', 'dragover']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.add('ep-seret');
+      });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.remove('ep-seret');
+      });
+    }
+    drop.addEventListener('drop', (e) => {
+      const file = (e as DragEvent).dataTransfer?.files?.[0];
+      if (file) void muatBerkas(file);
+    });
+
+    $<HTMLButtonElement>('[data-ep-unduh]').addEventListener('click', () => {
+      if (!hasilCache) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(hasilCache);
+      a.download = namaHasil();
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      status(`PDF diunduh: ${namaHasil()} · ${kb(hasilCache.size)}. `
+        + 'Elemen overlay di atas isi lama; tanda tangan gambar bukan TTE PSrE.');
+    });
+
+    void muatContoh(false);
+  }
+</script>

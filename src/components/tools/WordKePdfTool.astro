@@ -1,0 +1,635 @@
+---
+// word-ke-pdf (TAM-10, spec §5.2.5): DOCX -> PDF semantik
+// (mammoth 1.13.1 BSD-2-Clause, lazy hanya halaman ini) +
+// tab mode Excel (read-excel-file 9.3.27 TAM-5). Pratinjau
+// halaman hidup dari layout yang sama dengan PDF hasil
+// (pdf-lib vektor), chip kertas/orientasi/margin, zoom
+// cubit + tombol, daftar elemen tak terbawa sebelum unduh.
+// .doc biner ditolak berpesan; PPTX dinyatakan belum
+// didukung. Beda dari markdown-to-pdf (tulis Markdown ->
+// cetak) dan pdf-ke-word (arah sebaliknya, rekonstruksi).
+---
+<div class="wk-root" data-file-tool="word-ke-pdf">
+  <div class="wk-banner" role="note">
+    <strong>Dokumen tidak diunggah.</strong>
+    <span>Konversi semantik berjalan di browser-mu: judul, paragraf, daftar, tabel, dan gambar tertanam dipertahankan, tetapi layout persis Word (kolom, gambar melayang, header/footer kompleks) bisa bergeser — periksa pratinjau halaman sebelum mengunduh. Ini bukan pengganti Microsoft Word. Arah sebaliknya ada di <a href="/tools/pdf-ke-word/">PDF ke Word</a>; menulis dari Markdown pakai <a href="/tools/markdown-to-pdf/">Markdown ke PDF</a>.</span>
+  </div>
+
+  <div class="wk-chips" role="group" aria-label="Jenis berkas sumber">
+    <button type="button" class="wk-chip" data-wk-mode="word" aria-pressed="true">Word (.docx)</button>
+    <button type="button" class="wk-chip" data-wk-mode="excel" aria-pressed="false">Excel (.xlsx)</button>
+  </div>
+
+  <section class="wk-panel" aria-label="Pilih berkas dan pratinjau">
+    <div class="wk-drop" data-wk-drop>
+      <p data-wk-drop-teks><strong>Pilih berkas .docx</strong> (maks 25 MB) — atau seret ke sini. Contoh surat fiktif di bawah sudah terisi untuk dicoba. Format .doc lama dan PowerPoint (.pptx) belum didukung.</p>
+      <div class="wk-aksi">
+        <button type="button" class="wk-primer" data-wk-pilih>Pilih berkas .docx</button>
+        <button type="button" class="wk-btn" data-wk-contoh>Pakai contoh lagi</button>
+      </div>
+      <input type="file" data-wk-file hidden
+        accept=".docx,.doc,.pptx,.xlsx,.xls,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        aria-label="Pilih berkas Word atau Excel" />
+      <p class="wk-note" data-wk-info>Memuat contoh…</p>
+    </div>
+    <p class="wk-warn" data-wk-warn role="alert" hidden></p>
+
+    <div data-wk-sheets-wrap hidden>
+      <h3 class="wk-h">Sheet</h3>
+      <div class="wk-chips" data-wk-sheets role="group" aria-label="Pilih sheet Excel"></div>
+    </div>
+
+    <h3 class="wk-h">Kertas &amp; halaman</h3>
+    <div class="wk-kontrol">
+      <div class="wk-chips" data-wk-kertas role="group" aria-label="Ukuran kertas">
+        <button type="button" class="wk-chip" data-kertas="a4" aria-pressed="true">A4</button>
+        <button type="button" class="wk-chip" data-kertas="f4" aria-pressed="false">F4</button>
+        <button type="button" class="wk-chip" data-kertas="letter" aria-pressed="false">Letter</button>
+      </div>
+      <div class="wk-chips" data-wk-orientasi role="group" aria-label="Orientasi">
+        <button type="button" class="wk-chip" data-orientasi="portrait" aria-pressed="true">Tegak</button>
+        <button type="button" class="wk-chip" data-orientasi="landscape" aria-pressed="false">Mendatar</button>
+      </div>
+      <div class="wk-chips" data-wk-margin role="group" aria-label="Margin">
+        <button type="button" class="wk-chip" data-margin="sempit" aria-pressed="false">Margin sempit</button>
+        <button type="button" class="wk-chip" data-margin="normal" aria-pressed="true">Margin normal</button>
+        <button type="button" class="wk-chip" data-margin="lebar" aria-pressed="false">Margin lebar</button>
+      </div>
+      <div class="wk-zoom" role="group" aria-label="Zoom pratinjau">
+        <button type="button" class="wk-btn wk-zoom-btn" data-wk-zoom-kurang aria-label="Perkecil pratinjau">−</button>
+        <span data-wk-zoom-label aria-live="polite">100%</span>
+        <button type="button" class="wk-btn wk-zoom-btn" data-wk-zoom-tambah aria-label="Perbesar pratinjau">+</button>
+      </div>
+    </div>
+    <p class="wk-note">Pratinjau di bawah adalah halaman hasil yang sebenarnya (layout yang sama dengan PDF unduhan). Cubit untuk zoom di layar sentuh, atau pakai tombol −/+.</p>
+
+    <div class="wk-layout">
+      <div class="wk-utama">
+        <div class="wk-pratinjau" data-wk-pratinjau tabindex="0"
+          aria-label="Pratinjau halaman PDF hasil, geser untuk melihat semua halaman"></div>
+      </div>
+      <div class="wk-samping">
+        <h3 class="wk-h">Ringkasan dokumen</h3>
+        <dl class="wk-stats">
+          <div class="wk-stat"><dt>Halaman</dt><dd data-wk-stat-halaman>—</dd></div>
+          <div class="wk-stat"><dt>Paragraf</dt><dd data-wk-stat-paragraf>—</dd></div>
+          <div class="wk-stat"><dt>Tabel</dt><dd data-wk-stat-tabel>—</dd></div>
+          <div class="wk-stat"><dt>Kata</dt><dd data-wk-stat-kata>—</dd></div>
+        </dl>
+        <div data-wk-peringatan-wrap hidden>
+          <h3 class="wk-h">Elemen yang tidak terbawa</h3>
+          <ul class="wk-peringatan" data-wk-peringatan></ul>
+        </div>
+        <p class="wk-status" data-wk-status role="status"></p>
+        <button type="button" class="wk-primer wk-unduh" data-wk-unduh disabled>Unduh PDF</button>
+        <p class="wk-note">PDF hasil teks vektor (bisa diseleksi/dicari), tanpa watermark. Gabungkan beberapa PDF di <a href="/tools/merge-pdf/">Merge PDF</a>; ubah tabel Excel menjadi JSON di <a href="/tools/excel-ke-json/">Excel ke JSON</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wk-panel" aria-label="Engine dan lisensi">
+    <h3 class="wk-h">Engine &amp; lisensi</h3>
+    <p class="wk-note">Baca DOCX: <strong>mammoth 1.13.1</strong> (BSD-2-Clause, <a href="/licenses/mammoth-BSD-2-Clause.txt">teks lisensi</a>) — konversi semantik, bukan layout. Baca XLSX: <strong>read-excel-file 9.3.27</strong> (MIT, <a href="/licenses/read-excel-file-MIT.txt">teks lisensi</a>). Tulis PDF: <strong>pdf-lib</strong> (MIT). Semua dimuat lazy hanya di halaman ini; gambar hanya diambil dari dalam berkas, tidak ada sumber daya eksternal yang dimuat.</p>
+  </section>
+</div>
+
+<style>
+  .wk-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .wk-banner { border: 1.5px solid #3b82f6; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(59,130,246,.13), rgba(67,56,202,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .wk-banner a, .wk-note a { color: #1d4ed8; font-weight: 700; }
+  .dark .wk-banner a, .dark .wk-note a { color: #93c5fd; }
+  .wk-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .wk-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .wk-h:first-child { margin-top: 0; }
+  .wk-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .wk-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .wk-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .wk-drop.wk-seret { border-color: #3b82f6; background: rgba(59,130,246,.08); }
+  .wk-drop p { margin: 0; line-height: 1.55; }
+  .wk-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .wk-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .wk-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center;
+    background: linear-gradient(135deg, #3b82f6, #4338ca);
+    box-shadow: 0 10px 26px rgba(59,130,246,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .wk-primer:disabled { opacity: .5; cursor: default; }
+  .wk-btn:active, .wk-primer:active, .wk-chip:active { transform: scale(.97); }
+  .wk-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .wk-chip { min-height: 48px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .15s ease; }
+  .wk-chip[aria-pressed="true"] { background: linear-gradient(135deg, #3b82f6, #4338ca);
+    color: #fff; border-color: transparent; }
+  .wk-root :global(.wk-chip) { min-height: 48px; padding: .5rem 1rem;
+    border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .wk-root :global(.wk-chip[aria-pressed="true"]) {
+    background: linear-gradient(135deg, #3b82f6, #4338ca);
+    color: #fff; border-color: transparent; }
+  .wk-kontrol { display: flex; flex-wrap: wrap; gap: .6rem 1.1rem; align-items: center; }
+  .wk-zoom { display: inline-flex; align-items: center; gap: .45rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .wk-zoom-btn { min-width: 48px; padding: .6rem .8rem; font-size: 1.15rem; }
+  .wk-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .wk-layout { grid-template-columns: minmax(0, 1fr); } }
+  .wk-utama, .wk-samping { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .wk-samping { position: sticky; top: 1rem; }
+  @media (max-width: 900px) { .wk-samping { position: static; } }
+  .wk-pratinjau { overflow: auto; max-height: 78vh; border: 1.5px solid var(--line);
+    border-radius: 16px; padding: 1rem; background: var(--bg-elevated, var(--bg-surface));
+    display: flex; flex-direction: column; align-items: center; gap: 1.1rem;
+    touch-action: pan-x pan-y; }
+  .wk-root :global(.wk-lembar) { position: relative; flex: none; background: #fff;
+    color: #171c29; border-radius: 4px;
+    box-shadow: 0 12px 34px rgba(15,23,42,.22);
+    animation: wk-masuk .4s ease both; }
+  .wk-root :global(.wk-lembar-label) { position: absolute; right: .5rem; bottom: .35rem;
+    font-size: .72rem; font-weight: 700; color: #8a94a6; }
+  .wk-root :global(.wk-op-teks) { position: absolute; white-space: nowrap;
+    line-height: 1; font-family: Helvetica, Arial, sans-serif; }
+  .wk-root :global(.wk-op-kotak) { position: absolute; box-sizing: border-box;
+    border: .6px solid #9ea9bf; }
+  .wk-root :global(.wk-op-kotak.wk-isi) { background: #e6edfa; }
+  .wk-root :global(.wk-op-garis) { position: absolute; height: 1px; background: #8c99ad; }
+  .wk-root :global(.wk-op-gambar) { position: absolute; object-fit: contain; }
+  .wk-root :global(.wk-op-gambar-hilang) { position: absolute; box-sizing: border-box;
+    border: 1px solid #bf8c33; background: #fdf5e6; color: #7f611f;
+    display: flex; align-items: center; padding: .4rem .6rem;
+    font-size: .8rem; font-style: italic; overflow: hidden; }
+  @keyframes wk-masuk { from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; } }
+  .wk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    gap: .55rem; margin: 0; }
+  .wk-stat { border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .75rem; }
+  .wk-stat dt { font-size: .8rem; color: var(--ink-2); font-weight: 650; }
+  .wk-stat dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .wk-peringatan { margin: 0; padding-left: 1.15rem; display: flex;
+    flex-direction: column; gap: .35rem; font-size: .93rem; line-height: 1.5;
+    color: var(--ink-2); }
+  .wk-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .wk-unduh { width: 100%; }
+  .wk-root :focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .wk-btn, .wk-primer, .wk-chip, .wk-drop { transition: none; }
+    .wk-root :global(.wk-lembar) { animation: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_EXCEL_BARIS_PDF, CAP_OFFICE_BYTES, KERTAS, MARGIN_PT,
+    deteksiFormatOffice, layoutBlok, namaHasilOffice, sheetKeBlok,
+    statistikBlok,
+  } from '../../lib/tambahan-pipeline/office.ts';
+  import type { Blok, HalamanLayout, SelMentah }
+    from '../../lib/tambahan-pipeline/office.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="word-ke-pdf"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-wk-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-wk-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+
+    let mode: 'word' | 'excel' = 'word';
+    let blocks: Blok[] = [];
+    let peringatan: string[] = [];
+    let namaSumber = 'contoh-surat.docx';
+    let sheets: Array<{ sheet: string; data: SelMentah[][] }> = [];
+    let sheetAktif = 0;
+    let kertas = 'a4';
+    let landscape = false;
+    let margin = 'normal';
+    let zoom = 1;
+    let halamanLayout: HalamanLayout[] = [];
+    let pdfCache: { kunci: string; buffer: ArrayBuffer; halaman: number;
+      gambarDilewati: number } | null = null;
+    let tokenRender = 0;
+
+    const CONTOH_SHEET: Array<{ sheet: string; data: SelMentah[][] }> = [{
+      sheet: 'Penjualan Contoh',
+      data: [
+        ['Produk', 'Kategori', 'Unit', 'Harga', 'Total'],
+        ['Kopi Arabika 200g', 'Minuman', 120, 85000, 10200000],
+        ['Teh Melati 100g', 'Minuman', 200, 32000, 6400000],
+        ['Beras Premium 5kg', 'Bahan pokok', 80, 68000, 5440000],
+        ['Minyak Goreng 2L', 'Bahan pokok', 150, 42000, 6300000],
+        ['Gula Pasir 1kg', 'Bahan pokok', 300, 17500, 5250000],
+      ],
+    }];
+
+    function opsiLayout() {
+      return {
+        kertas: KERTAS[kertas], landscape, margin: MARGIN_PT[margin],
+      };
+    }
+
+    function renderPratinjau() {
+      const wadah = $('[data-wk-pratinjau]');
+      const { halaman, terpotong } = layoutBlok(blocks, opsiLayout());
+      halamanLayout = halaman;
+      const lebarWadah = Math.max(260, wadah.clientWidth - 34);
+      wadah.replaceChildren(...halaman.map((h, hi) => {
+        const skala = (lebarWadah / h.lebar) * zoom;
+        const lembar = document.createElement('div');
+        lembar.className = 'wk-lembar';
+        lembar.style.width = `${h.lebar * skala}px`;
+        lembar.style.height = `${h.tinggi * skala}px`;
+        lembar.style.animationDelay = `${Math.min(hi, 6) * 60}ms`;
+        lembar.setAttribute('role', 'img');
+        lembar.setAttribute('aria-label',
+          `Pratinjau halaman ${hi + 1} dari ${halaman.length}`);
+        for (const op of h.ops) {
+          if (op.jenis === 'teks') {
+            for (const run of op.runs) {
+              const span = document.createElement('span');
+              span.className = 'wk-op-teks';
+              span.textContent = run.teks;
+              span.style.left = `${run.x * skala}px`;
+              span.style.top = `${(op.y - op.ukuran) * skala}px`;
+              span.style.fontSize = `${op.ukuran * skala}px`;
+              if (run.bold) span.style.fontWeight = '700';
+              if (run.italic) span.style.fontStyle = 'italic';
+              if (run.underline) span.style.textDecoration = 'underline';
+              lembar.append(span);
+            }
+          } else if (op.jenis === 'kotak') {
+            const kotak = document.createElement('div');
+            kotak.className = 'wk-op-kotak' + (op.isi ? ' wk-isi' : '');
+            kotak.style.left = `${op.x * skala}px`;
+            kotak.style.top = `${op.y * skala}px`;
+            kotak.style.width = `${op.lebar * skala}px`;
+            kotak.style.height = `${op.tinggi * skala}px`;
+            lembar.append(kotak);
+          } else if (op.jenis === 'garis') {
+            const garis = document.createElement('div');
+            garis.className = 'wk-op-garis';
+            garis.style.left = `${op.x * skala}px`;
+            garis.style.top = `${op.y * skala}px`;
+            garis.style.width = `${op.lebar * skala}px`;
+            lembar.append(garis);
+          } else if (op.jenis === 'gambar') {
+            if (op.dataUri) {
+              const img = document.createElement('img');
+              img.className = 'wk-op-gambar';
+              img.src = op.dataUri;
+              img.alt = op.alt || 'Gambar dari dokumen';
+              img.style.left = `${op.x * skala}px`;
+              img.style.top = `${op.y * skala}px`;
+              img.style.width = `${op.lebar * skala}px`;
+              img.style.height = `${op.tinggi * skala}px`;
+              lembar.append(img);
+            } else {
+              const hilang = document.createElement('div');
+              hilang.className = 'wk-op-gambar-hilang';
+              hilang.textContent =
+                `Gambar tidak terbawa${op.alt ? `: ${op.alt}` : ''}`;
+              hilang.style.left = `${op.x * skala}px`;
+              hilang.style.top = `${op.y * skala}px`;
+              hilang.style.width = `${op.lebar * skala}px`;
+              hilang.style.height = `${op.tinggi * skala}px`;
+              lembar.append(hilang);
+            }
+          }
+        }
+        const label = document.createElement('span');
+        label.className = 'wk-lembar-label';
+        label.textContent = `${hi + 1} / ${halaman.length}`;
+        lembar.append(label);
+        return lembar;
+      }));
+      const stat = statistikBlok(blocks);
+      $('[data-wk-stat-halaman]').textContent =
+        halaman.length.toLocaleString('id-ID') + (terpotong ? '+' : '');
+      $('[data-wk-stat-paragraf]').textContent =
+        stat.paragraf.toLocaleString('id-ID');
+      $('[data-wk-stat-tabel]').textContent =
+        stat.tabel.toLocaleString('id-ID');
+      $('[data-wk-stat-kata]').textContent =
+        stat.kata.toLocaleString('id-ID');
+      const daftarPeringatan = [...peringatan];
+      if (terpotong) daftarPeringatan.push(
+        'Dokumen sangat panjang: pratinjau/PDF dipotong pada batas halaman berlabel.');
+      $('[data-wk-peringatan-wrap]').hidden = !daftarPeringatan.length;
+      $('[data-wk-peringatan]').replaceChildren(
+        ...daftarPeringatan.map((p) => {
+          const li = document.createElement('li');
+          li.textContent = p;
+          return li;
+        }));
+      void siapkanPdf();
+    }
+
+    async function siapkanPdf() {
+      const token = ++tokenRender;
+      const kunci = JSON.stringify([namaSumber, blocks.length,
+        kertas, landscape, margin,
+        blocks.reduce((a, b) => a + JSON.stringify(b).length, 0)]);
+      const tombol = $<HTMLButtonElement>('[data-wk-unduh]');
+      if (!blocks.length) {
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh PDF';
+        return;
+      }
+      tombol.disabled = true;
+      tombol.textContent = 'Menyiapkan PDF…';
+      try {
+        const { renderPdfDariBlok } = await import(
+          '../../lib/tambahan-pipeline/office-engine.ts');
+        const hasil = await renderPdfDariBlok(
+          blocks, opsiLayout(), namaSumber.replace(/\.[^.]+$/, ''));
+        if (token !== tokenRender) return;
+        pdfCache = { kunci, ...hasil };
+        tombol.disabled = false;
+        tombol.textContent = `Unduh ${namaHasilOffice(namaSumber, 'pdf')}`
+          + ` · ${hasil.halaman} halaman · ${kb(hasil.buffer.byteLength)}`;
+        if (hasil.gambarDilewati) {
+          status(`${hasil.gambarDilewati} gambar berformat selain PNG/JPEG `
+            + 'tampil sebagai kotak penanda di PDF (dinyatakan, tidak diam-diam).');
+        }
+      } catch (e) {
+        if (token !== tokenRender) return;
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh PDF';
+        warn(e instanceof Error ? e.message : 'Gagal membuat PDF.');
+      }
+    }
+
+    function chipGrup(sel: string, attr: string, nilai: string) {
+      root.querySelectorAll<HTMLButtonElement>(`${sel} [data-${attr}]`)
+        .forEach((b) => b.setAttribute('aria-pressed',
+          String(b.dataset[attr] === nilai)));
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-wk-kertas] [data-kertas]')
+      .forEach((b) => b.addEventListener('click', () => {
+        kertas = b.dataset.kertas!;
+        chipGrup('[data-wk-kertas]', 'kertas', kertas);
+        renderPratinjau();
+      }));
+    root.querySelectorAll<HTMLButtonElement>('[data-wk-orientasi] [data-orientasi]')
+      .forEach((b) => b.addEventListener('click', () => {
+        landscape = b.dataset.orientasi === 'landscape';
+        chipGrup('[data-wk-orientasi]', 'orientasi', b.dataset.orientasi!);
+        renderPratinjau();
+      }));
+    root.querySelectorAll<HTMLButtonElement>('[data-wk-margin] [data-margin]')
+      .forEach((b) => b.addEventListener('click', () => {
+        margin = b.dataset.margin!;
+        chipGrup('[data-wk-margin]', 'margin', margin);
+        renderPratinjau();
+      }));
+
+    const aturZoom = (z: number) => {
+      zoom = Math.min(2.5, Math.max(0.5, z));
+      $('[data-wk-zoom-label]').textContent = `${Math.round(zoom * 100)}%`;
+      renderPratinjau();
+    };
+    $('[data-wk-zoom-tambah]').addEventListener('click', () => aturZoom(zoom + 0.25));
+    $('[data-wk-zoom-kurang]').addEventListener('click', () => aturZoom(zoom - 0.25));
+    // Cubit dua jari pada pratinjau (alternatif: tombol -/+).
+    const wadahPratinjau = $('[data-wk-pratinjau]');
+    const penunjuk = new Map<number, { x: number; y: number }>();
+    let jarakAwal = 0;
+    let zoomAwal = 1;
+    wadahPratinjau.addEventListener('pointerdown', (e) => {
+      penunjuk.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (penunjuk.size === 2) {
+        const [a, b] = [...penunjuk.values()];
+        jarakAwal = Math.hypot(a.x - b.x, a.y - b.y);
+        zoomAwal = zoom;
+      }
+    });
+    wadahPratinjau.addEventListener('pointermove', (e) => {
+      if (!penunjuk.has(e.pointerId)) return;
+      penunjuk.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (penunjuk.size === 2 && jarakAwal > 0) {
+        const [a, b] = [...penunjuk.values()];
+        const jarak = Math.hypot(a.x - b.x, a.y - b.y);
+        const target = Math.min(2.5, Math.max(0.5, zoomAwal * jarak / jarakAwal));
+        if (Math.abs(target - zoom) > 0.12) aturZoom(target);
+      }
+    });
+    const lepasPenunjuk = (e: PointerEvent) => penunjuk.delete(e.pointerId);
+    wadahPratinjau.addEventListener('pointerup', lepasPenunjuk);
+    wadahPratinjau.addEventListener('pointercancel', lepasPenunjuk);
+
+    function renderSheetChips() {
+      $('[data-wk-sheets-wrap]').hidden = mode !== 'excel' || !sheets.length;
+      $('[data-wk-sheets]').replaceChildren(...sheets.map((s, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'wk-chip';
+        b.textContent = s.sheet;
+        b.setAttribute('aria-pressed', String(i === sheetAktif));
+        b.addEventListener('click', () => {
+          sheetAktif = i;
+          pakaiSheetAktif();
+        });
+        return b;
+      }));
+    }
+    function pakaiSheetAktif() {
+      const s = sheets[sheetAktif];
+      if (!s) return;
+      const hasil = sheetKeBlok(s.sheet, s.data);
+      blocks = hasil.blocks;
+      peringatan = hasil.terpotong
+        ? [`Sheet dipotong pada ${CAP_EXCEL_BARIS_PDF.toLocaleString('id-ID')} baris pertama (batas berlabel).`]
+        : [];
+      const kolom = Math.max(...s.data.map((r) => r.length), 0);
+      if (kolom >= 6 && !landscape) {
+        landscape = true;
+        chipGrup('[data-wk-orientasi]', 'orientasi', 'landscape');
+        status('Tabel lebar: orientasi mendatar dipilih otomatis — bisa diubah lewat chip.');
+      }
+      renderSheetChips();
+      renderPratinjau();
+    }
+
+    async function muatContoh() {
+      warn('');
+      status('Memuat contoh…');
+      try {
+        if (mode === 'word') {
+          const { contohDocx, bacaDocx } = await import(
+            '../../lib/tambahan-pipeline/office-engine.ts');
+          const hasil = await bacaDocx(contohDocx());
+          blocks = hasil.blocks;
+          peringatan = hasil.peringatan;
+          namaSumber = 'contoh-surat.docx';
+          $('[data-wk-info]').textContent =
+            'Contoh surat fiktif (.docx) yang tampil — pilih berkasmu untuk menggantinya.';
+        } else {
+          sheets = structuredClone(CONTOH_SHEET);
+          sheetAktif = 0;
+          namaSumber = 'contoh-penjualan.xlsx';
+          $('[data-wk-info]').textContent =
+            'Contoh tabel penjualan fiktif yang tampil — pilih berkas .xlsx-mu untuk menggantinya.';
+          pakaiSheetAktif();
+          status('');
+          return;
+        }
+        renderSheetChips();
+        renderPratinjau();
+        status('');
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dimuat.');
+      }
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_OFFICE_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 25 MB `
+          + '(memori tab). Perkecil atau pisah dokumennya dulu.');
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      const format = deteksiFormatOffice(new Uint8Array(buffer.slice(0, 8)));
+      const namaRendah = file.name.toLowerCase();
+      if (format === 'doc-lama' || /\.(doc|xls|ppt)$/.test(namaRendah)) {
+        warn('Format lama biner (.doc/.xls/.ppt) tidak didukung. '
+          + 'Buka di Word/Excel lalu Simpan Sebagai .docx/.xlsx, kemudian coba lagi di sini.');
+        return;
+      }
+      if (namaRendah.endsWith('.pptx')) {
+        warn('PowerPoint (.pptx) belum didukung: belum ada parser PPTX '
+          + 'client-side matang berlisensi permisif, dan menjanjikannya '
+          + 'berarti layout rusak. Ekspor slide sebagai PDF dari PowerPoint, '
+          + 'atau ubah isinya menjadi dokumen Word dulu.');
+        return;
+      }
+      if (format === 'pdf') {
+        warn('Ini berkas PDF. Untuk mengubah PDF menjadi Word, pakai tool PDF ke Word.');
+        return;
+      }
+      if (format !== 'zip-office') {
+        warn('Berkas tidak dikenali sebagai .docx/.xlsx (magic bytes bukan arsip Office).');
+        return;
+      }
+      status(`Membaca ${file.name} secara lokal…`);
+      try {
+        if (namaRendah.endsWith('.xlsx') || mode === 'excel'
+          && !namaRendah.endsWith('.docx')) {
+          const { bacaXlsx } = await import(
+            '../../lib/tambahan-pipeline/excel-engine.ts');
+          sheets = await bacaXlsx(file) as typeof sheets;
+          if (!sheets.length) throw new Error('Workbook tidak berisi sheet.');
+          sheetAktif = 0;
+          namaSumber = file.name;
+          if (mode !== 'excel') aturMode('excel', false);
+          $('[data-wk-info]').textContent =
+            `${file.name} · ${kb(file.size)} · ${sheets.length} sheet — dibaca lokal, tidak diunggah.`;
+          pakaiSheetAktif();
+        } else {
+          const { bacaDocx } = await import(
+            '../../lib/tambahan-pipeline/office-engine.ts');
+          const hasil = await bacaDocx(buffer);
+          if (!hasil.blocks.length) {
+            throw new Error('Dokumen tidak berisi teks/tabel yang bisa dikonversi.');
+          }
+          blocks = hasil.blocks;
+          peringatan = hasil.peringatan;
+          namaSumber = file.name;
+          if (mode !== 'word') aturMode('word', false);
+          $('[data-wk-info]').textContent =
+            `${file.name} · ${kb(file.size)} — dibaca lokal, tidak diunggah.`;
+          renderSheetChips();
+          renderPratinjau();
+        }
+        status('');
+      } catch (e) {
+        status('');
+        warn(e instanceof Error ? e.message : 'Berkas gagal dibaca.');
+      }
+    }
+
+    function aturMode(m: 'word' | 'excel', muat = true) {
+      mode = m;
+      root.querySelectorAll<HTMLButtonElement>('[data-wk-mode]')
+        .forEach((b) => b.setAttribute('aria-pressed',
+          String(b.dataset.wkMode === m)));
+      $<HTMLButtonElement>('[data-wk-pilih]').textContent =
+        m === 'word' ? 'Pilih berkas .docx' : 'Pilih berkas .xlsx';
+      $('[data-wk-drop-teks]').innerHTML = m === 'word'
+        ? '<strong>Pilih berkas .docx</strong> (maks 25 MB) — atau seret ke sini. Contoh surat fiktif di bawah sudah terisi untuk dicoba. Format .doc lama dan PowerPoint (.pptx) belum didukung.'
+        : '<strong>Pilih berkas .xlsx</strong> (maks 25 MB) — atau seret ke sini. Tabel sheet terpilih dicetak menjadi PDF; ini mencetak tabel, bukan workbook persis (styling/formula tidak dipertahankan, sel formula dibaca nilai tersimpannya).';
+      if (muat) void muatContoh();
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-wk-mode]')
+      .forEach((b) => b.addEventListener('click', () =>
+        aturMode(b.dataset.wkMode as 'word' | 'excel')));
+
+    const input = $<HTMLInputElement>('[data-wk-file]');
+    $('[data-wk-pilih]').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) void muatBerkas(file);
+      input.value = '';
+    });
+    $('[data-wk-contoh]').addEventListener('click', () => void muatContoh());
+    const drop = $('[data-wk-drop]');
+    for (const ev of ['dragenter', 'dragover']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.add('wk-seret');
+      });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.remove('wk-seret');
+      });
+    }
+    drop.addEventListener('drop', (e) => {
+      const file = (e as DragEvent).dataTransfer?.files?.[0];
+      if (file) void muatBerkas(file);
+    });
+
+    $<HTMLButtonElement>('[data-wk-unduh]').addEventListener('click', () => {
+      if (!pdfCache) return;
+      const blob = new Blob([pdfCache.buffer], { type: 'application/pdf' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = namaHasilOffice(namaSumber, 'pdf');
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      status(`PDF diunduh: ${a.download} · ${pdfCache.halaman} halaman `
+        + `· ${kb(pdfCache.buffer.byteLength)}.`);
+    });
+
+    let lebarTerakhir = 0;
+    new ResizeObserver(() => {
+      const w = wadahPratinjau.clientWidth;
+      if (Math.abs(w - lebarTerakhir) > 24 && blocks.length) {
+        lebarTerakhir = w;
+        renderPratinjau();
+      }
+    }).observe(wadahPratinjau);
+
+    void muatContoh();
+  }
+</script>

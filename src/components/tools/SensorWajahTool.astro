@@ -1,0 +1,511 @@
+---
+// sensor-wajah (TAM-14, spec §5.1.4): deteksi kotak
+// wajah YuNet 2023mar di atas ONNX Runtime Web 1.31.1
+// (keputusan probe menggantikan MediaPipe — lihat
+// ai-gambar.ts), blur/pixelate DIBAKAR ke piksel
+// keluaran, tambah manual fitur keselamatan, EXIF
+// hilang karena encode ulang kanvas. Tanpa
+// identifikasi biometrik; foto tidak diunggah.
+---
+<div class="sw-root" data-file-tool="sensor-wajah">
+  <div class="sw-banner" role="note">
+    <strong>Foto tidak diunggah, wajah tidak diidentifikasi.</strong>
+    <span>Deteksi kotak wajah berjalan lokal di Web Worker browser-mu — tanpa pengenalan siapa orangnya, tanpa biometrik. Yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Beda dari <a href="/tools/pixelate-tool/">Pixelate Tool</a> yang serba manual: di sini wajah ditemukan otomatis lalu bisa kamu koreksi. Metadata lokasi dibuang sekalian; untuk itu saja pakai <a href="/tools/exif-stripper/">EXIF Stripper</a>.</span>
+  </div>
+  <p class="sw-peringatan" role="note">⚠ Deteksi bisa melewatkan wajah — wajah kecil, miring, atau tertutup masker/tangan sering lolos. Periksa seluruh foto dan tambah kotak manual sebelum membagikan. Ini bukan jaminan anonim; plat nomor bukan cakupan tool ini.</p>
+  <section class="sw-panel" aria-label="Pilih foto">
+    <div class="sw-drop" data-sw-drop>
+      <p class="sw-drop-judul">Jatuhkan foto di sini</p>
+      <p class="sw-note">atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).</p>
+      <div class="sw-aksi">
+        <label class="sw-primer sw-pilih">Pilih foto<input type="file" data-sw-file accept="image/*" hidden /></label>
+        <button type="button" class="sw-btn" data-sw-contoh>Coba foto contoh</button>
+      </div>
+    </div>
+    <p class="sw-status" data-sw-status role="status">Belum ada foto. Sensor dibakar permanen ke piksel hasil — bukan lapisan yang bisa dilepas penerima.</p>
+    <p class="sw-warn" data-sw-warn role="alert" hidden></p>
+    <div class="sw-bar" data-sw-bar-wrap hidden><i data-sw-bar></i></div>
+    <div class="sw-aksi sw-aksi-jalan">
+      <button type="button" class="sw-primer sw-jalan" data-sw-jalan disabled>Deteksi wajah</button>
+      <button type="button" class="sw-btn" data-sw-batal hidden>Batalkan</button>
+    </div>
+  </section>
+  <section class="sw-panel" data-sw-workspace hidden aria-label="Sensor wajah">
+    <div class="sw-panggung" data-sw-panggung
+      aria-label="Panggung foto dengan kotak wajah bernomor. Ketuk kotak untuk mengaktifkan atau menonaktifkan sensornya.">
+      <canvas data-sw-kanvas aria-hidden="true"></canvas>
+      <div class="sw-kotak-layer" data-sw-kotak></div>
+    </div>
+    <p class="sw-note" data-sw-stat></p>
+    <div class="sw-kontrol">
+      <div class="sw-chips" role="group" aria-label="Mode sensor">
+        <button type="button" class="sw-chip sw-chip-aktif" data-sw-mode="blur" aria-pressed="true">Blur</button>
+        <button type="button" class="sw-chip" data-sw-mode="pixelate" aria-pressed="false">Pixelate</button>
+      </div>
+      <div class="sw-chips" role="group" aria-label="Bentuk sensor">
+        <button type="button" class="sw-chip sw-chip-aktif" data-sw-bentuk="kotak" aria-pressed="true">Kotak</button>
+        <button type="button" class="sw-chip" data-sw-bentuk="oval" aria-pressed="false">Oval</button>
+      </div>
+      <label class="sw-slider">Kekuatan <output data-sw-kuat-nilai>70</output>
+        <input type="range" data-sw-kuat min="10" max="100" step="5" value="70"
+          aria-label="Kekuatan blur atau pixelate 10 sampai 100" />
+      </label>
+    </div>
+    <div class="sw-manual">
+      <button type="button" class="sw-btn" data-sw-tambah-mode aria-pressed="false">Tambah kotak manual (seret di foto)</button>
+      <button type="button" class="sw-btn" data-sw-tambah-tengah>Tambah kotak di tengah</button>
+      <p class="sw-note">Wajah terlewat? Aktifkan tambah manual lalu seret satu jari mengelilingi wajahnya, atau tambah di tengah lalu geser dengan stepper di bawah.</p>
+    </div>
+    <div class="sw-terpilih" data-sw-terpilih hidden>
+      <p class="sw-note" data-sw-terpilih-label></p>
+      <div class="sw-stepper-grid">
+        <span>Geser ↔</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="x-" aria-label="Geser kotak terpilih ke kiri">−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="x+" aria-label="Geser kotak terpilih ke kanan">+</button>
+        <span>Geser ↕</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="y-" aria-label="Geser kotak terpilih ke atas">−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="y+" aria-label="Geser kotak terpilih ke bawah">+</button>
+        <span>Lebar</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="w-" aria-label="Persempit kotak terpilih">−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="w+" aria-label="Perlebar kotak terpilih">+</button>
+        <span>Tinggi</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="h-" aria-label="Pendekkan kotak terpilih">−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="h+" aria-label="Tinggikan kotak terpilih">+</button>
+      </div>
+      <div class="sw-aksi sw-aksi-kiri">
+        <button type="button" class="sw-btn" data-sw-toggle>Nonaktifkan sensor kotak ini</button>
+        <button type="button" class="sw-btn" data-sw-hapus>Hapus kotak ini</button>
+      </div>
+    </div>
+    <div class="sw-lengket">
+      <button type="button" class="sw-primer" data-sw-unduh disabled>Unduh hasil</button>
+    </div>
+    <p class="sw-note">Hasil di-encode ulang dari kanvas: metadata EXIF (termasuk lokasi GPS dan waktu) tidak ikut — dinyatakan, bukan diam-diam. Sensor dibakar ke piksel; piksel wajah asli tidak ada di berkas hasil dan tidak dapat dipulihkan darinya. Tetap periksa wajah yang terlewat sebelum membagikan.</p>
+  </section>
+  <section class="sw-panel" aria-label="Engine dan lisensi">
+    <h3 class="sw-h">Engine &amp; lisensi</h3>
+    <p class="sw-note">Engine: <strong>ONNX Runtime Web 1.31.1</strong> (MIT — <a href="/licenses/onnxruntime-MIT.txt">notice</a>), varian wasm SIMD tunggal 14.848.852 B, single-thread tanpa COOP/COEP. Model deteksi: <strong>YuNet 2023mar</strong> (BSD-3-Clause — <a href="/licenses/yunet-BSD-3-Clause.txt">notice + hash</a>) 232.589 B, dipilih pada probe TAM-14 menggantikan rencana MediaPipe karena satu runtime bersama <a href="/tools/hapus-background/">Hapus Background</a> dan jalan tanpa WebGL. Total unduhan pertama 15.159.904 B mentah (gzip ±4,0 MB), hanya sesudah tombol berlabel ukuran ditekan; berikutnya dari cache. Pada fixture probe kerumunan komposit 7/7 wajah terdeteksi — foto nyata dengan wajah kecil/miring tetap bisa terlewat.</p>
+  </section>
+</div>
+
+<style>
+  .sw-root { display:flex; flex-direction:column; gap:.9rem; min-width:0; }
+  .sw-banner { border:1.5px solid #ef4444; border-radius:16px; padding:.8rem 1rem;
+    background:linear-gradient(120deg,rgba(239,68,68,.13),rgba(190,18,60,.13)); color:var(--ink); font-size:15px; line-height:1.5; }
+  .sw-banner a, .sw-note a { color:#be123c; font-weight:700; }
+  .dark .sw-banner a, .dark .sw-note a { color:#fda4af; }
+  .sw-peringatan { margin:0; border:2px solid #f59e0b; border-radius:14px; padding:.75rem 1rem;
+    background:rgba(245,158,11,.14); color:var(--ink); font-weight:700; line-height:1.55; font-size:.95rem; }
+  .sw-panel { display:flex; flex-direction:column; gap:.65rem; min-width:0;
+    border:1.5px solid var(--line); border-radius:20px; padding:1.1rem; background:var(--bg-surface); }
+  .sw-h { margin:.35rem 0 0; font-size:1.02rem; overflow-wrap:anywhere; }
+  .sw-note { margin:0; font-size:.93rem; line-height:1.55; color:var(--ink-2); }
+  .sw-drop { border:2px dashed #ef4444; border-radius:16px; padding:1.2rem; text-align:center;
+    display:flex; flex-direction:column; gap:.6rem; align-items:center; transition:background .15s ease; }
+  .sw-drop.sw-seret { background:rgba(239,68,68,.13); }
+  .sw-drop-judul { margin:0; font-weight:800; font-size:1.05rem; }
+  .sw-aksi { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; justify-content:center; }
+  .sw-aksi-kiri { justify-content:flex-start; }
+  .sw-aksi-jalan { justify-content:stretch; }
+  .sw-aksi-jalan .sw-jalan { flex:1 1 220px; }
+  .sw-btn { min-height:48px; min-width:48px; padding:.6rem 1.1rem; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--bg-surface); color:var(--ink); font:inherit;
+    font-weight:700; cursor:pointer; touch-action:manipulation; transition:transform .12s ease;
+    display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  .sw-btn:disabled { opacity:.5; cursor:default; }
+  .sw-btn-kecil { min-width:52px; min-height:52px; font-size:1.2rem; }
+  .sw-primer { min-height:56px; padding:.75rem 1.3rem; border:none; border-radius:999px; color:#fff;
+    font:inherit; font-weight:800; cursor:pointer; text-align:center; display:inline-flex;
+    align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#ef4444,#be123c); box-shadow:0 10px 26px rgba(239,68,68,.35);
+    touch-action:manipulation; transition:transform .12s ease; }
+  .sw-primer:disabled { opacity:.5; cursor:default; }
+  .sw-pilih { cursor:pointer; }
+  .sw-btn:active, .sw-primer:active { transform:scale(.97); }
+  .sw-status { margin:0; min-height:1.45em; font-size:.93rem; color:var(--ink-2); overflow-wrap:anywhere; }
+  .sw-warn { margin:0; border:1.5px solid #ef4444; border-radius:12px; padding:.6rem .8rem;
+    background:rgba(239,68,68,.1); font-size:.93rem; line-height:1.55; overflow-wrap:anywhere; }
+  .sw-bar { height:10px; border-radius:99px; background:var(--line); overflow:hidden; }
+  .sw-bar i { display:block; height:100%; width:0;
+    background:linear-gradient(90deg,#ef4444,#be123c); border-radius:99px; transition:width .25s ease; }
+  .sw-panggung { position:relative; border:1.5px solid var(--line); border-radius:14px; overflow:hidden;
+    touch-action:none; user-select:none; -webkit-user-select:none; background:var(--bg-elevated,var(--bg-surface)); }
+  .sw-panggung canvas { display:block; width:100%; height:auto; }
+  .sw-kotak-layer { position:absolute; inset:0; }
+  .sw-root :global(.sw-kotak) { position:absolute; border:3px solid #ef4444; border-radius:10px;
+    background:rgba(239,68,68,.08); padding:0; cursor:pointer; touch-action:manipulation;
+    animation:sw-muncul .45s ease both; min-width:44px; min-height:44px; }
+  .sw-root :global(.sw-kotak.sw-oval) { border-radius:999px; }
+  .sw-root :global(.sw-kotak.sw-nonaktif) { border-color:#94a3b8; border-style:dashed;
+    background:rgba(148,163,184,.1); }
+  .sw-root :global(.sw-kotak.sw-terpilih) { box-shadow:0 0 0 3px rgba(239,68,68,.55); }
+  .sw-root :global(.sw-nomor) { position:absolute; top:-14px; left:-14px; width:30px; height:30px;
+    border-radius:999px; background:#ef4444; color:#fff; font-weight:900; font-size:.9rem;
+    display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(0,0,0,.35); }
+  .sw-root :global(.sw-nonaktif .sw-nomor) { background:#94a3b8; }
+  .sw-root :global(.sw-draf) { position:absolute; border:3px dashed #f59e0b; border-radius:10px;
+    background:rgba(245,158,11,.15); pointer-events:none; }
+  @keyframes sw-muncul { from { opacity:0; transform:scale(.8); } to { opacity:1; transform:none; } }
+  .sw-kontrol { display:flex; flex-wrap:wrap; gap:.7rem 1rem; align-items:center; }
+  .sw-chips { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .sw-chip { min-height:48px; padding:.55rem 1rem; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--bg-surface); color:var(--ink); font:inherit;
+    font-weight:800; cursor:pointer; touch-action:manipulation; }
+  .sw-chip-aktif { background:linear-gradient(135deg,#ef4444,#be123c); color:#fff; border-color:transparent; }
+  .sw-slider { display:flex; align-items:center; gap:.6rem; font-weight:700; flex:1 1 220px; min-height:48px; min-width:0; }
+  .sw-slider output { font-variant-numeric:tabular-nums; min-width:2.2em; text-align:right; }
+  .sw-slider input { flex:1; min-width:0; min-height:44px; accent-color:#dc2626; }
+  .sw-manual { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center;
+    border:1.5px dashed #f59e0b; border-radius:14px; padding:.8rem; }
+  .sw-manual .sw-note { flex-basis:100%; }
+  .sw-terpilih { display:flex; flex-direction:column; gap:.6rem;
+    border:1.5px solid var(--line); border-radius:14px; padding:.8rem; }
+  .sw-stepper-grid { display:grid; grid-template-columns:auto 52px 52px auto 52px 52px;
+    gap:.45rem .6rem; align-items:center; font-weight:700; }
+  @media (max-width:560px) {
+    .sw-stepper-grid { grid-template-columns:auto 52px 52px; } }
+  .sw-lengket { display:flex; flex-wrap:wrap; gap:.5rem; position:sticky; bottom:.6rem;
+    background:var(--bg-surface); padding:.5rem 0; }
+  .sw-lengket .sw-primer { flex:1 1 220px; }
+  @media (prefers-reduced-motion:reduce) {
+    .sw-root :global(.sw-kotak) { animation:none; }
+    .sw-btn, .sw-primer, .sw-bar i, .sw-drop { transition:none; } }
+</style>
+
+<script>
+  import { CAP_AI_BYTES, CAP_AI_SISI, SISI_YUNET, bakarSensor,
+    formatUkuran, perluasKotak, type KotakWajah,
+    type OpsiSensor } from '../../lib/tambahan-pipeline/ai-gambar.ts';
+  import { labelUnduhan, muatMesinAi, ortSudahUnduh,
+    type MesinAi } from '../../lib/tambahan-pipeline/ai-engine.ts';
+
+  interface Kotak extends KotakWajah { aktif: boolean; manual: boolean }
+
+  const root = document.querySelector('[data-file-tool="sensor-wajah"]');
+  if (root) {
+    const $ = (s: string) => root.querySelector(s) as HTMLElement;
+    const status = $('[data-sw-status]'); const warn = $('[data-sw-warn]');
+    const jalanBtn = $('[data-sw-jalan]') as HTMLButtonElement;
+    const batalBtn = $('[data-sw-batal]') as HTMLButtonElement;
+    const unduhBtn = $('[data-sw-unduh]') as HTMLButtonElement;
+    const panggung = $('[data-sw-panggung]');
+    const kanvas = $('[data-sw-kanvas]') as HTMLCanvasElement;
+    const layer = $('[data-sw-kotak]');
+    const kuat = $('[data-sw-kuat]') as HTMLInputElement;
+    let sumber: HTMLCanvasElement | null = null;
+    let namaFoto = 'foto';
+    let kotak: Kotak[] = [];
+    let terpilih = -1;
+    let opsi: OpsiSensor = { mode: 'blur', kuat: 70, bentuk: 'kotak' };
+    let tambahMode = false;
+    let mesin: MesinAi | null = null;
+    let jalan = false;
+    let pembatal: AbortController | null = null;
+    let blobHasil: Blob | null = null;
+    const setStatus = (t: string) => { status.textContent = t; };
+    const setWarn = (t: string) => { warn.textContent = t; warn.hidden = !t; };
+    function labelJalan() {
+      jalanBtn.textContent = ortSudahUnduh()
+        ? `Deteksi wajah (unduh model ±${formatUkuran(labelUnduhan('yunet'))}, engine dari cache)`
+        : `Unduh model AI ±${formatUkuran(labelUnduhan('yunet'))} lalu deteksi wajah`;
+      jalanBtn.disabled = !sumber || jalan;
+      batalBtn.hidden = !jalan;
+    }
+    async function muatFoto(blob: Blob, nama: string) {
+      setWarn('');
+      if (blob.size > CAP_AI_BYTES) {
+        setWarn(`Foto ${formatUkuran(blob.size)} melewati cap ${formatUkuran(CAP_AI_BYTES)}. Kecilkan dulu, misalnya di Image Compressor.`);
+        return;
+      }
+      let bmp: ImageBitmap;
+      try { bmp = await createImageBitmap(blob); }
+      catch { setWarn('Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.'); return; }
+      const skala = Math.min(1, CAP_AI_SISI / Math.max(bmp.width, bmp.height));
+      sumber = document.createElement('canvas');
+      sumber.width = Math.round(bmp.width * skala);
+      sumber.height = Math.round(bmp.height * skala);
+      sumber.getContext('2d')!.drawImage(bmp, 0, 0, sumber.width, sumber.height);
+      bmp.close();
+      namaFoto = nama.replace(/\.[^.]+$/, '') || 'foto';
+      kotak = []; terpilih = -1; blobHasil = null;
+      $('[data-sw-workspace]').hidden = true;
+      unduhBtn.disabled = true;
+      labelJalan();
+      setStatus(`${nama}: ${sumber.width}×${sumber.height} px siap`
+        + (skala < 1 ? ` (diperkecil dari sisi terpanjang >${CAP_AI_SISI} px)` : '')
+        + '. Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.');
+    }
+    const input = $('[data-sw-file]') as HTMLInputElement;
+    input.addEventListener('change', () => {
+      const f = input.files?.[0]; input.value = '';
+      if (f) void muatFoto(f, f.name);
+    });
+    const drop = $('[data-sw-drop]');
+    for (const ev of ['dragover', 'dragenter']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('sw-seret'); });
+    for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('sw-seret'); });
+    drop.addEventListener('drop', (e) => {
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) void muatFoto(f, f.name);
+    });
+    $('[data-sw-contoh]').addEventListener('click', async () => {
+      setStatus('Memuat foto contoh dari situs ini…');
+      const blob = await (await fetch('/contoh/foto-contoh.jpg')).blob();
+      void muatFoto(blob, 'foto-contoh.jpg');
+    });
+
+    function renderKanvas() {
+      if (!sumber) return;
+      // Pratinjau dibakar pada resolusi sumber (cap
+      // 4.000) agar yang dilihat = yang diunduh.
+      const ctx = sumber.getContext('2d')!;
+      const asli = ctx.getImageData(0, 0, sumber.width, sumber.height);
+      const aktif = kotak.filter((k) => k.aktif);
+      const hasil = bakarSensor(asli.data, sumber.width,
+        sumber.height, aktif, opsi);
+      kanvas.width = sumber.width; kanvas.height = sumber.height;
+      kanvas.getContext('2d')!.putImageData(
+        new ImageData(hasil, sumber.width, sumber.height), 0, 0);
+      clearTimeout((renderKanvas as any)._t);
+      (renderKanvas as any)._t = setTimeout(() => {
+        kanvas.toBlob((b) => {
+          blobHasil = b;
+          unduhBtn.disabled = !b;
+          unduhBtn.textContent = b
+            ? `Unduh PNG tersensor ${sumber!.width}×${sumber!.height} · ${formatUkuran(b.size)} (EXIF terhapus)`
+            : 'Unduh hasil';
+        }, 'image/png');
+      }, 250);
+    }
+    function renderKotak() {
+      layer.innerHTML = '';
+      const kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      kotak.forEach((k, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sw-kotak'
+          + (opsi.bentuk === 'oval' ? ' sw-oval' : '')
+          + (k.aktif ? '' : ' sw-nonaktif')
+          + (i === terpilih ? ' sw-terpilih' : '');
+        b.style.left = `${k.x / sumber!.width * 100}%`;
+        b.style.top = `${k.y / sumber!.height * 100}%`;
+        b.style.width = `${k.w / sumber!.width * 100}%`;
+        b.style.height = `${k.h / sumber!.height * 100}%`;
+        if (!kurangiGerak) b.style.animationDelay = `${Math.min(i * 160, 1600)}ms`;
+        b.setAttribute('aria-label',
+          `Wajah ${i + 1}${k.manual ? ' (manual)' : `, keyakinan ${Math.round(k.skor * 100)} persen`}, sensor ${k.aktif ? 'aktif' : 'nonaktif'}. Ketuk untuk ${k.aktif ? 'menonaktifkan' : 'mengaktifkan'}.`);
+        b.setAttribute('aria-pressed', String(k.aktif));
+        const nomor = document.createElement('span');
+        nomor.className = 'sw-nomor';
+        nomor.textContent = String(i + 1);
+        b.append(nomor);
+        b.addEventListener('click', () => {
+          if (tambahMode) return;
+          terpilih = i;
+          k.aktif = !k.aktif;
+          renderKotak(); renderKanvas(); renderTerpilih();
+          setStatus(`Wajah ${i + 1}: sensor ${k.aktif ? 'diaktifkan' : 'dinonaktifkan — wajah ini akan tampil apa adanya di hasil!'}.`);
+        });
+        layer.append(b);
+      });
+      const aktif = kotak.filter((k) => k.aktif).length;
+      $('[data-sw-stat]').textContent = kotak.length
+        ? `${kotak.length} kotak wajah (${aktif} tersensor, ${kotak.length - aktif} nonaktif). Ketuk kotak untuk aktif/nonaktif; periksa wajah yang terlewat sebelum membagikan.`
+        : 'Tidak ada wajah terdeteksi. Wajah bisa saja terlewat — tambah kotak manual mengelilingi wajah yang kamu lihat.';
+    }
+    function renderTerpilih() {
+      const panel = $('[data-sw-terpilih]');
+      const k = kotak[terpilih];
+      panel.hidden = !k;
+      if (!k) return;
+      $('[data-sw-terpilih-label]').textContent =
+        `Kotak ${terpilih + 1}${k.manual ? ' (manual)' : ''}: ${Math.round(k.w)}×${Math.round(k.h)} px di (${Math.round(k.x)}, ${Math.round(k.y)}), sensor ${k.aktif ? 'aktif' : 'nonaktif'}.`;
+      ($('[data-sw-toggle]') as HTMLButtonElement).textContent =
+        k.aktif ? 'Nonaktifkan sensor kotak ini' : 'Aktifkan sensor kotak ini';
+    }
+    function segarkan() { renderKotak(); renderKanvas(); renderTerpilih(); }
+    for (const chip of root.querySelectorAll('[data-sw-mode]')) {
+      chip.addEventListener('click', () => {
+        opsi.mode = (chip as HTMLElement).dataset.swMode as OpsiSensor['mode'];
+        for (const c of root.querySelectorAll('[data-sw-mode]')) {
+          const aktif = c === chip;
+          c.classList.toggle('sw-chip-aktif', aktif);
+          c.setAttribute('aria-pressed', String(aktif));
+        }
+        renderKanvas();
+      });
+    }
+    for (const chip of root.querySelectorAll('[data-sw-bentuk]')) {
+      chip.addEventListener('click', () => {
+        opsi.bentuk = (chip as HTMLElement).dataset.swBentuk as OpsiSensor['bentuk'];
+        for (const c of root.querySelectorAll('[data-sw-bentuk]')) {
+          const aktif = c === chip;
+          c.classList.toggle('sw-chip-aktif', aktif);
+          c.setAttribute('aria-pressed', String(aktif));
+        }
+        renderKotak(); renderKanvas();
+      });
+    }
+    let tundaKuat: ReturnType<typeof setTimeout> | undefined;
+    kuat.addEventListener('input', () => {
+      $('[data-sw-kuat-nilai]').textContent = kuat.value;
+      opsi.kuat = Number(kuat.value);
+      clearTimeout(tundaKuat);
+      tundaKuat = setTimeout(renderKanvas, 120);
+    });
+    const tambahModeBtn = $('[data-sw-tambah-mode]') as HTMLButtonElement;
+    tambahModeBtn.addEventListener('click', () => {
+      tambahMode = !tambahMode;
+      tambahModeBtn.setAttribute('aria-pressed', String(tambahMode));
+      tambahModeBtn.classList.toggle('sw-chip-aktif', tambahMode);
+      tambahModeBtn.textContent = tambahMode
+        ? 'Mode tambah aktif — seret di foto (ketuk untuk selesai)'
+        : 'Tambah kotak manual (seret di foto)';
+      layer.style.pointerEvents = tambahMode ? 'none' : '';
+      setStatus(tambahMode
+        ? 'Seret satu jari/mouse mengelilingi wajah yang terlewat.'
+        : 'Mode tambah selesai. Periksa lagi seluruh foto.');
+    });
+    $('[data-sw-tambah-tengah]').addEventListener('click', () => {
+      if (!sumber) return;
+      const w = sumber.width * 0.22; const h = sumber.height * 0.22;
+      kotak.push({ x: (sumber.width - w) / 2, y: (sumber.height - h) / 2,
+        w, h, skor: 1, aktif: true, manual: true });
+      terpilih = kotak.length - 1;
+      segarkan();
+      setStatus(`Kotak manual ${kotak.length} ditambah di tengah — geser dan ubah ukurannya dengan stepper.`);
+    });
+    for (const btn of root.querySelectorAll('[data-sw-geser]')) {
+      btn.addEventListener('click', () => {
+        const k = kotak[terpilih]; if (!k || !sumber) return;
+        const [sumbu, arah] = (btn as HTMLElement).dataset.swGeser!.split('');
+        const d = (arah === '+' ? 1 : -1) * Math.max(4, sumber.width * 0.01);
+        if (sumbu === 'x') k.x = Math.max(0, Math.min(sumber.width - k.w, k.x + d));
+        if (sumbu === 'y') k.y = Math.max(0, Math.min(sumber.height - k.h, k.y + d));
+        if (sumbu === 'w') k.w = Math.max(24, Math.min(sumber.width - k.x, k.w + d));
+        if (sumbu === 'h') k.h = Math.max(24, Math.min(sumber.height - k.y, k.h + d));
+        segarkan();
+      });
+    }
+    $('[data-sw-toggle]').addEventListener('click', () => {
+      const k = kotak[terpilih]; if (!k) return;
+      k.aktif = !k.aktif; segarkan();
+    });
+    $('[data-sw-hapus]').addEventListener('click', () => {
+      if (terpilih < 0) return;
+      kotak.splice(terpilih, 1); terpilih = -1; segarkan();
+      setStatus('Kotak dihapus. Pastikan wajahnya memang tidak perlu disensor.');
+    });
+    let draf: { x0: number; y0: number; el: HTMLElement } | null = null;
+    const rel = (e: PointerEvent) => {
+      const rect = panggung.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+      };
+    };
+    panggung.addEventListener('pointerdown', (e) => {
+      if (!tambahMode || !sumber) return;
+      try { panggung.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+      const p = rel(e);
+      const el = document.createElement('div');
+      el.className = 'sw-draf';
+      layer.append(el);
+      draf = { x0: p.x, y0: p.y, el };
+    });
+    panggung.addEventListener('pointermove', (e) => {
+      if (!draf) return;
+      const p = rel(e);
+      const x = Math.min(draf.x0, p.x); const y = Math.min(draf.y0, p.y);
+      draf.el.style.left = `${x * 100}%`; draf.el.style.top = `${y * 100}%`;
+      draf.el.style.width = `${Math.abs(p.x - draf.x0) * 100}%`;
+      draf.el.style.height = `${Math.abs(p.y - draf.y0) * 100}%`;
+    });
+    panggung.addEventListener('pointerup', (e) => {
+      if (!draf || !sumber) return;
+      const p = rel(e);
+      const x = Math.min(draf.x0, p.x) * sumber.width;
+      const y = Math.min(draf.y0, p.y) * sumber.height;
+      const w = Math.abs(p.x - draf.x0) * sumber.width;
+      const h = Math.abs(p.y - draf.y0) * sumber.height;
+      draf.el.remove(); draf = null;
+      if (w < 16 || h < 16) {
+        setStatus('Kotak terlalu kecil — seret lebih lebar mengelilingi wajahnya.');
+        return;
+      }
+      kotak.push({ x, y, w, h, skor: 1, aktif: true, manual: true });
+      terpilih = kotak.length - 1;
+      segarkan();
+      setStatus(`Kotak manual ${kotak.length} ditambah dan tersensor. Tambah lagi bila masih ada wajah terlewat.`);
+    });
+    unduhBtn.addEventListener('click', () => {
+      if (!blobHasil) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blobHasil);
+      a.download = `${namaFoto}-tersensor.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setStatus(`PNG tersensor ${sumber!.width}×${sumber!.height} (${formatUkuran(blobHasil.size)}) diunduh, EXIF terhapus. Periksa sekali lagi wajah yang terlewat sebelum membagikan.`);
+    });
+    batalBtn.addEventListener('click', () => {
+      pembatal?.abort();
+      if (mesin) { mesin.tutup(); mesin = null; }
+      setStatus('Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.');
+    });
+    jalanBtn.addEventListener('click', async () => {
+      if (!sumber || jalan) return;
+      jalan = true; setWarn(''); labelJalan();
+      const barWrap = $('[data-sw-bar-wrap]'); const bar = $('[data-sw-bar]');
+      barWrap.hidden = false; bar.style.width = '2%';
+      pembatal = new AbortController();
+      const t0 = performance.now();
+      try {
+        if (!mesin) {
+          setStatus('Mengunduh engine + model AI dari situs ini…');
+          mesin = await muatMesinAi('yunet', pembatal.signal,
+            (selesai, total) => {
+              bar.style.width = `${Math.max(2, Math.round(selesai / total * 70))}%`;
+              setStatus(`Mengunduh engine + model AI: ${formatUkuran(selesai)} dari ±${formatUkuran(total)}…`);
+            });
+        }
+        bar.style.width = '82%';
+        setStatus('Mendeteksi wajah di perangkatmu (worker)…');
+        const skala = Math.min(SISI_YUNET / sumber.width,
+          SISI_YUNET / sumber.height);
+        const w640 = Math.round(sumber.width * skala);
+        const h640 = Math.round(sumber.height * skala);
+        const offsetX = Math.round((SISI_YUNET - w640) / 2);
+        const offsetY = Math.round((SISI_YUNET - h640) / 2);
+        const kanvas640 = document.createElement('canvas');
+        kanvas640.width = SISI_YUNET; kanvas640.height = SISI_YUNET;
+        const kctx = kanvas640.getContext('2d')!;
+        kctx.fillStyle = '#727272';
+        kctx.fillRect(0, 0, SISI_YUNET, SISI_YUNET);
+        kctx.drawImage(sumber, offsetX, offsetY, w640, h640);
+        const rgba = kctx.getImageData(0, 0, SISI_YUNET, SISI_YUNET).data;
+        const mentah = await mesin.wajah(rgba, skala, offsetX, offsetY);
+        bar.style.width = '100%';
+        kotak = mentah
+          .filter((k) => k.w > 8 && k.h > 8)
+          .map((k) => ({ ...perluasKotak(k, sumber!.width, sumber!.height),
+            aktif: true, manual: false }));
+        terpilih = kotak.length ? 0 : -1;
+        $('[data-sw-workspace]').hidden = false;
+        segarkan();
+        const detik = ((performance.now() - t0) / 1000)
+          .toLocaleString('id-ID', { maximumFractionDigits: 1 });
+        setStatus(kotak.length
+          ? `${kotak.length} wajah terdeteksi dan tersensor (${detik} detik). Ketuk kotak untuk menonaktifkan; periksa wajah yang terlewat dan tambah manual bila perlu.`
+          : 'Tidak ada wajah terdeteksi. Bukan berarti tidak ada wajah — periksa manual dan tambah kotak mengelilingi wajah yang kamu lihat.');
+      } catch (e) {
+        if ((e as Error)?.name !== 'AbortError') {
+          setWarn(`Gagal: ${e instanceof Error ? e.message : 'engine tidak termuat'}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+        }
+        if (mesin) { mesin.tutup(); mesin = null; }
+      } finally {
+        jalan = false; labelJalan();
+        setTimeout(() => { barWrap.hidden = true; }, 600);
+      }
+    });
+    labelJalan();
+  }
+</script>

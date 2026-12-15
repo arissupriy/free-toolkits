@@ -1,6 +1,6 @@
 // Tes Sprint ACAK-2 (Fase 5 Kategori 17): spin-wheel spec
 // §2.1 + acak-nama §2.2, halaman kategori lahir (228/18/
-// 243/244, census 732). Kontrak keadilan delta D-4: pemenang
+// 243/246, census 732). Kontrak keadilan delta D-4: pemenang
 // diputuskan CSPRNG sebelum animasi (hasilDulu), sudut berhenti
 // roda mendarat tepat di segmen pemenang itu, ketuk-lewati dan
 // reduced-motion tidak mengubah hasil (stub byte tiga jalur di
@@ -291,7 +291,7 @@ test('registry acak-nama spec §2.2 + aritmetika 228/18 kategori lahir 2', () =>
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /[Aa]cak nama/);
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 18);
@@ -453,20 +453,20 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ACAK-2: aritmetika 251 sitemap / 252 halaman, llms, kategori 10 kartu',
+test('dist ACAK-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu',
   { skip: !hasDist && 'dist spin-wheel/acak-nama belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/spin-wheel/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/acak-nama/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/acak-permainan-kreator/')),
       'halaman kategori lahir slug override');
-    assert.equal(htmlFiles().length, 252);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/spin-wheel/'));
     assert.ok(llms.includes('/tools/acak-nama/'));
-    assert.match(llms, /232 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama']) {

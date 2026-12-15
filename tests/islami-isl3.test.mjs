@@ -1,7 +1,7 @@
 // Tes Sprint ISL-3 (Kategori 15): tasbih-digital spec §2.6.
 // Logika murni target/putaran/undo/-1/sesi/preferensi,
 // registry keywords=tags FAQ spec, gradien/glyph, pencarian
-// dua jalur, dan (bila dist ada) aritmetika 232/18/251/252,
+// dua jalur, dan (bila dist ada) aritmetika 252/18/271/272,
 // FAQ tampil=schema, nol tautan mati, chunk lazy,
 // beranda/kategori 0 wasm/0 chunk kategori, CSP utuh.
 // Jalankan: node --test tests/islami-isl3.test.mjs (sesudah build)
@@ -151,7 +151,7 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-3: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   assert.equal(new Set(registry.map((x) => x.category)).size, 18);
   const t = bySlug.get('tasbih-digital');
   assert.equal(t.category, 'Islami & Budaya');
@@ -270,12 +270,12 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ISL-3: aritmetika 251 sitemap / 252 halaman, llms, kategori 6 kartu', { skip: !hasDist && 'dist ISL-3 belum dibangun' }, () => {
+test('dist ISL-3: aritmetika 271 sitemap / 272 halaman, llms, kategori 6 kartu', { skip: !hasDist && 'dist ISL-3 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 251);
+  assert.equal(locs.length, 284);
   assert.ok(locs.some((u) => u.includes('/tools/tasbih-digital')), 'sitemap tasbih');
-  assert.equal(htmlFiles().length, 252);
+  assert.equal(htmlFiles().length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('tasbih-digital'), 'llms tasbih');
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

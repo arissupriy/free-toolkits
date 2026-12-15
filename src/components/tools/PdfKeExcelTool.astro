@@ -1,0 +1,735 @@
+---
+// pdf-ke-excel (TAM-11, spec §5.2.4): tabel PDF -> XLSX/
+// CSV. Kisi tabel terdeteksi digambar di atas halaman,
+// ketuk untuk memilih/membatalkan, slider sensitivitas
+// kolom mengubah kisi hidup, grid hasil dapat disunting
+// sel demi sel sebelum unduh XLSX >=52px (write-excel-
+// file 4.1.13 MIT lazy, satu sheet per tabel) atau CSV
+// per tabel. Deteksi heuristik berlabel keyakinan —
+// tabel tanpa garis/sel gabungan adalah tebakan yang
+// wajib diperiksa; angka Indonesia menjadi angka, kode
+// berawalan nol tetap teks, sel formula dilindungi.
+// PDF scan diarahkan ocr-pdf; tanpa tabel diarahkan
+// pdf-ke-word/extract-text. Beda dari excel-ke-json
+// (spreadsheet existing -> JSON) dan csv-viewer.
+---
+<div class="px-root" data-file-tool="pdf-ke-excel">
+  <div class="px-banner" role="note">
+    <strong>Dokumen tidak diunggah.</strong>
+    <span>Tabel diambil dari PDF langsung di browser-mu — laporan keuangan tidak dikirim ke server mana pun. Deteksi tabel bersifat <strong>heuristik</strong>: periksa kisi dan grid hasil (bisa disunting) sebelum mengunduh, terutama tabel tanpa garis dan sel gabungan. PDF hasil scan perlu <a href="/tools/ocr-pdf/">OCR PDF</a> dulu; untuk isi teksnya saja pakai <a href="/tools/pdf-ke-word/">PDF ke Word</a>.</span>
+  </div>
+
+  <section class="px-panel" aria-label="Pilih PDF dan pratinjau kisi tabel">
+    <div class="px-drop" data-px-drop>
+      <p><strong>Pilih berkas PDF</strong> (maks 50 MB, 200 halaman) — atau seret ke sini. Contoh tabel fiktif 2 halaman di bawah sudah terisi untuk dicoba.</p>
+      <div class="px-aksi">
+        <button type="button" class="px-primer" data-px-pilih>Pilih berkas PDF</button>
+        <button type="button" class="px-btn" data-px-contoh>Contoh tabel</button>
+        <button type="button" class="px-btn" data-px-contoh-scan>Contoh scan</button>
+      </div>
+      <input type="file" data-px-file hidden accept=".pdf,application/pdf"
+        aria-label="Pilih berkas PDF" />
+      <p class="px-note" data-px-info>Memuat contoh…</p>
+    </div>
+    <p class="px-warn" data-px-warn role="alert" hidden></p>
+    <div class="px-scan" data-px-scan hidden>
+      <strong>PDF ini tidak punya lapisan teks (kemungkinan hasil scan).</strong>
+      <span>Tidak ada tabel yang bisa dideteksi — mengunduh sheet kosong tidak ada gunanya. Jalankan <a href="/tools/ocr-pdf/">OCR PDF</a> dulu untuk memberi lapisan teks, lalu kembali ke sini. Hasil deteksi sesudah OCR biasanya lebih kasar dan wajib diperiksa.</span>
+    </div>
+    <div class="px-scan" data-px-tanpa-tabel hidden>
+      <strong>Tidak ada tabel terdeteksi di dokumen ini.</strong>
+      <span>Teksnya ada, tetapi tidak membentuk kisi kolom yang meyakinkan pada sensitivitas ini. Coba naikkan sensitivitas kolom, atau pakai <a href="/tools/pdf-ke-word/">PDF ke Word</a> untuk merekonstruksi isinya menjadi dokumen, dan <a href="/tools/pdf-extract-text/">Extract Text PDF</a> untuk teks polosnya.</span>
+    </div>
+
+    <div class="px-nav">
+      <button type="button" class="px-btn" data-px-sebelum>← Halaman</button>
+      <span class="px-nav-info" data-px-nav-info role="status">Halaman —</span>
+      <button type="button" class="px-btn" data-px-sesudah>Halaman →</button>
+    </div>
+
+    <div class="px-layout">
+      <div class="px-utama">
+        <div class="px-halaman-wrap" data-px-halaman-wrap>
+          <canvas data-px-kanvas aria-label="Pratinjau halaman PDF"></canvas>
+          <div class="px-overlay" data-px-overlay></div>
+        </div>
+        <p class="px-note">Ketuk kisi hijau untuk memilih/membatalkan tabel itu; garis tegak adalah batas kolom hasil tebakan. Tabel yang tidak dipilih tidak ikut XLSX.</p>
+      </div>
+      <div class="px-samping">
+        <h3 class="px-h">Sensitivitas deteksi kolom</h3>
+        <label class="px-slider-label">
+          <span>Rendah (kolom rapat menyatu)</span>
+          <span data-px-sens-nilai>55</span>
+          <span>Tinggi (celah kecil memisah)</span>
+        </label>
+        <input type="range" min="0" max="100" step="1" value="55"
+          data-px-sensitivitas aria-label="Sensitivitas deteksi kolom" />
+        <p class="px-note">Menggeser slider mendeteksi ulang kisi seketika dan membuang suntingan grid — atur sensitivitas dulu, baru sunting.</p>
+
+        <h3 class="px-h">Ringkasan</h3>
+        <dl class="px-stats">
+          <div class="px-stat"><dt>Tabel terpilih</dt><dd data-px-stat-tabel>—</dd></div>
+          <div class="px-stat"><dt>Baris</dt><dd data-px-stat-baris>—</dd></div>
+          <div class="px-stat"><dt>Sel angka</dt><dd data-px-stat-angka>—</dd></div>
+        </dl>
+        <p class="px-status" data-px-status role="status"></p>
+        <button type="button" class="px-primer px-unduh" data-px-unduh disabled>Unduh XLSX</button>
+        <p class="px-note">XLSX: satu sheet per tabel terpilih, baris pertama tebal. Angka Indonesia (1.250.000, 3,5) menjadi angka sungguhan; kode 00123, tanggal, dan persen tetap teks; sel berawalan = + - @ tidak menjadi formula.</p>
+
+        <h3 class="px-h">Tabel terdeteksi</h3>
+        <div class="px-tabel-list" data-px-tabel-list></div>
+      </div>
+    </div>
+
+    <div class="px-grid-wrap" data-px-grid-wrap hidden>
+      <div class="px-grid-kepala">
+        <h3 class="px-h" data-px-grid-judul>Grid hasil</h3>
+        <button type="button" class="px-btn" data-px-unduh-csv>Unduh CSV tabel ini</button>
+      </div>
+      <p class="px-note" data-px-grid-catatan></p>
+      <div class="px-grid-scroll">
+        <table class="px-grid" data-px-grid></table>
+      </div>
+      <p class="px-note">Sunting sel langsung di grid — hasil unduh mengikuti suntinganmu. CSV memakai pemisah titik koma dan desimal koma agar langsung rapi di Excel Indonesia, dengan perlindungan formula injection.</p>
+    </div>
+  </section>
+
+  <section class="px-panel" aria-label="Engine dan lisensi">
+    <h3 class="px-h">Engine &amp; lisensi</h3>
+    <p class="px-note">Baca PDF: <strong>pdf.js</strong> (Apache-2.0, self-host). Tulis XLSX: <strong>write-excel-file 4.1.13</strong> (MIT, <a href="/licenses/write-excel-file-MIT.txt">teks lisensi</a>), dimuat lazy hanya di halaman ini. Beda dari <a href="/tools/excel-ke-json/">Excel ke JSON</a> (mengonversi spreadsheet yang sudah ada) dan <a href="/tools/csv-viewer/">CSV Viewer</a> (melihat berkas CSV besar): di sini tabelnya diambil dari dalam PDF.</p>
+  </section>
+</div>
+
+<style>
+  .px-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .px-banner { border: 1.5px solid #22c55e; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(34,197,94,.13), rgba(4,120,87,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .px-banner a, .px-note a, .px-scan a { color: #047857; font-weight: 700; }
+  .dark .px-banner a, .dark .px-note a, .dark .px-scan a { color: #6ee7b7; }
+  .px-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .px-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .px-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .px-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .px-scan { border: 1.5px solid #f59e0b; border-radius: 14px; padding: .8rem 1rem;
+    background: rgba(245,158,11,.12); line-height: 1.55; font-size: .95rem;
+    display: flex; flex-direction: column; gap: .3rem; }
+  .px-scan[hidden] { display: none; }
+  .px-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .px-drop.px-seret { border-color: #22c55e; background: rgba(34,197,94,.08); }
+  .px-drop p { margin: 0; line-height: 1.55; }
+  .px-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .px-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .px-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center;
+    background: linear-gradient(135deg, #22c55e, #047857);
+    box-shadow: 0 10px 26px rgba(34,197,94,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .px-primer:disabled { opacity: .5; cursor: default; }
+  .px-btn:active, .px-primer:active { transform: scale(.97); }
+  .px-nav { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .px-nav-info { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .px-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .px-layout { grid-template-columns: minmax(0, 1fr); } }
+  .px-utama, .px-samping { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .px-halaman-wrap { position: relative; border: 1.5px solid var(--line);
+    border-radius: 14px; overflow: hidden; background: #fff;
+    box-shadow: 0 12px 34px rgba(15,23,42,.16); }
+  .px-halaman-wrap canvas { display: block; width: 100%; height: auto; }
+  .px-overlay { position: absolute; inset: 0; }
+  .px-root :global(.px-kisi) { position: absolute; box-sizing: border-box;
+    border-radius: 5px; cursor: pointer; padding: 0; margin: 0;
+    background: rgba(34,197,94,.14); border: 2.5px solid rgba(4,120,87,.9);
+    animation: px-masuk .45s ease both; touch-action: manipulation; }
+  .px-root :global(.px-kisi.px-mati) { background: rgba(100,116,139,.10);
+    border-color: rgba(100,116,139,.65); border-style: dashed; }
+  .px-root :global(.px-kisi.px-fokus) { outline: 3px solid #f59e0b;
+    outline-offset: 1px; z-index: 2; }
+  .px-root :global(.px-kisi-garis) { position: absolute; top: 0; bottom: 0;
+    width: 0; border-left: 1.5px dashed rgba(4,120,87,.75);
+    pointer-events: none; }
+  .px-root :global(.px-kisi-label) { position: absolute; left: -2px; top: -26px;
+    min-height: 24px; padding: .1rem .55rem; border-radius: 999px;
+    background: #047857; color: #fff; font-size: .78rem; font-weight: 800;
+    white-space: nowrap; pointer-events: none; }
+  .px-root :global(.px-kisi.px-mati .px-kisi-label) { background: #64748b; }
+  @keyframes px-masuk { from { opacity: 0; transform: scale(.985); }
+    to { opacity: 1; transform: none; } }
+  .px-slider-label { display: flex; justify-content: space-between; gap: .5rem;
+    font-size: .82rem; font-weight: 650; color: var(--ink-2); }
+  .px-slider-label [data-px-sens-nilai] { font-size: 1.05rem; font-weight: 850;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+  .px-root input[type="range"] { width: 100%; min-height: 48px; margin: 0;
+    accent-color: #047857; touch-action: pan-y; }
+  .px-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: .55rem; margin: 0; }
+  .px-stat { border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .75rem; }
+  .px-stat dt { font-size: .8rem; color: var(--ink-2); font-weight: 650; }
+  .px-stat dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .px-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .px-unduh { width: 100%; }
+  .px-tabel-list { display: flex; flex-direction: column; gap: .45rem;
+    max-height: 380px; overflow: auto; }
+  .px-root :global(.px-tabel-item) { min-height: 52px; text-align: left;
+    border: 1.5px solid var(--line); border-left: 6px solid #22c55e;
+    border-radius: 12px; padding: .55rem .75rem; background: var(--bg-surface);
+    color: var(--ink); font: inherit; font-size: .92rem; line-height: 1.45;
+    cursor: pointer; touch-action: manipulation; overflow-wrap: anywhere; }
+  .px-root :global(.px-tabel-item.px-mati) { border-left-color: #94a3b8;
+    opacity: .72; }
+  .px-root :global(.px-tabel-item.px-fokus) { outline: 3px solid #f59e0b;
+    outline-offset: 1px; }
+  .px-root :global(.px-tabel-jenis) { display: block; font-size: .75rem;
+    font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ink-2); }
+  .px-grid-wrap { display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
+  .px-grid-wrap[hidden] { display: none; }
+  .px-grid-kepala { display: flex; align-items: center; justify-content: space-between;
+    gap: .6rem; flex-wrap: wrap; }
+  .px-grid-scroll { overflow-x: auto; border: 1.5px solid var(--line);
+    border-radius: 14px; }
+  .px-grid { border-collapse: collapse; width: 100%; min-width: 480px; }
+  .px-root :global(.px-grid td) { border: 1px solid var(--line); padding: 0;
+    min-width: 110px; }
+  .px-root :global(.px-grid tr:first-child td) { background: rgba(34,197,94,.12); }
+  .px-root :global(.px-sel) { width: 100%; min-height: 48px; box-sizing: border-box;
+    border: none; padding: .55rem .7rem; background: transparent; color: var(--ink);
+    font: inherit; font-size: 15px; }
+  .px-root :global(.px-sel:focus) { outline: 3px solid #22c55e; outline-offset: -3px;
+    background: var(--bg-surface); }
+  .px-root :focus-visible { outline: 3px solid #22c55e; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .px-btn, .px-primer, .px-drop { transition: none; }
+    .px-root :global(.px-kisi) { animation: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_TABEL_BYTES, CAP_TABEL_HALAMAN, CAP_TABEL_SEL, deteksiTabel,
+    garisDariOperatorList, namaSheetTabel, nilaiSelExcel, tabelKeCsv,
+  } from '../../lib/tambahan-pipeline/pdf-tam11.ts';
+  import type { GarisPdf, TabelTerdeteksi }
+    from '../../lib/tambahan-pipeline/pdf-tam11.ts';
+  import type { ItemPdf } from '../../lib/tambahan-pipeline/office.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="pdf-ke-excel"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-px-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-px-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+
+    interface HalamanData {
+      items: ItemPdf[]; garis: GarisPdf[];
+      lebarPt: number; tinggiPt: number;
+    }
+    interface TabelState {
+      halaman: number; indeks: number;
+      tabel: TabelTerdeteksi; terpilih: boolean;
+      barisEdit: string[][];
+    }
+    let doc: Awaited<ReturnType<
+      typeof import('../../lib/pdf-pipeline/pdfjs-renderer.ts').openPdf>> | null = null;
+    let totalHalaman = 0;
+    let halamanAktif = 1;
+    let namaSumber = 'contoh-tabel.pdf';
+    let sensitivitas = 55;
+    let perHalaman = new Map<number, HalamanData>();
+    let semuaTabel: TabelState[] = [];
+    let fokus: TabelState | null = null;
+    let xlsxCache: Blob | null = null;
+    let tokenXlsx = 0;
+    let tokenRender = 0;
+    let batalMuat = false;
+
+    async function dataHalaman(nomor: number): Promise<HalamanData> {
+      const ada = perHalaman.get(nomor);
+      if (ada) return ada;
+      const page = await doc!.doc.getPage(nomor);
+      try {
+        const viewport = page.getViewport({ scale: 1 });
+        const tc = await page.getTextContent();
+        const items: ItemPdf[] = [];
+        for (const it of tc.items as Array<Record<string, unknown>>) {
+          if (typeof it.str !== 'string' || !it.str.trim()) continue;
+          const tr = it.transform as number[];
+          const lebarItem = typeof it.width === 'number' ? it.width : 0;
+          const tinggiItem = typeof it.height === 'number' && it.height > 0
+            ? it.height : Math.abs(tr[3]) || 10;
+          // Vektor arah teks dari matriks transform agar
+          // kotak benar juga pada halaman berotasi.
+          const normX = Math.hypot(tr[0], tr[1]) || 1;
+          const normY = Math.hypot(tr[2], tr[3]) || 1;
+          const dx = [tr[0] / normX * lebarItem, tr[1] / normX * lebarItem];
+          const dy = [tr[2] / normY * tinggiItem, tr[3] / normY * tinggiItem];
+          const sudut: Array<[number, number]> = [
+            [tr[4], tr[5]], [tr[4] + dx[0], tr[5] + dx[1]],
+            [tr[4] + dy[0], tr[5] + dy[1]],
+            [tr[4] + dx[0] + dy[0], tr[5] + dx[1] + dy[1]],
+          ].map(([x, y]) =>
+            viewport.convertToViewportPoint(x, y) as [number, number]);
+          const xs = sudut.map((s) => s[0]);
+          const ys = sudut.map((s) => s[1]);
+          items.push({
+            teks: it.str,
+            x: Math.min(...xs), y: Math.min(...ys),
+            lebar: Math.max(...xs) - Math.min(...xs),
+            tinggi: Math.max(...ys) - Math.min(...ys),
+            font: '',
+          });
+        }
+        let garis: GarisPdf[] = [];
+        try {
+          const { loadPdfJs } = await import(
+            '../../lib/pdf-pipeline/pdfjs-renderer.ts');
+          const lib = await loadPdfJs();
+          const ops = await page.getOperatorList();
+          garis = garisDariOperatorList(
+            ops.fnArray, ops.argsArray as unknown[][], lib.OPS,
+            (x, y) => viewport.convertToViewportPoint(x, y) as [number, number]);
+        } catch { garis = []; }
+        const data = {
+          items, garis, lebarPt: viewport.width, tinggiPt: viewport.height,
+        };
+        perHalaman.set(nomor, data);
+        return data;
+      } finally {
+        page.cleanup();
+      }
+    }
+
+    function deteksiUlang() {
+      const pilihanLama = new Map(
+        semuaTabel.map((t) => [`${t.halaman}:${t.indeks}`, t.terpilih]));
+      semuaTabel = [];
+      for (let n = 1; n <= totalHalaman; n++) {
+        const data = perHalaman.get(n);
+        if (!data) continue;
+        deteksiTabel(data.items, sensitivitas, data.garis)
+          .forEach((tabel, i) => {
+            semuaTabel.push({
+              halaman: n, indeks: i + 1, tabel,
+              terpilih: pilihanLama.get(`${n}:${i + 1}`) ?? true,
+              barisEdit: tabel.baris.map((r) => [...r]),
+            });
+          });
+      }
+      if (!fokus || !semuaTabel.includes(fokus)) {
+        fokus = semuaTabel.find((t) => t.halaman === halamanAktif)
+          ?? semuaTabel[0] ?? null;
+      }
+    }
+
+    const tabelTerpilih = () => semuaTabel.filter((t) => t.terpilih);
+
+    async function renderHalamanAktif() {
+      if (!doc) return;
+      const token = ++tokenRender;
+      $('[data-px-nav-info]').textContent =
+        `Halaman ${halamanAktif} dari ${totalHalaman}`;
+      const { renderHalaman } = await import(
+        '../../lib/pdf-pipeline/page-canvas.ts');
+      const kanvas = $<HTMLCanvasElement>('[data-px-kanvas]');
+      const wrap = $('[data-px-halaman-wrap]');
+      const lebarTarget = Math.max(320, Math.min(1100,
+        (wrap.clientWidth || 640) * (window.devicePixelRatio || 1)));
+      let hasil;
+      try {
+        hasil = await renderHalaman(doc.doc, halamanAktif, lebarTarget, kanvas);
+      } catch { return; }
+      if (token !== tokenRender) return;
+      const overlay = $('[data-px-overlay]');
+      const diHalaman = semuaTabel.filter((t) => t.halaman === halamanAktif);
+      overlay.replaceChildren(...diHalaman.map((t, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-kisi'
+          + (t.terpilih ? '' : ' px-mati')
+          + (t === fokus ? ' px-fokus' : '');
+        btn.dataset.tabelIdx = String(semuaTabel.indexOf(t));
+        btn.style.left = `${t.tabel.kotak.x / hasil.lebarPt * 100}%`;
+        btn.style.top = `${t.tabel.kotak.y / hasil.tinggiPt * 100}%`;
+        btn.style.width = `${t.tabel.kotak.lebar / hasil.lebarPt * 100}%`;
+        btn.style.height = `${Math.max(6, t.tabel.kotak.tinggi / hasil.tinggiPt * 100)}%`;
+        btn.style.animationDelay = `${Math.min(i, 8) * 50}ms`;
+        btn.setAttribute('aria-pressed', String(t.terpilih));
+        btn.setAttribute('aria-label',
+          `Tabel ${t.indeks} halaman ${t.halaman}, ${t.tabel.baris.length} baris `
+          + `${t.tabel.baris[0]?.length ?? 0} kolom, keyakinan `
+          + `${t.tabel.labelKeyakinan} ${t.tabel.keyakinan} persen. `
+          + (t.terpilih ? 'Terpilih, ketuk untuk membatalkan.'
+            : 'Tidak terpilih, ketuk untuk memilih.'));
+        const label = document.createElement('span');
+        label.className = 'px-kisi-label';
+        label.textContent = `Tabel ${t.indeks} · ${t.tabel.keyakinan}%`
+          + (t.terpilih ? '' : ' · batal');
+        btn.append(label);
+        for (const batas of t.tabel.batasKolom.slice(1, -1)) {
+          const garisEl = document.createElement('span');
+          garisEl.className = 'px-kisi-garis';
+          garisEl.style.left =
+            `${(batas - t.tabel.kotak.x) / t.tabel.kotak.lebar * 100}%`;
+          btn.append(garisEl);
+        }
+        btn.addEventListener('click', () => {
+          t.terpilih = !t.terpilih;
+          fokus = t;
+          segarkanTampilan();
+        });
+        return btn;
+      }));
+      renderDaftarTabel();
+      renderGrid();
+    }
+
+    function renderDaftarTabel() {
+      const daftar = $('[data-px-tabel-list]');
+      if (!semuaTabel.length) {
+        const p = document.createElement('p');
+        p.className = 'px-note';
+        p.textContent = 'Belum ada tabel terdeteksi.';
+        daftar.replaceChildren(p);
+        return;
+      }
+      daftar.replaceChildren(...semuaTabel.map((t) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-tabel-item'
+          + (t.terpilih ? '' : ' px-mati')
+          + (t === fokus ? ' px-fokus' : '');
+        btn.setAttribute('aria-pressed', String(t.terpilih));
+        const jenis = document.createElement('span');
+        jenis.className = 'px-tabel-jenis';
+        jenis.textContent = `Hal. ${t.halaman} · Tabel ${t.indeks} · `
+          + `${t.tabel.baris.length}×${t.tabel.baris[0]?.length ?? 0} · `
+          + `keyakinan ${t.tabel.labelKeyakinan} ${t.tabel.keyakinan}%`
+          + (t.tabel.bergaris ? ' · bergaris' : ' · tanpa garis')
+          + (t.terpilih ? ' · terpilih' : ' · tidak terpilih');
+        btn.append(jenis, document.createTextNode(
+          (t.barisEdit[0] ?? []).join(' | ').slice(0, 120) || '(kosong)'));
+        btn.addEventListener('click', () => {
+          if (t === fokus) t.terpilih = !t.terpilih;
+          fokus = t;
+          if (t.halaman !== halamanAktif) halamanAktif = t.halaman;
+          segarkanTampilan();
+          void renderHalamanAktif();
+        });
+        return btn;
+      }));
+    }
+
+    function renderGrid() {
+      const wrap = $('[data-px-grid-wrap]');
+      if (!fokus) { wrap.hidden = true; return; }
+      wrap.hidden = false;
+      const t = fokus;
+      $('[data-px-grid-judul]').textContent =
+        `Grid hasil — Hal. ${t.halaman} Tabel ${t.indeks} `
+        + `(${t.tabel.baris.length} baris × ${t.tabel.baris[0]?.length ?? 0} kolom)`;
+      $('[data-px-grid-catatan]').textContent =
+        `Keyakinan ${t.tabel.labelKeyakinan} ${t.tabel.keyakinan}%. `
+        + t.tabel.catatan.join(' ');
+      const tabelEl = $<HTMLTableElement>('[data-px-grid]');
+      tabelEl.replaceChildren(...t.barisEdit.map((baris, ri) => {
+        const tr = document.createElement('tr');
+        tr.append(...baris.map((sel, ci) => {
+          const td = document.createElement('td');
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'px-sel';
+          input.value = sel;
+          input.setAttribute('aria-label',
+            `Sel baris ${ri + 1} kolom ${ci + 1}`);
+          input.addEventListener('input', () => {
+            t.barisEdit[ri][ci] = input.value;
+            jadwalkanXlsx();
+            perbaruiStatistik();
+          });
+          td.append(input);
+          return td;
+        }));
+        return tr;
+      }));
+    }
+
+    function perbaruiStatistik() {
+      const terpilih = tabelTerpilih();
+      const baris = terpilih.reduce((a, t) => a + t.barisEdit.length, 0);
+      const angka = terpilih.reduce((a, t) => a + t.barisEdit.flat()
+        .filter((sel) => typeof nilaiSelExcel(sel) === 'number').length, 0);
+      $('[data-px-stat-tabel]').textContent =
+        `${terpilih.length} dari ${semuaTabel.length}`;
+      $('[data-px-stat-baris]').textContent = baris.toLocaleString('id-ID');
+      $('[data-px-stat-angka]').textContent = angka.toLocaleString('id-ID');
+      const adaTeks = [...perHalaman.values()]
+        .some((d) => d.items.length > 0);
+      $('[data-px-scan]').hidden = !(totalHalaman > 0 && !adaTeks);
+      $('[data-px-tanpa-tabel]').hidden =
+        !(totalHalaman > 0 && adaTeks && semuaTabel.length === 0);
+    }
+
+    const namaHasil = (ext: string) =>
+      `${namaSumber.replace(/\.[^.]+$/, '').trim() || 'tabel'}.${ext}`;
+
+    async function siapkanXlsx() {
+      const token = ++tokenXlsx;
+      const tombol = $<HTMLButtonElement>('[data-px-unduh]');
+      const terpilih = tabelTerpilih();
+      const totalSel = terpilih.reduce(
+        (a, t) => a + t.barisEdit.flat().length, 0);
+      if (!terpilih.length || totalSel > CAP_TABEL_SEL) {
+        xlsxCache = null;
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh XLSX';
+        if (totalSel > CAP_TABEL_SEL) {
+          status(`Terlalu banyak sel (${totalSel.toLocaleString('id-ID')}) `
+            + `— batas berlabel ${CAP_TABEL_SEL.toLocaleString('id-ID')} sel. `
+            + 'Batalkan sebagian tabel.');
+        }
+        return;
+      }
+      tombol.disabled = true;
+      tombol.textContent = 'Menyiapkan XLSX…';
+      try {
+        const { tulisXlsxSheets } = await import(
+          '../../lib/tambahan-pipeline/excel-engine.ts');
+        const dipakai = new Set<string>();
+        const blob = await tulisXlsxSheets(terpilih.map((t) => ({
+          sheet: namaSheetTabel(t.halaman, t.indeks, dipakai),
+          data: t.barisEdit.map((r) => r.map((sel) => nilaiSelExcel(sel))),
+        })));
+        if (token !== tokenXlsx) return;
+        xlsxCache = blob;
+        tombol.disabled = false;
+        tombol.textContent = `Unduh ${namaHasil('xlsx')} · `
+          + `${terpilih.length} sheet · ${kb(blob.size)}`;
+        status('');
+      } catch (e) {
+        if (token !== tokenXlsx) return;
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh XLSX';
+        warn(e instanceof Error ? e.message : 'Gagal membuat XLSX.');
+      }
+    }
+
+    let timerXlsx = 0;
+    function jadwalkanXlsx() {
+      clearTimeout(timerXlsx);
+      timerXlsx = window.setTimeout(() => void siapkanXlsx(), 450);
+    }
+
+    function segarkanTampilan() {
+      perbaruiStatistik();
+      renderDaftarTabel();
+      renderGrid();
+      // Perbarui keadaan kisi tanpa render ulang kanvas.
+      root.querySelectorAll<HTMLElement>('.px-kisi').forEach((el) => {
+        const t = semuaTabel[Number(el.dataset.tabelIdx)];
+        if (!t) return;
+        el.classList.toggle('px-mati', !t.terpilih);
+        el.classList.toggle('px-fokus', t === fokus);
+        el.setAttribute('aria-pressed', String(t.terpilih));
+        const label = el.querySelector('.px-kisi-label');
+        if (label) {
+          label.textContent = `Tabel ${t.indeks} · ${t.tabel.keyakinan}%`
+            + (t.terpilih ? '' : ' · batal');
+        }
+      });
+      jadwalkanXlsx();
+    }
+
+    async function muatBuffer(buffer: ArrayBuffer, nama: string) {
+      warn('');
+      batalMuat = false;
+      const { openPdf } = await import(
+        '../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      let dibuka;
+      try {
+        dibuka = await openPdf(buffer);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : '';
+        warn(/password|encrypt/i.test(pesan)
+          ? 'PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.'
+          : 'Berkas ini bukan PDF yang valid atau rusak.');
+        return;
+      }
+      if (dibuka.doc.numPages > CAP_TABEL_HALAMAN) {
+        await dibuka.destroy();
+        warn(`PDF ${dibuka.doc.numPages} halaman melebihi batas berlabel `
+          + `${CAP_TABEL_HALAMAN} halaman (memori tab). Pisah dokumennya dulu.`);
+        return;
+      }
+      if (doc) await doc.destroy().catch(() => undefined);
+      doc = dibuka;
+      totalHalaman = dibuka.doc.numPages;
+      halamanAktif = 1;
+      namaSumber = nama;
+      perHalaman = new Map();
+      semuaTabel = [];
+      fokus = null;
+      $('[data-px-info]').textContent =
+        `${nama} · ${kb(buffer.byteLength)} · ${totalHalaman} halaman — dibaca lokal, tidak diunggah.`;
+      if (totalHalaman > 20) {
+        const { registerJob, setProgress, setAbort, completeJob, failJob } =
+          await import('../../lib/jobs/store.ts');
+        const job = registerJob('pdf-ke-excel', 'PDF ke Excel Online');
+        setAbort(job, () => { batalMuat = true; });
+        try {
+          for (let n = 1; n <= totalHalaman; n++) {
+            if (batalMuat) throw new Error('Dibatalkan pengguna.');
+            await dataHalaman(n);
+            setProgress(job, n / totalHalaman, `Halaman ${n}/${totalHalaman}`);
+          }
+          completeJob(job);
+        } catch (e) {
+          failJob(job, e instanceof Error ? e.message : 'Gagal membaca PDF.');
+          if (batalMuat) { status('Pembacaan dibatalkan.'); return; }
+          throw e;
+        }
+      } else {
+        for (let n = 1; n <= totalHalaman; n++) await dataHalaman(n);
+      }
+      deteksiUlang();
+      perbaruiStatistik();
+      await renderHalamanAktif();
+      await siapkanXlsx();
+    }
+
+    async function muatContoh(scan: boolean) {
+      status('Memuat contoh…');
+      try {
+        if (scan) {
+          const engine = await import(
+            '../../lib/tambahan-pipeline/office-engine.ts');
+          await muatBuffer(await engine.contohPdfScan(), 'contoh-scan.pdf');
+        } else {
+          const engine = await import(
+            '../../lib/tambahan-pipeline/pdf-tam11-engine.ts');
+          await muatBuffer(await engine.contohPdfTabel(), 'contoh-tabel.pdf');
+        }
+        status('');
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dimuat.');
+      }
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_TABEL_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 50 MB (memori tab).`);
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      if (new TextDecoder().decode(buffer.slice(0, 5)) !== '%PDF-') {
+        warn('Berkas ini bukan PDF (magic bytes tidak cocok).');
+        return;
+      }
+      status(`Membaca ${file.name} secara lokal…`);
+      await muatBuffer(buffer, file.name);
+      status('');
+    }
+
+    $('[data-px-sebelum]').addEventListener('click', () => {
+      if (halamanAktif > 1) {
+        halamanAktif--;
+        const t = semuaTabel.find((x) => x.halaman === halamanAktif);
+        if (t) fokus = t;
+        void renderHalamanAktif();
+      }
+    });
+    $('[data-px-sesudah]').addEventListener('click', () => {
+      if (halamanAktif < totalHalaman) {
+        halamanAktif++;
+        const t = semuaTabel.find((x) => x.halaman === halamanAktif);
+        if (t) fokus = t;
+        void renderHalamanAktif();
+      }
+    });
+    let timerSens = 0;
+    $<HTMLInputElement>('[data-px-sensitivitas]')
+      .addEventListener('input', (e) => {
+        sensitivitas = Number((e.target as HTMLInputElement).value);
+        $('[data-px-sens-nilai]').textContent = String(sensitivitas);
+        clearTimeout(timerSens);
+        timerSens = window.setTimeout(() => {
+          fokus = null;
+          deteksiUlang();
+          perbaruiStatistik();
+          void renderHalamanAktif().then(() => siapkanXlsx());
+        }, 160);
+      });
+
+    const input = $<HTMLInputElement>('[data-px-file]');
+    $('[data-px-pilih]').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) void muatBerkas(file);
+      input.value = '';
+    });
+    $('[data-px-contoh]').addEventListener('click', () => void muatContoh(false));
+    $('[data-px-contoh-scan]').addEventListener('click', () => void muatContoh(true));
+    const drop = $('[data-px-drop]');
+    for (const ev of ['dragenter', 'dragover']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.add('px-seret');
+      });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.remove('px-seret');
+      });
+    }
+    drop.addEventListener('drop', (e) => {
+      const file = (e as DragEvent).dataTransfer?.files?.[0];
+      if (file) void muatBerkas(file);
+    });
+
+    const unduhBlob = (blob: Blob, nama: string) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = nama;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    $<HTMLButtonElement>('[data-px-unduh]').addEventListener('click', () => {
+      if (!xlsxCache) return;
+      unduhBlob(xlsxCache, namaHasil('xlsx'));
+      status(`XLSX diunduh: ${namaHasil('xlsx')} · ${kb(xlsxCache.size)}. `
+        + 'Periksa angkanya sebelum dipakai — deteksi tabel adalah heuristik.');
+    });
+    $('[data-px-unduh-csv]').addEventListener('click', () => {
+      if (!fokus) return;
+      const csv = tabelKeCsv(fokus.barisEdit);
+      const blob = new Blob(['\uFEFF' + csv],
+        { type: 'text/csv;charset=utf-8' });
+      const nama = `${namaSumber.replace(/\.[^.]+$/, '').trim() || 'tabel'}`
+        + `-hal${fokus.halaman}-tabel${fokus.indeks}.csv`;
+      unduhBlob(blob, nama);
+      status(`CSV diunduh: ${nama} · ${kb(blob.size)} `
+        + '(pemisah ; desimal koma, anti formula injection).');
+    });
+
+    void muatContoh(false);
+  }
+</script>

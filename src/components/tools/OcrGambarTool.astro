@@ -1,0 +1,447 @@
+---
+// ocr-gambar (TAM-8, spec §5.1.2): OCR foto/scan
+// Bahasa Indonesia + Inggris, tesseract.js 7.0.0 +
+// core 7.0.0 Apache-2.0 self-host worker, data bahasa
+// lazy berlabel ukuran sebelum unduhan pertama
+// (delta D-3/D-13). Kotak kata menyala di atas gambar,
+// ketuk dua arah gambar <-> teks, kata keyakinan
+// rendah kuning dapat dikoreksi. Fondasi ocr-pdf.
+---
+<div class="oc-root" data-file-tool="ocr-gambar">
+  <div class="oc-banner" role="note">
+    <strong>Dokumen tidak diunggah.</strong>
+    <span>OCR berjalan lokal di Web Worker browser-mu — KTP, ijazah, dan nota tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. PDF hasil scan? Pakai <a href="/tools/ocr-pdf/">OCR PDF</a>; <a href="/tools/pdf-extract-text/">Extract Text from PDF</a> hanya mengambil lapisan teks yang sudah ada, bukan OCR. Rapikan hasil di <a href="/tools/word-counter/">Word Counter</a>, samarkan data pribadi di <a href="/tools/pii-redact/">PII Redact</a>.</span>
+  </div>
+  <section class="oc-panel" aria-label="Pilih gambar">
+    <div class="oc-drop" data-oc-drop>
+      <p class="oc-drop-judul">Jatuhkan foto / scan / screenshot di sini</p>
+      <p class="oc-note">atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).</p>
+      <div class="oc-aksi">
+        <label class="oc-primer oc-pilih">Pilih gambar<input type="file" data-oc-file accept="image/*" hidden /></label>
+        <button type="button" class="oc-btn" data-oc-contoh>Coba gambar contoh</button>
+      </div>
+    </div>
+    <div class="oc-kontrol">
+      <div class="oc-chips" role="group" aria-label="Bahasa OCR">
+        <button type="button" class="oc-chip oc-chip-aktif" data-oc-bahasa="ind" aria-pressed="true">Indonesia</button>
+        <button type="button" class="oc-chip" data-oc-bahasa="eng" aria-pressed="false">Inggris</button>
+        <button type="button" class="oc-chip" data-oc-bahasa="ind+eng" aria-pressed="false">Keduanya</button>
+      </div>
+      <button type="button" class="oc-btn" data-oc-putar disabled>Putar 90°</button>
+      <label class="oc-slider">Kontras/binerisasi <output data-oc-kontras-nilai>0</output>
+        <input type="range" data-oc-kontras min="0" max="100" step="5" value="0" aria-label="Kontras dan binerisasi 0 sampai 100" />
+      </label>
+    </div>
+    <p class="oc-status" data-oc-status role="status">Belum ada gambar. Akurasi bergantung kualitas gambar — hasil selalu periksa, kata ragu ditandai kuning.</p>
+    <p class="oc-warn" data-oc-warn role="alert" hidden></p>
+    <div class="oc-bar" data-oc-bar-wrap hidden><i data-oc-bar></i></div>
+    <button type="button" class="oc-primer oc-jalan" data-oc-jalan disabled>OCR gambar</button>
+  </section>
+  <section class="oc-panel" data-oc-workspace hidden aria-label="Gambar dan hasil OCR">
+    <div class="oc-zoom-aksi">
+      <button type="button" class="oc-btn" data-oc-zoom-kurang aria-label="Perkecil gambar">−</button>
+      <span class="oc-note" data-oc-zoom-nilai>100%</span>
+      <button type="button" class="oc-btn" data-oc-zoom-tambah aria-label="Perbesar gambar">+</button>
+      <span class="oc-note">Cubit gambar untuk zoom; ketuk kotak kata untuk menyorot teksnya.</span>
+    </div>
+    <div class="oc-panggung" data-oc-panggung>
+      <div class="oc-kanvas-wrap" data-oc-wrap>
+        <canvas data-oc-kanvas aria-label="Gambar yang di-OCR dengan kotak kata terdeteksi"></canvas>
+        <div class="oc-kotak-layer" data-oc-kotak></div>
+      </div>
+    </div>
+    <p class="oc-note" data-oc-stat></p>
+    <div class="oc-kata-panel" data-oc-kata-panel hidden>
+      <h3 class="oc-h">Kata terdeteksi <span class="oc-note">(ketuk untuk sorot; garis kuning = keyakinan rendah, ketuk untuk koreksi)</span></h3>
+      <p class="oc-kata" data-oc-kata></p>
+      <form class="oc-koreksi" data-oc-koreksi hidden>
+        <label for="oc-koreksi-input">Koreksi kata terpilih:</label>
+        <div class="oc-aksi oc-aksi-kiri">
+          <input id="oc-koreksi-input" data-oc-koreksi-input type="text" autocomplete="off" />
+          <button type="submit" class="oc-btn">Terapkan koreksi</button>
+        </div>
+      </form>
+    </div>
+    <label class="oc-teks-label" for="oc-teks">Teks hasil (dapat disunting)</label>
+    <textarea id="oc-teks" class="oc-teks" data-oc-teks rows="8" placeholder="Hasil OCR tampil di sini…"></textarea>
+    <div class="oc-lengket">
+      <button type="button" class="oc-btn" data-oc-salin disabled>Salin teks</button>
+      <button type="button" class="oc-primer" data-oc-unduh disabled>Unduh .txt</button>
+    </div>
+    <p class="oc-note">Statistik keyakinan adalah keyakinan engine per kata, bukan jaminan akurasi dokumenmu — angka, nama, dan nomor wajib diperiksa manual sebelum dipakai.</p>
+  </section>
+  <section class="oc-panel" aria-label="Engine dan lisensi">
+    <h3 class="oc-h">Engine &amp; lisensi</h3>
+    <p class="oc-note">Engine: <strong>tesseract.js 7.0.0 + tesseract.js-core 7.0.0</strong> (Apache-2.0 — <a href="/licenses/tesseract-Apache-2.0.txt">notice + hash data bahasa</a>), self-host di worker terpisah, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR. Data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu); kunjungan berikutnya memakai cache browser.</p>
+  </section>
+</div>
+
+<style>
+  .oc-root { display:flex; flex-direction:column; gap:.9rem; min-width:0; }
+  .oc-banner { border:1.5px solid #0ea5e9; border-radius:16px; padding:.8rem 1rem;
+    background:linear-gradient(120deg,rgba(14,165,233,.13),rgba(14,116,144,.13)); color:var(--ink); font-size:15px; line-height:1.5; }
+  .oc-banner a, .oc-note a { color:#0e7490; font-weight:700; }
+  .dark .oc-banner a, .dark .oc-note a { color:#7dd3fc; }
+  .oc-panel { display:flex; flex-direction:column; gap:.65rem; min-width:0;
+    border:1.5px solid var(--line); border-radius:20px; padding:1.1rem; background:var(--bg-surface); }
+  .oc-h { margin:.35rem 0 0; font-size:1.02rem; overflow-wrap:anywhere; }
+  .oc-note { margin:0; font-size:.93rem; line-height:1.55; color:var(--ink-2); }
+  .oc-drop { border:2px dashed #0ea5e9; border-radius:16px; padding:1.2rem; text-align:center;
+    display:flex; flex-direction:column; gap:.6rem; align-items:center; transition:background .15s ease; }
+  .oc-drop.oc-seret { background:rgba(14,165,233,.13); }
+  .oc-drop-judul { margin:0; font-weight:800; font-size:1.05rem; }
+  .oc-aksi { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; justify-content:center; }
+  .oc-aksi-kiri { justify-content:flex-start; }
+  .oc-btn { min-height:48px; min-width:48px; padding:.6rem 1.1rem; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--bg-surface); color:var(--ink); font:inherit;
+    font-weight:700; cursor:pointer; touch-action:manipulation; transition:transform .12s ease; }
+  .oc-btn:disabled { opacity:.5; cursor:default; }
+  .oc-primer { min-height:56px; padding:.75rem 1.3rem; border:none; border-radius:999px; color:#fff;
+    font:inherit; font-weight:800; cursor:pointer; text-align:center; display:inline-flex;
+    align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#0ea5e9,#0e7490); box-shadow:0 10px 26px rgba(14,165,233,.35);
+    touch-action:manipulation; transition:transform .12s ease; }
+  .oc-primer:disabled { opacity:.5; cursor:default; }
+  .oc-pilih { cursor:pointer; }
+  .oc-jalan { align-self:stretch; }
+  .oc-btn:active, .oc-primer:active { transform:scale(.97); }
+  .oc-kontrol { display:flex; flex-wrap:wrap; gap:.7rem 1rem; align-items:center; }
+  .oc-chips { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .oc-chip { min-height:48px; padding:.55rem 1rem; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--bg-surface); color:var(--ink); font:inherit;
+    font-weight:800; cursor:pointer; touch-action:manipulation; }
+  .oc-chip-aktif { background:linear-gradient(135deg,#0ea5e9,#0e7490); color:#fff; border-color:transparent; }
+  .oc-slider { display:flex; align-items:center; gap:.6rem; font-weight:700; flex:1 1 200px; min-height:48px; min-width:0; }
+  .oc-slider output { font-variant-numeric:tabular-nums; min-width:2.2em; text-align:right; }
+  .oc-slider input { flex:1; min-width:0; min-height:44px; accent-color:#0284c7; }
+  .oc-status { margin:0; min-height:1.45em; font-size:.93rem; color:var(--ink-2); overflow-wrap:anywhere; }
+  .oc-warn { margin:0; border:1.5px solid #0ea5e9; border-radius:12px; padding:.6rem .8rem;
+    background:rgba(14,165,233,.1); font-size:.93rem; line-height:1.55; overflow-wrap:anywhere; }
+  .oc-bar { height:10px; border-radius:99px; background:var(--line); overflow:hidden; }
+  .oc-bar i { display:block; height:100%; width:0;
+    background:linear-gradient(90deg,#0ea5e9,#0e7490); border-radius:99px; transition:width .25s ease; }
+  .oc-zoom-aksi { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+  .oc-panggung { overflow:auto; border:1.5px solid var(--line); border-radius:14px;
+    max-height:70vh; touch-action:pan-x pan-y; background:var(--bg-elevated,var(--bg-surface)); }
+  .oc-kanvas-wrap { position:relative; width:100%; }
+  .oc-kanvas-wrap canvas { display:block; width:100%; height:auto; }
+  .oc-kotak-layer { position:absolute; inset:0; }
+  .oc-root :global(.oc-kotak) { position:absolute; border:2px solid rgba(14,165,233,.85);
+    background:rgba(14,165,233,.12); border-radius:3px; padding:0; cursor:pointer;
+    min-width:18px; min-height:18px; animation:oc-nyala .4s ease both; touch-action:manipulation; }
+  .oc-root :global(.oc-kotak.oc-rendah) { border-color:#eab308; background:rgba(234,179,8,.18); }
+  .oc-root :global(.oc-kotak.oc-sorot) { border-color:#f43f5e; background:rgba(244,63,94,.25);
+    box-shadow:0 0 0 2px rgba(244,63,94,.5); }
+  @keyframes oc-nyala { from { opacity:0; transform:scale(.85); } to { opacity:1; transform:none; } }
+  .oc-kata-panel { display:flex; flex-direction:column; gap:.5rem; }
+  .oc-kata { margin:0; line-height:2; overflow-wrap:anywhere; }
+  .oc-root :global(.oc-kata-btn) { border:none; background:none; color:var(--ink); font:inherit;
+    cursor:pointer; min-height:44px; padding:.25rem .3rem; border-radius:8px; touch-action:manipulation; }
+  .oc-root :global(.oc-kata-btn.oc-rendah) { text-decoration:underline wavy #eab308 2px; text-underline-offset:4px; }
+  .oc-root :global(.oc-kata-btn.oc-sorot) { background:rgba(244,63,94,.22); }
+  .oc-koreksi { display:flex; flex-direction:column; gap:.45rem; }
+  .oc-koreksi input { min-height:52px; flex:1 1 180px; border:1.5px solid var(--line);
+    border-radius:999px; padding:.6rem 1rem; background:var(--bg-elevated,var(--bg-surface));
+    color:var(--ink); font:inherit; }
+  .oc-teks-label { font-weight:800; }
+  .oc-teks { width:100%; box-sizing:border-box; border:1.5px solid var(--line); border-radius:14px;
+    padding:.8rem 1rem; background:var(--bg-elevated,var(--bg-surface)); color:var(--ink);
+    font:inherit; line-height:1.6; resize:vertical; }
+  .oc-lengket { display:flex; flex-wrap:wrap; gap:.5rem; position:sticky; bottom:.6rem;
+    background:var(--bg-surface); padding:.5rem 0; }
+  .oc-lengket .oc-primer { flex:1 1 200px; }
+  @media (prefers-reduced-motion:reduce) {
+    .oc-root :global(.oc-kotak) { animation:none; }
+    .oc-btn, .oc-primer, .oc-bar i { transition:none; } }
+</style>
+
+<script>
+  import { CAP_OCR_BYTES, CAP_OCR_SISI, CONTOH_OCR_BARIS, TESSERACT,
+    formatUkuran, kataDariBlocks, statistikOcr, unduhanPertamaOcr,
+    type KataOcr, type KodeBahasa } from '../../lib/tambahan-pipeline/heic-ocr.ts';
+
+  const root = document.querySelector('[data-file-tool="ocr-gambar"]');
+  if (root) {
+    const $ = (s: string) => root.querySelector(s) as HTMLElement;
+    const status = $('[data-oc-status]'); const warn = $('[data-oc-warn]');
+    const jalanBtn = $('[data-oc-jalan]') as HTMLButtonElement;
+    const putarBtn = $('[data-oc-putar]') as HTMLButtonElement;
+    const kontras = $('[data-oc-kontras]') as HTMLInputElement;
+    const canvas = $('[data-oc-kanvas]') as HTMLCanvasElement;
+    const kotakLayer = $('[data-oc-kotak]');
+    const teksEl = $('[data-oc-teks]') as HTMLTextAreaElement;
+    const salinBtn = $('[data-oc-salin]') as HTMLButtonElement;
+    const unduhBtn = $('[data-oc-unduh]') as HTMLButtonElement;
+    let bahasa: KodeBahasa[] = ['ind'];
+    let sumber: HTMLCanvasElement | null = null; // gambar asli (rotasi diterapkan)
+    let kata: KataOcr[] = []; let terpilih = -1;
+    let zoom = 1; let jalan = false; let worker: any = null;
+    let workerBahasa = '';
+    const sudahUnduh = (): string[] => {
+      try { return JSON.parse(localStorage.getItem('free.ocr-gambar.v1') ?? '[]'); }
+      catch { return []; }
+    };
+    const setStatus = (t: string) => { status.textContent = t; };
+    const setWarn = (t: string) => { warn.textContent = t; warn.hidden = !t; };
+    function labelJalan() {
+      const perlu = bahasa.filter((b) => !sudahUnduh().includes(b));
+      const nama = bahasa.map((b) => TESSERACT.bahasa[b].label).join(' + ');
+      jalanBtn.textContent = perlu.length
+        ? `Unduh engine + data ${nama} ±${formatUkuran(unduhanPertamaOcr(bahasa))} lalu OCR`
+        : `OCR gambar (${nama})`;
+      jalanBtn.disabled = !sumber || jalan;
+    }
+    function gambarKeKanvas() {
+      if (!sumber) return;
+      canvas.width = sumber.width; canvas.height = sumber.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(sumber, 0, 0);
+      const nilai = Number(kontras.value);
+      $('[data-oc-kontras-nilai]').textContent = String(nilai);
+      if (nilai > 0) {
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const d = img.data; const faktor = 1 + nilai / 50;
+        const ambang = nilai >= 60 ? 160 : 0;
+        for (let i = 0; i < d.length; i += 4) {
+          let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          g = (g - 128) * faktor + 128;
+          if (ambang) g = g > ambang ? 255 : 0;
+          d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, g));
+        }
+        ctx.putImageData(img, 0, 0);
+      }
+    }
+    async function muatGambar(blob: Blob, nama: string) {
+      setWarn('');
+      if (blob.size > CAP_OCR_BYTES) {
+        setWarn(`Gambar ${formatUkuran(blob.size)} melewati cap ${formatUkuran(CAP_OCR_BYTES)}. Kecilkan dulu, misalnya di Image Compressor.`);
+        return;
+      }
+      let bmp: ImageBitmap;
+      try { bmp = await createImageBitmap(blob); }
+      catch { setWarn('Gambar tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.'); return; }
+      const skala = Math.min(1, CAP_OCR_SISI / Math.max(bmp.width, bmp.height));
+      sumber = document.createElement('canvas');
+      sumber.width = Math.round(bmp.width * skala);
+      sumber.height = Math.round(bmp.height * skala);
+      sumber.getContext('2d')!.drawImage(bmp, 0, 0, sumber.width, sumber.height);
+      bmp.close();
+      kata = []; terpilih = -1; kotakLayer.innerHTML = '';
+      $('[data-oc-kata-panel]').hidden = true;
+      teksEl.value = ''; salinBtn.disabled = true; unduhBtn.disabled = true;
+      $('[data-oc-workspace]').hidden = false;
+      putarBtn.disabled = false;
+      gambarKeKanvas(); labelJalan();
+      setStatus(`${nama}: ${sumber.width}×${sumber.height} px siap OCR`
+        + (skala < 1 ? ` (diperkecil dari sisi terpanjang >${CAP_OCR_SISI} px)` : '')
+        + '. Pilih bahasa lalu tekan tombol OCR.');
+    }
+    const input = $('[data-oc-file]') as HTMLInputElement;
+    input.addEventListener('change', () => {
+      const f = input.files?.[0]; input.value = '';
+      if (f) void muatGambar(f, f.name);
+    });
+    const drop = $('[data-oc-drop]');
+    for (const ev of ['dragover', 'dragenter']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('oc-seret'); });
+    for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('oc-seret'); });
+    drop.addEventListener('drop', (e) => {
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) void muatGambar(f, f.name);
+    });
+    $('[data-oc-contoh]').addEventListener('click', async () => {
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 520;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.fillStyle = '#111';
+      CONTOH_OCR_BARIS.forEach((baris, i) => {
+        ctx.font = i === 0 ? '700 54px sans-serif' : '400 40px sans-serif';
+        ctx.fillText(baris, 60, 105 + i * 82);
+      });
+      const blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
+      void muatGambar(blob, 'gambar-contoh.png');
+    });
+    for (const chip of root.querySelectorAll('[data-oc-bahasa]')) {
+      chip.addEventListener('click', () => {
+        bahasa = (chip as HTMLElement).dataset.ocBahasa!.split('+') as KodeBahasa[];
+        for (const c of root.querySelectorAll('[data-oc-bahasa]')) {
+          const aktif = c === chip;
+          c.classList.toggle('oc-chip-aktif', aktif);
+          c.setAttribute('aria-pressed', String(aktif));
+        }
+        labelJalan();
+      });
+    }
+    putarBtn.addEventListener('click', () => {
+      if (!sumber) return;
+      const c = document.createElement('canvas');
+      c.width = sumber.height; c.height = sumber.width;
+      const ctx = c.getContext('2d')!;
+      ctx.translate(c.width / 2, c.height / 2); ctx.rotate(Math.PI / 2);
+      ctx.drawImage(sumber, -sumber.width / 2, -sumber.height / 2);
+      sumber = c; kata = []; kotakLayer.innerHTML = '';
+      gambarKeKanvas();
+      setStatus(`Gambar diputar 90° (${c.width}×${c.height} px). Jalankan OCR lagi untuk hasil baru.`);
+    });
+    let tunda: ReturnType<typeof setTimeout> | undefined;
+    kontras.addEventListener('input', () => {
+      clearTimeout(tunda);
+      tunda = setTimeout(gambarKeKanvas, 120);
+    });
+    const terapkanZoom = () => {
+      ($('[data-oc-wrap]') as HTMLElement).style.width = `${zoom * 100}%`;
+      $('[data-oc-zoom-nilai]').textContent = `${Math.round(zoom * 100)}%`;
+    };
+    $('[data-oc-zoom-tambah]').addEventListener('click', () => { zoom = Math.min(3, zoom + 0.25); terapkanZoom(); });
+    $('[data-oc-zoom-kurang]').addEventListener('click', () => { zoom = Math.max(0.5, zoom - 0.25); terapkanZoom(); });
+    const panggung = $('[data-oc-panggung]');
+    let cubitJarak = 0;
+    panggung.addEventListener('touchmove', (e) => {
+      const t = (e as TouchEvent).touches;
+      if (t.length === 2) {
+        e.preventDefault();
+        const jarak = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+        if (cubitJarak) { zoom = Math.max(0.5, Math.min(3, zoom * jarak / cubitJarak)); terapkanZoom(); }
+        cubitJarak = jarak;
+      }
+    }, { passive: false });
+    panggung.addEventListener('touchend', () => { cubitJarak = 0; });
+
+    function sorot(idx: number, dariKotak: boolean) {
+      terpilih = idx;
+      kotakLayer.querySelectorAll('.oc-kotak').forEach((el, i) =>
+        el.classList.toggle('oc-sorot', i === idx));
+      $('[data-oc-kata]').querySelectorAll('.oc-kata-btn').forEach((el, i) =>
+        el.classList.toggle('oc-sorot', i === idx));
+      const k = kata[idx];
+      if (!k) return;
+      const form = $('[data-oc-koreksi]') as HTMLFormElement;
+      form.hidden = false;
+      ($('[data-oc-koreksi-input]') as HTMLInputElement).value = k.teks;
+      setStatus(`Kata "${k.teks}" — keyakinan ${k.keyakinan}%${k.keyakinan < 70 ? ' (rendah, periksa/koreksi)' : ''}.`);
+      if (dariKotak) {
+        $('[data-oc-kata]').querySelectorAll('.oc-kata-btn')[idx]
+          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    }
+    function tampilHasil(teks: string) {
+      teksEl.value = teks.trim();
+      salinBtn.disabled = !teksEl.value;
+      unduhBtn.disabled = !teksEl.value;
+      unduhBtn.textContent = teksEl.value
+        ? `Unduh .txt · ${formatUkuran(new Blob([teksEl.value]).size)}` : 'Unduh .txt';
+      const st = statistikOcr(kata, teksEl.value);
+      $('[data-oc-stat]').textContent = kata.length
+        ? `${st.kata} kata · keyakinan rata-rata ${st.keyakinanRata}% · ${st.rendah} kata keyakinan rendah (kuning) · ${st.karakter} karakter. Keyakinan engine, bukan jaminan akurasi.`
+        : 'Tidak ada kata terdeteksi. Coba putar gambar, naikkan kontras, atau pakai foto yang lebih tajam.';
+      kotakLayer.innerHTML = '';
+      const kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      kata.forEach((k, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'oc-kotak' + (k.keyakinan < 70 ? ' oc-rendah' : '');
+        b.style.left = `${k.bbox.x0 / canvas.width * 100}%`;
+        b.style.top = `${k.bbox.y0 / canvas.height * 100}%`;
+        b.style.width = `${(k.bbox.x1 - k.bbox.x0) / canvas.width * 100}%`;
+        b.style.height = `${(k.bbox.y1 - k.bbox.y0) / canvas.height * 100}%`;
+        if (!kurangiGerak) b.style.animationDelay = `${Math.min(i * 45, 1800)}ms`;
+        b.setAttribute('aria-label', `Kata ${k.teks}, keyakinan ${k.keyakinan} persen`);
+        b.addEventListener('click', () => sorot(i, true));
+        kotakLayer.append(b);
+      });
+      const panelKata = $('[data-oc-kata]');
+      panelKata.innerHTML = '';
+      kata.forEach((k, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'oc-kata-btn' + (k.keyakinan < 70 ? ' oc-rendah' : '');
+        b.textContent = k.teks;
+        b.setAttribute('aria-label', `Kata ${k.teks}, keyakinan ${k.keyakinan} persen`);
+        b.addEventListener('click', () => sorot(i, false));
+        panelKata.append(b, document.createTextNode(' '));
+      });
+      $('[data-oc-kata-panel]').hidden = kata.length === 0;
+    }
+    ($('[data-oc-koreksi]') as HTMLFormElement).addEventListener('submit', (e) => {
+      e.preventDefault();
+      const k = kata[terpilih]; if (!k) return;
+      const baru = ($('[data-oc-koreksi-input]') as HTMLInputElement).value.trim();
+      if (!baru || baru === k.teks) return;
+      teksEl.value = teksEl.value.replace(k.teks, baru);
+      k.teks = baru; k.keyakinan = 100;
+      const teks = teksEl.value;
+      tampilHasil(teks); sorot(terpilih, false);
+      setStatus(`Kata dikoreksi menjadi "${baru}" di panel teks.`);
+    });
+    teksEl.addEventListener('input', () => {
+      salinBtn.disabled = !teksEl.value;
+      unduhBtn.disabled = !teksEl.value;
+      unduhBtn.textContent = teksEl.value
+        ? `Unduh .txt · ${formatUkuran(new Blob([teksEl.value]).size)}` : 'Unduh .txt';
+    });
+    salinBtn.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(teksEl.value);
+      setStatus('Teks hasil disalin.');
+    });
+    unduhBtn.addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([teksEl.value], { type: 'text/plain;charset=utf-8' }));
+      a.download = 'hasil-ocr.txt'; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    jalanBtn.addEventListener('click', async () => {
+      if (!sumber || jalan) return;
+      jalan = true; setWarn(''); labelJalan();
+      const barWrap = $('[data-oc-bar-wrap]'); const bar = $('[data-oc-bar]');
+      barWrap.hidden = false; bar.style.width = '4%';
+      const tahap: Record<string, string> = {
+        'loading tesseract core': 'Memuat engine OCR…',
+        'initializing tesseract': 'Menyiapkan engine…',
+        'loading language traineddata': 'Mengunduh data bahasa dari situs ini…',
+        'initializing api': 'Menyiapkan bahasa…',
+        'recognizing text': 'Membaca teks…',
+      };
+      try {
+        gambarKeKanvas();
+        const kunci = bahasa.join('+');
+        if (!worker || workerBahasa !== kunci) {
+          if (worker) await worker.terminate();
+          setStatus('Memuat engine OCR dari situs ini (bukan CDN)…');
+          const mod = await import(/* @vite-ignore */ TESSERACT.esm);
+          const Tesseract = mod.default ?? mod;
+          worker = await Tesseract.createWorker(bahasa, 1, {
+            workerPath: TESSERACT.worker,
+            corePath: TESSERACT.corePath,
+            langPath: TESSERACT.langPath,
+            cacheMethod: 'none',
+            logger: (m: any) => {
+              if (tahap[m.status]) setStatus(tahap[m.status]);
+              if (typeof m.progress === 'number') {
+                bar.style.width = `${Math.max(4, Math.round(m.progress * 100))}%`;
+              }
+            },
+          });
+          workerBahasa = kunci;
+          try {
+            const gabung = [...new Set([...sudahUnduh(), ...bahasa])];
+            localStorage.setItem('free.ocr-gambar.v1', JSON.stringify(gabung));
+          } catch { /* penyimpanan ditolak: label tetap jujur */ }
+        }
+        const { data } = await worker.recognize(canvas, {}, { blocks: true });
+        kata = kataDariBlocks(data.blocks);
+        bar.style.width = '100%';
+        tampilHasil(data.text ?? '');
+        setStatus(kata.length
+          ? `OCR selesai: ${kata.length} kata terdeteksi. Ketuk kotak/kata untuk memeriksa; yang kuning keyakinannya rendah.`
+          : 'OCR selesai tetapi tidak ada teks terdeteksi. Coba kontras/putar lalu OCR ulang.');
+      } catch (e) {
+        setWarn(`OCR gagal: ${e instanceof Error ? e.message : 'engine tidak termuat'}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+        if (worker) { try { await worker.terminate(); } catch { /* abaikan */ } worker = null; workerBahasa = ''; }
+      } finally {
+        jalan = false; labelJalan();
+        setTimeout(() => { barWrap.hidden = true; }, 600);
+      }
+    });
+    labelJalan();
+  }
+</script>

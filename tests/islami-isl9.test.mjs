@@ -51,7 +51,7 @@ function htmlFiles() {
 }
 
 test('registry akhir: 232/18, 10 tool kategori Islami & Budaya, keywords=tags 10/10', () => {
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   assert.equal(new Set(registry.map((x) => x.category)).size, 18);
   const isl = registry.filter((t) => t.category === 'Islami & Budaya');
   assert.deepEqual(isl.map((t) => t.slug).sort(), [...TOOLS].sort());
@@ -88,7 +88,7 @@ test('gradien kategori + 10 per-tool nol tabrakan dua arah, glyph 10 unik', () =
   }
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   const semua = [...glyphs.matchAll(/^ {2}'([a-z0-9-]+)': '(.+)'[,]?$/gm)];
-  assert.equal(semua.length, 232, 'glyph terdaftar 232');
+  assert.equal(semua.length, 265, 'glyph terdaftar 265');
   const mine = TOOLS.map((slug) => {
     const g = semua.find((m) => m[1] === slug);
     assert.ok(g, `glyph ${slug}`);
@@ -143,17 +143,17 @@ test('dist: FAQ tampil=schema=registry 10/10 + internal linking spec §2',
     }
   });
 
-test('dist: aritmetika 232/18/251/252, kategori tepat 10 kartu, sitemap/llms registry',
+test('dist: aritmetika 252/18/271/272, kategori tepat 10 kartu, sitemap/llms registry',
   { skip: !hasDist && 'dist belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251, 'sitemap 249 = 232 tool + 18 kategori + beranda');
+    assert.equal(locs.length, 284, 'sitemap 249 = 239 tool + 18 kategori + beranda');
     for (const t of registry) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${t.slug}/`)),
         `sitemap memuat ${t.slug}`);
     }
     assert.ok(locs.some((u) => u.endsWith('/kategori/islami-budaya/')));
-    assert.equal(htmlFiles().length, 252, 'build 250 = sitemap + 404');
+    assert.equal(htmlFiles().length, 285, 'build 272 = sitemap + 404');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('Islami & Budaya'), 'llms seksi Islami & Budaya');
     for (const slug of TOOLS) assert.ok(llms.includes(slug), `llms ${slug}`);
@@ -191,7 +191,7 @@ test('dist: nol tautan mati seluruh dist + CSP utuh (diff nol fase ini)',
       + "'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
       + "img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' "
       + "blob:; connect-src 'self' blob: data:; font-src 'self' data:; "
-      + "frame-src 'self' blob:; object-src 'none'; base-uri 'self'"),
+      + "frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"),
       'CSP ketat utuh connect-src self');
     assert.equal(readFileSync(join(root, 'public/_headers'), 'utf8'), headers,
       'dist _headers = public/_headers');

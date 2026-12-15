@@ -1,0 +1,600 @@
+---
+// ocr-pdf (TAM-9, spec §5.2.6): PDF scan -> searchable
+// PDF (lapisan teks tak terlihat mode render 3, posisi
+// kotak kata OCR) atau .txt. Pipeline tesseract TAM-8
+// dipakai ulang (worker + data bahasa self-host lazy
+// berlabel ukuran), render pdf.js per halaman, strip
+// thumbnail progres terisi, sorot kata halaman aktif,
+// bg-jobs + batal nyata, cap 50 halaman berlabel.
+// PDF sudah berlapisan teks ditawari Extract Text.
+---
+<div class="op-root" data-file-tool="ocr-pdf">
+  <div class="op-banner" role="note">
+    <strong>Dokumen tidak diunggah.</strong>
+    <span>Render, OCR, dan penulisan lapisan teks berjalan lokal di browser — arsip dan ijazah tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Foto/scan satu gambar pakai <a href="/tools/ocr-gambar/">OCR Gambar</a>; PDF yang sudah punya lapisan teks cukup <a href="/tools/pdf-extract-text/">Extract Text</a> (bukan OCR); berkas hasil besar bisa <a href="/tools/compress-pdf/">dikompres</a>.</span>
+  </div>
+
+  <div class="op-layout">
+    <section class="op-panggung" aria-label="Pratinjau halaman dan sorot kata OCR">
+      <div class="op-halaman-scroll">
+        <div class="op-halaman" data-op-halaman>
+          <canvas data-op-kanvas aria-label="Halaman PDF aktif dengan sorot kotak kata hasil OCR"></canvas>
+          <div class="op-kotak-layer" data-op-kotak></div>
+        </div>
+      </div>
+      <div class="op-nav">
+        <button type="button" class="op-btn" data-op-sebelum aria-label="Halaman sebelumnya">← Sebelumnya</button>
+        <span class="op-nav-info" data-op-nav-info role="status">Memuat contoh…</span>
+        <button type="button" class="op-btn" data-op-sesudah aria-label="Halaman berikutnya">Berikutnya →</button>
+      </div>
+      <p class="op-status" data-op-status role="status">Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.</p>
+      <p class="op-peringatan" data-op-peringatan role="alert" hidden></p>
+      <div class="op-bar" data-op-bar-wrap hidden><i data-op-bar></i></div>
+      <button type="button" class="op-primer" data-op-jalan disabled>OCR PDF</button>
+      <button type="button" class="op-btn op-batal" data-op-batal hidden>Batalkan OCR</button>
+      <button type="button" class="op-primer op-unduh" data-op-unduh hidden>Unduh hasil</button>
+      <button type="button" class="op-btn" data-op-unduh-lain hidden>Unduh format lain</button>
+      <p class="op-note" data-op-stat></p>
+    </section>
+
+    <section class="op-panel" aria-label="Dokumen, bahasa, hasil, dan strip halaman">
+      <h3 class="op-h">1 · Dokumenmu</h3>
+      <label class="op-unggah">
+        <input type="file" accept="application/pdf,.pdf" data-op-file hidden />
+        <span>Unggah PDF scan (tidak dikirim ke mana pun)</span>
+      </label>
+      <p class="op-note" data-op-file-note>Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.</p>
+
+      <h3 class="op-h">2 · Bahasa OCR</h3>
+      <div class="op-chip-baris" role="group" aria-label="Bahasa OCR">
+        <button type="button" class="op-chip op-chip-aktif" data-op-bahasa="ind" aria-pressed="true">Indonesia</button>
+        <button type="button" class="op-chip" data-op-bahasa="eng" aria-pressed="false">Inggris</button>
+        <button type="button" class="op-chip" data-op-bahasa="ind+eng" aria-pressed="false">Keduanya</button>
+      </div>
+
+      <h3 class="op-h">3 · Hasil</h3>
+      <div class="op-chip-baris" role="group" aria-label="Jenis hasil">
+        <button type="button" class="op-chip op-chip-aktif" data-op-hasil="searchable" aria-pressed="true">PDF searchable</button>
+        <button type="button" class="op-chip" data-op-hasil="txt" aria-pressed="false">Teks .txt</button>
+      </div>
+      <p class="op-note">PDF searchable = tampilan asli + lapisan teks tak terlihat di posisi kata OCR, bisa dicari (Ctrl+F) dan disalin. Lapisan teks adalah hasil OCR, bukan teks asli — posisi kata perkiraan kotak OCR dan akurasi mengikuti kualitas scan.</p>
+
+      <h3 class="op-h">Strip halaman &amp; progres</h3>
+      <div class="op-strip" data-op-strip aria-label="Strip halaman dengan status OCR per halaman"></div>
+      <p class="op-note" data-op-strip-note>Ketuk thumbnail untuk melihat halaman dan sorot katanya. Halaman yang sudah punya lapisan teks dilewati OCR dan dinyatakan — teks aslinya dipertahankan.</p>
+    </section>
+  </div>
+
+  <section class="op-panel" aria-label="Engine dan lisensi">
+    <h3 class="op-h">Engine &amp; lisensi</h3>
+    <p class="op-note">Engine: <strong>tesseract.js 7.0.0 + tesseract.js-core 7.0.0</strong> (Apache-2.0 — <a href="/licenses/tesseract-Apache-2.0.txt">notice + hash data bahasa</a>), <strong>pdf.js</strong> render, <strong>pdf-lib 1.17.1</strong> (MIT) lapisan teks. Semua self-host, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR; data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu).</p>
+  </section>
+</div>
+
+<style>
+  .op-root { display:flex; flex-direction:column; gap:.9rem; min-width:0; overflow-wrap:anywhere; }
+  .op-banner { border:1.5px solid #06b6d4; border-radius:16px; padding:.8rem 1rem;
+    background:linear-gradient(120deg,rgba(6,182,212,.13),rgba(3,105,161,.13)); color:var(--ink); font-size:15px; line-height:1.5; }
+  .op-banner a, .op-note a { color:#0369a1; font-weight:700; }
+  .dark .op-banner a, .dark .op-note a { color:#7dd3fc; }
+  .op-layout { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:1rem; align-items:start; }
+  @media (max-width:900px) { .op-layout { grid-template-columns:minmax(0,1fr); } }
+  .op-panggung { border:1.5px solid var(--line); border-radius:20px; padding:1rem;
+    background:var(--bg-surface); display:flex; flex-direction:column; gap:.7rem; align-items:center; min-width:0; }
+  .op-halaman-scroll { width:100%; overflow:auto; display:flex; justify-content:center; padding:.4rem; }
+  .op-halaman { position:relative; width:min(480px,100%); flex:none; overflow:hidden;
+    background:#fff; border-radius:6px; box-shadow:0 16px 40px rgba(0,0,0,.22); }
+  .op-halaman canvas { width:100%; height:100%; display:block; }
+  .op-kotak-layer { position:absolute; inset:0; }
+  .op-root :global(.op-kotak) { position:absolute; border:2px solid rgba(6,182,212,.9);
+    background:rgba(6,182,212,.14); border-radius:3px; padding:0; cursor:pointer;
+    min-width:14px; min-height:14px; animation:op-nyala .4s ease both; touch-action:manipulation; }
+  .op-root :global(.op-kotak.op-rendah) { border-color:#eab308; background:rgba(234,179,8,.2); }
+  .op-root :global(.op-kotak.op-sorot) { border-color:#f43f5e; background:rgba(244,63,94,.28);
+    box-shadow:0 0 0 2px rgba(244,63,94,.5); }
+  @keyframes op-nyala { from { opacity:0; transform:scale(.85); } to { opacity:1; transform:none; } }
+  .op-nav { display:grid; grid-template-columns:1fr 1fr; grid-template-areas:"info info" "prev next";
+    gap:.55rem; width:100%; align-items:center; }
+  .op-nav-info { grid-area:info; font-weight:750; text-align:center; }
+  .op-nav > button { white-space:nowrap; font-size:.95rem; padding:.6rem .5rem; }
+  .op-nav > button:first-child { grid-area:prev; }
+  .op-nav > button:last-child { grid-area:next; }
+  .op-status { margin:0; text-align:center; color:var(--ink-2); font-size:.95rem; line-height:1.5; min-height:1.5em; }
+  .op-peringatan { margin:0; width:100%; border:1.5px solid #d97706; border-radius:12px;
+    padding:.65rem .9rem; background:rgba(217,119,6,.12); font-size:.95rem; line-height:1.5; font-weight:650; }
+  .op-bar { width:100%; height:10px; border-radius:99px; background:var(--line); overflow:hidden; }
+  .op-bar i { display:block; height:100%; width:0; border-radius:99px;
+    background:linear-gradient(90deg,#06b6d4,#0369a1); transition:width .25s ease; }
+  .op-primer { min-height:56px; width:100%; padding:.75rem 1.3rem; border:none; border-radius:999px;
+    color:#fff; font:inherit; font-weight:800; cursor:pointer;
+    background:linear-gradient(135deg,#06b6d4,#0369a1); box-shadow:0 10px 26px rgba(6,182,212,.32);
+    touch-action:manipulation; transition:transform .12s ease; }
+  .op-primer:disabled { opacity:.5; cursor:default; }
+  .op-btn { min-height:48px; padding:.6rem 1.05rem; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--bg-surface); color:var(--ink); font:inherit; font-weight:700; cursor:pointer;
+    touch-action:manipulation; transition:transform .12s ease; }
+  .op-btn:disabled { opacity:.45; cursor:default; }
+  .op-batal { width:100%; border-color:#ef4444; color:#b91c1c; }
+  .dark .op-batal { color:#fca5a5; }
+  .op-primer:active, .op-btn:active, .op-chip:active { transform:scale(.97); }
+  .op-panel { display:flex; flex-direction:column; gap:.65rem; min-width:0;
+    border:1.5px solid var(--line); border-radius:20px; padding:1.1rem; background:var(--bg-surface); }
+  .op-h { margin:.45rem 0 0; font-size:1.02rem; }
+  .op-h:first-child { margin-top:0; }
+  .op-note { margin:0; font-size:.93rem; line-height:1.55; color:var(--ink-2); }
+  .op-unggah { display:flex; align-items:center; justify-content:center; min-height:56px; padding:.7rem 1rem;
+    border:2px dashed #06b6d4; border-radius:14px; cursor:pointer; font-weight:750; text-align:center;
+    color:var(--ink); background:rgba(6,182,212,.06); touch-action:manipulation; }
+  .op-chip-baris { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .op-chip { min-height:48px; padding:.55rem 1rem; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--bg-surface); color:var(--ink); font:inherit; font-weight:700; cursor:pointer;
+    touch-action:manipulation; transition:transform .12s ease, background .15s ease; }
+  .op-chip-aktif { border-color:transparent; color:#fff; background:linear-gradient(135deg,#06b6d4,#0369a1); }
+  .op-strip { display:flex; gap:.55rem; overflow-x:auto; padding:.3rem .1rem; min-height:110px; }
+  .op-root :global(.op-thumb) { position:relative; flex:none; width:76px; padding:0; border:2px solid var(--line);
+    border-radius:10px; background:#fff; cursor:pointer; overflow:hidden; min-height:100px; touch-action:manipulation; }
+  .op-root :global(.op-thumb.op-aktif) { border-color:#06b6d4; box-shadow:0 0 0 2px rgba(6,182,212,.4); }
+  .op-root :global(.op-thumb canvas) { width:100%; height:auto; display:block; }
+  .op-root :global(.op-thumb-nomor) { position:absolute; bottom:.25rem; left:.25rem; padding:.05rem .45rem;
+    border-radius:999px; background:rgba(3,105,161,.92); color:#fff; font-size:.72rem; font-weight:800; pointer-events:none; }
+  .op-root :global(.op-thumb-status) { position:absolute; top:.25rem; right:.25rem; padding:.05rem .4rem;
+    border-radius:999px; background:rgba(17,24,39,.85); color:#fff; font-size:.68rem; font-weight:800; pointer-events:none; }
+  .op-root :global(.op-thumb.op-selesai) { border-color:#16a34a; }
+  .op-root :global(.op-thumb.op-jalan-thumb) { border-color:#eab308; }
+  .op-root :focus-visible { outline:3px solid #06b6d4; outline-offset:2px; }
+  @media (prefers-reduced-motion:reduce) {
+    .op-primer, .op-btn, .op-chip, .op-bar i { transition:none; }
+    .op-root :global(.op-kotak) { animation:none; } }
+</style>
+
+<script>
+  import {
+    CAP_OCR_PDF_HALAMAN, CAP_OCR_RENDER_LEBAR, CAP_PDF_BYTES, DPI_OCR_PDF,
+    estimasiOcr, kataKePdf, type KataPdf,
+  } from '../../lib/tambahan-pipeline/pdf-tam9.ts';
+  import {
+    TESSERACT, formatUkuran, kataDariBlocks, statistikOcr, unduhanPertamaOcr,
+    type KataOcr, type KodeBahasa,
+  } from '../../lib/tambahan-pipeline/heic-ocr.ts';
+  import { isPdfBytes } from '../../lib/pdf-pipeline/types.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="ocr-pdf"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kotakLayer = $<HTMLElement>('[data-op-kotak]');
+    let buffer: ArrayBuffer | null = null;
+    let nama = 'contoh-scan.pdf';
+    let opened: { doc: any; destroy(): Promise<void> } | null = null;
+    let halaman = 0;
+    let aktif = 1;
+    let bahasa: KodeBahasa[] = ['ind'];
+    let jenisHasil: 'searchable' | 'txt' = 'searchable';
+    let jalan = false;
+    let batal = false;
+    let worker: any = null;
+    let workerBahasa = '';
+    let renderSeq = 0;
+    // Per halaman: kata OCR (piksel render + skala) / status teks existing.
+    interface HasilHalaman {
+      kata: KataOcr[]; skala: number; tinggiPt: number; lebarPt: number;
+      teks: string; sudahBerteks: boolean;
+    }
+    let hasilPerHalaman = new Map<number, HasilHalaman>();
+    let berteksPerHalaman = new Map<number, boolean>();
+    let pdfHasil: Blob | null = null;
+    let txtHasil: Blob | null = null;
+
+    const status = (p: string) => { $('[data-op-status]').textContent = p; };
+    const peringatan = (p: string) => {
+      const el = $<HTMLElement>('[data-op-peringatan]');
+      el.textContent = p; el.hidden = !p;
+    };
+    const sudahUnduh = (): string[] => {
+      try { return JSON.parse(localStorage.getItem('free.ocr-gambar.v1') ?? '[]'); }
+      catch { return []; }
+    };
+    const namaPdfHasil = () => `${nama.replace(/\.pdf$/i, '')}-searchable.pdf`;
+    const namaTxtHasil = () => `${nama.replace(/\.pdf$/i, '')}-ocr.txt`;
+
+    function labelJalan() {
+      const btn = $<HTMLButtonElement>('[data-op-jalan]');
+      const perlu = bahasa.filter((b) => !sudahUnduh().includes(b));
+      const namaBahasa = bahasa.map((b) => TESSERACT.bahasa[b].label).join(' + ');
+      const perluOcr = [...berteksPerHalaman.values()].filter((v) => !v).length;
+      btn.textContent = !buffer
+        ? 'OCR PDF'
+        : perlu.length
+          ? `Unduh engine + data ${namaBahasa} ±${formatUkuran(unduhanPertamaOcr(bahasa))} lalu OCR ${perluOcr} halaman (${estimasiOcr(perluOcr)})`
+          : `OCR ${perluOcr} halaman (${namaBahasa}, perkiraan ${estimasiOcr(perluOcr)})`;
+      btn.disabled = !buffer || jalan || perluOcr === 0;
+    }
+
+    function gambarKotakKata() {
+      kotakLayer.innerHTML = '';
+      const hasil = hasilPerHalaman.get(aktif);
+      if (!hasil || hasil.sudahBerteks) return;
+      const kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const lebarPx = hasil.lebarPt * hasil.skala;
+      const tinggiPx = hasil.tinggiPt * hasil.skala;
+      hasil.kata.forEach((k, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'op-kotak' + (k.keyakinan < 70 ? ' op-rendah' : '');
+        b.style.left = `${k.bbox.x0 / lebarPx * 100}%`;
+        b.style.top = `${k.bbox.y0 / tinggiPx * 100}%`;
+        b.style.width = `${(k.bbox.x1 - k.bbox.x0) / lebarPx * 100}%`;
+        b.style.height = `${(k.bbox.y1 - k.bbox.y0) / tinggiPx * 100}%`;
+        if (!kurangiGerak) b.style.animationDelay = `${Math.min(i * 30, 1500)}ms`;
+        b.setAttribute('aria-label', `Kata ${k.teks}, keyakinan ${k.keyakinan} persen`);
+        b.addEventListener('click', () => {
+          kotakLayer.querySelectorAll('.op-kotak').forEach((el) =>
+            el.classList.toggle('op-sorot', el === b));
+          status(`Kata "${k.teks}" — keyakinan ${k.keyakinan}%${k.keyakinan < 70 ? ' (rendah, periksa manual)' : ''}.`);
+        });
+        kotakLayer.appendChild(b);
+      });
+    }
+
+    function tandaiThumb(n: number, teksStatus: string, kelas: string) {
+      const thumb = root.querySelector<HTMLElement>(`[data-op-thumb="${n}"]`);
+      if (!thumb) return;
+      thumb.classList.remove('op-selesai', 'op-jalan-thumb');
+      if (kelas) thumb.classList.add(kelas);
+      let lencana = thumb.querySelector<HTMLElement>('.op-thumb-status');
+      if (!lencana) {
+        lencana = document.createElement('span');
+        lencana.className = 'op-thumb-status';
+        thumb.appendChild(lencana);
+      }
+      lencana.textContent = teksStatus;
+    }
+
+    async function renderStrip() {
+      if (!opened) return;
+      const strip = $<HTMLElement>('[data-op-strip]');
+      strip.innerHTML = '';
+      const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+      for (let n = 1; n <= halaman; n++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'op-thumb' + (n === aktif ? ' op-aktif' : '');
+        btn.setAttribute('aria-label', `Lihat halaman ${n}`);
+        btn.dataset.opThumb = String(n);
+        const { canvas } = await renderHalaman(opened.doc, n, 160);
+        btn.appendChild(canvas);
+        const nomor = document.createElement('span');
+        nomor.className = 'op-thumb-nomor';
+        nomor.textContent = String(n);
+        btn.appendChild(nomor);
+        btn.addEventListener('click', () => { void keHalaman(n); });
+        strip.appendChild(btn);
+        if (berteksPerHalaman.get(n)) tandaiThumb(n, 'berteks', 'op-selesai');
+      }
+    }
+
+    async function keHalaman(n: number) {
+      if (!opened) return;
+      const seq = ++renderSeq;
+      aktif = Math.min(Math.max(1, n), halaman);
+      const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+      const kanvas = $<HTMLCanvasElement>('[data-op-kanvas]');
+      const hasilRender = await renderHalaman(opened.doc, aktif, 900, kanvas);
+      if (seq !== renderSeq) return;
+      $<HTMLElement>('[data-op-halaman]').style.aspectRatio =
+        `${hasilRender.lebarPt} / ${hasilRender.tinggiPt}`;
+      $('[data-op-nav-info]').textContent = `Halaman ${aktif} dari ${halaman}`
+        + (berteksPerHalaman.get(aktif) ? ' · sudah berlapisan teks' : '');
+      $<HTMLButtonElement>('[data-op-sebelum]').disabled = aktif === 1;
+      $<HTMLButtonElement>('[data-op-sesudah]').disabled = aktif >= halaman;
+      root.querySelectorAll<HTMLElement>('.op-thumb').forEach((el) =>
+        el.classList.toggle('op-aktif', Number(el.dataset.opThumb) === aktif));
+      gambarKotakKata();
+    }
+
+    async function muatBuffer(buf: ArrayBuffer, namaBaru: string, isContoh: boolean) {
+      const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      let baru;
+      try {
+        baru = await openPdf(buf);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/password/i.test(msg) || (e as { name?: string })?.name === 'PasswordException') {
+          throw new Error(`${namaBaru} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu OCR di sini.`);
+        }
+        throw new Error(`${namaBaru} bukan PDF yang valid atau rusak.`);
+      }
+      if (baru.doc.numPages > CAP_OCR_PDF_HALAMAN) {
+        const jumlah = baru.doc.numPages;
+        await baru.destroy().catch(() => undefined);
+        throw new Error(`Dokumen ${jumlah} halaman melewati cap berlabel ${CAP_OCR_PDF_HALAMAN} halaman untuk OCR (waktu proses per halaman). Bagi dulu dengan tool pisah PDF, lalu OCR per bagian.`);
+      }
+      if (opened) await opened.destroy().catch(() => undefined);
+      opened = baru;
+      buffer = buf;
+      nama = namaBaru;
+      halaman = baru.doc.numPages;
+      hasilPerHalaman = new Map();
+      pdfHasil = null; txtHasil = null;
+      $<HTMLButtonElement>('[data-op-unduh]').hidden = true;
+      $<HTMLButtonElement>('[data-op-unduh-lain]').hidden = true;
+      $('[data-op-stat]').textContent = '';
+      // Deteksi lapisan teks existing per halaman.
+      const { teksHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+      berteksPerHalaman = new Map();
+      for (let n = 1; n <= halaman; n++) {
+        const t = await teksHalaman(baru.doc, n);
+        berteksPerHalaman.set(n, t.teks.trim().length >= 20);
+      }
+      const jumlahBerteks = [...berteksPerHalaman.values()].filter(Boolean).length;
+      $('[data-op-file-note]').textContent = isContoh
+        ? 'Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.'
+        : `${nama} · ${halaman} halaman · ${formatUkuran(buf.byteLength)} — dibaca lokal, tidak dikirim.`;
+      if (jumlahBerteks === halaman) {
+        peringatan('Semua halaman PDF ini sudah punya lapisan teks — OCR ulang tidak perlu. Ambil teksnya langsung dengan Extract Text from PDF (tautan di banner atas), hasilnya teks asli, bukan tebakan OCR.');
+        status('PDF sudah bisa dicari/disalin. OCR dinonaktifkan untuk dokumen ini.');
+      } else {
+        peringatan(jumlahBerteks
+          ? `${jumlahBerteks} dari ${halaman} halaman sudah berlapisan teks: halaman itu dilewati OCR dan teks aslinya dipertahankan. ${halaman - jumlahBerteks} halaman scan akan di-OCR.`
+          : '');
+        status(isContoh
+          ? 'Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.'
+          : `${nama} siap OCR: ${halaman - jumlahBerteks} halaman scan, perkiraan ${estimasiOcr(halaman - jumlahBerteks)}.`);
+      }
+      await keHalaman(1);
+      await renderStrip();
+      labelJalan();
+    }
+
+    async function buatContohScan(): Promise<ArrayBuffer> {
+      const barisHalaman: string[][] = [
+        ['SURAT KETERANGAN', 'Nomor: 001/SK/2026', '',
+          'Yang bertanda tangan di bawah ini', 'menerangkan bahwa Budi Santoso',
+          'adalah warga Jalan Merdeka Nomor 10,', 'Jakarta, sejak tahun 2020.', '',
+          'Jakarta, 14 Desember 2026', 'Terima kasih atas perhatian Anda.'],
+        ['LAMPIRAN', '', 'Dokumen contoh ini adalah hasil', 'pindaian fiktif tanpa lapisan teks.',
+          'Sesudah OCR, teksnya bisa dicari', 'dan disalin dari PDF searchable.', '',
+          'Periksa kata berwarna kuning:', 'keyakinan OCR-nya rendah.'],
+      ];
+      const gambar = [];
+      for (const baris of barisHalaman) {
+        const c = document.createElement('canvas');
+        c.width = 1240; c.height = 1754;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#fdfdf8'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = '#16181d';
+        baris.forEach((teks, i) => {
+          if (!teks) return;
+          ctx.font = i === 0 ? '700 64px sans-serif' : '400 44px sans-serif';
+          ctx.fillText(teks, 110, 190 + i * 96);
+        });
+        const blob = await new Promise<Blob>((res) =>
+          c.toBlob((b) => res(b!), 'image/jpeg', 0.9));
+        gambar.push({
+          jpeg: new Uint8Array(await blob.arrayBuffer()),
+          lebarPt: 595.28, tinggiPt: 841.89,
+        });
+      }
+      const { pdfDariGambarHalaman } = await import(
+        '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
+      return pdfDariGambarHalaman(gambar, 'Contoh scan fiktif');
+    }
+
+    (async () => {
+      try {
+        await muatBuffer(await buatContohScan(), 'contoh-scan.pdf', true);
+      } catch (e) {
+        status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    })();
+
+    $<HTMLInputElement>('[data-op-file]').addEventListener('change', async (ev) => {
+      const file = (ev.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      try {
+        if (file.size > CAP_PDF_BYTES) {
+          throw new Error(`Berkas ${formatUkuran(file.size)} melewati batas berlabel ${formatUkuran(CAP_PDF_BYTES)} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.`);
+        }
+        const buf = await file.arrayBuffer();
+        if (!isPdfBytes(new Uint8Array(buf.slice(0, 1030)))) {
+          throw new Error(`${file.name} bukan PDF (tanda %PDF- tidak ditemukan).`);
+        }
+        await muatBuffer(buf, file.name, false);
+      } catch (e) {
+        peringatan(e instanceof Error ? e.message : String(e));
+      }
+    });
+
+    for (const chip of root.querySelectorAll('[data-op-bahasa]')) {
+      chip.addEventListener('click', () => {
+        bahasa = (chip as HTMLElement).dataset.opBahasa!.split('+') as KodeBahasa[];
+        for (const c of root.querySelectorAll('[data-op-bahasa]')) {
+          const aktifChip = c === chip;
+          c.classList.toggle('op-chip-aktif', aktifChip);
+          c.setAttribute('aria-pressed', String(aktifChip));
+        }
+        labelJalan();
+      });
+    }
+    for (const chip of root.querySelectorAll('[data-op-hasil]')) {
+      chip.addEventListener('click', () => {
+        jenisHasil = (chip as HTMLElement).dataset.opHasil as typeof jenisHasil;
+        for (const c of root.querySelectorAll('[data-op-hasil]')) {
+          const aktifChip = c === chip;
+          c.classList.toggle('op-chip-aktif', aktifChip);
+          c.setAttribute('aria-pressed', String(aktifChip));
+        }
+        labelUnduh();
+      });
+    }
+    $<HTMLButtonElement>('[data-op-sebelum]').addEventListener('click',
+      () => void keHalaman(aktif - 1));
+    $<HTMLButtonElement>('[data-op-sesudah]').addEventListener('click',
+      () => void keHalaman(aktif + 1));
+
+    function labelUnduh() {
+      const unduh = $<HTMLButtonElement>('[data-op-unduh]');
+      const lain = $<HTMLButtonElement>('[data-op-unduh-lain]');
+      if (!pdfHasil || !txtHasil) { unduh.hidden = true; lain.hidden = true; return; }
+      unduh.hidden = false; lain.hidden = false;
+      if (jenisHasil === 'searchable') {
+        unduh.textContent = `Unduh ${namaPdfHasil()} · ${halaman} halaman · ${formatUkuran(pdfHasil.size)}`;
+        lain.textContent = `Unduh juga .txt · ${formatUkuran(txtHasil.size)}`;
+      } else {
+        unduh.textContent = `Unduh ${namaTxtHasil()} · ${halaman} halaman · ${formatUkuran(txtHasil.size)}`;
+        lain.textContent = `Unduh juga PDF searchable · ${formatUkuran(pdfHasil.size)}`;
+      }
+    }
+    const unduhBlob = (blob: Blob, namaBerkas: string) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = namaBerkas; a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    };
+    $<HTMLButtonElement>('[data-op-unduh]').addEventListener('click', () => {
+      if (jenisHasil === 'searchable' && pdfHasil) unduhBlob(pdfHasil, namaPdfHasil());
+      else if (txtHasil) unduhBlob(txtHasil, namaTxtHasil());
+    });
+    $<HTMLButtonElement>('[data-op-unduh-lain]').addEventListener('click', () => {
+      if (jenisHasil === 'searchable' && txtHasil) unduhBlob(txtHasil, namaTxtHasil());
+      else if (pdfHasil) unduhBlob(pdfHasil, namaPdfHasil());
+    });
+    $<HTMLButtonElement>('[data-op-batal]').addEventListener('click', () => {
+      batal = true;
+      status('Membatalkan OCR…');
+    });
+
+    $<HTMLButtonElement>('[data-op-jalan]').addEventListener('click', async () => {
+      if (!buffer || !opened || jalan) return;
+      jalan = true; batal = false;
+      labelJalan();
+      peringatan('');
+      const barWrap = $<HTMLElement>('[data-op-bar-wrap]');
+      const bar = $<HTMLElement>('[data-op-bar]');
+      const batalBtn = $<HTMLButtonElement>('[data-op-batal]');
+      barWrap.hidden = false; bar.style.width = '3%';
+      batalBtn.hidden = false;
+      const target = Array.from({ length: halaman }, (_, i) => i + 1)
+        .filter((n) => !berteksPerHalaman.get(n));
+      const { registerJob, setProgress, setAbort, completeJob, failJob, removeJob } =
+        await import('../../lib/jobs/store.ts');
+      const job = registerJob('ocr-pdf', 'OCR PDF Online');
+      setAbort(job.id, () => { batal = true; });
+      try {
+        const kunci = bahasa.join('+');
+        if (!worker || workerBahasa !== kunci) {
+          if (worker) await worker.terminate();
+          status('Memuat engine OCR dari situs ini (bukan CDN)…');
+          setProgress(job.id, 3, 'Memuat engine OCR…');
+          const mod = await import(/* @vite-ignore */ TESSERACT.esm);
+          const Tesseract = mod.default ?? mod;
+          worker = await Tesseract.createWorker(bahasa, 1, {
+            workerPath: TESSERACT.worker,
+            corePath: TESSERACT.corePath,
+            langPath: TESSERACT.langPath,
+            cacheMethod: 'none',
+            logger: (m: any) => {
+              if (m.status === 'loading language traineddata') {
+                status('Mengunduh data bahasa dari situs ini…');
+              }
+            },
+          });
+          workerBahasa = kunci;
+          try {
+            const gabung = [...new Set([...sudahUnduh(), ...bahasa])];
+            localStorage.setItem('free.ocr-gambar.v1', JSON.stringify(gabung));
+          } catch { /* penyimpanan ditolak: label tetap jujur */ }
+        }
+        const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+        hasilPerHalaman = new Map();
+        for (let n = 1; n <= halaman; n++) {
+          if (berteksPerHalaman.get(n)) {
+            hasilPerHalaman.set(n, {
+              kata: [], skala: 1, tinggiPt: 0, lebarPt: 0, teks: '', sudahBerteks: true,
+            });
+          }
+        }
+        let selesai = 0;
+        for (const n of target) {
+          if (batal) throw new Error('__batal__');
+          tandaiThumb(n, 'OCR…', 'op-jalan-thumb');
+          status(`OCR halaman ${n} dari ${halaman} (${selesai}/${target.length} halaman scan selesai)…`);
+          setProgress(job.id, 5 + (selesai / target.length) * 85,
+            `OCR halaman ${n} dari ${halaman}`);
+          bar.style.width = `${5 + (selesai / target.length) * 85}%`;
+          const page = await opened.doc.getPage(n);
+          const dasar = page.getViewport({ scale: 1 });
+          page.cleanup();
+          const skala = Math.min(DPI_OCR_PDF / 72, CAP_OCR_RENDER_LEBAR / dasar.width);
+          const { canvas, lebarPt, tinggiPt } = await renderHalaman(
+            opened.doc, n, Math.round(dasar.width * skala));
+          const { data } = await worker.recognize(canvas, {}, { blocks: true });
+          if (batal) throw new Error('__batal__');
+          const kata = kataDariBlocks(data.blocks);
+          hasilPerHalaman.set(n, {
+            kata, skala, tinggiPt, lebarPt,
+            teks: (data.text ?? '').trim(), sudahBerteks: false,
+          });
+          selesai++;
+          tandaiThumb(n, `${kata.length} kata`, 'op-selesai');
+          if (n === aktif) gambarKotakKata();
+          bar.style.width = `${5 + (selesai / target.length) * 85}%`;
+        }
+        status('Menulis lapisan teks tak terlihat ke PDF searchable…');
+        setProgress(job.id, 93, 'Menulis lapisan teks…');
+        const kataPerHalaman = new Map<number, KataPdf[]>();
+        for (const [n, hasil] of hasilPerHalaman) {
+          if (hasil.sudahBerteks) continue;
+          kataPerHalaman.set(n, hasil.kata.map((k) =>
+            kataKePdf(k, hasil.skala, hasil.tinggiPt)));
+        }
+        const { tambahLapisanOcr } = await import(
+          '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
+        const out = await tambahLapisanOcr(buffer, nama, kataPerHalaman);
+        pdfHasil = new Blob([out.buffer], { type: 'application/pdf' });
+        const teksTxt = Array.from({ length: halaman }, (_, i) => i + 1)
+          .map((n) => {
+            const hasil = hasilPerHalaman.get(n);
+            return `--- Halaman ${n} ---\n`
+              + (hasil?.sudahBerteks
+                ? '(sudah berlapisan teks — ambil dengan Extract Text)'
+                : hasil?.teks || '(tidak ada teks terdeteksi)');
+          }).join('\n\n');
+        txtHasil = new Blob([teksTxt], { type: 'text/plain;charset=utf-8' });
+        const semuaKata = [...hasilPerHalaman.values()].flatMap((h) => h.kata);
+        const st = statistikOcr(semuaKata, teksTxt);
+        $('[data-op-stat]').textContent =
+          `${st.kata} kata dari ${target.length} halaman OCR · keyakinan rata-rata ${st.keyakinanRata}% · ${st.rendah} kata keyakinan rendah (kuning). Keyakinan engine, bukan jaminan akurasi — periksa nama/angka/nomor manual.`;
+        bar.style.width = '100%';
+        labelUnduh();
+        completeJob(job.id, [
+          { filename: namaPdfHasil(), mimeType: 'application/pdf', buffer: out.buffer },
+          { filename: namaTxtHasil(), mimeType: 'text/plain;charset=utf-8',
+            buffer: await txtHasil.arrayBuffer() },
+        ]);
+        status(`OCR selesai: ${st.kata} kata, lapisan teks tertanam di ${out.halaman} halaman. Ketuk thumbnail untuk memeriksa sorot kata, lalu unduh hasilnya.`);
+      } catch (e) {
+        if (e instanceof Error && e.message === '__batal__') {
+          removeJob(job.id);
+          status('OCR dibatalkan. Hasil parsial dibuang; tekan tombol OCR untuk mulai lagi.');
+          for (const n of target) {
+            if (!hasilPerHalaman.has(n)) tandaiThumb(n, '', '');
+          }
+        } else {
+          const pesan = e instanceof Error ? e.message : String(e);
+          failJob(job.id, pesan);
+          peringatan(`OCR gagal: ${pesan}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+          if (worker) {
+            try { await worker.terminate(); } catch { /* abaikan */ }
+            worker = null; workerBahasa = '';
+          }
+        }
+      } finally {
+        jalan = false;
+        batalBtn.hidden = true;
+        labelJalan();
+        window.setTimeout(() => { barWrap.hidden = true; }, 600);
+      }
+    });
+    labelJalan();
+  }
+</script>

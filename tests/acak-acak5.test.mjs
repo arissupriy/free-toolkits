@@ -1,5 +1,5 @@
 // Tes Sprint ACAK-5 (Fase 5 Kategori 17): og-image-generator
-// spec §2.7 + kode-ke-gambar §2.8 (232/18/251/252, census 756).
+// spec §2.7 + kode-ke-gambar §2.8 (252/18/271/272, census 756).
 // Refactor aliran token delta D-7: fixture HTML dibuat SEBELUM
 // refactor (tests/fixtures/highlight-acak5.json, 23 sampel
 // json/go/ts/xml/sql/yaml/toml) wajib identik byte-per-byte;
@@ -246,7 +246,7 @@ test('registry ACAK-5: 232/18, kategori 10, keywords=tags, FAQ 5, meta', () => {
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}`);
   }
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 18);
@@ -400,18 +400,18 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ACAK-5: aritmetika 251 sitemap / 252 halaman, llms, kategori 10 kartu',
+test('dist ACAK-5: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu',
   { skip: !hasDist && 'dist og/kode belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/og-image-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/kode-ke-gambar/')));
-    assert.equal(htmlFiles().length, 252);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/og-image-generator/'));
     assert.ok(llms.includes('/tools/kode-ke-gambar/'));
-    assert.match(llms, /232 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu',

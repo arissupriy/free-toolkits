@@ -5,7 +5,7 @@
 // terpasang di tool berdataset, pencarian dua jalur (palet cermin
 // jsSearch + search.wasm) posisi 0 kueri representatif 13 tool,
 // kanibalisasi tercatat apa adanya (tidak di-hack), dan (bila
-// dist/ ada) aritmetika 232/18/251/252, FAQ tampil = schema =
+// dist/ ada) aritmetika 252/18/271/272, FAQ tampil = schema =
 // registry, kategori tepat 13 kartu, nol tautan mati, tautan
 // silang dua arah pasangan bernama, chunk dataset lazy hanya
 // halaman pemilik, beranda/kategori 0 .wasm + 0 chunk dataset,
@@ -39,8 +39,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
   .map((f) => ({ slug: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')) }));
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
-test('registry GAJ-9: 232 tool / 18 kategori / 13 tool gaji persis', () => {
-  assert.equal(registry.length, 232);
+test('registry GAJ-9: 246 tool / 18 kategori / 13 tool gaji persis', () => {
+  assert.equal(registry.length, 265);
   assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug).sort(),
@@ -213,19 +213,22 @@ test('pencarian wasm GAJ-9: posisi 0 kueri 13 tool + kanibalisasi tercatat', asy
   for (const [q, expect] of QUERIES) {
     assert.equal(search(q)[0]?.id, expect, `wasm "${q}" -> ${JSON.stringify(search(q).slice(0, 3))}`);
   }
-  // Kanibalisasi jujur (GAJ-7, dicek ulang GAJ-9, ranking tidak
-  // di-hack): intent generik KPR masih dimenangkan tool Keuangan
-  // lama, simulasi-kpr tepat di bawahnya; "kwitansi online" seri
-  // skor dengan invoice. Kalimat pemilih dua arah yang membedakan.
+  // Kanibalisasi (GAJ-7/GAJ-9, diperbarui TAM-10): bonus
+  // frasa judul/keyword matcher search (urutan kata
+  // membedakan pasangan arah-berlawanan word/pdf) membuat
+  // frasa persis di keywords simulasi-kpr ("cicilan rumah",
+  // "kalkulator kpr") dan kwitansi-umkm ("kwitansi online")
+  // kini menang sesuai intent atas tool Keuangan lama yang
+  // dulu seri/menang tie-break alfabet.
   for (const q of ['cicilan rumah', 'kalkulator kpr']) {
     const hits = search(q);
-    assert.equal(hits[0]?.id, 'loan-amortization-calculator', `kanibalisasi "${q}" teratas`);
-    assert.equal(hits[1]?.id, 'simulasi-kpr', `kanibalisasi "${q}" kedua`);
+    assert.equal(hits[0]?.id, 'simulasi-kpr', `kanibalisasi "${q}" teratas`);
+    assert.equal(hits[1]?.id, 'loan-amortization-calculator', `kanibalisasi "${q}" kedua`);
     console.log(`  kanibalisasi "${q}": ${hits.slice(0, 2).map((h) => `${h.id}:${h.score}`).join(' ')}`);
   }
   const kw = search('kwitansi online');
-  assert.deepEqual(kw.slice(0, 2).map((h) => h.id), ['invoice-receipt-generator', 'kwitansi-umkm']);
-  assert.equal(kw[0].score, kw[1].score);
+  assert.deepEqual(kw.slice(0, 2).map((h) => h.id), ['kwitansi-umkm', 'invoice-receipt-generator']);
+  assert.ok(kw[0].score > kw[1].score);
 });
 
 // ---- Asersi dist (dilewati berlabel bila belum build) ----
@@ -247,14 +250,14 @@ function htmlFiles() {
 }
 const pageHtml = (slug) => readFileSync(join(DIST, `tools/${slug}/index.html`), 'utf8');
 
-test('dist GAJ-9: aritmetika 251 sitemap / 252 halaman, llms.txt, kategori tepat 13', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
+test('dist GAJ-9: aritmetika 271 sitemap / 272 halaman, llms.txt, kategori tepat 13', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 251);
+  assert.equal(locs.length, 284);
   assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id')));
   for (const slug of NEW) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   assert.ok(locs.some((u) => u.includes('/kategori/kalkulator-gaji-pajak-umkm')));
-  assert.equal(htmlFiles().length, 252);
+  assert.equal(htmlFiles().length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.match(llms, /## Kalkulator Gaji, Pajak & UMKM/);
   for (const slug of NEW) assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

@@ -1,0 +1,505 @@
+---
+// ekstrak-7z-rar (TAM-7, spec §5.6.1): pohon isi arsip
+// libarchive.js 2.0.2 (libarchive 3.7.2 BSD-2) di worker
+// sandbox self-host, cari hidup, centang banyak, pratinjau
+// gambar/teks kecil, unduh per berkas + terpilih ZIP,
+// password lokal memori sesi, cap anti-bom berlabel.
+// Pengekstrak, bukan pembuat 7z/RAR.
+---
+<div class="ex-root" data-file-tool="ekstrak-7z-rar">
+  <div class="ex-banner" role="note">
+    <strong>Arsip tidak diunggah.</strong>
+    <span>7z, RAR4/RAR5, dan format libarchive lain dibuka lokal di Web Worker browser-mu; isi tidak pernah dieksekusi dan symlink tidak diikuti. Beda dari <a href="/tools/zip-creator-extractor/">ZIP Creator &amp; Extractor</a> (buat/bongkar ZIP) dan <a href="/tools/tar-extractor-creator/">TAR Extractor &amp; Creator</a>: tool ini pengekstrak format 7z/RAR, bukan pembuat arsip.</span>
+  </div>
+  <section class="ex-panel" aria-label="Pilih arsip">
+    <div class="ex-drop" data-ex-drop>
+      <p class="ex-drop-judul">Jatuhkan berkas .7z / .rar di sini</p>
+      <p class="ex-note">atau pilih dari perangkat — batas berlabel: arsip ≤200 MB, ≤5.000 entri, satu entri hasil ≤128 MB, total terpilih ≤256 MB (anti arsip bom). Engine libarchive ±1,0 MB dimuat lazy hanya di halaman ini.</p>
+      <div class="ex-aksi">
+        <label class="ex-primer ex-pilih">Pilih arsip<input type="file" data-ex-file accept=".7z,.rar,.zip,.tar,.gz,.tgz,.xz,.bz2,.zst,.cab,.iso,.cpio,.ar,.xar" hidden /></label>
+        <button type="button" class="ex-btn" data-ex-contoh>Coba arsip RAR contoh</button>
+      </div>
+    </div>
+    <p class="ex-status" data-ex-status role="status">Belum ada arsip dibuka.</p>
+    <p class="ex-warn" data-ex-warn role="alert" hidden></p>
+    <form class="ex-password" data-ex-password hidden>
+      <label for="ex-pw">Arsip ini terenkripsi. Password hanya dipakai di memori sesi ini, tidak dikirim/disimpan:</label>
+      <div class="ex-aksi">
+        <input id="ex-pw" type="password" data-ex-pw autocomplete="off" placeholder="Password arsip" />
+        <button type="submit" class="ex-primer">Buka dengan password</button>
+      </div>
+    </form>
+  </section>
+  <section class="ex-panel" data-ex-isi hidden aria-label="Isi arsip">
+    <h3 class="ex-h">Isi arsip <span class="ex-note" data-ex-stat></span></h3>
+    <div class="ex-chips" data-ex-ringkas></div>
+    <div class="ex-aksi">
+      <input type="search" class="ex-cari" data-ex-cari placeholder="Cari nama berkas…" aria-label="Cari nama berkas di arsip" />
+      <button type="button" class="ex-btn" data-ex-semua>Centang semua</button>
+      <button type="button" class="ex-btn" data-ex-bersih>Bersihkan centang</button>
+    </div>
+    <div class="ex-pohon" data-ex-pohon role="tree" aria-label="Pohon isi arsip"></div>
+    <div class="ex-pratinjau" data-ex-pratinjau hidden>
+      <h4 class="ex-h" data-ex-pratinjau-judul>Pratinjau</h4>
+      <div data-ex-pratinjau-isi></div>
+      <p class="ex-note">Pratinjau gambar/teks kecil saja; HTML/SVG ditampilkan sebagai teks dan tidak pernah dijalankan.</p>
+    </div>
+    <div class="ex-lengket">
+      <button type="button" class="ex-primer" data-ex-zip disabled>Unduh terpilih sebagai ZIP</button>
+      <button type="button" class="ex-btn" data-ex-batal hidden>Batalkan</button>
+    </div>
+    <p class="ex-note">Entri bertanda ditolak (path keluar folder, symlink, tipe khusus, atau ukuran deklarasi melewati cap) tetap ditampilkan beralasan dan tidak pernah diekstrak. Arsip rusak: entri yang gagal disebut namanya, sisanya tetap bisa diambil. Enkripsi header tertentu (mis. sebagian RAR5) bisa gagal dibuka dan akan dinyatakan apa adanya.</p>
+  </section>
+  <section class="ex-panel" aria-label="Engine dan lisensi">
+    <h3 class="ex-h">Engine &amp; lisensi</h3>
+    <p class="ex-note">Engine: <strong>libarchive.js 2.0.2</strong> (wrapper MIT; <strong>libarchive 3.7.2 BSD-2-Clause</strong> di dalamnya, kode RAR sendiri bukan unRAR — <a href="/licenses/libarchive-MIT-BSD.txt">notice MIT + BSD-2</a>), wasm 1.002.547 B self-host di worker terpisah yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP hasil dikemas <a href="/licenses/fflate-MIT.txt">fflate 0.8.4 (MIT)</a>. Periksa jenis berkas asing dulu di <a href="/tools/file-type-detector/">File Type Detector</a> atau intip byte-nya di <a href="/tools/hex-viewer/">Hex Viewer</a>.</p>
+  </section>
+</div>
+
+<style>
+  .ex-root { display:flex; flex-direction:column; gap:.9rem; min-width:0; }
+  .ex-banner { border:1.5px solid #f59e0b; border-radius:16px; padding:.8rem 1rem;
+    background:linear-gradient(120deg,rgba(245,158,11,.14),rgba(161,98,7,.14)); color:var(--ink); font-size:15px; line-height:1.5; }
+  .ex-banner a, .ex-note a { color:#a16207; font-weight:700; }
+  .dark .ex-banner a, .dark .ex-note a { color:#fcd34d; }
+  .ex-panel { display:flex; flex-direction:column; gap:.65rem; min-width:0;
+    border:1.5px solid var(--line); border-radius:20px; padding:1.1rem; background:var(--bg-surface); }
+  .ex-h { margin:.35rem 0 0; font-size:1.02rem; overflow-wrap:anywhere; }
+  .ex-h:first-child { margin-top:0; }
+  .ex-note { margin:0; font-size:.93rem; line-height:1.55; color:var(--ink-2); }
+  .ex-drop { border:2px dashed #f59e0b; border-radius:16px; padding:1.2rem; text-align:center;
+    display:flex; flex-direction:column; gap:.6rem; align-items:center; transition:background .15s ease; }
+  .ex-drop.ex-seret { background:rgba(245,158,11,.14); }
+  .ex-drop-judul { margin:0; font-weight:800; font-size:1.05rem; }
+  .ex-aksi { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
+  .ex-btn, .ex-root :global(.ex-btn) { min-height:48px; padding:.6rem 1.1rem; border-radius:999px;
+    border:1.5px solid var(--line); background:var(--bg-surface); color:var(--ink); font:inherit;
+    font-weight:700; cursor:pointer; touch-action:manipulation; transition:transform .12s ease; }
+  .ex-primer { min-height:56px; padding:.75rem 1.3rem; border:none; border-radius:999px; color:#fff;
+    font:inherit; font-weight:800; cursor:pointer; text-align:center; display:inline-flex;
+    align-items:center; justify-content:center;
+    background:linear-gradient(135deg,#f59e0b,#a16207); box-shadow:0 10px 26px rgba(245,158,11,.35);
+    touch-action:manipulation; transition:transform .12s ease; }
+  .ex-primer:disabled { opacity:.5; cursor:default; }
+  .ex-pilih { cursor:pointer; }
+  .ex-btn:active, .ex-primer:active { transform:scale(.97); }
+  .ex-status { margin:0; min-height:1.45em; font-size:.93rem; color:var(--ink-2); overflow-wrap:anywhere; }
+  .ex-warn { margin:0; border:1.5px solid #f59e0b; border-radius:12px; padding:.6rem .8rem;
+    background:rgba(245,158,11,.12); font-size:.93rem; line-height:1.55; overflow-wrap:anywhere; }
+  .ex-password { display:flex; flex-direction:column; gap:.5rem; font-size:.95rem; }
+  .ex-password input, .ex-cari { min-height:52px; flex:1 1 200px; border:1.5px solid var(--line);
+    border-radius:999px; padding:.6rem 1rem; background:var(--bg-elevated,var(--bg-surface));
+    color:var(--ink); font:inherit; }
+  .ex-chips { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .ex-root :global(.ex-chip) { border:1.5px solid var(--line); border-radius:999px;
+    padding:.45rem .9rem; font-weight:700; font-size:.9rem; background:var(--bg-elevated,var(--bg-surface)); }
+  .ex-pohon { display:flex; flex-direction:column; border:1.5px solid var(--line);
+    border-radius:14px; overflow:hidden; max-height:560px; overflow-y:auto; }
+  .ex-root :global(.ex-baris) { display:flex; align-items:center; gap:.55rem; min-height:52px;
+    padding:.35rem .7rem; border-bottom:1px solid var(--line); min-width:0; }
+  .ex-root :global(.ex-baris:last-child) { border-bottom:none; }
+  .ex-root :global(.ex-baris-folder) { background:rgba(245,158,11,.08); font-weight:800; }
+  .ex-root :global(.ex-lipat) { min-width:44px; min-height:44px; border:none; background:none;
+    color:var(--ink); font:inherit; font-size:1.05rem; cursor:pointer; border-radius:10px; flex:none; }
+  .ex-root :global(.ex-centang) { display:inline-flex; align-items:center; justify-content:center;
+    min-width:44px; min-height:44px; cursor:pointer; flex:none; }
+  .ex-root :global(.ex-centang input) { width:24px; height:24px; accent-color:#a16207; }
+  .ex-root :global(.ex-nama) { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; font-size:.95rem;
+    background:none; border:none; color:var(--ink); font:inherit; text-align:left; cursor:pointer;
+    min-height:44px; padding:.3rem 0; }
+  .ex-root :global(.ex-ukuran) { flex:none; font-size:.85rem; color:var(--ink-2);
+    font-variant-numeric:tabular-nums; text-align:right; }
+  .ex-root :global(.ex-bar) { flex:0 1 90px; height:8px; border-radius:99px;
+    background:var(--line); overflow:hidden; }
+  .ex-root :global(.ex-bar i) { display:block; height:100%;
+    background:linear-gradient(90deg,#f59e0b,#a16207); border-radius:99px;
+    transition:width .35s ease; }
+  .ex-root :global(.ex-tolak) { flex:none; font-size:.78rem; font-weight:800; color:#b91c1c;
+    border:1.5px solid #b91c1c; border-radius:999px; padding:.2rem .6rem; }
+  .dark .ex-root :global(.ex-tolak) { color:#fca5a5; border-color:#fca5a5; }
+  .ex-root :global(.ex-unduh) { min-height:44px; min-width:44px; padding:.45rem .9rem;
+    border-radius:999px; border:1.5px solid #a16207; background:none; color:#a16207;
+    font:inherit; font-weight:800; cursor:pointer; flex:none; touch-action:manipulation; }
+  .dark .ex-root :global(.ex-unduh) { color:#fcd34d; border-color:#fcd34d; }
+  .ex-pratinjau { border:1.5px solid var(--line); border-radius:14px; padding:.9rem;
+    display:flex; flex-direction:column; gap:.5rem; min-width:0; }
+  .ex-pratinjau :global(img) { max-width:100%; height:auto; border-radius:10px; }
+  .ex-pratinjau :global(pre) { margin:0; white-space:pre-wrap; overflow-wrap:anywhere;
+    font-size:.9rem; line-height:1.55; max-height:320px; overflow:auto; }
+  .ex-lengket { position:sticky; bottom:.6rem; display:flex; gap:.5rem; flex-wrap:wrap;
+    background:var(--bg-surface); padding:.5rem; border-radius:16px;
+    box-shadow:0 8px 28px rgba(0,0,0,.14); }
+  .ex-lengket .ex-primer { flex:1 1 220px; }
+  .ex-root :focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+  @media (max-width:640px) {
+    .ex-root :global(.ex-bar) { display:none; }
+    .ex-root :global(.ex-baris) { flex-wrap:wrap; row-gap:.2rem; }
+    .ex-root :global(.ex-nama) { flex:1 1 150px; }
+    .ex-root :global(.ex-ukuran) { margin-left:auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ex-btn, .ex-primer, .ex-drop, .ex-root :global(.ex-bar i) { transition:none; }
+  }
+</style>
+
+<script>
+  import { buildArchiveTree, flattenArchiveTree, sizeBarFraction, entryDisabled }
+    from '../../lib/file-pipeline/archive-tree.ts';
+  import { ByteBudget } from '../../lib/file-pipeline/budget.ts';
+  import { CAP_ARSIP_BYTES, CAP_ENTRI_BYTES, CAP_TOTAL_BYTES, contohRar,
+    formatUkuran, jenisPratinjau, klasifikasiEntri, mimeGambar, rasioMengembang,
+    sanitizeDownloadName, type EntriMentah } from '../../lib/tambahan-pipeline/arsip.ts';
+  import type { ArchiveEntryInfo } from '../../lib/file-pipeline/types.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="ekstrak-7z-rar"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const status = (s: string) => { $('[data-ex-status]').textContent = s; };
+    const warn = (s: string) => { const w = $('[data-ex-warn]'); w.textContent = s; w.hidden = !s; };
+    let worker: Worker | null = null;
+    let seq = 0;
+    const menunggu = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+    let berkas: File | null = null;
+    let entri: ArchiveEntryInfo[] = [];
+    let mentah: EntriMentah[] = [];
+    const terpilih = new Set<number>();
+    const terlipat = new Set<string>();
+    let dibatalkan = false;
+
+    function buatWorker() {
+      worker = new Worker('/libarchive/libarchive-worker.js', { type: 'module' });
+      worker.onmessage = (ev) => {
+        const { id, ok, error, ...rest } = ev.data;
+        const w = menunggu.get(id); if (!w) return; menunggu.delete(id);
+        ok ? w.resolve(rest) : w.reject(new Error(error));
+      };
+      worker.onerror = () => {
+        menunggu.forEach((w) => w.reject(new Error('Worker libarchive gagal dimuat.')));
+        menunggu.clear(); worker?.terminate(); worker = null;
+      };
+    }
+    function kirim(pesan: any, transfer: Transferable[] = [], timeoutMs = 60000): Promise<any> {
+      worker ?? buatWorker();
+      const id = ++seq;
+      return new Promise((resolve, reject) => {
+        menunggu.set(id, { resolve, reject });
+        worker!.postMessage({ id, ...pesan }, transfer);
+        setTimeout(() => {
+          if (menunggu.delete(id)) {
+            worker?.terminate(); worker = null;
+            reject(new Error('Proses arsip melebihi batas waktu — worker dihentikan demi keamanan. Buka ulang arsipnya.'));
+          }
+        }, timeoutMs);
+      });
+    }
+    const unduhBlob = (blob: Blob, nama: string) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = nama; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+
+    function labelZip() {
+      const btn = $<HTMLButtonElement>('[data-ex-zip]');
+      const total = [...terpilih].reduce((s, i) => s + entri[i].uncompressedSize, 0);
+      btn.disabled = !terpilih.size;
+      btn.textContent = terpilih.size
+        ? `Unduh ${terpilih.size} berkas terpilih sebagai ZIP · ${formatUkuran(total)}`
+        : 'Unduh terpilih sebagai ZIP';
+    }
+    function renderPohon() {
+      const wadah = $('[data-ex-pohon]');
+      wadah.textContent = '';
+      const pohon = buildArchiveTree(entri);
+      const baris = flattenArchiveTree(pohon, {
+        entries: entri, collapsed: terlipat,
+        filter: $<HTMLInputElement>('[data-ex-cari]').value,
+      });
+      const maks = Math.max(1, ...entri.map((e) => e.uncompressedSize));
+      for (const b of baris) {
+        const div = document.createElement('div');
+        div.className = 'ex-baris' + (b.type === 'folder' ? ' ex-baris-folder' : '');
+        div.style.paddingLeft = `${0.7 + b.depth * 1.1}rem`;
+        if (b.type === 'folder') {
+          const lipat = document.createElement('button');
+          lipat.type = 'button'; lipat.className = 'ex-lipat';
+          lipat.textContent = b.expanded ? '▾' : '▸';
+          lipat.setAttribute('aria-label', `${b.expanded ? 'Lipat' : 'Buka'} folder ${b.path}`);
+          lipat.setAttribute('aria-expanded', String(b.expanded));
+          lipat.addEventListener('click', () => {
+            b.expanded ? terlipat.add(b.path) : terlipat.delete(b.path);
+            renderPohon();
+          });
+          const nama = document.createElement('span');
+          nama.className = 'ex-nama'; nama.textContent = `📁 ${b.name}/`;
+          const ukuran = document.createElement('span');
+          ukuran.className = 'ex-ukuran';
+          ukuran.textContent = `${b.entryCount} entri · ${formatUkuran(b.totalSize)}`;
+          div.append(lipat, nama, ukuran);
+        } else {
+          const e = entri[b.index];
+          const nonaktif = entryDisabled(e);
+          const label = document.createElement('label');
+          label.className = 'ex-centang';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox'; cb.checked = terpilih.has(b.index); cb.disabled = nonaktif;
+          cb.setAttribute('aria-label', `Pilih ${e.name}`);
+          cb.addEventListener('change', () => {
+            cb.checked ? terpilih.add(b.index) : terpilih.delete(b.index);
+            labelZip();
+          });
+          label.append(cb);
+          const nama = document.createElement('button');
+          nama.type = 'button'; nama.className = 'ex-nama';
+          nama.textContent = e.name.split('/').filter(Boolean).pop() ?? e.name;
+          nama.title = e.name;
+          nama.addEventListener('click', () => pratinjau(b.index));
+          const bar = document.createElement('span');
+          bar.className = 'ex-bar';
+          const isi = document.createElement('i');
+          isi.style.width = `${Math.round(sizeBarFraction(e.uncompressedSize, maks) * 100)}%`;
+          bar.append(isi);
+          const ukuran = document.createElement('span');
+          ukuran.className = 'ex-ukuran';
+          ukuran.textContent = e.kind === 'dir' ? 'folder' : formatUkuran(e.uncompressedSize);
+          div.append(label, nama, bar, ukuran);
+          if (e.rejectedReason) {
+            const tolak = document.createElement('span');
+            tolak.className = 'ex-tolak'; tolak.textContent = 'ditolak';
+            tolak.title = e.rejectedReason;
+            div.append(tolak);
+          } else if (e.kind === 'file') {
+            const unduh = document.createElement('button');
+            unduh.type = 'button'; unduh.className = 'ex-unduh';
+            unduh.textContent = 'Unduh';
+            unduh.setAttribute('aria-label', `Unduh ${e.name} · ${formatUkuran(e.uncompressedSize)}`);
+            unduh.addEventListener('click', () => unduhSatu(b.index));
+            div.append(unduh);
+          }
+        }
+        wadah.append(div);
+      }
+      if (!baris.length) {
+        const p = document.createElement('p');
+        p.className = 'ex-note'; p.style.padding = '1rem';
+        p.textContent = 'Tidak ada entri yang cocok dengan pencarian.';
+        wadah.append(p);
+      }
+      labelZip();
+    }
+    function tampilDaftar(hasil: any) {
+      mentah = hasil.entries as EntriMentah[];
+      entri = mentah.map(klasifikasiEntri);
+      terpilih.clear(); terlipat.clear();
+      entri.forEach((e, i) => { if (!entryDisabled(e)) terpilih.add(i); });
+      const total = entri.reduce((s, e) => s + e.uncompressedSize, 0);
+      const ditolak = entri.filter((e) => e.rejectedReason).length;
+      $('[data-ex-isi]').hidden = false;
+      $('[data-ex-password]').hidden = true;
+      $('[data-ex-stat]').textContent =
+        `· ${berkas?.name ?? ''} · ${formatUkuran(berkas?.size ?? 0)}`;
+      const ringkas = $('[data-ex-ringkas]');
+      ringkas.textContent = '';
+      const rasio = rasioMengembang(total, berkas?.size ?? 0);
+      for (const teks of [
+        `${entri.length.toLocaleString('id-ID')} entri`,
+        `total hasil ${formatUkuran(total)}`,
+        `rasio mengembang ${rasio.toLocaleString('id-ID', { maximumFractionDigits: 1 })}×`,
+        ...(ditolak ? [`${ditolak} ditolak`] : []),
+        ...(hasil.versi ? [`${hasil.versi}`] : []),
+      ]) {
+        const chip = document.createElement('span');
+        chip.className = 'ex-chip'; chip.textContent = teks;
+        ringkas.append(chip);
+      }
+      warn(rasio > 100
+        ? `Peringatan: arsip mengembang ${rasio.toFixed(0)}× dari ukuran berkasnya — pola arsip bom. Cap per entri/total tetap ditegakkan sebelum ekstraksi.`
+        : '');
+      status('Daftar isi terbaca lokal. Centang berkas, ketuk nama untuk pratinjau, atau unduh terpilih sebagai ZIP.');
+      renderPohon();
+    }
+    async function buka(file: File, password?: string) {
+      if (file.size > CAP_ARSIP_BYTES) {
+        warn(`Arsip ${formatUkuran(file.size)} melewati batas ${formatUkuran(CAP_ARSIP_BYTES)} — ditolak sebelum dibuka.`);
+        return;
+      }
+      berkas = file; warn('');
+      status(`Membuka ${file.name} (${formatUkuran(file.size)}) lokal di worker…`);
+      try {
+        const bytes = await file.arrayBuffer();
+        const hasil = password === undefined
+          ? await kirim({ aksi: 'buka', bytes }, [bytes])
+          : await kirim({ aksi: 'password', password });
+        if (hasil.encrypted && password === undefined) {
+          mentah = hasil.entries; entri = mentah.map(klasifikasiEntri);
+          if (!entri.length || entri.every((e) => e.kind === 'dir')) {
+            $('[data-ex-password]').hidden = false;
+            status('Arsip terenkripsi — masukkan password untuk melihat isinya.');
+            $<HTMLInputElement>('[data-ex-pw]').focus();
+            return;
+          }
+          tampilDaftar(hasil);
+          $('[data-ex-password]').hidden = false;
+          status('Sebagian isi terenkripsi — masukkan password agar ekstraksi berhasil.');
+          return;
+        }
+        tampilDaftar(hasil);
+        if (password !== undefined && hasil.encrypted) {
+          // libarchive baru memvalidasi password saat data
+          // dibaca: uji ekstrak entri berkas terkecil agar
+          // password salah dinyatakan sekarang, bukan nanti.
+          const uji = entri.findIndex((e) => e.kind === 'file' && !e.rejectedReason);
+          if (uji >= 0) {
+            try { await ekstrakSatu(uji); }
+            catch (err: any) {
+              $('[data-ex-password]').hidden = false;
+              warn(`Password salah atau enkripsi tidak didukung build ini (${err?.message ?? err}) — coba lagi.`);
+              status('Menunggu password arsip yang benar.');
+            }
+          }
+        }
+      } catch (e: any) {
+        const pesan = String(e?.message ?? e);
+        if (/passphrase|encrypt/i.test(pesan)) {
+          $('[data-ex-password]').hidden = false;
+          warn(password ? 'Password salah atau enkripsi tidak didukung build ini — coba lagi, atau nyatakan apa adanya: sebagian enkripsi header tidak bisa dibuka di browser.' : 'Arsip terenkripsi — masukkan password.');
+          status('Menunggu password arsip.');
+        } else {
+          warn(`Gagal membuka arsip: ${pesan}`);
+          status('Arsip tidak terbaca. Periksa berkasnya, atau coba format lain.');
+        }
+      }
+    }
+    async function ekstrakSatu(index: number): Promise<Uint8Array> {
+      const hasil = await kirim({
+        aksi: 'ekstrak', index, path: mentah[index].path,
+        maxBytes: CAP_ENTRI_BYTES,
+      }, [], 120000);
+      return new Uint8Array(hasil.data);
+    }
+    async function unduhSatu(index: number) {
+      const e = entri[index];
+      try {
+        status(`Mengekstrak ${e.name}…`);
+        const data = await ekstrakSatu(index);
+        const budget = new ByteBudget({ maxEntryBytes: CAP_ENTRI_BYTES, maxTotalBytes: CAP_TOTAL_BYTES });
+        budget.beginEntry(); budget.add(data.length);
+        unduhBlob(new Blob([data as BlobPart], { type: 'application/octet-stream' }),
+          sanitizeDownloadName(e.name));
+        status(`${e.name} terunduh (${formatUkuran(data.length)}). Isi tidak dijalankan.`);
+      } catch (err: any) {
+        warn(`Entri "${e.name}" gagal diekstrak: ${err?.message ?? err} — entri lain tetap bisa diambil.`);
+      }
+    }
+    async function pratinjau(index: number) {
+      const e = entri[index];
+      const panel = $('[data-ex-pratinjau]');
+      const isi = $('[data-ex-pratinjau-isi]');
+      $('[data-ex-pratinjau-judul]').textContent = `Pratinjau — ${e.name}`;
+      panel.hidden = false; isi.textContent = '';
+      if (e.rejectedReason) {
+        isi.textContent = `Ditolak: ${e.rejectedReason}`;
+        return;
+      }
+      const jenis = jenisPratinjau(e.name, e.uncompressedSize);
+      if (!jenis) {
+        isi.textContent = e.kind === 'dir'
+          ? 'Folder — lipat/buka lewat tombol panah di pohon.'
+          : `Tidak ada pratinjau aman untuk berkas ini (${formatUkuran(e.uncompressedSize)}). Unduh untuk membuka di aplikasi lain.`;
+        return;
+      }
+      isi.textContent = 'Mengekstrak untuk pratinjau…';
+      try {
+        const data = await ekstrakSatu(index);
+        isi.textContent = '';
+        if (jenis === 'gambar') {
+          const img = document.createElement('img');
+          img.alt = e.name;
+          img.src = URL.createObjectURL(new Blob([data as BlobPart], { type: mimeGambar(e.name) }));
+          isi.append(img);
+        } else {
+          const pre = document.createElement('pre');
+          pre.textContent = new TextDecoder('utf-8', { fatal: false }).decode(data);
+          isi.append(pre);
+        }
+      } catch (err: any) {
+        isi.textContent = `Pratinjau gagal: ${err?.message ?? err}`;
+      }
+    }
+    $('[data-ex-zip]').addEventListener('click', async () => {
+      const indeks = [...terpilih].sort((a, b) => a - b);
+      const totalDeklarasi = indeks.reduce((s, i) => s + entri[i].uncompressedSize, 0);
+      if (totalDeklarasi > CAP_TOTAL_BYTES) {
+        warn(`Total terpilih ${formatUkuran(totalDeklarasi)} melewati batas ${formatUkuran(CAP_TOTAL_BYTES)} — kurangi centang.`);
+        return;
+      }
+      dibatalkan = false;
+      $('[data-ex-batal]').hidden = false;
+      const budget = new ByteBudget({ maxEntryBytes: CAP_ENTRI_BYTES, maxTotalBytes: CAP_TOTAL_BYTES });
+      budget.addCompressed(berkas?.size ?? 0);
+      const gagal: string[] = [];
+      try {
+        const { zipSync } = await import('fflate');
+        const isiZip: Record<string, Uint8Array> = {};
+        const dipakai = new Set<string>();
+        for (const [n, i] of indeks.entries()) {
+          if (dibatalkan) throw new Error('Dibatalkan pengguna.');
+          status(`Mengekstrak ${n + 1}/${indeks.length}: ${entri[i].name}…`);
+          try {
+            const data = await ekstrakSatu(i);
+            budget.beginEntry(); budget.add(data.length);
+            let nama = entri[i].name.replace(/\/$/, '');
+            if (dipakai.has(nama)) nama = `${nama} (${i})`;
+            dipakai.add(nama);
+            isiZip[nama] = data;
+          } catch (err: any) {
+            if (dibatalkan) throw err;
+            gagal.push(`${entri[i].name}: ${err?.message ?? err}`);
+          }
+        }
+        if (!Object.keys(isiZip).length) throw new Error('Tidak ada entri yang berhasil diekstrak.');
+        const zip = zipSync(isiZip, { level: 0 });
+        const namaZip = `${(berkas?.name ?? 'arsip').replace(/\.[^.]+$/, '')}-terpilih.zip`;
+        unduhBlob(new Blob([zip as BlobPart], { type: 'application/zip' }), namaZip);
+        status(`${Object.keys(isiZip).length} berkas terunduh sebagai ${namaZip} (${formatUkuran(zip.length)}).`);
+        warn(gagal.length ? `Entri gagal (sisanya berhasil): ${gagal.join('; ')}` : '');
+      } catch (err: any) {
+        warn(`Unduh ZIP gagal: ${err?.message ?? err}`);
+      } finally {
+        $('[data-ex-batal]').hidden = true;
+      }
+    });
+    $('[data-ex-batal]').addEventListener('click', () => {
+      dibatalkan = true;
+      worker?.terminate(); worker = null;
+      menunggu.forEach((w) => w.reject(new Error('Dibatalkan pengguna.')));
+      menunggu.clear();
+      status('Ekstraksi dibatalkan; worker dihentikan. Buka ulang arsip untuk melanjutkan.');
+    });
+    $<HTMLInputElement>('[data-ex-cari]').addEventListener('input', renderPohon);
+    $('[data-ex-semua]').addEventListener('click', () => {
+      entri.forEach((e, i) => { if (!entryDisabled(e)) terpilih.add(i); });
+      renderPohon();
+    });
+    $('[data-ex-bersih]').addEventListener('click', () => { terpilih.clear(); renderPohon(); });
+    $<HTMLInputElement>('[data-ex-file]').addEventListener('change', (ev) => {
+      const f = (ev.target as HTMLInputElement).files?.[0];
+      if (f) buka(f);
+    });
+    $('[data-ex-contoh]').addEventListener('click', () => {
+      buka(new File([contohRar() as BlobPart], 'contoh.rar', { type: 'application/vnd.rar' }));
+    });
+    const drop = $('[data-ex-drop]');
+    drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('ex-seret'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('ex-seret'));
+    drop.addEventListener('drop', (ev) => {
+      ev.preventDefault(); drop.classList.remove('ex-seret');
+      const f = ev.dataTransfer?.files?.[0];
+      if (f) buka(f);
+    });
+    $<HTMLFormElement>('[data-ex-password]').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const pw = $<HTMLInputElement>('[data-ex-pw]').value;
+      if (berkas) buka(berkas, pw);
+    });
+  }
+</script>

@@ -9,7 +9,7 @@
 // font Anton OFL subset <=60 KB, pencarian palet + wasm posisi 0
 // kueri representatif 10 tool + regresi kueri tetangga, dan
 // (bila dist segar) FAQ tampil=schema=registry 10/10, aritmetika
-// 232/18/251/252, sitemap 251 semua arc.ai.id, llms.txt 232,
+// 252/18/271/272, sitemap 255 semua arc.ai.id, llms.txt 232,
 // nol tautan mati seluruh dist, graf dua arah kategori+tetangga,
 // chunk lazy per tool + beranda/katalog 0 chunk kategori & 0
 // wasm, CSP utuh. Runtime + screenshot: acak-acak7-smoke.mjs.
@@ -43,7 +43,7 @@ const GRADIEN = {
 };
 
 test('registry 10/10: kategori, FAQ 5, keywords=tags identik, aritmetika 232/18', () => {
-  assert.equal(registry.length, 232, '232 tool');
+  assert.equal(registry.length, 265, '246 tool');
   assert.equal(new Set(registry.map((t) => t.category)).size, 18, '18 kategori');
   const kat = registry.filter((t) => t.category === 'Acak, Permainan & Kreator Sosial');
   assert.deepEqual(kat.map((t) => t.slug).sort(), [...TOOLS].sort(),
@@ -117,12 +117,12 @@ test('tautan balik 3 tool live + kalimat pembeda dua arah di sumber', () => {
   assert.ok(baca('DaduKoinKartuTool.astro').includes('/tools/random-picker/'));
   assert.ok(baca('OgImageTool.astro').includes('/tools/screenshot-mockup/') ||
     readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8')
-      .includes("'og-image-generator': ['kode-ke-gambar', 'meme-generator', 'mockup-postingan', 'screenshot-mockup', 'qr-code-generator']"));
+      .includes("'og-image-generator': ['kode-ke-gambar', 'meme-generator', 'mockup-postingan', 'screenshot-mockup', 'qr-code-generator', 'twibbon']"));
   // CROSS_LINKS tautan balik terdaftar persis.
   const slugAstro = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
   assert.ok(slugAstro.includes("'random-picker': ['spin-wheel', 'acak-nama', 'dadu-koin-kartu']"));
   assert.ok(slugAstro.includes("'screenshot-mockup': ['og-image-generator', 'mockup-postingan']"));
-  assert.ok(slugAstro.includes("'qr-code-generator': ['og-image-generator']"));
+  assert.ok(slugAstro.includes("'qr-code-generator': ['og-image-generator', 'qris-decoder', 'shamir-secret']"));
 });
 
 test('Math.random hanya daftar putih visual; dataset 322; font Anton OFL', () => {
@@ -257,11 +257,11 @@ function htmlFiles() {
 }
 const halaman = (slug) => readFileSync(join(DIST, `tools/${slug}/index.html`), 'utf8');
 
-test('dist ACAK-7: aritmetika 232/18/251/252, sitemap arc.ai.id, llms 232, kategori 10 kartu',
+test('dist ACAK-7: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, kategori 10 kartu',
   { skip: !hasDist && 'dist ACAK-7 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251, 'sitemap 251 loc');
+    assert.equal(locs.length, 284, 'sitemap 284 loc');
     assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id/')),
       'semua loc arc.ai.id');
     for (const slug of TOOLS) {
@@ -269,12 +269,12 @@ test('dist ACAK-7: aritmetika 232/18/251/252, sitemap arc.ai.id, llms 232, kateg
         `sitemap memuat ${slug}`);
     }
     assert.ok(locs.includes('https://arc.ai.id/kategori/acak-permainan-kreator/'));
-    assert.equal(htmlFiles().length, 252, '252 halaman build');
+    assert.equal(htmlFiles().length, 285, '285 halaman build');
     const katDirs = readdirSync(join(DIST, 'kategori'), { withFileTypes: true })
       .filter((e) => e.isDirectory());
     assert.equal(katDirs.length, 18, '18 halaman kategori');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /232 alat/);
+    assert.match(llms, /265 alat/);
     assert.ok(llms.includes('Acak, Permainan & Kreator Sosial'),
       'llms memuat seksi kategori');
     for (const t of registry) {

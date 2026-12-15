@@ -1,0 +1,768 @@
+---
+ // video-ke-gif (TAM-13, spec §5.7.3): klip video pendek
+ // menjadi GIF animasi lokal — rentang timeline warisan
+ // potong-video (handle seret >=44px, input mm:ss.ms,
+ // nudge), chip lebar 320/480/640, slider fps 5-24,
+ // pratinjau loop bingkai nyata pada pengaturan terpilih,
+ // perkiraan ukuran berubah seketika + peringatan GIF
+ // raksasa, cap berlabel (rentang <=20 dtk, <=240
+ // bingkai, lebar <=640), encode gifenc di worker
+ // bersama buat-gif dengan progres + batal nyata, GIF
+ // terputar + unduh >=52px dimensi+ukuran terukur.
+ // Codec tak terdecode disebut namanya. Beda dari
+ // buat-gif (rangkaian gambar) dan video-frame-extractor
+ // (gambar diam).
+---
+<div class="vg-root" data-file-tool="video-ke-gif">
+  <div class="vg-banner" role="note">
+    <strong>Video tidak diunggah.</strong>
+    <span>Pengambilan bingkai dan encode GIF berjalan 100% lokal di browser-mu — tanpa akun, tanpa watermark. Ini GIF dari klip video; GIF dari rangkaian foto ada di <a href="/tools/buat-gif/">Buat GIF dari Gambar</a>, gambar diam dari video di <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a>.</span>
+  </div>
+
+  <section class="vg-panel" aria-label="Pilih video dan buat GIF">
+    <div class="vg-drop" data-vg-drop>
+      <p><strong>Pilih berkas video</strong> (maks 200 MB, 30 menit; rentang GIF maks 20 detik) — atau seret ke sini. Contoh video di bawah digenerate lokal di browser-mu untuk dicoba.</p>
+      <div class="vg-aksi">
+        <button type="button" class="vg-primer" data-vg-pilih>Pilih berkas video</button>
+        <button type="button" class="vg-btn" data-vg-contoh>Contoh video</button>
+      </div>
+      <input type="file" data-vg-file hidden accept="video/*,.mkv,.mov,.webm,.mp4,.m4v"
+        aria-label="Pilih berkas video" />
+      <p class="vg-note" data-vg-info>Menyiapkan contoh video lokal…</p>
+      <div class="vg-probe" data-vg-probe aria-label="Kemampuan browser ini"></div>
+    </div>
+    <p class="vg-warn" data-vg-warn role="alert" hidden></p>
+
+    <div class="vg-kerja" data-vg-kerja hidden>
+      <div class="vg-pemutar-wrap">
+        <video data-vg-pemutar playsinline preload="metadata"
+          aria-label="Pemutar video sumber"></video>
+      </div>
+      <div class="vg-transport">
+        <button type="button" class="vg-putar" data-vg-putar aria-label="Putar segmen terpilih">▶ Putar segmen</button>
+        <button type="button" class="vg-btn vg-loop" data-vg-loop aria-pressed="true">Loop: nyala</button>
+        <span class="vg-waktu" data-vg-waktu role="status">00:00.000 / 00:00.000</span>
+      </div>
+
+      <div class="vg-timeline" data-vg-timeline aria-label="Timeline rentang GIF">
+        <div class="vg-strip" data-vg-strip></div>
+        <div class="vg-redup vg-redup-kiri" data-vg-redup-kiri></div>
+        <div class="vg-redup vg-redup-kanan" data-vg-redup-kanan></div>
+        <div class="vg-rentang" data-vg-rentang></div>
+        <div class="vg-playhead" data-vg-playhead></div>
+        <div class="vg-handle" data-vg-handle-awal role="slider" tabindex="0"
+          aria-label="Handle awal rentang GIF" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="vg-grip"></span>
+        </div>
+        <div class="vg-handle" data-vg-handle-akhir role="slider" tabindex="0"
+          aria-label="Handle akhir rentang GIF" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <span class="vg-grip"></span>
+        </div>
+      </div>
+      <p class="vg-note">Seret handle merah muda untuk memilih rentang klip. Ketuk timeline untuk melompat; handle juga bisa digeser dengan tombol panah keyboard.</p>
+
+      <div class="vg-numerik">
+        <div class="vg-kolom">
+          <label for="vg-awal">Awal (mm:ss.ms)</label>
+          <div class="vg-stepper">
+            <button type="button" class="vg-nudge" data-vg-nudge="awal:-0.1" aria-label="Awal mundur 0,1 detik">−0,1</button>
+            <input id="vg-awal" data-vg-awal inputmode="decimal" autocomplete="off" />
+            <button type="button" class="vg-nudge" data-vg-nudge="awal:0.1" aria-label="Awal maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div class="vg-kolom">
+          <label for="vg-akhir">Akhir (mm:ss.ms)</label>
+          <div class="vg-stepper">
+            <button type="button" class="vg-nudge" data-vg-nudge="akhir:-0.1" aria-label="Akhir mundur 0,1 detik">−0,1</button>
+            <input id="vg-akhir" data-vg-akhir inputmode="decimal" autocomplete="off" />
+            <button type="button" class="vg-nudge" data-vg-nudge="akhir:0.1" aria-label="Akhir maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div class="vg-kolom vg-durasi-kolom">
+          <span class="vg-label">Durasi klip</span>
+          <strong data-vg-durasi-hasil>—</strong>
+        </div>
+      </div>
+
+      <h3 class="vg-h">Lebar GIF</h3>
+      <div class="vg-chip-row" role="radiogroup" aria-label="Lebar GIF dalam piksel">
+        <button type="button" class="vg-chip" data-vg-lebar="320" role="radio" aria-checked="false">320 px</button>
+        <button type="button" class="vg-chip" data-vg-lebar="480" role="radio" aria-checked="true">480 px</button>
+        <button type="button" class="vg-chip" data-vg-lebar="640" role="radio" aria-checked="false">640 px</button>
+      </div>
+      <p class="vg-note">Lebar tidak pernah melebihi lebar sumber (tanpa upscale); tinggi mengikuti rasio video.</p>
+
+      <h3 class="vg-h">Kecepatan bingkai: <span data-vg-fps-nilai>12 fps</span></h3>
+      <input type="range" class="vg-slider" data-vg-fps min="5" max="24" step="1" value="12"
+        aria-label="Bingkai per detik GIF, 5 sampai 24" />
+      <div class="vg-slider-skala"><span>5 fps · ringan, patah-patah</span><span>24 fps · mulus, besar</span></div>
+
+      <div class="vg-pratinjau-wrap">
+        <canvas data-vg-pratinjau width="480" height="270" aria-label="Pratinjau loop GIF pada pengaturan terpilih"></canvas>
+        <div class="vg-transport">
+          <button type="button" class="vg-btn" data-vg-pratinjau-putar>❚❚ Jeda pratinjau</button>
+          <button type="button" class="vg-btn" data-vg-pratinjau-mundur aria-label="Bingkai pratinjau sebelumnya">‹ Bingkai</button>
+          <button type="button" class="vg-btn" data-vg-pratinjau-maju aria-label="Bingkai pratinjau berikutnya">Bingkai ›</button>
+        </div>
+        <p class="vg-note" data-vg-pratinjau-note>Pratinjau loop bingkai nyata pada fps terpilih (lebar pratinjau maks 480 px).</p>
+      </div>
+
+      <div class="vg-meter-wrap">
+        <div class="vg-meter-kepala">
+          <span>Perkiraan ukuran GIF</span>
+          <strong data-vg-meter-nilai>—</strong>
+        </div>
+        <div class="vg-meter"><div class="vg-meter-isi" data-vg-meter-isi></div></div>
+        <p class="vg-note" data-vg-meter-note>Perkiraan kasar dari jumlah bingkai × piksel; GIF memang boros dan warna terkuantisasi ke palet 256 warna per bingkai. Ukuran terukur tampil sesudah encode.</p>
+      </div>
+      <p class="vg-warn" data-vg-masalah role="alert" hidden></p>
+
+      <p class="vg-status" data-vg-status role="status"></p>
+      <div class="vg-progres" data-vg-progres-wrap hidden>
+        <div class="vg-meter vg-meter-progres"><div class="vg-meter-isi vg-progres-isi" data-vg-progres-isi></div></div>
+        <span data-vg-progres-teks>0%</span>
+        <button type="button" class="vg-btn" data-vg-batal>Batal</button>
+      </div>
+      <button type="button" class="vg-primer vg-ekspor" data-vg-ekspor>Buat GIF</button>
+
+      <div class="vg-hasil" data-vg-hasil hidden>
+        <h3 class="vg-h">Hasil GIF</h3>
+        <div class="vg-hasil-wrap">
+          <img data-vg-hasil-img alt="GIF hasil dari klip video" />
+        </div>
+        <p class="vg-note" data-vg-hasil-note></p>
+        <a class="vg-primer vg-unduh" data-vg-unduh href="#" download>Unduh GIF</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="vg-panel" aria-label="Engine dan lisensi">
+    <h3 class="vg-h">Engine &amp; lisensi</h3>
+    <p class="vg-note">Pengambilan bingkai: <strong>mediabunny 1.66.6</strong> (MPL-2.0, <a href="/licenses/mediabunny-MPL-2.0.txt">teks lisensi</a>) CanvasSink di atas WebCodecs browser-mu; encode GIF: <strong>gifenc 1.0.3</strong> (MIT, <a href="/licenses/gifenc-MIT.txt">teks lisensi</a>) di Web Worker bersama <a href="/tools/buat-gif/">Buat GIF dari Gambar</a>. Keduanya dimuat lazy hanya di halaman ini. Batas berlabel: rentang maks 20 detik, maks 240 bingkai, lebar maks 640 px — klip lebih panjang lebih baik tetap video lewat <a href="/tools/potong-video/">Potong Video</a>. Beda dari <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a> yang mengambil gambar diam: di sini rentang klip menjadi animasi.</p>
+  </section>
+</div>
+
+<style>
+  .vg-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .vg-banner { border: 1.5px solid #ec4899; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(236,72,153,.13), rgba(162,28,175,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .vg-banner a, .vg-note a { color: #a21caf; font-weight: 700; }
+  .dark .vg-banner a, .dark .vg-note a { color: #f0abfc; }
+  .vg-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .vg-h { margin: .45rem 0 0; font-size: 1.02rem; }
+  .vg-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .vg-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .vg-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .vg-drop.vg-seret { border-color: #ec4899; background: rgba(236,72,153,.08); }
+  .vg-drop p { margin: 0; line-height: 1.55; }
+  .vg-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .vg-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .vg-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #ec4899, #a21caf);
+    box-shadow: 0 10px 26px rgba(236,72,153,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .vg-primer:disabled { opacity: .5; cursor: default; }
+  .vg-btn:active, .vg-primer:active { transform: scale(.97); }
+  .vg-probe { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .vg-root :global(.vg-probe-chip) { min-height: 32px; display: inline-flex;
+    align-items: center; padding: .2rem .7rem; border-radius: 999px;
+    border: 1.5px solid var(--line); font-size: .85rem; font-weight: 700; }
+  .vg-root :global(.vg-probe-chip.vg-ya) { border-color: #ec4899;
+    background: rgba(236,72,153,.12); }
+  .vg-root :global(.vg-probe-chip.vg-tidak) { opacity: .65; }
+  .vg-kerja { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .vg-kerja[hidden], .vg-hasil[hidden] { display: none; }
+  .vg-pemutar-wrap { border-radius: 16px; overflow: hidden; background: #0f172a;
+    box-shadow: 0 12px 34px rgba(15,23,42,.25); }
+  .vg-pemutar-wrap video { display: block; width: 100%; max-height: 52vh;
+    aspect-ratio: 16 / 9; object-fit: contain; background: #0f172a; }
+  .vg-transport { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+  .vg-putar { min-height: 52px; padding: .65rem 1.2rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; background: linear-gradient(135deg, #ec4899, #a21caf);
+    touch-action: manipulation; }
+  .vg-loop[aria-pressed="true"] { border-color: #ec4899;
+    background: rgba(236,72,153,.14); }
+  .vg-waktu { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .vg-timeline { position: relative; height: 84px; border-radius: 14px;
+    overflow: visible; touch-action: none; user-select: none;
+    -webkit-user-select: none; margin: .35rem 22px; }
+  .vg-strip { position: absolute; inset: 0; display: flex; border-radius: 14px;
+    overflow: hidden; background: #500724; }
+  .vg-root :global(.vg-thumb) { flex: 1 1 0; min-width: 0; height: 100%;
+    object-fit: cover; pointer-events: none; }
+  .vg-redup { position: absolute; top: 0; bottom: 0; background: rgba(15,23,42,.62);
+    pointer-events: none; }
+  .vg-redup-kiri { left: 0; border-radius: 14px 0 0 14px; }
+  .vg-redup-kanan { right: 0; border-radius: 0 14px 14px 0; }
+  .vg-rentang { position: absolute; top: -3px; bottom: -3px;
+    border: 3px solid #ec4899; border-radius: 12px; pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.35) inset; }
+  .vg-playhead { position: absolute; top: -6px; bottom: -6px; width: 3px;
+    margin-left: -1.5px; background: #f59e0b; border-radius: 2px;
+    pointer-events: none; z-index: 3; }
+  .vg-handle { position: absolute; top: -8px; bottom: -8px; width: 44px;
+    margin-left: -22px; z-index: 4; cursor: ew-resize; touch-action: none;
+    display: flex; align-items: stretch; justify-content: center; }
+  .vg-grip { width: 16px; border-radius: 8px;
+    background: linear-gradient(180deg, #ec4899, #a21caf);
+    border: 2px solid #fff; box-shadow: 0 4px 14px rgba(15,23,42,.4);
+    position: relative; }
+  .vg-grip::after { content: ""; position: absolute; inset: 38% 4px;
+    border-left: 2px solid rgba(255,255,255,.85);
+    border-right: 2px solid rgba(255,255,255,.85); }
+  .vg-handle:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px;
+    border-radius: 10px; }
+  .vg-numerik { display: grid; grid-template-columns: 1fr 1fr auto; gap: .7rem;
+    align-items: end; }
+  @media (max-width: 640px) { .vg-numerik { grid-template-columns: 1fr; } }
+  .vg-kolom { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+  .vg-kolom label, .vg-label { font-size: .85rem; font-weight: 700;
+    color: var(--ink-2); }
+  .vg-stepper { display: flex; gap: .4rem; }
+  .vg-nudge { min-width: 52px; min-height: 52px; border-radius: 12px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    color: var(--ink); font: inherit; font-weight: 800; cursor: pointer;
+    touch-action: manipulation; }
+  .vg-stepper input { flex: 1; min-width: 0; min-height: 52px; box-sizing: border-box;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: .55rem .7rem;
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; }
+  .vg-durasi-kolom strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .vg-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .vg-chip { min-height: 52px; padding: .6rem 1.15rem; border-radius: 999px;
+    border: 2px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .vg-chip[aria-checked="true"] { border-color: #ec4899;
+    background: rgba(236,72,153,.14); }
+  .vg-chip:disabled { opacity: .45; cursor: default; }
+  .vg-slider { width: 100%; min-height: 48px; accent-color: #ec4899;
+    touch-action: pan-y; cursor: pointer; }
+  .vg-slider-skala { display: flex; justify-content: space-between; gap: .6rem;
+    font-size: .85rem; color: var(--ink-2); }
+  .vg-pratinjau-wrap { display: flex; flex-direction: column; gap: .5rem;
+    align-items: flex-start; }
+  .vg-pratinjau-wrap canvas { max-width: 100%; height: auto; border-radius: 14px;
+    background: #0f172a; box-shadow: 0 10px 28px rgba(15,23,42,.22); }
+  .vg-meter-wrap { display: flex; flex-direction: column; gap: .4rem; }
+  .vg-meter-kepala { display: flex; justify-content: space-between; gap: .6rem;
+    font-weight: 700; flex-wrap: wrap; }
+  .vg-meter-kepala strong { font-variant-numeric: tabular-nums; }
+  .vg-meter { height: 16px; border-radius: 999px; background: rgba(100,116,139,.18);
+    overflow: hidden; }
+  .vg-meter-isi { height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #ec4899, #a21caf);
+    transition: width .25s ease; }
+  .vg-meter-isi.vg-raksasa { background: linear-gradient(90deg, #f59e0b, #dc2626); }
+  .vg-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .vg-progres { display: flex; align-items: center; gap: .6rem; }
+  .vg-progres[hidden] { display: none; }
+  .vg-meter-progres { flex: 1; }
+  .vg-ekspor, .vg-unduh { width: 100%; }
+  .vg-hasil { display: flex; flex-direction: column; gap: .6rem; }
+  .vg-hasil-wrap img { max-width: 100%; height: auto; border-radius: 14px;
+    box-shadow: 0 10px 28px rgba(15,23,42,.22); }
+  .vg-root :focus-visible { outline: 3px solid #ec4899; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .vg-btn, .vg-primer, .vg-drop, .vg-meter-isi { transition: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_GIF_VIDEO_BINGKAI, CAP_GIF_VIDEO_DURASI_DTK,
+    CAP_VIDEO_BYTES, CAP_VIDEO_DURASI_DTK, GIF_PERINGATAN_BYTES,
+    dimensiGifVideo, formatWaktu, jepitRentang, labelCodec,
+    namaHasil, parseWaktu, validasiGifVideo,
+  } from '../../lib/tambahan-pipeline/video.ts';
+  import type { InfoVideo } from '../../lib/tambahan-pipeline/video-engine.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="video-ke-gif"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-vg-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-vg-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+    const pemutar = $<HTMLVideoElement>('[data-vg-pemutar]');
+    const gerakDikurangi = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let berkas: File | null = null;
+    let info: InfoVideo | null = null;
+    let awal = 0;
+    let akhir = 0;
+    let chipLebar = 480;
+    let fps = 12;
+    let loopNyala = true;
+    let sibuk = false;
+    let urlSumber = '';
+    let urlHasil = '';
+
+    // Pratinjau loop bingkai nyata.
+    let pratinjauBingkai: ImageData[] = [];
+    let pratinjauFps = 12;
+    let pratinjauPosisi = 0;
+    let pratinjauBermain = !gerakDikurangi;
+    let pratinjauRaf = 0;
+    let pratinjauTerakhir = 0;
+    let pratinjauToken = { batal: false };
+    let pratinjauTimer = 0;
+
+    const dimensi = () => info
+      ? dimensiGifVideo(info.lebar, info.tinggi, chipLebar)
+      : { lebar: chipLebar, tinggi: Math.round(chipLebar * 0.75) };
+    const validasi = () => {
+      const d = dimensi();
+      return validasiGifVideo({
+        durasiDtk: Math.max(0, akhir - awal), fps,
+        lebar: d.lebar, tinggi: d.tinggi,
+      });
+    };
+
+    function gambarRentang() {
+      if (!info) return;
+      const d = info.durasi;
+      const pa = (awal / d) * 100;
+      const pb = (akhir / d) * 100;
+      $('[data-vg-redup-kiri]').style.width = `${pa}%`;
+      $('[data-vg-redup-kanan]').style.width = `${100 - pb}%`;
+      const rentang = $('[data-vg-rentang]');
+      rentang.style.left = `${pa}%`;
+      rentang.style.width = `${pb - pa}%`;
+      $('[data-vg-handle-awal]').style.left = `${pa}%`;
+      $('[data-vg-handle-akhir]').style.left = `${pb}%`;
+      $('[data-vg-handle-awal]').setAttribute('aria-valuenow', String(Math.round(pa)));
+      $('[data-vg-handle-akhir]').setAttribute('aria-valuenow', String(Math.round(pb)));
+      $<HTMLInputElement>('[data-vg-awal]').value = formatWaktu(awal);
+      $<HTMLInputElement>('[data-vg-akhir]').value = formatWaktu(akhir);
+      $('[data-vg-durasi-hasil]').textContent =
+        `${formatWaktu(akhir - awal)} (${(akhir - awal).toFixed(1).replace('.', ',')} dtk)`;
+      gambarMeter();
+    }
+
+    function gambarMeter() {
+      if (!info) return;
+      const dim = dimensi();
+      const v = validasi();
+      $('[data-vg-fps-nilai]').textContent = `${fps} fps`;
+      $('[data-vg-meter-nilai]').textContent =
+        `±${kb(v.perkiraan)} · ${v.bingkai} bingkai · ${dim.lebar}×${dim.tinggi}`;
+      const isi = $('[data-vg-meter-isi]');
+      isi.style.width = `${Math.min(100, (v.perkiraan / (GIF_PERINGATAN_BYTES * 1.5)) * 100)}%`;
+      isi.classList.toggle('vg-raksasa', v.perkiraan > GIF_PERINGATAN_BYTES);
+      const masalah = [...v.masalah];
+      if (!info.bisaDecodeVideo) {
+        masalah.push(`Codec video ${labelCodec(info.codecVideo)} tidak dapat didecode browser ini, jadi bingkai GIF tidak bisa diambil. Coba browser lain di perangkat yang sama, atau konversi dulu codec videonya.`);
+      }
+      const elMasalah = $('[data-vg-masalah]');
+      if (masalah.length) {
+        elMasalah.textContent = masalah.join(' ');
+        elMasalah.hidden = false;
+      } else if (v.perkiraan > GIF_PERINGATAN_BYTES) {
+        elMasalah.textContent =
+          `Perkiraan GIF ±${kb(v.perkiraan)} itu raksasa untuk dibagikan — turunkan fps atau lebar, atau persempit rentang. GIF memang boros; klip panjang lebih baik tetap video.`;
+        elMasalah.hidden = false;
+      } else {
+        elMasalah.hidden = true;
+      }
+      $<HTMLButtonElement>('[data-vg-ekspor]').disabled =
+        sibuk || !berkas || masalah.length > 0;
+    }
+
+    function aturRentang(a: number, b: number, pratinjau = true) {
+      if (!info) return;
+      const j = jepitRentang(a, b, info.durasi);
+      awal = j.awal; akhir = j.akhir;
+      gambarRentang();
+      if (pratinjau) jadwalPratinjau();
+    }
+
+    // --- pratinjau loop ---
+    function gambarPratinjau() {
+      const kanvas = $<HTMLCanvasElement>('[data-vg-pratinjau]');
+      const b = pratinjauBingkai[pratinjauPosisi];
+      if (!b) return;
+      if (kanvas.width !== b.width || kanvas.height !== b.height) {
+        kanvas.width = b.width;
+        kanvas.height = b.height;
+      }
+      kanvas.getContext('2d')!.putImageData(b, 0, 0);
+      $('[data-vg-pratinjau-note]').textContent =
+        `Pratinjau loop: ${pratinjauBingkai.length} bingkai pada ${pratinjauFps} fps, `
+        + `lebar pratinjau ${b.width} px (hasil ${dimensi().lebar}×${dimensi().tinggi})`
+        + (gerakDikurangi && !pratinjauBermain
+          ? ' · jeda karena prefers-reduced-motion, pakai tombol Bingkai' : '');
+    }
+    function loopPratinjau(waktu: number) {
+      if (!pratinjauBermain) return;
+      if (pratinjauBingkai.length && waktu - pratinjauTerakhir >= 1000 / pratinjauFps) {
+        pratinjauTerakhir = waktu;
+        pratinjauPosisi = (pratinjauPosisi + 1) % pratinjauBingkai.length;
+        gambarPratinjau();
+      }
+      pratinjauRaf = requestAnimationFrame(loopPratinjau);
+    }
+    function aturPratinjauBermain(nilai: boolean) {
+      pratinjauBermain = nilai;
+      $('[data-vg-pratinjau-putar]').textContent =
+        nilai ? '❚❚ Jeda pratinjau' : '▶ Putar pratinjau';
+      cancelAnimationFrame(pratinjauRaf);
+      if (nilai) {
+        pratinjauTerakhir = performance.now();
+        pratinjauRaf = requestAnimationFrame(loopPratinjau);
+      }
+    }
+    function jadwalPratinjau() {
+      window.clearTimeout(pratinjauTimer);
+      pratinjauTimer = window.setTimeout(() => void muatPratinjau(), 450);
+    }
+    async function muatPratinjau() {
+      if (!berkas || !info || !info.bisaDecodeVideo || sibuk) return;
+      if (validasi().masalah.length) {
+        pratinjauBingkai = [];
+        $('[data-vg-pratinjau-note]').textContent =
+          'Pratinjau dijeda: pilihan saat ini melewati batas berlabel di atas.';
+        return;
+      }
+      pratinjauToken.batal = true;
+      const token = { batal: false };
+      pratinjauToken = token;
+      const berkasSaat = berkas;
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        const hasil = await engine.ambilBingkaiGif({
+          file: berkasSaat, awal, akhir, fps,
+          lebarSumber: info.lebar, tinggiSumber: info.tinggi,
+          chipLebar: Math.min(chipLebar, 480), token,
+        });
+        if (token.batal || berkas !== berkasSaat) return;
+        pratinjauBingkai = hasil.bingkai;
+        pratinjauFps = fps;
+        pratinjauPosisi = 0;
+        gambarPratinjau();
+        aturPratinjauBermain(pratinjauBermain);
+      } catch {
+        /* pratinjau gagal diam-diam; ekspor tetap jalur utama */
+      }
+    }
+    $('[data-vg-pratinjau-putar]').addEventListener('click', () =>
+      aturPratinjauBermain(!pratinjauBermain));
+    $('[data-vg-pratinjau-maju]').addEventListener('click', () => {
+      if (!pratinjauBingkai.length) return;
+      aturPratinjauBermain(false);
+      pratinjauPosisi = (pratinjauPosisi + 1) % pratinjauBingkai.length;
+      gambarPratinjau();
+    });
+    $('[data-vg-pratinjau-mundur]').addEventListener('click', () => {
+      if (!pratinjauBingkai.length) return;
+      aturPratinjauBermain(false);
+      pratinjauPosisi = (pratinjauPosisi - 1 + pratinjauBingkai.length)
+        % pratinjauBingkai.length;
+      gambarPratinjau();
+    });
+    if (gerakDikurangi) aturPratinjauBermain(false);
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_VIDEO_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 200 MB (memori tab: bingkai ditampung utuh sebelum encode).`);
+        return;
+      }
+      status('Membaca metadata video…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        const terbaca = await engine.periksaVideo(file);
+        if (terbaca.durasi > CAP_VIDEO_DURASI_DTK) {
+          warn(`Durasi ${formatWaktu(terbaca.durasi)} melebihi batas berlabel 30 menit.`);
+          status('');
+          return;
+        }
+        berkas = file;
+        info = terbaca;
+        if (urlSumber) URL.revokeObjectURL(urlSumber);
+        urlSumber = URL.createObjectURL(file);
+        pemutar.src = urlSumber;
+        $('[data-vg-kerja]').hidden = false;
+        $('[data-vg-hasil]').hidden = true;
+        $('[data-vg-info]').textContent =
+          `${file.name} · ${kb(file.size)} · ${info.lebar}×${info.tinggi} · `
+          + `${formatWaktu(info.durasi)} · video ${labelCodec(info.codecVideo)}`
+          + ' — dibaca lokal, tidak diunggah.';
+        const tengah = Math.min(info.durasi, CAP_GIF_VIDEO_DURASI_DTK / 2);
+        aturRentang(info.durasi * 0.15,
+          Math.min(info.durasi * 0.85, info.durasi * 0.15 + tengah));
+        status(info.bisaDecodeVideo ? '' :
+          `Codec ${labelCodec(info.codecVideo)} tidak terdecode di browser ini; bingkai GIF tidak bisa diambil dari berkas ini di sini.`);
+        const strip = $('[data-vg-strip]');
+        strip.innerHTML = '';
+        const thumbs = await engine.stripThumbnail(file, info.durasi, 10, 160);
+        if (berkas !== file) return;
+        strip.innerHTML = thumbs.length
+          ? thumbs.map((t) => t
+            ? `<img class="vg-thumb" src="${t}" alt="" />`
+            : '<div class="vg-thumb"></div>').join('')
+          : Array.from({ length: 10 }, () => '<div class="vg-thumb"></div>').join('');
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Video gagal dibaca.');
+        status('');
+      }
+    }
+
+    async function muatContoh() {
+      status('Menyiapkan contoh video lokal…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        const probe = await engine.probeKeluaran();
+        const chip = (label: string, ya: boolean) =>
+          `<span class="vg-probe-chip ${ya ? 'vg-ya' : 'vg-tidak'}">${label}: ${ya ? 'bisa' : 'tidak'}</span>`;
+        $('[data-vg-probe]').innerHTML =
+          chip('WebCodecs dekode bingkai', probe.webcodecs)
+          + chip('Encoder GIF worker', true)
+          + `<span class="vg-probe-chip">Cap: rentang ≤${CAP_GIF_VIDEO_DURASI_DTK} dtk · ≤${CAP_GIF_VIDEO_BINGKAI} bingkai · lebar ≤640 px</span>`;
+        const contoh = await engine.buatContohVideo();
+        if (!contoh) {
+          $('[data-vg-info]').textContent =
+            'Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate. Pilih berkas videomu untuk membuat GIF.';
+          status('');
+          return;
+        }
+        await muatBerkas(contoh);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dibuat.');
+        status('');
+      }
+    }
+
+    // --- interaksi timeline ---
+    const timeline = $('[data-vg-timeline]');
+    const fraksiDariEvent = (e: PointerEvent) => {
+      const r = timeline.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    };
+    let seret: 'awal' | 'akhir' | null = null;
+    const pasangHandle = (sel: string, sisi: 'awal' | 'akhir') => {
+      const el = $(sel);
+      el.addEventListener('pointerdown', (e) => {
+        seret = sisi;
+        try { el.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+        e.preventDefault();
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (seret !== sisi || !info) return;
+        const t = fraksiDariEvent(e) * info.durasi;
+        if (sisi === 'awal') aturRentang(Math.min(t, akhir - 0.1), akhir, false);
+        else aturRentang(awal, Math.max(t, awal + 0.1), false);
+        pemutar.currentTime = sisi === 'awal' ? awal : akhir;
+      });
+      el.addEventListener('pointerup', () => { seret = null; jadwalPratinjau(); });
+      el.addEventListener('keydown', (e) => {
+        const langkah = e.shiftKey ? 1 : 0.1;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const d = (e.key === 'ArrowRight' ? langkah : -langkah);
+          if (sisi === 'awal') aturRentang(awal + d, akhir);
+          else aturRentang(awal, akhir + d);
+          e.preventDefault();
+        }
+      });
+    };
+    pasangHandle('[data-vg-handle-awal]', 'awal');
+    pasangHandle('[data-vg-handle-akhir]', 'akhir');
+    timeline.addEventListener('pointerdown', (e) => {
+      if (!info || (e.target as HTMLElement).closest('.vg-handle')) return;
+      pemutar.currentTime = fraksiDariEvent(e) * info.durasi;
+    });
+
+    pemutar.addEventListener('timeupdate', () => {
+      if (!info) return;
+      const t = pemutar.currentTime;
+      $('[data-vg-playhead]').style.left = `${(t / info.durasi) * 100}%`;
+      $('[data-vg-waktu]').textContent =
+        `${formatWaktu(t)} / ${formatWaktu(info.durasi)}`;
+      if (loopNyala && !pemutar.paused && t >= akhir) {
+        pemutar.currentTime = awal;
+      }
+    });
+    $('[data-vg-putar]').addEventListener('click', () => {
+      if (!pemutar.paused) { pemutar.pause(); return; }
+      if (pemutar.currentTime < awal || pemutar.currentTime >= akhir) {
+        pemutar.currentTime = awal;
+      }
+      void pemutar.play();
+    });
+    pemutar.addEventListener('play', () => {
+      $('[data-vg-putar]').textContent = '❚❚ Jeda';
+    });
+    pemutar.addEventListener('pause', () => {
+      $('[data-vg-putar]').textContent = '▶ Putar segmen';
+    });
+    $('[data-vg-loop]').addEventListener('click', (e) => {
+      loopNyala = !loopNyala;
+      const el = e.currentTarget as HTMLButtonElement;
+      el.setAttribute('aria-pressed', String(loopNyala));
+      el.textContent = `Loop: ${loopNyala ? 'nyala' : 'mati'}`;
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-vg-nudge]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const [sisi, d] = el.dataset.vgNudge!.split(':');
+        const delta = Number(d);
+        if (sisi === 'awal') aturRentang(awal + delta, akhir);
+        else aturRentang(awal, akhir + delta);
+        pemutar.currentTime = sisi === 'awal' ? awal : akhir;
+      });
+    });
+    const pasangInput = (sel: string, sisi: 'awal' | 'akhir') => {
+      const el = $<HTMLInputElement>(sel);
+      el.addEventListener('change', () => {
+        const t = parseWaktu(el.value);
+        if (t === null) {
+          warn(`Format waktu "${el.value}" tidak terbaca — pakai mm:ss.ms, contoh 00:01.500.`);
+          gambarRentang();
+          return;
+        }
+        warn('');
+        if (sisi === 'awal') aturRentang(t, akhir);
+        else aturRentang(awal, t);
+      });
+    };
+    pasangInput('[data-vg-awal]', 'awal');
+    pasangInput('[data-vg-akhir]', 'akhir');
+
+    root.querySelectorAll<HTMLButtonElement>('[data-vg-lebar]').forEach((el) => {
+      el.addEventListener('click', () => {
+        chipLebar = Number(el.dataset.vgLebar);
+        root.querySelectorAll('[data-vg-lebar]').forEach((x) =>
+          x.setAttribute('aria-checked', String(x === el)));
+        gambarMeter();
+        jadwalPratinjau();
+      });
+    });
+    $<HTMLInputElement>('[data-vg-fps]').addEventListener('input', (e) => {
+      fps = Number((e.currentTarget as HTMLInputElement).value);
+      gambarMeter();
+      jadwalPratinjau();
+    });
+
+    // --- ekspor ---
+    $('[data-vg-ekspor]').addEventListener('click', async () => {
+      if (!berkas || !info || sibuk || validasi().masalah.length) return;
+      sibuk = true;
+      warn('');
+      gambarMeter();
+      const progresWrap = $('[data-vg-progres-wrap]');
+      progresWrap.hidden = false;
+      const isi = $('[data-vg-progres-isi]');
+      const teks = $('[data-vg-progres-teks]');
+      let batalFn: (() => void) | null = null;
+      $('[data-vg-batal]').onclick = () => batalFn?.();
+      const jobs = await import('../../lib/jobs/store.ts');
+      const jobRef = jobs.registerJob('video-ke-gif', 'Video ke GIF Online');
+      const aturProgres = (fraksi: number, tahap: string) => {
+        const persen = Math.round(fraksi * 100);
+        isi.style.width = `${persen}%`;
+        teks.textContent = `${persen}%`;
+        status(tahap);
+        jobs.setProgress(jobRef.id, persen, tahap);
+      };
+      jobs.setAbort(jobRef.id, () => batalFn?.());
+      const token = { batal: false };
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        aturProgres(0, 'Mengambil bingkai dari video…');
+        batalFn = () => { token.batal = true; };
+        const diambil = await engine.ambilBingkaiGif({
+          file: berkas, awal, akhir, fps,
+          lebarSumber: info.lebar, tinggiSumber: info.tinggi,
+          chipLebar, token,
+          onProgress: (f) => aturProgres(f * 0.5, 'Mengambil bingkai dari video…'),
+        });
+        const gifEngine = await import('../../lib/tambahan-pipeline/gif-engine.ts');
+        const blob = await gifEngine.encodeGif({
+          lebar: diambil.lebar, tinggi: diambil.tinggi,
+          delayMs: Math.round(1000 / fps),
+          bingkai: diambil.bingkai,
+          onProgress: (selesai, total) =>
+            aturProgres(0.5 + (selesai / total) * 0.5,
+              `Meng-encode GIF di worker (${selesai}/${total} bingkai)…`),
+          onMulai: (batal) => { batalFn = batal; },
+        });
+        const nama = namaHasil(berkas.name, 'gif', 'gif');
+        if (urlHasil) URL.revokeObjectURL(urlHasil);
+        urlHasil = URL.createObjectURL(blob);
+        $<HTMLImageElement>('[data-vg-hasil-img]').src = urlHasil;
+        const unduh = $<HTMLAnchorElement>('[data-vg-unduh]');
+        unduh.href = urlHasil;
+        unduh.download = nama;
+        unduh.textContent = `Unduh ${nama} · ${kb(blob.size)}`;
+        $('[data-vg-hasil-note]').textContent =
+          `Hasil terukur: ${diambil.lebar}×${diambil.tinggi}, `
+          + `${diambil.bingkai.length} bingkai pada ${fps} fps, `
+          + `durasi loop ${(diambil.bingkai.length / fps).toFixed(1).replace('.', ',')} detik, `
+          + `ukuran ${kb(blob.size)}. Warna terkuantisasi ke palet 256 warna per bingkai.`;
+        $('[data-vg-hasil]').hidden = false;
+        status('Selesai. GIF di atas terputar apa adanya; unduh untuk membagikannya.');
+        jobs.completeJob(jobRef.id, [{
+          filename: nama, mimeType: blob.type,
+          buffer: await blob.arrayBuffer(),
+        }]);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : 'Pembuatan GIF gagal.';
+        if (pesan === 'Dibatalkan pengguna.') {
+          status('Pembuatan GIF dibatalkan; hasil parsial dibuang.');
+          jobs.failJob(jobRef.id, pesan);
+        } else {
+          warn(pesan);
+          status('');
+          jobs.failJob(jobRef.id, pesan);
+        }
+      } finally {
+        sibuk = false;
+        progresWrap.hidden = true;
+        gambarMeter();
+        jadwalPratinjau();
+      }
+    });
+
+    // --- pilih berkas ---
+    const inputFile = $<HTMLInputElement>('[data-vg-file]');
+    $('[data-vg-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      const f = inputFile.files?.[0];
+      if (f) void muatBerkas(f);
+      inputFile.value = '';
+    });
+    $('[data-vg-contoh]').addEventListener('click', () => void muatContoh());
+    const drop = $('[data-vg-drop]');
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('vg-seret');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('vg-seret'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('vg-seret');
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void muatBerkas(f);
+    });
+
+    void muatContoh();
+  }
+</script>

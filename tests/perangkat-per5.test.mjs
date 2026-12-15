@@ -4,7 +4,7 @@
 // interval frame median-sebaran-jitter-drop/outlier dibuang/
 // simulasi fps, registry keywords=tags FAQ 5, gradien/glyph,
 // pencarian dua jalur, dan (bila dist ada) aritmetika
-// 232/18/251/252, FAQ tampil=schema, nol tautan mati, chunk
+// 252/18/271/272, FAQ tampil=schema, nol tautan mati, chunk
 // lazy, beranda/katalog 0 wasm/0 chunk kategori, CSP utuh.
 // Tanpa klaim deteksi otomatis/perbaikan, tanpa sub-Hz/EDID.
 // Jalankan: node --test tests/perangkat-per5.test.mjs
@@ -192,7 +192,7 @@ test('registry tes-refresh-rate spec §2.6: seoTitle/H1/meta/FAQ 5/keywords=tags
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /refresh rate/);
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 18);
@@ -341,18 +341,18 @@ function htmlFiles() {
   return out;
 }
 
-test('dist PER-5: aritmetika 251 sitemap / 252 halaman, llms, kategori 10 kartu',
+test('dist PER-5: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu',
   { skip: !hasDist && 'dist tes-layar/tes-refresh-rate belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-layar/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-refresh-rate/')));
-    assert.equal(htmlFiles().length, 252);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/tes-layar/'));
     assert.ok(llms.includes('/tools/tes-refresh-rate/'));
-    assert.match(llms, /232 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     for (const slug of ['tes-keyboard', 'typing-test', 'tes-reaksi',

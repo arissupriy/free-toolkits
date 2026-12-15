@@ -189,7 +189,7 @@ test('tanda-tangan: font tulisan tangan OFL self-host + berkas lisensi (U-3)', (
   }
 });
 
-test('registry KAR-4: dua tool keywords=tags spec, FAQ, total 232', () => {
+test('registry KAR-4: dua tool keywords=tags spec, FAQ, total 246', () => {
   const surat = JSON.parse(readFileSync(join(root, 'src/content/tools/generator-surat-resmi.json'), 'utf8'));
   const tanda = JSON.parse(readFileSync(join(root, 'src/content/tools/tanda-tangan.json'), 'utf8'));
   for (const e of [surat, tanda]) {
@@ -211,7 +211,7 @@ test('registry KAR-4: dua tool keywords=tags spec, FAQ, total 232', () => {
   assert.match(tanda.description, /bukan TTE tersertifikasi/);
   assert.ok(GLYPHS['generator-surat-resmi'] && GLYPHS['tanda-tangan']);
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 232);
+  assert.equal(files.length, 265);
 });
 
 test('gradien KAR-4 bebas tabrakan dua arah vs semua pasangan terdaftar', () => {

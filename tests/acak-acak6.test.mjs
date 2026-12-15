@@ -1,6 +1,6 @@
 // Tes Sprint ACAK-6 (Fase 5 Kategori 17): meme-generator
 // spec §2.9 + mockup-postingan §2.10 berlabel permanen
-// (232/18/251/252, census 756, kategori 10/10). Integritas
+// (252/18/271/272, census 756, kategori 10/10). Integritas
 // anti-penipuan §1.D.7/delta D-3.3: model mockup selalu
 // memuat pil MOCKUP + pita label sebagai lapisan terakhir
 // dan TIDAK menerima parameter peniada; grep sumber
@@ -210,7 +210,7 @@ test('registry ACAK-6: 232/18, kategori 10/10, keywords=tags, FAQ 5, meta', () =
   // Kata fake/palsu tidak di title/keywords mockup (spec §2.10).
   const mock = registry.find((x) => x.slug === 'mockup-postingan');
   assert.ok(!/fake|palsu/i.test(`${mock.title} ${mock.seoTitle} ${mock.keywords.join(' ')}`));
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 18);
@@ -326,18 +326,18 @@ function htmlFiles() {
   return out;
 }
 
-test('dist ACAK-6: aritmetika 251 sitemap / 252 halaman, llms, kategori 10 kartu',
+test('dist ACAK-6: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu',
   { skip: !hasDist && 'dist meme/mockup belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/meme-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/mockup-postingan/')));
-    assert.equal(htmlFiles().length, 252);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/meme-generator/'));
     assert.ok(llms.includes('/tools/mockup-postingan/'));
-    assert.match(llms, /232 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu',

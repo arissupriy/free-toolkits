@@ -1,0 +1,770 @@
+---
+ // video-ke-mp3 (TAM-13, spec §5.7.5): ambil trek audio
+ // dari video menjadi MP3/WAV/Opus lokal — waveform
+ // hasil dekode streaming dengan handle rentang >=44px
+ // + input mm:ss.ms + nudge, pratinjau dengar segmen,
+ // chip format/bitrate jujur (angka kbps saja), mode
+ // encode ulang presisi vs salin trek apa adanya
+ // dilabeli, encoder MP3 LAME (@mediabunny/mp3-encoder
+ // 1.66.6, LGPL-2.0-or-later) hanya dimuat saat MP3
+ // diekspor tanpa encoder native, progres + batal,
+ // pemutar hasil + unduh >=52px durasi+ukuran terukur.
+ // Tanpa trek audio / codec tak terdecode disebut
+ // namanya. Beda dari audio-trimmer (berkas audio) dan
+ // potong-video (rentang video).
+---
+<div class="vm-root" data-file-tool="video-ke-mp3">
+  <div class="vm-banner" role="note">
+    <strong>Video tidak diunggah.</strong>
+    <span>Ekstraksi audio berjalan 100% lokal di browser-mu — tanpa akun, tanpa watermark, untuk berkas videomu sendiri. Memotong berkas audio yang sudah ada? Pakai <a href="/tools/audio-trimmer/">Audio Trimmer</a>. Memotong videonya? <a href="/tools/potong-video/">Potong Video</a>.</span>
+  </div>
+
+  <section class="vm-panel" aria-label="Pilih video dan ekstrak audionya">
+    <div class="vm-drop" data-vm-drop>
+      <p><strong>Pilih berkas video</strong> (maks 200 MB, 30 menit) — atau seret ke sini. Contoh video di bawah digenerate lokal di browser-mu untuk dicoba.</p>
+      <div class="vm-aksi">
+        <button type="button" class="vm-primer" data-vm-pilih>Pilih berkas video</button>
+        <button type="button" class="vm-btn" data-vm-contoh>Contoh video</button>
+      </div>
+      <input type="file" data-vm-file hidden accept="video/*,audio/*,.mkv,.mov,.webm,.mp4,.m4v,.m4a"
+        aria-label="Pilih berkas video" />
+      <p class="vm-note" data-vm-info>Menyiapkan contoh video lokal…</p>
+      <div class="vm-probe" data-vm-probe aria-label="Kemampuan browser ini"></div>
+    </div>
+    <p class="vm-warn" data-vm-warn role="alert" hidden></p>
+
+    <div class="vm-kerja" data-vm-kerja hidden>
+      <div class="vm-wave-wrap">
+        <div class="vm-wave" data-vm-wave aria-label="Waveform audio dan rentang ekstrak">
+          <canvas data-vm-wave-canvas width="1440" height="240"></canvas>
+          <div class="vm-redup vm-redup-kiri" data-vm-redup-kiri></div>
+          <div class="vm-redup vm-redup-kanan" data-vm-redup-kanan></div>
+          <div class="vm-rentang" data-vm-rentang></div>
+          <div class="vm-playhead" data-vm-playhead></div>
+          <div class="vm-handle" data-vm-handle-awal role="slider" tabindex="0"
+            aria-label="Handle awal rentang audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span class="vm-grip"></span>
+          </div>
+          <div class="vm-handle" data-vm-handle-akhir role="slider" tabindex="0"
+            aria-label="Handle akhir rentang audio" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <span class="vm-grip"></span>
+          </div>
+        </div>
+        <p class="vm-note" data-vm-wave-note>Mendekode waveform…</p>
+      </div>
+
+      <div class="vm-transport">
+        <button type="button" class="vm-putar" data-vm-putar aria-label="Dengarkan segmen terpilih">▶ Dengarkan segmen</button>
+        <button type="button" class="vm-btn vm-loop" data-vm-loop aria-pressed="true">Loop: nyala</button>
+        <span class="vm-waktu" data-vm-waktu role="status">00:00.000 / 00:00.000</span>
+      </div>
+      <video data-vm-pemutar playsinline preload="metadata" hidden
+        aria-label="Pemutar pratinjau audio sumber"></video>
+
+      <div class="vm-numerik">
+        <div class="vm-kolom">
+          <label for="vm-awal">Awal (mm:ss.ms)</label>
+          <div class="vm-stepper">
+            <button type="button" class="vm-nudge" data-vm-nudge="awal:-0.1" aria-label="Awal mundur 0,1 detik">−0,1</button>
+            <input id="vm-awal" data-vm-awal inputmode="decimal" autocomplete="off" />
+            <button type="button" class="vm-nudge" data-vm-nudge="awal:0.1" aria-label="Awal maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div class="vm-kolom">
+          <label for="vm-akhir">Akhir (mm:ss.ms)</label>
+          <div class="vm-stepper">
+            <button type="button" class="vm-nudge" data-vm-nudge="akhir:-0.1" aria-label="Akhir mundur 0,1 detik">−0,1</button>
+            <input id="vm-akhir" data-vm-akhir inputmode="decimal" autocomplete="off" />
+            <button type="button" class="vm-nudge" data-vm-nudge="akhir:0.1" aria-label="Akhir maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div class="vm-kolom vm-durasi-kolom">
+          <span class="vm-label">Durasi hasil</span>
+          <strong data-vm-durasi-hasil>—</strong>
+        </div>
+      </div>
+
+      <h3 class="vm-h">Format hasil</h3>
+      <div class="vm-chip-row" role="radiogroup" aria-label="Format hasil audio">
+        <button type="button" class="vm-chip" data-vm-format="mp3" role="radio" aria-checked="true">MP3</button>
+        <button type="button" class="vm-chip" data-vm-format="wav" role="radio" aria-checked="false">WAV · PCM</button>
+        <button type="button" class="vm-chip" data-vm-format="opus" role="radio" aria-checked="false">Opus · .opus</button>
+      </div>
+      <p class="vm-note" data-vm-format-note></p>
+
+      <h3 class="vm-h">Bitrate</h3>
+      <div class="vm-chip-row" data-vm-bitrate-row role="radiogroup" aria-label="Bitrate hasil dalam kbps"></div>
+      <p class="vm-note" data-vm-bitrate-note>Bitrate lebih tinggi = berkas lebih besar; kami hanya menyebut angkanya, bukan janji kualitas.</p>
+
+      <h3 class="vm-h">Mode ekstrak</h3>
+      <div class="vm-mode" role="radiogroup" aria-label="Mode ekstrak audio">
+        <button type="button" class="vm-kartu" data-vm-mode="encode" role="radio" aria-checked="true">
+          <strong>Encode ulang</strong>
+          <span>Rentang tepat di titik pilihan, bitrate sesuai chip di atas. Audio didecode lalu di-encode ulang ke format tujuan.</span>
+        </button>
+        <button type="button" class="vm-kartu" data-vm-mode="salin" role="radio" aria-checked="false">
+          <strong>Salin trek apa adanya</strong>
+          <span>Tanpa encode ulang: kualitas persis sama dan cepat, hanya bila codec sumber memang codec format tujuan. Batas rentang mengikuti paket audio terdekat.</span>
+        </button>
+      </div>
+      <p class="vm-note" data-vm-mode-note></p>
+
+      <div class="vm-meter-wrap">
+        <div class="vm-meter-kepala">
+          <span>Perkiraan ukuran hasil</span>
+          <strong data-vm-meter-nilai>—</strong>
+        </div>
+        <div class="vm-meter"><div class="vm-meter-isi" data-vm-meter-isi></div></div>
+        <p class="vm-note" data-vm-meter-note>Perkiraan dari bitrate × durasi rentang; ukuran terukur tampil sesudah ekstrak.</p>
+      </div>
+
+      <p class="vm-status" data-vm-status role="status"></p>
+      <div class="vm-progres" data-vm-progres-wrap hidden>
+        <div class="vm-meter vm-meter-progres"><div class="vm-meter-isi vm-progres-isi" data-vm-progres-isi></div></div>
+        <span data-vm-progres-teks>0%</span>
+        <button type="button" class="vm-btn" data-vm-batal>Batal</button>
+      </div>
+      <button type="button" class="vm-primer vm-ekspor" data-vm-ekspor>Ekstrak audio</button>
+
+      <div class="vm-hasil" data-vm-hasil hidden>
+        <h3 class="vm-h">Hasil ekstrak</h3>
+        <audio data-vm-pemutar-hasil controls preload="metadata"
+          aria-label="Pemutar hasil ekstrak audio"></audio>
+        <p class="vm-note" data-vm-hasil-note></p>
+        <a class="vm-primer vm-unduh" data-vm-unduh href="#" download>Unduh hasil</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="vm-panel" aria-label="Engine dan lisensi">
+    <h3 class="vm-h">Engine &amp; lisensi</h3>
+    <p class="vm-note">Demux/decode/mux: <strong>mediabunny 1.66.6</strong> (MPL-2.0, <a href="/licenses/mediabunny-MPL-2.0.txt">teks lisensi</a>) di atas WebCodecs browser-mu, dimuat lazy hanya di halaman ini. Encoder MP3: <strong>LAME 3.100</strong> lewat <strong>@mediabunny/mp3-encoder 1.66.6</strong> — LAME berlisensi LGPL-2.0-or-later (<a href="/licenses/lame-LGPL-2.0-or-later.txt">teks lisensi + tautan sumber</a>); pengakuan sesuai permintaan lisensi LAME: <a href="https://www.mp3dev.org" rel="noopener">www.mp3dev.org</a>. Chunk encoder LAME terpisah dan hanya dimuat saat kamu mengekspor MP3 tanpa encoder native browser — pilihan WAV/Opus dan mode salin trek tidak memuatnya. Beda dari <a href="/tools/audio-trimmer/">Audio Trimmer</a> (memotong berkas audio pada waveform) dan <a href="/tools/kompres-video/">Kompres Video</a> (memperkecil video): di sini trek audionya yang diambil keluar.</p>
+  </section>
+</div>
+
+<style>
+  .vm-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .vm-banner { border: 1.5px solid #8b5cf6; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(139,92,246,.13), rgba(190,24,93,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .vm-banner a, .vm-note a { color: #be185d; font-weight: 700; }
+  .dark .vm-banner a, .dark .vm-note a { color: #f9a8d4; }
+  .vm-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .vm-h { margin: .45rem 0 0; font-size: 1.02rem; }
+  .vm-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .vm-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .vm-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .vm-drop.vm-seret { border-color: #8b5cf6; background: rgba(139,92,246,.08); }
+  .vm-drop p { margin: 0; line-height: 1.55; }
+  .vm-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .vm-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .vm-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #8b5cf6, #be185d);
+    box-shadow: 0 10px 26px rgba(139,92,246,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .vm-primer:disabled { opacity: .5; cursor: default; }
+  .vm-btn:active, .vm-primer:active { transform: scale(.97); }
+  .vm-probe { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .vm-root :global(.vm-probe-chip) { min-height: 32px; display: inline-flex;
+    align-items: center; padding: .2rem .7rem; border-radius: 999px;
+    border: 1.5px solid var(--line); font-size: .85rem; font-weight: 700; }
+  .vm-root :global(.vm-probe-chip.vm-ya) { border-color: #8b5cf6;
+    background: rgba(139,92,246,.12); }
+  .vm-root :global(.vm-probe-chip.vm-tidak) { opacity: .65; }
+  .vm-kerja { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .vm-kerja[hidden], .vm-hasil[hidden] { display: none; }
+  .vm-wave-wrap { display: flex; flex-direction: column; gap: .45rem; }
+  .vm-wave { position: relative; height: 132px; border-radius: 14px;
+    background: linear-gradient(180deg, #1e1b4b, #500724);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    margin: .35rem 22px; box-shadow: 0 12px 34px rgba(15,23,42,.25); }
+  .vm-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+    border-radius: 14px; }
+  .vm-redup { position: absolute; top: 0; bottom: 0; background: rgba(15,23,42,.66);
+    pointer-events: none; }
+  .vm-redup-kiri { left: 0; border-radius: 14px 0 0 14px; }
+  .vm-redup-kanan { right: 0; border-radius: 0 14px 14px 0; }
+  .vm-rentang { position: absolute; top: -3px; bottom: -3px;
+    border: 3px solid #ec4899; border-radius: 12px; pointer-events: none; }
+  .vm-playhead { position: absolute; top: -6px; bottom: -6px; width: 3px;
+    margin-left: -1.5px; background: #f59e0b; border-radius: 2px;
+    pointer-events: none; z-index: 3; }
+  .vm-handle { position: absolute; top: -8px; bottom: -8px; width: 44px;
+    margin-left: -22px; z-index: 4; cursor: ew-resize; touch-action: none;
+    display: flex; align-items: stretch; justify-content: center; }
+  .vm-grip { width: 16px; border-radius: 8px;
+    background: linear-gradient(180deg, #8b5cf6, #be185d);
+    border: 2px solid #fff; box-shadow: 0 4px 14px rgba(15,23,42,.4);
+    position: relative; }
+  .vm-grip::after { content: ""; position: absolute; inset: 38% 4px;
+    border-left: 2px solid rgba(255,255,255,.85);
+    border-right: 2px solid rgba(255,255,255,.85); }
+  .vm-handle:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px;
+    border-radius: 10px; }
+  .vm-transport { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+  .vm-putar { min-height: 52px; padding: .65rem 1.2rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; background: linear-gradient(135deg, #8b5cf6, #be185d);
+    touch-action: manipulation; }
+  .vm-loop[aria-pressed="true"] { border-color: #8b5cf6;
+    background: rgba(139,92,246,.14); }
+  .vm-waktu { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .vm-numerik { display: grid; grid-template-columns: 1fr 1fr auto; gap: .7rem;
+    align-items: end; }
+  @media (max-width: 640px) { .vm-numerik { grid-template-columns: 1fr; } }
+  .vm-kolom { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+  .vm-kolom label, .vm-label { font-size: .85rem; font-weight: 700;
+    color: var(--ink-2); }
+  .vm-stepper { display: flex; gap: .4rem; }
+  .vm-nudge { min-width: 52px; min-height: 52px; border-radius: 12px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    color: var(--ink); font: inherit; font-weight: 800; cursor: pointer;
+    touch-action: manipulation; }
+  .vm-stepper input { flex: 1; min-width: 0; min-height: 52px; box-sizing: border-box;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: .55rem .7rem;
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; }
+  .vm-durasi-kolom strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .vm-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .vm-chip { min-height: 52px; padding: .6rem 1.15rem; border-radius: 999px;
+    border: 2px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .vm-root :global(.vm-chip) { min-height: 52px; padding: .6rem 1.15rem;
+    border-radius: 999px; border: 2px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .vm-chip[aria-checked="true"],
+  .vm-root :global(.vm-chip[aria-checked="true"]) { border-color: #be185d;
+    background: rgba(190,24,93,.13); }
+  .vm-chip:disabled, .vm-root :global(.vm-chip:disabled) { opacity: .45; cursor: default; }
+  .vm-mode { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  @media (max-width: 640px) { .vm-mode { grid-template-columns: 1fr; } }
+  .vm-kartu { min-height: 52px; text-align: left; border: 2px solid var(--line);
+    border-radius: 14px; padding: .7rem .85rem; background: var(--bg-surface);
+    color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation;
+    display: flex; flex-direction: column; gap: .25rem; line-height: 1.45; }
+  .vm-kartu span { font-size: .9rem; color: var(--ink-2); }
+  .vm-kartu[aria-checked="true"] { border-color: #be185d;
+    background: rgba(190,24,93,.10); }
+  .vm-kartu:disabled { opacity: .5; cursor: default; }
+  .vm-meter-wrap { display: flex; flex-direction: column; gap: .4rem; }
+  .vm-meter-kepala { display: flex; justify-content: space-between; gap: .6rem;
+    font-weight: 700; }
+  .vm-meter-kepala strong { font-variant-numeric: tabular-nums; }
+  .vm-meter { height: 16px; border-radius: 999px; background: rgba(100,116,139,.18);
+    overflow: hidden; }
+  .vm-meter-isi { height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #8b5cf6, #be185d);
+    transition: width .25s ease; }
+  .vm-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .vm-progres { display: flex; align-items: center; gap: .6rem; }
+  .vm-progres[hidden] { display: none; }
+  .vm-meter-progres { flex: 1; }
+  .vm-ekspor, .vm-unduh { width: 100%; }
+  .vm-hasil { display: flex; flex-direction: column; gap: .6rem; }
+  .vm-hasil audio { width: 100%; min-height: 52px; }
+  .vm-root :focus-visible { outline: 3px solid #be185d; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .vm-btn, .vm-primer, .vm-drop, .vm-meter-isi { transition: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_VIDEO_BYTES, CAP_VIDEO_DURASI_DTK, MP3_BITRATE_KBPS,
+    OPUS_BITRATE_KBPS, formatWaktu, jepitRentang, labelCodec,
+    namaHasil, parseWaktu, perkiraanAudio, salinAudioCocok,
+    type FormatAudio,
+  } from '../../lib/tambahan-pipeline/video.ts';
+  import type { InfoAudio, ProbeAudio } from '../../lib/tambahan-pipeline/video-engine.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="video-ke-mp3"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-vm-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-vm-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+    const pemutar = $<HTMLVideoElement>('[data-vm-pemutar]');
+
+    let berkas: File | null = null;
+    let info: InfoAudio | null = null;
+    let probe: ProbeAudio | null = null;
+    let awal = 0;
+    let akhir = 0;
+    let format: FormatAudio = 'mp3';
+    let bitrateKbps = 128;
+    let mode: 'encode' | 'salin' = 'encode';
+    let loopNyala = true;
+    let sibuk = false;
+    let urlSumber = '';
+    let urlHasil = '';
+    let peaks: number[] | null = null;
+
+    const bitratePilihan = () => format === 'mp3'
+      ? [...MP3_BITRATE_KBPS] : format === 'opus' ? [...OPUS_BITRATE_KBPS] : [];
+    const formatBisa = (f: FormatAudio) => !probe ? true
+      : f === 'mp3' ? true : f === 'wav' ? probe.wav : probe.opus;
+    const salinBisa = () => Boolean(info && salinAudioCocok(info.codecAudio, format));
+    const encodeBisa = () => Boolean(info?.bisaDecodeAudio && formatBisa(format));
+    const modeBisa = (m: 'encode' | 'salin') =>
+      m === 'encode' ? encodeBisa() : salinBisa();
+
+    function gambarWave() {
+      const kanvas = $<HTMLCanvasElement>('[data-vm-wave-canvas]');
+      const ctx = kanvas.getContext('2d')!;
+      const W = kanvas.width;
+      const H = kanvas.height;
+      ctx.clearRect(0, 0, W, H);
+      const grad = ctx.createLinearGradient(0, 0, W, 0);
+      grad.addColorStop(0, '#a78bfa');
+      grad.addColorStop(0.55, '#ec4899');
+      grad.addColorStop(1, '#f59e0b');
+      ctx.fillStyle = grad;
+      if (!peaks?.length) {
+        ctx.fillRect(0, H / 2 - 2, W, 4);
+        return;
+      }
+      const lebarBar = W / peaks.length;
+      peaks.forEach((p, i) => {
+        const tinggi = Math.max(3, p * (H - 16));
+        ctx.fillRect(i * lebarBar, (H - tinggi) / 2,
+          Math.max(1, lebarBar - 0.6), tinggi);
+      });
+    }
+
+    function gambarRentang() {
+      if (!info) return;
+      const d = info.durasi;
+      const pa = (awal / d) * 100;
+      const pb = (akhir / d) * 100;
+      $('[data-vm-redup-kiri]').style.width = `${pa}%`;
+      $('[data-vm-redup-kanan]').style.width = `${100 - pb}%`;
+      const rentang = $('[data-vm-rentang]');
+      rentang.style.left = `${pa}%`;
+      rentang.style.width = `${pb - pa}%`;
+      $('[data-vm-handle-awal]').style.left = `${pa}%`;
+      $('[data-vm-handle-akhir]').style.left = `${pb}%`;
+      $('[data-vm-handle-awal]').setAttribute('aria-valuenow', String(Math.round(pa)));
+      $('[data-vm-handle-akhir]').setAttribute('aria-valuenow', String(Math.round(pb)));
+      $<HTMLInputElement>('[data-vm-awal]').value = formatWaktu(awal);
+      $<HTMLInputElement>('[data-vm-akhir]').value = formatWaktu(akhir);
+      $('[data-vm-durasi-hasil]').textContent =
+        `${formatWaktu(akhir - awal)} (${(akhir - awal).toFixed(1).replace('.', ',')} dtk)`;
+      gambarMeter();
+    }
+
+    function gambarMeter() {
+      if (!info) return;
+      const durasi = Math.max(0, akhir - awal);
+      const perkiraan = mode === 'salin'
+        ? Math.round((berkas?.size ?? 0) * (durasi / Math.max(0.001, info.durasi)))
+        : perkiraanAudio({
+          format, bitrateKbps, durasiDtk: durasi,
+          sampleRate: info.sampleRate, kanal: info.kanal,
+        });
+      $('[data-vm-meter-nilai]').textContent = `±${kb(perkiraan)}`;
+      $('[data-vm-meter-isi]').style.width =
+        `${Math.min(100, (perkiraan / Math.max(1, berkas?.size ?? 1)) * 100)}%`;
+      $('[data-vm-meter-note]').textContent = mode === 'salin'
+        ? 'Perkiraan proporsi ukuran berkas sumber; salin trek tidak mengubah bitrate audio. Ukuran terukur tampil sesudah ekstrak.'
+        : format === 'wav'
+          ? `WAV PCM 16-bit tak terkompresi (${info.sampleRate} Hz × ${info.kanal} kanal): berkasnya besar, itu sifat formatnya. Ukuran terukur tampil sesudah ekstrak.`
+          : `Perkiraan dari bitrate ${bitrateKbps} kbps × durasi rentang; ukuran terukur tampil sesudah ekstrak.`;
+    }
+
+    function gambarPilihan() {
+      root.querySelectorAll<HTMLButtonElement>('[data-vm-format]').forEach((el) => {
+        const f = el.dataset.vmFormat as FormatAudio;
+        el.setAttribute('aria-checked', String(f === format));
+        el.disabled = !formatBisa(f) && !salinAudioCocok(info?.codecAudio, f);
+      });
+      $('[data-vm-format-note]').textContent = !info || !probe ? ''
+        : format === 'mp3'
+          ? probe.mp3Native
+            ? 'Browser ini punya encoder MP3 native (terprobe), jadi encoder LAME tidak perlu dimuat.'
+            : 'Browser ini tidak punya encoder MP3 native; MP3 dibuat encoder LAME yang hanya dimuat saat kamu mengekspor (chunk terpisah ±475 KB).'
+          : format === 'opus'
+            ? probe.opus
+              ? 'Opus di-encode encoder native browser ini (terprobe), tanpa encoder tambahan.'
+              : 'Browser ini tidak dapat meng-encode Opus (hasil probe), jadi pilihan ini nonaktif untuk encode ulang.'
+            : 'WAV adalah PCM 16-bit tak terkompresi: paling besar, paling kompatibel, tanpa encoder tambahan.';
+      const row = $('[data-vm-bitrate-row]');
+      const pilihan = bitratePilihan();
+      if (!pilihan.includes(bitrateKbps) && pilihan.length) {
+        bitrateKbps = pilihan.includes(128) ? 128 : pilihan[0];
+      }
+      row.innerHTML = pilihan.length
+        ? pilihan.map((b) =>
+          `<button type="button" class="vm-chip" data-vm-bitrate="${b}" role="radio" aria-checked="${b === bitrateKbps}" ${mode === 'salin' ? 'disabled' : ''}>${b} kbps</button>`,
+        ).join('')
+        : '<span class="vm-note">WAV PCM 16-bit — tidak ada pilihan bitrate.</span>';
+      row.querySelectorAll<HTMLButtonElement>('[data-vm-bitrate]').forEach((el) => {
+        el.addEventListener('click', () => {
+          bitrateKbps = Number(el.dataset.vmBitrate);
+          gambarPilihan();
+        });
+      });
+      $('[data-vm-bitrate-note]').textContent = mode === 'salin'
+        ? 'Mode salin trek mempertahankan bitrate sumber apa adanya; chip bitrate nonaktif.'
+        : 'Bitrate lebih tinggi = berkas lebih besar; kami hanya menyebut angkanya, bukan janji kualitas.';
+      root.querySelectorAll<HTMLButtonElement>('[data-vm-mode]').forEach((el) => {
+        const m = el.dataset.vmMode as 'encode' | 'salin';
+        el.setAttribute('aria-checked', String(m === mode));
+        el.disabled = !modeBisa(m);
+      });
+      $('[data-vm-mode-note]').textContent = !info ? ''
+        : !info.bisaDecodeAudio
+          ? `Codec audio ${labelCodec(info.codecAudio)} tidak dapat didecode browser ini, jadi encode ulang dan waveform tidak tersedia`
+            + (salinBisa()
+              ? ` — tetapi salin trek ke ${format.toUpperCase()} tetap bisa karena paket disalin tanpa decode.`
+              : ` dan salin trek ke ${format.toUpperCase()} tidak cocok codec-nya. Coba browser lain di perangkat yang sama.`)
+          : mode === 'salin'
+            ? `Salin trek: paket ${labelCodec(info.codecAudio)} disalin apa adanya, batas rentang mengikuti paket terdekat.`
+            : salinBisa()
+              ? `Encode ulang presisi di titik pilihan. Salin trek juga tersedia karena sumber sudah ${labelCodec(info.codecAudio)}.`
+              : `Encode ulang dari ${labelCodec(info.codecAudio)} ke ${format.toUpperCase()}; salin trek tidak tersedia karena codec sumber bukan codec format tujuan.`;
+      $<HTMLButtonElement>('[data-vm-ekspor]').disabled =
+        sibuk || !berkas || !modeBisa(mode);
+      gambarMeter();
+    }
+
+    function aturRentang(a: number, b: number) {
+      if (!info) return;
+      const j = jepitRentang(a, b, info.durasi);
+      awal = j.awal; akhir = j.akhir;
+      gambarRentang();
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_VIDEO_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 200 MB (memori tab: hasil ditampung utuh di RAM).`);
+        return;
+      }
+      status('Membaca trek audio…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (!probe) {
+          probe = await engine.probeAudioKeluaran();
+          gambarProbe();
+        }
+        const terbaca = await engine.periksaAudio(file);
+        if (terbaca.durasi > CAP_VIDEO_DURASI_DTK) {
+          warn(`Durasi ${formatWaktu(terbaca.durasi)} melebihi batas berlabel 30 menit.`);
+          status('');
+          return;
+        }
+        berkas = file;
+        info = terbaca;
+        if (urlSumber) URL.revokeObjectURL(urlSumber);
+        urlSumber = URL.createObjectURL(file);
+        pemutar.src = urlSumber;
+        $('[data-vm-kerja]').hidden = false;
+        $('[data-vm-hasil]').hidden = true;
+        $('[data-vm-info]').textContent =
+          `${file.name} · ${kb(file.size)} · `
+          + (info.adaVideo ? `${info.lebar}×${info.tinggi} · ` : 'berkas audio saja · ')
+          + `${formatWaktu(info.durasi)} · audio ${labelCodec(info.codecAudio)} `
+          + `${info.sampleRate} Hz ${info.kanal} kanal — dibaca lokal, tidak diunggah.`;
+        mode = encodeBisa() ? 'encode' : 'salin';
+        aturRentang(0, info.durasi);
+        gambarPilihan();
+        status(info.bisaDecodeAudio ? '' :
+          `Codec audio ${labelCodec(info.codecAudio)} tidak terdecode di browser ini.`);
+        peaks = null;
+        gambarWave();
+        $('[data-vm-wave-note]').textContent = info.bisaDecodeAudio
+          ? 'Mendekode waveform…'
+          : `Waveform tidak tersedia: codec ${labelCodec(info.codecAudio)} tidak terdecode di browser ini. Rentang tetap bisa diatur dengan input waktu.`;
+        if (info.bisaDecodeAudio) {
+          const hasilPeaks = await engine.waveformPeaks(file, info.durasi, 720,
+            (f) => {
+              if (berkas === file) {
+                $('[data-vm-wave-note]').textContent =
+                  `Mendekode waveform… ${Math.round(f * 100)}%`;
+              }
+            });
+          if (berkas !== file) return;
+          peaks = hasilPeaks;
+          gambarWave();
+          $('[data-vm-wave-note]').textContent = peaks
+            ? 'Seret handle merah muda untuk memilih rentang audio. Ketuk waveform untuk melompat; handle juga bisa digeser dengan tombol panah keyboard.'
+            : 'Waveform gagal didecode; rentang tetap bisa diatur dengan input waktu.';
+        }
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Berkas gagal dibaca.');
+        status('');
+      }
+    }
+
+    function gambarProbe() {
+      if (!probe) return;
+      const chip = (label: string, ya: boolean) =>
+        `<span class="vm-probe-chip ${ya ? 'vm-ya' : 'vm-tidak'}">${label}: ${ya ? 'bisa' : 'tidak'}</span>`;
+      $('[data-vm-probe]').innerHTML =
+        chip('MP3 native browser', probe.mp3Native)
+        + chip('MP3 via LAME (dimuat saat ekspor)', true)
+        + chip('Encode Opus', probe.opus)
+        + chip('WAV PCM', probe.wav);
+    }
+
+    async function muatContoh() {
+      status('Menyiapkan contoh video lokal…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (!probe) {
+          probe = await engine.probeAudioKeluaran();
+          gambarProbe();
+        }
+        const contoh = await engine.buatContohVideo();
+        if (!contoh) {
+          $('[data-vm-info]').textContent =
+            'Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate. Pilih berkas videomu untuk mengekstrak audionya.';
+          status('');
+          return;
+        }
+        await muatBerkas(contoh);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dibuat.');
+        status('');
+      }
+    }
+
+    // --- interaksi waveform ---
+    const wave = $('[data-vm-wave]');
+    const fraksiDariEvent = (e: PointerEvent) => {
+      const r = wave.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    };
+    let seret: 'awal' | 'akhir' | null = null;
+    const pasangHandle = (sel: string, sisi: 'awal' | 'akhir') => {
+      const el = $(sel);
+      el.addEventListener('pointerdown', (e) => {
+        seret = sisi;
+        try { el.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+        e.preventDefault();
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (seret !== sisi || !info) return;
+        const t = fraksiDariEvent(e) * info.durasi;
+        if (sisi === 'awal') aturRentang(Math.min(t, akhir - 0.1), akhir);
+        else aturRentang(awal, Math.max(t, awal + 0.1));
+        pemutar.currentTime = sisi === 'awal' ? awal : akhir;
+      });
+      el.addEventListener('pointerup', () => { seret = null; });
+      el.addEventListener('keydown', (e) => {
+        const langkah = e.shiftKey ? 1 : 0.1;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const d = (e.key === 'ArrowRight' ? langkah : -langkah);
+          if (sisi === 'awal') aturRentang(awal + d, akhir);
+          else aturRentang(awal, akhir + d);
+          e.preventDefault();
+        }
+      });
+    };
+    pasangHandle('[data-vm-handle-awal]', 'awal');
+    pasangHandle('[data-vm-handle-akhir]', 'akhir');
+    wave.addEventListener('pointerdown', (e) => {
+      if (!info || (e.target as HTMLElement).closest('.vm-handle')) return;
+      pemutar.currentTime = fraksiDariEvent(e) * info.durasi;
+    });
+
+    pemutar.addEventListener('timeupdate', () => {
+      if (!info) return;
+      const t = pemutar.currentTime;
+      $('[data-vm-playhead]').style.left = `${(t / info.durasi) * 100}%`;
+      $('[data-vm-waktu]').textContent =
+        `${formatWaktu(t)} / ${formatWaktu(info.durasi)}`;
+      if (loopNyala && !pemutar.paused && t >= akhir) {
+        pemutar.currentTime = awal;
+      }
+    });
+    $('[data-vm-putar]').addEventListener('click', () => {
+      if (!pemutar.paused) { pemutar.pause(); return; }
+      if (pemutar.currentTime < awal || pemutar.currentTime >= akhir) {
+        pemutar.currentTime = awal;
+      }
+      void pemutar.play();
+    });
+    pemutar.addEventListener('play', () => {
+      $('[data-vm-putar]').textContent = '❚❚ Jeda';
+    });
+    pemutar.addEventListener('pause', () => {
+      $('[data-vm-putar]').textContent = '▶ Dengarkan segmen';
+    });
+    $('[data-vm-loop]').addEventListener('click', (e) => {
+      loopNyala = !loopNyala;
+      const el = e.currentTarget as HTMLButtonElement;
+      el.setAttribute('aria-pressed', String(loopNyala));
+      el.textContent = `Loop: ${loopNyala ? 'nyala' : 'mati'}`;
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-vm-nudge]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const [sisi, d] = el.dataset.vmNudge!.split(':');
+        const delta = Number(d);
+        if (sisi === 'awal') aturRentang(awal + delta, akhir);
+        else aturRentang(awal, akhir + delta);
+        pemutar.currentTime = sisi === 'awal' ? awal : akhir;
+      });
+    });
+    const pasangInput = (sel: string, sisi: 'awal' | 'akhir') => {
+      const el = $<HTMLInputElement>(sel);
+      el.addEventListener('change', () => {
+        const t = parseWaktu(el.value);
+        if (t === null) {
+          warn(`Format waktu "${el.value}" tidak terbaca — pakai mm:ss.ms, contoh 00:01.500.`);
+          gambarRentang();
+          return;
+        }
+        warn('');
+        if (sisi === 'awal') aturRentang(t, akhir);
+        else aturRentang(awal, t);
+      });
+    };
+    pasangInput('[data-vm-awal]', 'awal');
+    pasangInput('[data-vm-akhir]', 'akhir');
+
+    root.querySelectorAll<HTMLButtonElement>('[data-vm-format]').forEach((el) => {
+      el.addEventListener('click', () => {
+        format = el.dataset.vmFormat as FormatAudio;
+        if (!modeBisa(mode)) mode = modeBisa('encode') ? 'encode' : 'salin';
+        gambarPilihan();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-vm-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        mode = el.dataset.vmMode as 'encode' | 'salin';
+        gambarPilihan();
+      });
+    });
+
+    // --- ekspor ---
+    $('[data-vm-ekspor]').addEventListener('click', async () => {
+      if (!berkas || !info || sibuk || !modeBisa(mode)) return;
+      sibuk = true;
+      warn('');
+      gambarPilihan();
+      const progresWrap = $('[data-vm-progres-wrap]');
+      progresWrap.hidden = false;
+      const isi = $('[data-vm-progres-isi]');
+      const teks = $('[data-vm-progres-teks]');
+      isi.style.width = '0%';
+      teks.textContent = '0%';
+      let batalFn: (() => void) | null = null;
+      $('[data-vm-batal]').onclick = () => batalFn?.();
+      const jobs = await import('../../lib/jobs/store.ts');
+      const job = jobs.registerJob('video-ke-mp3', 'Video ke MP3 Online');
+      jobs.setAbort(job.id, () => batalFn?.());
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (format === 'mp3' && mode === 'encode' && probe && !probe.mp3Native) {
+          status('Memuat encoder MP3 LAME (chunk terpisah ±475 KB)…');
+          const mp3 = await import('../../lib/tambahan-pipeline/mp3-engine.ts');
+          await mp3.pastikanEncoderMp3();
+        }
+        status(mode === 'salin' ? 'Menyalin trek audio…' : 'Meng-encode ulang audio…');
+        const hasil = await engine.ekstrakAudio({
+          file: berkas, format, mode, bitrateKbps,
+          trim: { awal, akhir },
+          onProgress: (f) => {
+            const persen = Math.round(f * 100);
+            isi.style.width = `${persen}%`;
+            teks.textContent = `${persen}%`;
+            jobs.setProgress(job.id, persen,
+              mode === 'salin' ? 'Salin trek' : 'Encode ulang');
+          },
+          onMulai: (batal) => { batalFn = batal; },
+        });
+        const ekstensi = format === 'opus' ? 'opus' : format;
+        const nama = namaHasil(berkas.name, 'audio', ekstensi);
+        if (urlHasil) URL.revokeObjectURL(urlHasil);
+        urlHasil = URL.createObjectURL(hasil.blob);
+        const pemutarHasil = $<HTMLAudioElement>('[data-vm-pemutar-hasil]');
+        pemutarHasil.src = urlHasil;
+        const unduh = $<HTMLAnchorElement>('[data-vm-unduh]');
+        unduh.href = urlHasil;
+        unduh.download = nama;
+        const labelHasil = (durasiTerukur: number | null) => {
+          unduh.textContent = `Unduh ${nama} · ${kb(hasil.blob.size)}`
+            + (durasiTerukur ? ` · ${formatWaktu(durasiTerukur)}` : '');
+          $('[data-vm-hasil-note]').textContent =
+            `Hasil terukur: ${kb(hasil.blob.size)}`
+            + (durasiTerukur ? `, durasi ${formatWaktu(durasiTerukur)}` : '')
+            + `, format ${format.toUpperCase()}`
+            + (mode === 'salin'
+              ? ', mode salin trek apa adanya (batas mengikuti paket).'
+              : format === 'wav'
+                ? ', mode encode ulang PCM 16-bit.'
+                : `, mode encode ulang ${bitrateKbps} kbps.`)
+            + (hasil.dibuang.length ? ` ${hasil.dibuang.join(' ')}` : '');
+        };
+        labelHasil(null);
+        pemutarHasil.onloadedmetadata = () =>
+          labelHasil(Number.isFinite(pemutarHasil.duration) ? pemutarHasil.duration : null);
+        $('[data-vm-hasil]').hidden = false;
+        status('Selesai. Dengarkan hasilnya, lalu unduh.');
+        jobs.completeJob(job.id, [{
+          filename: nama, mimeType: hasil.blob.type,
+          buffer: await hasil.blob.arrayBuffer(),
+        }]);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : 'Ekstraksi gagal.';
+        if (pesan === 'Dibatalkan pengguna.') {
+          status('Ekstraksi dibatalkan; hasil parsial dibuang.');
+          jobs.failJob(job.id, pesan);
+        } else {
+          warn(pesan);
+          status('');
+          jobs.failJob(job.id, pesan);
+        }
+      } finally {
+        sibuk = false;
+        progresWrap.hidden = true;
+        gambarPilihan();
+      }
+    });
+
+    // --- pilih berkas ---
+    const inputFile = $<HTMLInputElement>('[data-vm-file]');
+    $('[data-vm-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      const f = inputFile.files?.[0];
+      if (f) void muatBerkas(f);
+      inputFile.value = '';
+    });
+    $('[data-vm-contoh]').addEventListener('click', () => void muatContoh());
+    const drop = $('[data-vm-drop]');
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('vm-seret');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('vm-seret'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('vm-seret');
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void muatBerkas(f);
+    });
+
+    void muatContoh();
+  }
+</script>

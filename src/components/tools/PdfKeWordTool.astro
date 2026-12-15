@@ -1,0 +1,649 @@
+---
+// pdf-ke-word (TAM-10, spec §5.2.3): PDF -> DOCX yang bisa
+// disunting. Blok teks pdf.js terklasifikasi (judul/
+// paragraf/tabel kasar) digambar berwarna di atas halaman
+// sebelum konversi — pengguna melihat apa yang akan jadi
+// apa; chip rentang halaman + input, saklar gabung
+// paragraf/jeda baris, ringkasan + peringatan fidelitas
+// sebelum unduh DOCX >=52px (docx 9.16.2 MIT, lazy).
+// PDF scan tanpa lapisan teks diarahkan ke ocr-pdf, bukan
+// DOCX kosong diam-diam. Beda dari pdf-extract-text (teks
+// polos lapisan existing) dan ocr-pdf (scan -> searchable).
+---
+<div class="pw-root" data-file-tool="pdf-ke-word">
+  <div class="pw-banner" role="note">
+    <strong>Dokumen tidak diunggah.</strong>
+    <span>Konversi berjalan di browser-mu dan merekonstruksi paragraf, judul, dan tabel kasar menjadi Word yang bisa disunting — bukan layout persis: kolom koran, rumus, dan tata letak kompleks bisa bergeser, dan gambar tertanam belum ikut di versi ini. Untuk teks polos saja pakai <a href="/tools/pdf-extract-text/">Extract Text PDF</a>; PDF hasil scan tanpa lapisan teks perlu <a href="/tools/ocr-pdf/">OCR PDF</a> dulu. Arah sebaliknya: <a href="/tools/word-ke-pdf/">Word ke PDF</a>.</span>
+  </div>
+
+  <section class="pw-panel" aria-label="Pilih PDF dan pratinjau blok">
+    <div class="pw-drop" data-pw-drop>
+      <p><strong>Pilih berkas PDF</strong> (maks 50 MB, 200 halaman) — atau seret ke sini. Contoh laporan fiktif 2 halaman di bawah sudah terisi untuk dicoba.</p>
+      <div class="pw-aksi">
+        <button type="button" class="pw-primer" data-pw-pilih>Pilih berkas PDF</button>
+        <button type="button" class="pw-btn" data-pw-contoh>Contoh laporan</button>
+        <button type="button" class="pw-btn" data-pw-contoh-scan>Contoh scan</button>
+      </div>
+      <input type="file" data-pw-file hidden accept=".pdf,application/pdf"
+        aria-label="Pilih berkas PDF" />
+      <p class="pw-note" data-pw-info>Memuat contoh…</p>
+    </div>
+    <p class="pw-warn" data-pw-warn role="alert" hidden></p>
+    <div class="pw-scan" data-pw-scan hidden>
+      <strong>PDF ini tidak punya lapisan teks (kemungkinan hasil scan).</strong>
+      <span>Tidak ada teks yang bisa direkonstruksi menjadi Word — mengunduh DOCX kosong tidak ada gunanya. Jalankan <a href="/tools/ocr-pdf/">OCR PDF</a> dulu untuk memberi lapisan teks, lalu kembali ke sini.</span>
+    </div>
+
+    <div class="pw-nav">
+      <button type="button" class="pw-btn" data-pw-sebelum>← Halaman</button>
+      <span class="pw-nav-info" data-pw-nav-info role="status">Halaman —</span>
+      <button type="button" class="pw-btn" data-pw-sesudah>Halaman →</button>
+    </div>
+    <div class="pw-legenda" aria-label="Legenda warna blok">
+      <span><i class="pw-swatch pw-swatch-judul"></i>Judul</span>
+      <span><i class="pw-swatch pw-swatch-paragraf"></i>Paragraf</span>
+      <span><i class="pw-swatch pw-swatch-tabel"></i>Tabel kasar</span>
+    </div>
+
+    <div class="pw-layout">
+      <div class="pw-utama">
+        <div class="pw-halaman-wrap" data-pw-halaman-wrap>
+          <canvas data-pw-kanvas aria-label="Pratinjau halaman PDF"></canvas>
+          <div class="pw-overlay" data-pw-overlay></div>
+        </div>
+        <p class="pw-note">Ketuk blok berwarna untuk melihat isinya di daftar blok. Blok adalah tebakan struktur dari posisi + ukuran font — periksa sebelum mengunduh.</p>
+      </div>
+      <div class="pw-samping">
+        <h3 class="pw-h">Rentang halaman</h3>
+        <div class="pw-chips" data-pw-rentang role="group" aria-label="Rentang halaman">
+          <button type="button" class="pw-chip" data-rentang="semua" aria-pressed="true">Semua halaman</button>
+          <button type="button" class="pw-chip" data-rentang="ini" aria-pressed="false">Halaman ini</button>
+          <button type="button" class="pw-chip" data-rentang="kustom" aria-pressed="false">Kustom</button>
+        </div>
+        <label class="pw-label" data-pw-kustom-wrap hidden>
+          Rentang kustom (contoh: 1-3, 5)
+          <input type="text" data-pw-kustom inputmode="numeric"
+            placeholder="1-3, 5" aria-label="Rentang halaman kustom, contoh 1-3, 5" />
+        </label>
+        <div class="pw-chips" data-pw-gabung role="group" aria-label="Penggabungan paragraf">
+          <button type="button" class="pw-chip" data-gabung="ya" aria-pressed="true">Gabung paragraf</button>
+          <button type="button" class="pw-chip" data-gabung="tidak" aria-pressed="false">Pertahankan jeda baris</button>
+        </div>
+
+        <h3 class="pw-h">Ringkasan hasil</h3>
+        <dl class="pw-stats">
+          <div class="pw-stat"><dt>Halaman</dt><dd data-pw-stat-halaman>—</dd></div>
+          <div class="pw-stat"><dt>Paragraf</dt><dd data-pw-stat-paragraf>—</dd></div>
+          <div class="pw-stat"><dt>Tabel</dt><dd data-pw-stat-tabel>—</dd></div>
+          <div class="pw-stat"><dt>Judul</dt><dd data-pw-stat-judul>—</dd></div>
+        </dl>
+        <p class="pw-fidelitas" data-pw-fidelitas></p>
+        <p class="pw-status" data-pw-status role="status"></p>
+        <button type="button" class="pw-primer pw-unduh" data-pw-unduh disabled>Unduh DOCX</button>
+
+        <h3 class="pw-h">Blok halaman ini</h3>
+        <div class="pw-blok-list" data-pw-blok-list></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="pw-panel" aria-label="Engine dan lisensi">
+    <h3 class="pw-h">Engine &amp; lisensi</h3>
+    <p class="pw-note">Baca PDF: <strong>pdf.js</strong> (Apache-2.0, self-host). Tulis DOCX: <strong>docx 9.16.2</strong> (MIT, <a href="/licenses/docx-MIT.txt">teks lisensi</a>), dimuat lazy hanya di halaman ini. Untuk anotasi, tanda tangan, dan isi formulir di atas PDF yang sama pakai <a href="/tools/edit-pdf/">Edit PDF</a> — tool ini khusus konversi menjadi Word yang bisa disunting.</p>
+  </section>
+</div>
+
+<style>
+  .pw-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .pw-banner { border: 1.5px solid #3b82f6; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(59,130,246,.13), rgba(3,105,161,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .pw-banner a, .pw-note a, .pw-scan a { color: #0369a1; font-weight: 700; }
+  .dark .pw-banner a, .dark .pw-note a, .dark .pw-scan a { color: #7dd3fc; }
+  .pw-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .pw-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .pw-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .pw-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .pw-scan { border: 1.5px solid #f59e0b; border-radius: 14px; padding: .8rem 1rem;
+    background: rgba(245,158,11,.12); line-height: 1.55; font-size: .95rem;
+    display: flex; flex-direction: column; gap: .3rem; }
+  .pw-scan[hidden] { display: none; }
+  .pw-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .pw-drop.pw-seret { border-color: #3b82f6; background: rgba(59,130,246,.08); }
+  .pw-drop p { margin: 0; line-height: 1.55; }
+  .pw-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pw-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .pw-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center;
+    background: linear-gradient(135deg, #3b82f6, #0369a1);
+    box-shadow: 0 10px 26px rgba(59,130,246,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .pw-primer:disabled { opacity: .5; cursor: default; }
+  .pw-btn:active, .pw-primer:active, .pw-chip:active { transform: scale(.97); }
+  .pw-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pw-chip { min-height: 48px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .15s ease; }
+  .pw-chip[aria-pressed="true"] { background: linear-gradient(135deg, #3b82f6, #0369a1);
+    color: #fff; border-color: transparent; }
+  .pw-nav { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .pw-nav-info { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pw-legenda { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .9rem;
+    font-weight: 650; color: var(--ink-2); }
+  .pw-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px;
+    margin-right: .4rem; vertical-align: -2px; }
+  .pw-swatch-judul { background: rgba(139,92,246,.45); border: 1.5px solid #8b5cf6; }
+  .pw-swatch-paragraf { background: rgba(59,130,246,.28); border: 1.5px solid #3b82f6; }
+  .pw-swatch-tabel { background: rgba(34,197,94,.3); border: 1.5px solid #22c55e; }
+  .pw-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .pw-layout { grid-template-columns: minmax(0, 1fr); } }
+  .pw-utama, .pw-samping { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .pw-halaman-wrap { position: relative; border: 1.5px solid var(--line);
+    border-radius: 14px; overflow: hidden; background: #fff;
+    box-shadow: 0 12px 34px rgba(15,23,42,.16); }
+  .pw-halaman-wrap canvas { display: block; width: 100%; height: auto; }
+  .pw-overlay { position: absolute; inset: 0; }
+  .pw-root :global(.pw-blok) { position: absolute; box-sizing: border-box;
+    border-radius: 5px; cursor: pointer; padding: 0; margin: 0;
+    animation: pw-masuk .45s ease both; touch-action: manipulation; }
+  .pw-root :global(.pw-blok-judul) { background: rgba(139,92,246,.22);
+    border: 2px solid rgba(139,92,246,.85); }
+  .pw-root :global(.pw-blok-paragraf) { background: rgba(59,130,246,.13);
+    border: 1.5px solid rgba(59,130,246,.7); }
+  .pw-root :global(.pw-blok-tabel) { background: rgba(34,197,94,.16);
+    border: 2px solid rgba(34,197,94,.85); }
+  .pw-root :global(.pw-blok.pw-aktif) { outline: 3px solid #f59e0b;
+    outline-offset: 1px; z-index: 2; }
+  @keyframes pw-masuk { from { opacity: 0; transform: scale(.985); }
+    to { opacity: 1; transform: none; } }
+  .pw-label { display: flex; flex-direction: column; gap: .4rem;
+    font-weight: 700; font-size: .93rem; }
+  .pw-label[hidden] { display: none; }
+  .pw-label input { min-height: 52px; box-sizing: border-box; width: 100%;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: .6rem .8rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font: inherit; font-size: 16px; }
+  .pw-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: .55rem; margin: 0; }
+  .pw-stat { border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .75rem; }
+  .pw-stat dt { font-size: .8rem; color: var(--ink-2); font-weight: 650; }
+  .pw-stat dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .pw-fidelitas { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.1);
+    font-size: .92rem; line-height: 1.55; }
+  .pw-fidelitas:empty { display: none; }
+  .pw-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .pw-unduh { width: 100%; }
+  .pw-blok-list { display: flex; flex-direction: column; gap: .45rem;
+    max-height: 420px; overflow: auto; }
+  .pw-root :global(.pw-blok-item) { min-height: 48px; text-align: left;
+    border: 1.5px solid var(--line); border-left-width: 6px; border-radius: 12px;
+    padding: .55rem .75rem; background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-size: .92rem; line-height: 1.45; cursor: pointer;
+    touch-action: manipulation; overflow-wrap: anywhere; }
+  .pw-root :global(.pw-blok-item-judul) { border-left-color: #8b5cf6; font-weight: 750; }
+  .pw-root :global(.pw-blok-item-paragraf) { border-left-color: #3b82f6; }
+  .pw-root :global(.pw-blok-item-tabel) { border-left-color: #22c55e; }
+  .pw-root :global(.pw-blok-item.pw-aktif) { outline: 3px solid #f59e0b;
+    outline-offset: 1px; }
+  .pw-root :global(.pw-blok-jenis) { display: block; font-size: .75rem;
+    font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--ink-2); }
+  .pw-root :focus-visible { outline: 3px solid #3b82f6; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .pw-btn, .pw-primer, .pw-chip, .pw-drop { transition: none; }
+    .pw-root :global(.pw-blok) { animation: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_PDF_WORD_BYTES, CAP_PDF_WORD_HALAMAN, blokDariItemPdf,
+    namaHasilOffice, parseRentang, statistikBlok, teksRun,
+  } from '../../lib/tambahan-pipeline/office.ts';
+  import type { Blok, BlokPdf, ItemPdf }
+    from '../../lib/tambahan-pipeline/office.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="pdf-ke-word"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-pw-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-pw-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+
+    interface HalamanData {
+      items: ItemPdf[]; lebarPt: number; tinggiPt: number;
+    }
+    let doc: Awaited<ReturnType<
+      typeof import('../../lib/pdf-pipeline/pdfjs-renderer.ts').openPdf>> | null = null;
+    let totalHalaman = 0;
+    let halamanAktif = 1;
+    let namaSumber = 'contoh-laporan.pdf';
+    let perHalaman = new Map<number, HalamanData>();
+    let blokPerHalaman = new Map<number, BlokPdf[]>();
+    let kolomPerHalaman = new Map<number, number>();
+    let gabung = true;
+    let rentangMode: 'semua' | 'ini' | 'kustom' = 'semua';
+    let blokAktif = -1;
+    let docxCache: { kunci: string; blob: Blob } | null = null;
+    let tokenDocx = 0;
+    let batalMuat = false;
+    let tokenRender = 0;
+
+    async function itemHalaman(nomor: number): Promise<HalamanData> {
+      const ada = perHalaman.get(nomor);
+      if (ada) return ada;
+      const page = await doc!.doc.getPage(nomor);
+      try {
+        const viewport = page.getViewport({ scale: 1 });
+        const tc = await page.getTextContent();
+        const items: ItemPdf[] = [];
+        for (const it of tc.items as Array<Record<string, unknown>>) {
+          if (typeof it.str !== 'string' || !it.str.trim()) continue;
+          const tr = it.transform as number[];
+          const lebarItem = typeof it.width === 'number' ? it.width : 0;
+          const tinggiItem = typeof it.height === 'number' && it.height > 0
+            ? it.height : Math.abs(tr[3]) || 10;
+          const sudut: Array<[number, number]> = [
+            [tr[4], tr[5]], [tr[4] + lebarItem, tr[5]],
+            [tr[4], tr[5] + tinggiItem],
+            [tr[4] + lebarItem, tr[5] + tinggiItem],
+          ].map(([x, y]) =>
+            viewport.convertToViewportPoint(x, y) as [number, number]);
+          const xs = sudut.map((s) => s[0]);
+          const ys = sudut.map((s) => s[1]);
+          // Nama font asli (Bold/Italic) bila pdf.js sudah
+          // memuatnya; fontName mentah ter-obfuscate.
+          let font = '';
+          try {
+            const fontObj = (page as unknown as {
+              commonObjs: { get(id: string): { name?: string } | null };
+            }).commonObjs.get(String(it.fontName ?? ''));
+            font = fontObj?.name ?? '';
+          } catch { font = ''; }
+          items.push({
+            teks: it.str,
+            x: Math.min(...xs), y: Math.min(...ys),
+            lebar: Math.max(...xs) - Math.min(...xs),
+            tinggi: Math.max(...ys) - Math.min(...ys),
+            font,
+          });
+        }
+        const data = {
+          items, lebarPt: viewport.width, tinggiPt: viewport.height,
+        };
+        perHalaman.set(nomor, data);
+        return data;
+      } finally {
+        page.cleanup();
+      }
+    }
+
+    function klasifikasikan(nomor: number): BlokPdf[] {
+      const data = perHalaman.get(nomor);
+      if (!data) return [];
+      const hasil = blokDariItemPdf(data.items, data.lebarPt, gabung);
+      blokPerHalaman.set(nomor, hasil.blocks);
+      kolomPerHalaman.set(nomor, hasil.kolom);
+      return hasil.blocks;
+    }
+
+    function halamanTerpilih(): { halaman: number[]; error?: string } {
+      if (!totalHalaman) return { halaman: [] };
+      if (rentangMode === 'semua') {
+        return {
+          halaman: Array.from({ length: totalHalaman }, (_, i) => i + 1),
+        };
+      }
+      if (rentangMode === 'ini') return { halaman: [halamanAktif] };
+      return parseRentang(
+        $<HTMLInputElement>('[data-pw-kustom]').value, totalHalaman);
+    }
+
+    const teksBlok = (b: Blok): string => {
+      if (b.jenis === 'judul' || b.jenis === 'paragraf'
+        || b.jenis === 'kutipan') return teksRun(b.runs);
+      if (b.jenis === 'tabel') {
+        return b.baris.map((r) => r.map((sel) => teksRun(sel)).join(' | '))
+          .join(' · ');
+      }
+      if (b.jenis === 'daftar') {
+        return b.items.map((i) => teksRun(i.runs)).join(' · ');
+      }
+      return '';
+    };
+
+    async function renderHalamanAktif() {
+      if (!doc) return;
+      const token = ++tokenRender;
+      $('[data-pw-nav-info]').textContent =
+        `Halaman ${halamanAktif} dari ${totalHalaman}`;
+      const { renderHalaman } = await import(
+        '../../lib/pdf-pipeline/page-canvas.ts');
+      const kanvas = $<HTMLCanvasElement>('[data-pw-kanvas]');
+      const wrap = $('[data-pw-halaman-wrap]');
+      const lebarTarget = Math.max(320, Math.min(1100,
+        (wrap.clientWidth || 640) * (window.devicePixelRatio || 1)));
+      let hasil;
+      try {
+        hasil = await renderHalaman(
+          doc.doc, halamanAktif, lebarTarget, kanvas);
+      } catch {
+        return; // render dibatalkan render berikutnya/dokumen berganti
+      }
+      if (token !== tokenRender) return;
+      await itemHalaman(halamanAktif);
+      if (token !== tokenRender) return;
+      const blocks = klasifikasikan(halamanAktif);
+      const overlay = $('[data-pw-overlay]');
+      overlay.replaceChildren(...blocks.map((b, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `pw-blok pw-blok-${b.jenisLabel}`
+          + (i === blokAktif ? ' pw-aktif' : '');
+        btn.style.left = `${b.kotak.x / hasil.lebarPt * 100}%`;
+        btn.style.top = `${b.kotak.y / hasil.tinggiPt * 100}%`;
+        btn.style.width = `${Math.max(4, b.kotak.lebar / hasil.lebarPt * 100)}%`;
+        btn.style.height = `${Math.max(3, b.kotak.tinggi / hasil.tinggiPt * 100)}%`;
+        btn.style.animationDelay = `${Math.min(i, 10) * 45}ms`;
+        btn.setAttribute('aria-label',
+          `Blok ${b.jenisLabel}: ${teksBlok(b.blok).slice(0, 90)}`);
+        btn.addEventListener('click', () => pilihBlok(i, true));
+        return btn;
+      }));
+      renderDaftarBlok(blocks);
+    }
+
+    function renderDaftarBlok(blocks: BlokPdf[]) {
+      const daftar = $('[data-pw-blok-list]');
+      if (!blocks.length) {
+        const p = document.createElement('p');
+        p.className = 'pw-note';
+        p.textContent = 'Tidak ada blok teks di halaman ini.';
+        daftar.replaceChildren(p);
+        return;
+      }
+      daftar.replaceChildren(...blocks.map((b, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `pw-blok-item pw-blok-item-${b.jenisLabel}`
+          + (i === blokAktif ? ' pw-aktif' : '');
+        btn.dataset.blokIdx = String(i);
+        const jenis = document.createElement('span');
+        jenis.className = 'pw-blok-jenis';
+        jenis.textContent = b.jenisLabel === 'tabel'
+          ? `Tabel kasar · ${b.blok.jenis === 'tabel' ? b.blok.baris.length : 0} baris`
+          : b.jenisLabel;
+        btn.append(jenis, document.createTextNode(
+          teksBlok(b.blok).slice(0, 220) || '(kosong)'));
+        btn.addEventListener('click', () => pilihBlok(i, false));
+        return btn;
+      }));
+    }
+
+    function pilihBlok(i: number, dariOverlay: boolean) {
+      blokAktif = i;
+      root.querySelectorAll('.pw-blok').forEach((el, idx) =>
+        el.classList.toggle('pw-aktif', idx === i));
+      root.querySelectorAll<HTMLElement>('.pw-blok-item')
+        .forEach((el) => {
+          const aktif = Number(el.dataset.blokIdx) === i;
+          el.classList.toggle('pw-aktif', aktif);
+          if (aktif && dariOverlay) {
+            el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        });
+    }
+
+    async function siapkanDocx() {
+      const token = ++tokenDocx;
+      const tombol = $<HTMLButtonElement>('[data-pw-unduh]');
+      const { halaman, error } = halamanTerpilih();
+      const semuaBlok: Blok[] = [];
+      let adaTeks = false;
+      for (const n of halaman) {
+        await itemHalaman(n);
+        const blocks = klasifikasikan(n);
+        if (blocks.length) adaTeks = true;
+        semuaBlok.push(...blocks.map((b) => b.blok));
+      }
+      const stat = statistikBlok(semuaBlok);
+      $('[data-pw-stat-halaman]').textContent =
+        halaman.length.toLocaleString('id-ID');
+      $('[data-pw-stat-paragraf]').textContent =
+        stat.paragraf.toLocaleString('id-ID');
+      $('[data-pw-stat-tabel]').textContent =
+        stat.tabel.toLocaleString('id-ID');
+      $('[data-pw-stat-judul]').textContent =
+        stat.judul.toLocaleString('id-ID');
+      const adaKolom = halaman.some((n) => (kolomPerHalaman.get(n) ?? 1) > 1);
+      $('[data-pw-fidelitas]').textContent = adaTeks
+        ? 'Peringatan fidelitas: hasil adalah rekonstruksi paragraf/judul/'
+          + 'tabel kasar, bukan layout persis. Gambar tertanam, rumus, '
+          + 'header/footer, dan nomor halaman tidak ikut.'
+          + (adaKolom
+            ? ' Tata letak dua kolom terdeteksi dan diurutkan kolom kiri lalu kanan.'
+            : '')
+        : '';
+      $('[data-pw-scan]').hidden = !(totalHalaman > 0 && !adaTeks && !error);
+      if (error || !adaTeks || !halaman.length) {
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh DOCX';
+        if (error) status(error);
+        return;
+      }
+      tombol.disabled = true;
+      tombol.textContent = 'Menyiapkan DOCX…';
+      try {
+        const { buatDocxDariHalaman } = await import(
+          '../../lib/tambahan-pipeline/office-engine.ts');
+        const perHalamanBlok = halaman.map((n) =>
+          (blokPerHalaman.get(n) ?? []).map((b) => b.blok));
+        const blob = await buatDocxDariHalaman(perHalamanBlok);
+        if (token !== tokenDocx) return;
+        docxCache = { kunci: halaman.join(','), blob };
+        tombol.disabled = false;
+        tombol.textContent = `Unduh ${namaHasilOffice(namaSumber, 'docx')}`
+          + ` · ${halaman.length} halaman · ${kb(blob.size)}`;
+        status('');
+      } catch (e) {
+        if (token !== tokenDocx) return;
+        tombol.disabled = true;
+        tombol.textContent = 'Unduh DOCX';
+        warn(e instanceof Error ? e.message : 'Gagal membuat DOCX.');
+      }
+    }
+
+    async function segarkan() {
+      blokAktif = -1;
+      await renderHalamanAktif();
+      await siapkanDocx();
+    }
+
+    async function muatBuffer(buffer: ArrayBuffer, nama: string) {
+      warn('');
+      batalMuat = false;
+      const { openPdf } = await import(
+        '../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      let dibuka;
+      try {
+        dibuka = await openPdf(buffer);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : '';
+        warn(/password|encrypt/i.test(pesan)
+          ? 'PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.'
+          : 'Berkas ini bukan PDF yang valid atau rusak.');
+        return;
+      }
+      if (dibuka.doc.numPages > CAP_PDF_WORD_HALAMAN) {
+        await dibuka.destroy();
+        warn(`PDF ${dibuka.doc.numPages} halaman melebihi batas berlabel `
+          + `${CAP_PDF_WORD_HALAMAN} halaman (memori tab). Pisah dokumennya dulu.`);
+        return;
+      }
+      if (doc) await doc.destroy().catch(() => undefined);
+      doc = dibuka;
+      totalHalaman = dibuka.doc.numPages;
+      halamanAktif = 1;
+      namaSumber = nama;
+      perHalaman = new Map();
+      blokPerHalaman = new Map();
+      kolomPerHalaman = new Map();
+      $('[data-pw-info]').textContent =
+        `${nama} · ${kb(buffer.byteLength)} · ${totalHalaman} halaman — dibaca lokal, tidak diunggah.`;
+      // Dokumen panjang: daftarkan bg-job + progres nyata.
+      if (totalHalaman > 20) {
+        const { registerJob, setProgress, setAbort, completeJob, failJob } =
+          await import('../../lib/jobs/store.ts');
+        const job = registerJob('pdf-ke-word', 'PDF ke Word Online');
+        setAbort(job, () => { batalMuat = true; });
+        try {
+          for (let n = 1; n <= totalHalaman; n++) {
+            if (batalMuat) throw new Error('Dibatalkan pengguna.');
+            await itemHalaman(n);
+            setProgress(job, n / totalHalaman, `Halaman ${n}/${totalHalaman}`);
+          }
+          completeJob(job);
+        } catch (e) {
+          failJob(job, e instanceof Error ? e.message : 'Gagal membaca PDF.');
+          if (batalMuat) { status('Pembacaan dibatalkan.'); return; }
+          throw e;
+        }
+      }
+      await segarkan();
+    }
+
+    async function muatContoh(scan: boolean) {
+      status('Memuat contoh…');
+      try {
+        const engine = await import(
+          '../../lib/tambahan-pipeline/office-engine.ts');
+        if (scan) {
+          await muatBuffer(await engine.contohPdfScan(), 'contoh-scan.pdf');
+        } else {
+          await muatBuffer(await engine.contohPdfLaporan(), 'contoh-laporan.pdf');
+        }
+        status('');
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dimuat.');
+      }
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_PDF_WORD_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 50 MB (memori tab).`);
+        return;
+      }
+      const buffer = await file.arrayBuffer();
+      const head = new TextDecoder().decode(buffer.slice(0, 5));
+      if (head !== '%PDF-') {
+        warn('Berkas ini bukan PDF (magic bytes tidak cocok). '
+          + 'Untuk Word menjadi PDF, pakai tool Word ke PDF.');
+        return;
+      }
+      status(`Membaca ${file.name} secara lokal…`);
+      await muatBuffer(buffer, file.name);
+      status('');
+    }
+
+    $('[data-pw-sebelum]').addEventListener('click', () => {
+      if (halamanAktif > 1) {
+        halamanAktif--;
+        blokAktif = -1;
+        void renderHalamanAktif().then(() => {
+          if (rentangMode === 'ini') void siapkanDocx();
+        });
+      }
+    });
+    $('[data-pw-sesudah]').addEventListener('click', () => {
+      if (halamanAktif < totalHalaman) {
+        halamanAktif++;
+        blokAktif = -1;
+        void renderHalamanAktif().then(() => {
+          if (rentangMode === 'ini') void siapkanDocx();
+        });
+      }
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-pw-rentang] [data-rentang]')
+      .forEach((b) => b.addEventListener('click', () => {
+        rentangMode = b.dataset.rentang as typeof rentangMode;
+        root.querySelectorAll('[data-pw-rentang] [data-rentang]')
+          .forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        $('[data-pw-kustom-wrap]').hidden = rentangMode !== 'kustom';
+        void siapkanDocx();
+      }));
+    let timerKustom = 0;
+    $<HTMLInputElement>('[data-pw-kustom]').addEventListener('input', () => {
+      clearTimeout(timerKustom);
+      timerKustom = window.setTimeout(() => void siapkanDocx(), 350);
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-pw-gabung] [data-gabung]')
+      .forEach((b) => b.addEventListener('click', () => {
+        gabung = b.dataset.gabung === 'ya';
+        root.querySelectorAll('[data-pw-gabung] [data-gabung]')
+          .forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        blokPerHalaman = new Map();
+        void segarkan();
+      }));
+
+    const input = $<HTMLInputElement>('[data-pw-file]');
+    $('[data-pw-pilih]').addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      if (file) void muatBerkas(file);
+      input.value = '';
+    });
+    $('[data-pw-contoh]').addEventListener('click', () => void muatContoh(false));
+    $('[data-pw-contoh-scan]').addEventListener('click', () => void muatContoh(true));
+    const drop = $('[data-pw-drop]');
+    for (const ev of ['dragenter', 'dragover']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.add('pw-seret');
+      });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.remove('pw-seret');
+      });
+    }
+    drop.addEventListener('drop', (e) => {
+      const file = (e as DragEvent).dataTransfer?.files?.[0];
+      if (file) void muatBerkas(file);
+    });
+
+    $<HTMLButtonElement>('[data-pw-unduh]').addEventListener('click', () => {
+      if (!docxCache) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(docxCache.blob);
+      a.download = namaHasilOffice(namaSumber, 'docx');
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      status(`DOCX diunduh: ${a.download} · ${kb(docxCache.blob.size)}. `
+        + 'Periksa hasilnya di Word — rekonstruksi, bukan layout persis.');
+    });
+
+    void muatContoh(false);
+  }
+</script>

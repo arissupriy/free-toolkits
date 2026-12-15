@@ -1,0 +1,423 @@
+---
+// qris-decoder (TAM-1, spec §5.9.3): pembaca payload QRIS/EMVCo
+// — unggah gambar QR / pindai kamera (jalur qr-pipeline
+// existing, decoder lokal) atau tempel payload, lalu segmen
+// berwarna per tag ketuk untuk penjelasan, verdict CRC/
+// merchant/kota/nominal/statis-dinamis, sorotan tanda bahaya,
+// salin ringkasan + unduh laporan >=52px. Pembaca, BUKAN
+// pembuat: menerbitkan QRIS hanya PJSP berizin BI. CRC valid
+// != merchant resmi dinyatakan besar. QR bukan QRIS dinyatakan
+// apa adanya. Beda dari qr-barcode-scanner (isi QR generik):
+// di sini payload EMVCo diurai per tag + CRC + merchant.
+---
+<div class="qr-root" data-file-tool="qris-decoder">
+  <div class="qr-banner" role="note">
+    <strong>CRC valid ≠ QRIS resmi.</strong>
+    <span>Alat ini <em>membaca</em> isi payload dan memeriksa checksum-nya — CRC yang cocok hanya membuktikan payload tidak berubah sejak dibuat, bukan bahwa merchant-nya resmi/terdaftar. Tidak ada verifikasi ke database Bank Indonesia/PJSP. Menerbitkan QRIS hanya boleh PJSP berizin BI; alat ini bukan pembuat QRIS. Gambar QR tidak diunggah.</span>
+  </div>
+
+  <div class="qr-layout">
+    <section class="qr-panel" aria-label="Masukkan kode QRIS">
+      <h3 class="qr-h">Periksa kode QRIS sebelum membayar</h3>
+      <label class="qr-unggah">
+        <input type="file" accept="image/*" data-qr-file hidden />
+        <span>Unggah gambar/screenshot QR (dibaca lokal)</span>
+      </label>
+      <button type="button" class="qr-btn qr-btn-kamera" data-qr-kamera>Pindai dengan kamera</button>
+      <div class="qr-kamera-wrap" data-qr-kamera-wrap hidden>
+        <video class="qr-video" data-qr-video playsinline muted
+          aria-label="Pratinjau kamera untuk memindai QRIS"></video>
+        <button type="button" class="qr-btn" data-qr-kamera-stop>Berhenti memindai</button>
+      </div>
+      <label class="qr-field">
+        <span>Atau tempel teks payload QRIS</span>
+        <textarea class="qr-teks" data-qr-payload rows="4" spellcheck="false"
+          aria-label="Tempel teks payload QRIS"
+          placeholder="00020101021226…6304XXXX"></textarea>
+      </label>
+      <div class="qr-aksi-baris">
+        <button type="button" class="qr-btn" data-qr-urai>Urai payload</button>
+        <button type="button" class="qr-btn" data-qr-contoh>Muat contoh fiktif</button>
+      </div>
+      <p class="qr-note" data-qr-engine>Decoder QR lokal dari jalur pemindai existing; kamera hanya menyala atas klikmu dan tidak merekam.</p>
+      <p class="qr-status" data-qr-status role="status">Muat contoh fiktif untuk melihat cara bacanya, atau periksa QRIS yang mau kamu bayar.</p>
+    </section>
+
+    <section class="qr-panel" aria-label="Hasil uraian payload">
+      <div class="qr-verdict" data-qr-verdict hidden>
+        <div class="qr-verdict-head">
+          <strong data-qr-jenis>—</strong>
+          <span class="qr-crc" data-qr-crc>CRC —</span>
+        </div>
+        <dl class="qr-fakta">
+          <div><dt>Merchant</dt><dd data-qr-merchant>—</dd></div>
+          <div><dt>Kota</dt><dd data-qr-kota>—</dd></div>
+          <div><dt>Nominal</dt><dd data-qr-nominal>—</dd></div>
+          <div><dt>Jenis QR</dt><dd data-qr-statis>—</dd></div>
+        </dl>
+        <div class="qr-peringatan" data-qr-peringatan hidden>
+          <strong>Tanda yang patut diperiksa</strong>
+          <ul data-qr-peringatan-list></ul>
+        </div>
+        <p class="qr-note">Cocokkan nama merchant + kota di atas dengan toko yang benar-benar kamu tuju, dan nominalnya dengan yang disepakati, sebelum konfirmasi di aplikasi pembayaran.</p>
+      </div>
+
+      <h3 class="qr-h" data-qr-segmen-judul hidden>Segmen payload — ketuk untuk penjelasan</h3>
+      <div class="qr-segmen" data-qr-segmen></div>
+      <div class="qr-jelas" data-qr-jelas hidden>
+        <strong data-qr-jelas-judul>—</strong>
+        <span data-qr-jelas-isi>—</span>
+        <code data-qr-jelas-nilai>—</code>
+      </div>
+
+      <div class="qr-aksi-baris">
+        <button type="button" class="qr-btn" data-qr-salin disabled>Salin ringkasan</button>
+      </div>
+      <button type="button" class="qr-primer" data-qr-unduh disabled>Unduh laporan .txt</button>
+      <p class="qr-note">Memindai isi QR/barcode apa pun (URL, Wi-Fi, teks) itu <a href="/tools/qr-barcode-scanner/">QR &amp; barcode scanner</a>; membuat QR generik itu <a href="/tools/qr-code-generator/">QR code generator</a> — di sini khusus membaca payload QRIS/EMVCo per tag. Membuat invoice untuk ditagih? <a href="/tools/invoice-receipt-generator/">Generator invoice</a>. Barcode produk ada di <a href="/tools/barcode-generator/">generator barcode</a>.</p>
+    </section>
+  </div>
+</div>
+
+<style>
+  .qr-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .qr-banner { border: 1.5px solid #10b981; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(16,185,129,.13), rgba(15,118,110,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.55; }
+  .qr-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .qr-layout { grid-template-columns: minmax(0, 1fr); } }
+  .qr-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .qr-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .qr-h:first-child { margin-top: 0; }
+  .qr-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .qr-note a { color: #047857; font-weight: 700; }
+  .dark .qr-note a { color: #6ee7b7; }
+  .qr-unggah { display: flex; align-items: center; justify-content: center; min-height: 56px;
+    padding: .7rem 1rem; border: 2px dashed #10b981; border-radius: 14px; cursor: pointer;
+    font-weight: 750; text-align: center; color: var(--ink);
+    background: rgba(16,185,129,.07); touch-action: manipulation; }
+  .qr-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, opacity .15s ease; }
+  .qr-btn:active, .qr-primer:active { transform: scale(.97); }
+  .qr-btn:disabled, .qr-primer:disabled { opacity: .45; cursor: not-allowed; }
+  .qr-btn-kamera { min-height: 52px; }
+  .qr-kamera-wrap { display: flex; flex-direction: column; gap: .55rem; }
+  .qr-kamera-wrap[hidden] { display: none; }
+  .qr-video { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 14px;
+    background: #0f172a; }
+  .qr-field { display: flex; flex-direction: column; gap: .35rem; font-weight: 650; font-size: .95rem; }
+  .qr-teks { width: 100%; box-sizing: border-box; resize: vertical;
+    border: 1.5px solid var(--line); border-radius: 14px; padding: .8rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+  .qr-aksi-baris { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .qr-status { margin: 0; min-height: 1.45em; font-size: .93rem; line-height: 1.5;
+    color: var(--ink-2); }
+  .qr-verdict { border: 1.5px solid var(--line); border-radius: 16px; padding: 1rem;
+    display: flex; flex-direction: column; gap: .7rem;
+    transition: border-color .25s ease, background .25s ease; }
+  .qr-verdict[hidden] { display: none; }
+  .qr-verdict[data-aman="ya"] { border-color: #16a34a; background: rgba(22,163,74,.07); }
+  .qr-verdict[data-aman="periksa"] { border-color: #d97706; background: rgba(217,119,6,.08); }
+  .qr-verdict[data-aman="bahaya"] { border-color: #dc2626; background: rgba(220,38,38,.07); }
+  .qr-verdict-head { display: flex; flex-wrap: wrap; align-items: center;
+    justify-content: space-between; gap: .4rem .8rem; font-size: 1.08rem; }
+  .qr-crc { font-size: .85rem; font-weight: 850; padding: .3rem .7rem; border-radius: 999px;
+    background: rgba(100,116,139,.16); }
+  .qr-crc[data-valid="ya"] { background: rgba(22,163,74,.18); color: #15803d; }
+  .dark .qr-crc[data-valid="ya"] { color: #86efac; }
+  .qr-crc[data-valid="tidak"] { background: rgba(220,38,38,.16); color: #b91c1c; }
+  .dark .qr-crc[data-valid="tidak"] { color: #fca5a5; }
+  .qr-fakta { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .6rem .9rem; margin: 0; }
+  @media (max-width: 560px) { .qr-fakta { grid-template-columns: minmax(0, 1fr); } }
+  .qr-fakta dt { font-size: .8rem; font-weight: 750; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--ink-2); }
+  .qr-fakta dd { margin: .1rem 0 0; font-size: 1.12rem; font-weight: 800;
+    overflow-wrap: anywhere; }
+  .qr-peringatan { border: 1.5px solid #d97706; border-radius: 12px; padding: .75rem .9rem;
+    background: rgba(217,119,6,.1); line-height: 1.5; }
+  .qr-peringatan[hidden] { display: none; }
+  .qr-peringatan ul { margin: .4rem 0 0; padding-left: 1.15rem; display: grid; gap: .3rem; }
+  .qr-segmen { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .qr-root :global(.qr-seg) { min-height: 48px; padding: .5rem .75rem; border-radius: 12px;
+    border: 1.5px solid transparent; font: inherit; font-size: .88rem; font-weight: 700;
+    cursor: pointer; touch-action: manipulation; text-align: left; max-width: 100%;
+    overflow-wrap: anywhere; transition: transform .12s ease, box-shadow .15s ease; }
+  .qr-root :global(.qr-seg:active) { transform: scale(.97); }
+  .qr-root :global(.qr-seg[aria-pressed="true"]) { box-shadow: 0 0 0 3px var(--ink); }
+  .qr-root :global(.qr-seg small) { display: block; font-size: .72rem; font-weight: 800;
+    letter-spacing: .05em; text-transform: uppercase; opacity: .8; }
+  .qr-root :global(.qr-seg-format) { background: rgba(100,116,139,.18); color: var(--ink); }
+  .qr-root :global(.qr-seg-merchant) { background: rgba(16,185,129,.2); color: var(--ink); }
+  .qr-root :global(.qr-seg-transaksi) { background: rgba(245,158,11,.24); color: var(--ink); }
+  .qr-root :global(.qr-seg-lokasi) { background: rgba(59,130,246,.2); color: var(--ink); }
+  .qr-root :global(.qr-seg-tambahan) { background: rgba(168,85,247,.2); color: var(--ink); }
+  .qr-root :global(.qr-seg-crc) { background: rgba(220,38,38,.16); color: var(--ink); }
+  .qr-root :global(.qr-seg-lain) { background: rgba(148,163,184,.2); color: var(--ink); }
+  .qr-jelas { border: 1.5px solid var(--line); border-radius: 14px; padding: .85rem 1rem;
+    display: flex; flex-direction: column; gap: .3rem; line-height: 1.55; }
+  .qr-jelas[hidden] { display: none; }
+  .qr-jelas code { font-size: .85rem; overflow-wrap: anywhere;
+    background: color-mix(in srgb, var(--line) 35%, transparent);
+    padding: .35rem .55rem; border-radius: 8px; }
+  .qr-primer { min-height: 56px; width: 100%; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800; cursor: pointer;
+    background: linear-gradient(135deg, #10b981, #0f766e);
+    box-shadow: 0 10px 26px rgba(16,185,129,.38); touch-action: manipulation;
+    transition: transform .12s ease, opacity .15s ease; }
+  .qr-root :focus-visible { outline: 3px solid #10b981; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .qr-btn, .qr-primer, .qr-verdict { transition: none; }
+    .qr-root :global(.qr-seg) { transition: none; }
+  }
+</style>
+
+<script>
+  import { uraiQris, ringkasanQris, type HasilQris, type SegmenQris }
+    from '../../lib/tambahan-pipeline/qris.ts';
+  import { decodeScanSource, detectScannerEngine }
+    from '../../lib/qr-pipeline/scanner-client.ts';
+
+  // Contoh fiktif (merchant karangan, CRC dihitung dari payload
+  // ini) — hanya untuk menunjukkan cara baca, bukan QRIS nyata.
+  const CONTOH_QRIS = '00020101021226660014ID.CO.QRIS.WWW011893600914312345678902151234567890123450303UMI5204541153033605405250005802ID5913WARUNG MAKMUR6007BANDUNG61054011562250311CABANG DAGO0706TERM0163040D67';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="qris-decoder"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const payloadEl = $<HTMLTextAreaElement>('[data-qr-payload]');
+    let hasil: HasilQris | null = null;
+    let payloadAktif = '';
+    let stream: MediaStream | null = null;
+    let memindai = false;
+
+    const status = (p: string) => { $('[data-qr-status]').textContent = p; };
+    const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
+
+    function tampilJelas(s: SegmenQris, indukTag?: string) {
+      const jelas = $('[data-qr-jelas]');
+      jelas.hidden = false;
+      $('[data-qr-jelas-judul]').textContent =
+        `[${indukTag ? `${indukTag}.` : ''}${s.tag}] ${s.nama}`;
+      $('[data-qr-jelas-isi]').textContent = s.penjelasan;
+      $('[data-qr-jelas-nilai]').textContent = s.nilai;
+      root.querySelectorAll('.qr-seg').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b === document.activeElement)));
+    }
+
+    function render(payload: string) {
+      payloadAktif = payload.trim();
+      hasil = uraiQris(payloadAktif);
+      const h = hasil;
+      const verdict = $('[data-qr-verdict]');
+      verdict.hidden = false;
+      const segmenWrap = $('[data-qr-segmen]');
+      segmenWrap.replaceChildren();
+      $('[data-qr-jelas]').hidden = true;
+
+      if (!h.emvco) {
+        verdict.dataset.aman = 'periksa';
+        $('[data-qr-jenis]').textContent = payloadAktif
+          ? 'Ini bukan QRIS/EMVCo' : 'Belum ada payload';
+        const crcEl = $('[data-qr-crc]');
+        crcEl.textContent = 'CRC —'; crcEl.dataset.valid = '';
+        $('[data-qr-merchant]').textContent = '—';
+        $('[data-qr-kota]').textContent = '—';
+        $('[data-qr-nominal]').textContent = '—';
+        $('[data-qr-statis]').textContent = '—';
+        const per = $('[data-qr-peringatan]');
+        per.hidden = false;
+        const list = $('[data-qr-peringatan-list]');
+        list.replaceChildren();
+        const li = document.createElement('li');
+        li.textContent = payloadAktif
+          ? `Isi QR apa adanya: "${payloadAktif.slice(0, 160)}${payloadAktif.length > 160 ? '…' : ''}". Untuk isi QR generik pakai QR & barcode scanner.`
+            + (h.galat.length ? ` Struktur TLV juga tidak utuh: ${h.galat[0]}` : '')
+          : 'Unggah gambar QR, pindai dengan kamera, tempel payload, atau muat contoh fiktif.';
+        list.appendChild(li);
+        $('[data-qr-segmen-judul]').hidden = true;
+        $('[data-qr-salin]').toggleAttribute('disabled', true);
+        $('[data-qr-unduh]').toggleAttribute('disabled', true);
+        status(payloadAktif
+          ? 'QR terbaca, tetapi isinya bukan payload QRIS/EMVCo — dinyatakan apa adanya di panel hasil.'
+          : 'Belum ada yang diurai.');
+        return;
+      }
+
+      verdict.dataset.aman = !h.crc.valid ? 'bahaya'
+        : h.peringatan.length ? 'periksa' : 'ya';
+      $('[data-qr-jenis]').textContent = h.qris
+        ? 'Payload QRIS terbaca' : 'Payload EMVCo (bukan QRIS)';
+      const crcEl = $('[data-qr-crc]');
+      crcEl.dataset.valid = h.crc.valid ? 'ya' : 'tidak';
+      crcEl.textContent = h.crc.valid
+        ? `CRC ${h.crc.tertulis} valid — payload utuh, bukan bukti resmi`
+        : `CRC TIDAK valid (tertulis ${h.crc.tertulis || '—'}, seharusnya ${h.crc.terhitung || '—'})`;
+      $('[data-qr-merchant]').textContent = h.merchant || '(tidak tercantum)';
+      $('[data-qr-kota]').textContent =
+        `${h.kota || '(tidak tercantum)'}${h.negara ? `, ${h.negara}` : ''}`;
+      $('[data-qr-nominal]').textContent = h.nominal === null
+        ? 'Diisi pembayar'
+        : `Rp${h.nominal.toLocaleString('id-ID')} (tertanam)`;
+      $('[data-qr-statis]').textContent = h.jenis === 'statis'
+        ? 'Statis (11) — satu kode banyak pembayaran'
+        : h.jenis === 'dinamis' ? 'Dinamis (12) — dibuat per transaksi' : 'Tak dikenal';
+
+      const per = $('[data-qr-peringatan]');
+      per.hidden = h.peringatan.length === 0;
+      const list = $('[data-qr-peringatan-list]');
+      list.replaceChildren();
+      for (const p of h.peringatan) {
+        const li = document.createElement('li');
+        li.textContent = p;
+        list.appendChild(li);
+      }
+
+      $('[data-qr-segmen-judul]').hidden = false;
+      const buatSeg = (s: SegmenQris, indukTag?: string) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `qr-seg qr-seg-${s.kelompok}`;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.setAttribute('aria-label',
+          `Segmen ${indukTag ? `${indukTag}.` : ''}${s.tag} ${s.nama}: ${s.nilai}. Ketuk untuk penjelasan.`);
+        const kecil = document.createElement('small');
+        kecil.textContent = `${indukTag ? `${indukTag}.` : ''}${s.tag} · ${s.nama}`;
+        const nilai = document.createElement('span');
+        nilai.textContent = s.anak ? `${s.anak.length} sub-segmen` : s.nilai;
+        btn.append(kecil, nilai);
+        btn.addEventListener('click', () => {
+          root.querySelectorAll('.qr-seg').forEach((b) =>
+            b.setAttribute('aria-pressed', String(b === btn)));
+          tampilJelas(s, indukTag);
+        });
+        segmenWrap.appendChild(btn);
+        for (const anak of s.anak ?? []) buatSeg(anak, s.tag);
+      };
+      for (const s of h.segmen) buatSeg(s);
+
+      const laporan = ringkasanQris(h, payloadAktif);
+      $('[data-qr-salin]').toggleAttribute('disabled', false);
+      const unduhBtn = $('[data-qr-unduh]');
+      unduhBtn.toggleAttribute('disabled', false);
+      unduhBtn.textContent = `Unduh laporan .txt · ${kb(new Blob([laporan]).size)}`;
+      status(h.crc.valid
+        ? `Terurai: ${h.merchant || 'merchant tak tercantum'}${h.kota ? ` di ${h.kota}` : ''}, CRC valid. Ingat: valid ≠ resmi — cocokkan nama merchantnya.`
+        : 'Terurai, tetapi CRC tidak valid. Jangan bayar sebelum memastikan ke merchant.');
+    }
+
+    $('[data-qr-urai]').addEventListener('click', () => render(payloadEl.value));
+    payloadEl.addEventListener('input', () => {
+      if (payloadEl.value.trim().length >= 20) render(payloadEl.value);
+    });
+    $('[data-qr-contoh]').addEventListener('click', () => {
+      payloadEl.value = CONTOH_QRIS;
+      render(CONTOH_QRIS);
+      status('Contoh fiktif dimuat (Warung Makmur, Bandung — merchant karangan). Ketuk segmen berwarna untuk penjelasannya.');
+    });
+
+    $<HTMLInputElement>('[data-qr-file]').addEventListener('change', async (ev) => {
+      const file = (ev.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      status(`Membaca QR dari ${file.name} secara lokal…`);
+      try {
+        const hits = await decodeScanSource(file);
+        if (!hits.length) {
+          status('Tidak ada QR/barcode terbaca di gambar itu. Coba gambar lebih tajam, tegak, dan tidak terpotong.');
+          return;
+        }
+        payloadEl.value = hits[0].text;
+        render(hits[0].text);
+      } catch {
+        status('Gambar tidak terbaca sebagai QR. Coba berkas gambar lain.');
+      }
+    });
+
+    async function berhentiKamera() {
+      memindai = false;
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = null;
+      $('[data-qr-kamera-wrap]').hidden = true;
+    }
+    $('[data-qr-kamera-stop]').addEventListener('click', () => {
+      void berhentiKamera();
+      status('Kamera dimatikan.');
+    });
+    $('[data-qr-kamera]').addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        status('Browser ini tidak memberi akses kamera. Unggah gambar QR atau tempel payload saja.');
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' }, audio: false,
+        });
+      } catch {
+        status('Izin kamera ditolak/tidak tersedia. Unggah gambar QR atau tempel payload saja.');
+        return;
+      }
+      const video = $<HTMLVideoElement>('[data-qr-video]');
+      video.srcObject = stream;
+      $('[data-qr-kamera-wrap]').hidden = false;
+      await video.play().catch(() => undefined);
+      memindai = true;
+      status('Kamera menyala — arahkan ke kode QRIS. Tidak ada yang direkam/dikirim.');
+      const engine = await detectScannerEngine();
+      const kanvas = document.createElement('canvas');
+      while (memindai && stream) {
+        try {
+          let hits;
+          if (engine.kind === 'barcode-detector') {
+            hits = await decodeScanSource(video);
+          } else {
+            kanvas.width = video.videoWidth || 640;
+            kanvas.height = video.videoHeight || 480;
+            const c = kanvas.getContext('2d', { willReadFrequently: true })!;
+            c.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+            hits = await decodeScanSource(
+              c.getImageData(0, 0, kanvas.width, kanvas.height));
+          }
+          if (hits.length) {
+            payloadEl.value = hits[0].text;
+            await berhentiKamera();
+            render(hits[0].text);
+            return;
+          }
+        } catch { /* bingkai belum terbaca, lanjut */ }
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    });
+
+    $('[data-qr-salin]').addEventListener('click', async () => {
+      if (!hasil) return;
+      try {
+        await navigator.clipboard.writeText(ringkasanQris(hasil, payloadAktif));
+        status('Ringkasan disalin.');
+      } catch {
+        status('Salin otomatis ditolak browser — gunakan unduh laporan.');
+      }
+    });
+    $('[data-qr-unduh]').addEventListener('click', () => {
+      if (!hasil) return;
+      const blob = new Blob([ringkasanQris(hasil, payloadAktif)], { type: 'text/plain' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'laporan-qris.txt';
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      status(`laporan-qris.txt · ${kb(blob.size)} diunduh.`);
+    });
+
+    detectScannerEngine().then((e) => {
+      $('[data-qr-engine]').textContent =
+        `Engine dekode aktif: ${e.label} (jalur pemindai existing, lokal). Kamera hanya menyala atas klikmu dan tidak merekam.`;
+    }).catch(() => undefined);
+  }
+</script>

@@ -1,0 +1,654 @@
+---
+ // buat-gif (TAM-12, spec §5.7.4): rangkaian gambar
+ // menjadi GIF animasi lokal — strip bingkai seret
+ // sentuh + tombol geser alternatif, slider durasi
+ // dengan pratinjau loop hidup, chip lebar kanvas,
+ // saklar ping-pong, mode isi/potong untuk gambar beda
+ // ukuran yang terlihat di pratinjau, meter perkiraan
+ // ukuran + cap berlabel, encoder gifenc 1.0.3 MIT di
+ // Web Worker bersama (TAM-13 video-ke-gif), progres
+ // per bingkai + batal, GIF terputar + unduh >=52px
+ // bingkai+dimensi+ukuran terukur. Beda dari
+ // image-collage (statis) dan sprite-sheet (atlas).
+---
+<div class="gf-root" data-file-tool="buat-gif">
+  <div class="gf-banner" role="note">
+    <strong>Gambar tidak diunggah.</strong>
+    <span>Rangkaian gambar menjadi GIF animasi 100% lokal di browser-mu — tanpa akun, tanpa watermark. Ini animasi berurutan, bukan kolase statis (<a href="/tools/image-collage/">Kolase Gambar</a>) dan bukan lembar atlas game (<a href="/tools/sprite-sheet-generator/">Sprite Sheet</a>).</span>
+  </div>
+
+  <section class="gf-panel" aria-label="Rangkai gambar menjadi GIF">
+    <div class="gf-drop" data-gf-drop>
+      <p><strong>Pilih gambar-gambarmu</strong> (maks 60 bingkai, 25 MB per gambar) — atau seret ke sini. Contoh bingkai di bawah digambar lokal untuk dicoba.</p>
+      <div class="gf-aksi">
+        <button type="button" class="gf-primer" data-gf-pilih>Pilih gambar</button>
+        <button type="button" class="gf-btn" data-gf-contoh>Contoh bingkai</button>
+      </div>
+      <input type="file" data-gf-file hidden multiple accept="image/*"
+        aria-label="Pilih gambar untuk bingkai GIF" />
+      <p class="gf-note" data-gf-info>Menyiapkan contoh bingkai lokal…</p>
+    </div>
+    <p class="gf-warn" data-gf-warn role="alert" hidden></p>
+
+    <div class="gf-kerja" data-gf-kerja hidden>
+      <div class="gf-layout">
+        <div class="gf-utama">
+          <div class="gf-pratinjau-wrap">
+            <canvas data-gf-pratinjau aria-label="Pratinjau loop GIF"></canvas>
+          </div>
+          <div class="gf-transport">
+            <button type="button" class="gf-putar" data-gf-putar aria-label="Putar atau jeda pratinjau">❚❚ Jeda</button>
+            <span class="gf-note" data-gf-pratinjau-note></span>
+          </div>
+          <label class="gf-slider-label" for="gf-durasi">
+            <span>Durasi per bingkai</span>
+            <span data-gf-durasi-nilai>160 ms</span>
+          </label>
+          <input id="gf-durasi" type="range" min="20" max="1000" step="10" value="160"
+            data-gf-durasi aria-label="Durasi per bingkai dalam milidetik" />
+          <p class="gf-note">Geser untuk mengubah kecepatan — pratinjau loop mengikuti seketika. Di bawah 20 ms banyak penampil mengabaikan delay GIF.</p>
+        </div>
+        <div class="gf-samping">
+          <h3 class="gf-h">Lebar kanvas</h3>
+          <div class="gf-chip-row" role="radiogroup" aria-label="Lebar kanvas GIF">
+            <button type="button" class="gf-chip" data-gf-lebar="320" role="radio" aria-checked="false">320px</button>
+            <button type="button" class="gf-chip" data-gf-lebar="480" role="radio" aria-checked="true">480px</button>
+            <button type="button" class="gf-chip" data-gf-lebar="640" role="radio" aria-checked="false">640px</button>
+            <button type="button" class="gf-chip" data-gf-lebar="800" role="radio" aria-checked="false">800px</button>
+          </div>
+          <h3 class="gf-h">Gambar beda ukuran</h3>
+          <div class="gf-mode" role="radiogroup" aria-label="Mode isi atau potong">
+            <button type="button" class="gf-kartu" data-gf-mode="isi" role="radio" aria-checked="true">
+              <strong>Isi (contain)</strong>
+              <span>Seluruh gambar terlihat; sisa kanvas diisi latar.</span>
+            </button>
+            <button type="button" class="gf-kartu" data-gf-mode="potong" role="radio" aria-checked="false">
+              <strong>Potong (cover)</strong>
+              <span>Kanvas penuh; tepi gambar yang berlebih terpotong.</span>
+            </button>
+          </div>
+          <div class="gf-baris">
+            <span class="gf-label">Latar mode isi</span>
+            <div class="gf-chip-row" role="radiogroup" aria-label="Warna latar">
+              <button type="button" class="gf-chip gf-chip-kecil" data-gf-latar="#ffffff" role="radio" aria-checked="true">Putih</button>
+              <button type="button" class="gf-chip gf-chip-kecil" data-gf-latar="#111827" role="radio" aria-checked="false">Hitam</button>
+            </div>
+          </div>
+          <div class="gf-baris">
+            <span class="gf-label">Ping-pong (maju-mundur)</span>
+            <button type="button" class="gf-saklar" data-gf-pingpong role="switch" aria-checked="false">
+              <span class="gf-saklar-knop"></span>
+            </button>
+          </div>
+          <div class="gf-meter-wrap">
+            <div class="gf-meter-kepala">
+              <span>Perkiraan ukuran GIF</span>
+              <strong data-gf-meter-nilai>—</strong>
+            </div>
+            <div class="gf-meter"><div class="gf-meter-isi" data-gf-meter-isi></div></div>
+            <p class="gf-note" data-gf-meter-note></p>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="gf-h">Urutan bingkai <span class="gf-note" data-gf-jumlah></span></h3>
+      <div class="gf-strip" data-gf-strip aria-label="Strip bingkai, seret untuk mengurutkan"></div>
+      <div class="gf-strip-aksi">
+        <button type="button" class="gf-btn" data-gf-geser="-1">◀ Geser kiri</button>
+        <button type="button" class="gf-btn" data-gf-geser="1">Geser kanan ▶</button>
+        <button type="button" class="gf-btn" data-gf-hapus>Hapus bingkai</button>
+      </div>
+      <p class="gf-note">Seret bingkai untuk mengurutkan, atau ketuk bingkai lalu pakai tombol geser — tanpa drag presisi pun bisa.</p>
+
+      <p class="gf-status" data-gf-status role="status"></p>
+      <div class="gf-progres" data-gf-progres-wrap hidden>
+        <div class="gf-meter gf-meter-progres"><div class="gf-meter-isi" data-gf-progres-isi></div></div>
+        <span data-gf-progres-teks>0%</span>
+        <button type="button" class="gf-btn" data-gf-batal>Batal</button>
+      </div>
+      <button type="button" class="gf-primer gf-ekspor" data-gf-ekspor>Buat GIF</button>
+
+      <div class="gf-hasil" data-gf-hasil hidden>
+        <h3 class="gf-h">GIF hasil</h3>
+        <div class="gf-pratinjau-wrap">
+          <img data-gf-hasil-img alt="GIF hasil yang terputar" />
+        </div>
+        <p class="gf-note" data-gf-hasil-note></p>
+        <a class="gf-primer gf-unduh" data-gf-unduh href="#" download>Unduh GIF</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="gf-panel" aria-label="Engine dan lisensi">
+    <h3 class="gf-h">Engine &amp; lisensi</h3>
+    <p class="gf-note">Encoder: <strong>gifenc 1.0.3</strong> (MIT, <a href="/licenses/gifenc-MIT.txt">teks lisensi</a>) di Web Worker, dimuat lazy hanya di halaman ini — dipilih dari probe melawan modern-gif 2.1.0 (lebih cepat, lebih kecil, kualitas palet setara). GIF membatasi tiap bingkai pada 256 warna, jadi warna foto terkuantisasi; itu dinyatakan, bukan disembunyikan. Beda dari <a href="/tools/image-collage/">Kolase Gambar</a> (satu gambar statis) dan <a href="/tools/twibbon/">Twibbon</a> (frame kampanye): di sini gambar berurutan menjadi animasi. Untuk bingkai dari video, ambil dulu dengan <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a>.</p>
+  </section>
+</div>
+
+<style>
+  .gf-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .gf-banner { border: 1.5px solid #d946ef; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(217,70,239,.12), rgba(190,24,93,.12));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .gf-banner a, .gf-note a { color: #be185d; font-weight: 700; }
+  .dark .gf-banner a, .dark .gf-note a { color: #f9a8d4; }
+  .gf-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .gf-h { margin: .45rem 0 0; font-size: 1.02rem; }
+  .gf-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .gf-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .gf-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .gf-drop.gf-seret { border-color: #d946ef; background: rgba(217,70,239,.08); }
+  .gf-drop p { margin: 0; line-height: 1.55; }
+  .gf-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .gf-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .gf-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #d946ef, #be185d);
+    box-shadow: 0 10px 26px rgba(217,70,239,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .gf-primer:disabled { opacity: .5; cursor: default; }
+  .gf-btn:active, .gf-primer:active { transform: scale(.97); }
+  .gf-kerja { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .gf-kerja[hidden], .gf-hasil[hidden] { display: none; }
+  .gf-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .gf-layout { grid-template-columns: minmax(0, 1fr); } }
+  .gf-utama, .gf-samping { display: flex; flex-direction: column; gap: .6rem;
+    min-width: 0; }
+  .gf-pratinjau-wrap { border-radius: 16px; overflow: hidden;
+    background: repeating-conic-gradient(#e2e8f0 0% 25%, #f8fafc 0% 50%) 0 0/20px 20px;
+    box-shadow: 0 12px 34px rgba(15,23,42,.18); display: flex;
+    align-items: center; justify-content: center; min-height: 180px; }
+  .dark .gf-pratinjau-wrap {
+    background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 0 0/20px 20px; }
+  .gf-pratinjau-wrap canvas, .gf-pratinjau-wrap img { display: block;
+    max-width: 100%; height: auto; }
+  .gf-transport { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+  .gf-putar { min-height: 52px; padding: .65rem 1.2rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; background: linear-gradient(135deg, #d946ef, #be185d);
+    touch-action: manipulation; }
+  .gf-slider-label { display: flex; justify-content: space-between; gap: .5rem;
+    font-size: .9rem; font-weight: 700; color: var(--ink-2); }
+  .gf-slider-label span:last-child { font-size: 1.1rem; font-weight: 850;
+    color: var(--ink); font-variant-numeric: tabular-nums; }
+  .gf-root input[type="range"] { width: 100%; min-height: 52px; margin: 0;
+    accent-color: #be185d; touch-action: pan-y; }
+  .gf-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .gf-chip { min-height: 52px; padding: .6rem 1.15rem; border-radius: 999px;
+    border: 2px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .gf-chip[aria-checked="true"] { border-color: #d946ef;
+    background: rgba(217,70,239,.12); }
+  .gf-mode { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  @media (max-width: 640px) { .gf-mode { grid-template-columns: 1fr; } }
+  .gf-kartu { min-height: 52px; text-align: left; border: 2px solid var(--line);
+    border-radius: 14px; padding: .7rem .85rem; background: var(--bg-surface);
+    color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation;
+    display: flex; flex-direction: column; gap: .25rem; line-height: 1.45; }
+  .gf-kartu span { font-size: .9rem; color: var(--ink-2); }
+  .gf-kartu[aria-checked="true"] { border-color: #d946ef;
+    background: rgba(217,70,239,.10); }
+  .gf-baris { display: flex; align-items: center; justify-content: space-between;
+    gap: .7rem; flex-wrap: wrap; }
+  .gf-label { font-weight: 700; }
+  .gf-saklar { width: 64px; height: 44px; border-radius: 999px; flex: none;
+    border: 2px solid var(--line); background: rgba(100,116,139,.25);
+    cursor: pointer; position: relative; touch-action: manipulation;
+    transition: background .18s ease; }
+  .gf-saklar-knop { position: absolute; top: 4px; left: 4px; width: 32px;
+    height: 32px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 8px rgba(15,23,42,.35); transition: left .18s ease; }
+  .gf-saklar[aria-checked="true"] { background: linear-gradient(135deg, #d946ef, #be185d);
+    border-color: transparent; }
+  .gf-saklar[aria-checked="true"] .gf-saklar-knop { left: 24px; }
+  .gf-meter-wrap { display: flex; flex-direction: column; gap: .4rem; }
+  .gf-meter-kepala { display: flex; justify-content: space-between; gap: .6rem;
+    font-weight: 700; }
+  .gf-meter-kepala strong { font-variant-numeric: tabular-nums; }
+  .gf-meter { height: 16px; border-radius: 999px; background: rgba(100,116,139,.18);
+    overflow: hidden; }
+  .gf-meter-isi { height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #d946ef, #be185d);
+    transition: width .25s ease; }
+  .gf-strip { display: flex; gap: .55rem; overflow-x: auto; padding: .45rem .1rem;
+    scrollbar-width: thin; }
+  .gf-root :global(.gf-bingkai) { position: relative; flex: none; width: 84px;
+    height: 84px; border-radius: 14px; overflow: hidden; padding: 0;
+    border: 3px solid var(--line); background: #0f172a; cursor: grab;
+    touch-action: pan-y; }
+  .gf-root :global(.gf-bingkai img) { width: 100%; height: 100%;
+    object-fit: cover; pointer-events: none; display: block; }
+  .gf-root :global(.gf-bingkai.gf-terpilih) { border-color: #d946ef;
+    box-shadow: 0 6px 18px rgba(217,70,239,.4); }
+  .gf-root :global(.gf-nomor) { position: absolute; left: 5px; top: 5px;
+    min-width: 24px; height: 24px; padding: 0 .3rem; border-radius: 999px;
+    background: rgba(15,23,42,.82); color: #fff; font-size: .8rem;
+    font-weight: 800; display: inline-flex; align-items: center;
+    justify-content: center; pointer-events: none; }
+  .gf-root :global(.gf-bingkai.gf-seret-aktif) { opacity: .75; z-index: 2;
+    cursor: grabbing; }
+  .gf-strip-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .gf-strip-aksi .gf-btn { min-height: 52px; }
+  .gf-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .gf-progres { display: flex; align-items: center; gap: .6rem; }
+  .gf-progres[hidden] { display: none; }
+  .gf-meter-progres { flex: 1; }
+  .gf-ekspor, .gf-unduh { width: 100%; }
+  .gf-hasil { display: flex; flex-direction: column; gap: .6rem; }
+  .gf-root :focus-visible { outline: 3px solid #d946ef; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .gf-btn, .gf-primer, .gf-drop, .gf-meter-isi, .gf-saklar,
+    .gf-saklar-knop { transition: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_GIF_BINGKAI, CAP_GIF_GAMBAR_BYTES, geserBingkai, jepitDelayGif,
+    kanvasGif, perkiraanGif, rectIsiPotong, urutanPingPong,
+  } from '../../lib/tambahan-pipeline/video.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="buat-gif"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-gf-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-gf-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+    const gerakDikurangi = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    interface Bingkai { nama: string; bitmap: ImageBitmap; url: string }
+    let bingkai: Bingkai[] = [];
+    let terpilih = 0;
+    let delayMs = 160;
+    let chipLebar = 480;
+    let mode: 'isi' | 'potong' = 'isi';
+    let latar = '#ffffff';
+    let pingpong = false;
+    let bermain = !gerakDikurangi;
+    let sibuk = false;
+    let urlHasil = '';
+    let urutanTampil: number[] = [];
+    let posisiTampil = 0;
+    let terakhirGanti = 0;
+    let rafId = 0;
+
+    const kanvasUkuran = () => bingkai.length
+      ? kanvasGif(chipLebar, bingkai[0].bitmap.width, bingkai[0].bitmap.height)
+      : { lebar: chipLebar, tinggi: Math.round(chipLebar * 0.75) };
+    const urutanFinal = () => pingpong
+      ? urutanPingPong(bingkai.length)
+      : bingkai.map((_, i) => i);
+
+    function gambarBingkaiKe(
+      ctx: CanvasRenderingContext2D, b: Bingkai, lebar: number, tinggi: number,
+    ) {
+      ctx.fillStyle = latar;
+      ctx.fillRect(0, 0, lebar, tinggi);
+      const r = rectIsiPotong(b.bitmap.width, b.bitmap.height, lebar, tinggi, mode);
+      ctx.drawImage(b.bitmap, r.x, r.y, r.lebar, r.tinggi);
+    }
+
+    function gambarPratinjau() {
+      const kanvas = $<HTMLCanvasElement>('[data-gf-pratinjau]');
+      const { lebar, tinggi } = kanvasUkuran();
+      if (kanvas.width !== lebar || kanvas.height !== tinggi) {
+        kanvas.width = lebar;
+        kanvas.height = tinggi;
+      }
+      const ctx = kanvas.getContext('2d')!;
+      const idx = urutanTampil[posisiTampil] ?? 0;
+      if (bingkai[idx]) gambarBingkaiKe(ctx, bingkai[idx], lebar, tinggi);
+      $('[data-gf-pratinjau-note]').textContent = bingkai.length
+        ? `Kanvas ${lebar}×${tinggi} · ${urutanFinal().length} bingkai tampil · ${delayMs} ms/bingkai`
+          + (gerakDikurangi && !bermain ? ' · jeda karena prefers-reduced-motion' : '')
+        : '';
+    }
+
+    function loopPratinjau(waktu: number) {
+      if (!bermain) return;
+      if (waktu - terakhirGanti >= delayMs && urutanTampil.length) {
+        terakhirGanti = waktu;
+        posisiTampil = (posisiTampil + 1) % urutanTampil.length;
+        gambarPratinjau();
+      }
+      rafId = requestAnimationFrame(loopPratinjau);
+    }
+    function aturBermain(nilai: boolean) {
+      bermain = nilai;
+      $('[data-gf-putar]').textContent = bermain ? '❚❚ Jeda' : '▶ Putar';
+      cancelAnimationFrame(rafId);
+      if (bermain) {
+        terakhirGanti = performance.now();
+        rafId = requestAnimationFrame(loopPratinjau);
+      }
+    }
+
+    function gambarStrip() {
+      const strip = $('[data-gf-strip]');
+      strip.innerHTML = bingkai.map((b, i) =>
+        `<button type="button" class="gf-bingkai${i === terpilih ? ' gf-terpilih' : ''}" data-gf-idx="${i}" aria-label="Bingkai ${i + 1}: ${b.nama.replace(/"/g, '')}"><img src="${b.url}" alt="" /><span class="gf-nomor">${i + 1}</span></button>`,
+      ).join('');
+      $('[data-gf-jumlah]').textContent =
+        `(${bingkai.length}/${CAP_GIF_BINGKAI} bingkai)`;
+      strip.querySelectorAll<HTMLButtonElement>('.gf-bingkai').forEach((el) => {
+        const idx = Number(el.dataset.gfIdx);
+        el.addEventListener('click', () => {
+          terpilih = idx;
+          posisiTampil = Math.max(0, urutanTampil.indexOf(idx));
+          gambarStrip();
+          gambarPratinjau();
+        });
+        // Seret urutan: geser horizontal melewati lebar item.
+        let mulaiX = 0;
+        let menyeret = false;
+        el.addEventListener('pointerdown', (e) => {
+          mulaiX = e.clientX;
+          menyeret = false;
+          try { el.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+        });
+        el.addEventListener('pointermove', (e) => {
+          const dx = e.clientX - mulaiX;
+          if (Math.abs(dx) > 8) {
+            menyeret = true;
+            el.classList.add('gf-seret-aktif');
+            el.style.transform = `translateX(${dx}px)`;
+          }
+        });
+        el.addEventListener('pointerup', (e) => {
+          el.classList.remove('gf-seret-aktif');
+          el.style.transform = '';
+          if (!menyeret) return;
+          const langkah = Math.round((e.clientX - mulaiX) / 92);
+          if (langkah !== 0) {
+            const tujuan = Math.min(bingkai.length - 1, Math.max(0, idx + langkah));
+            const [item] = bingkai.splice(idx, 1);
+            bingkai.splice(tujuan, 0, item);
+            terpilih = tujuan;
+            segarkan();
+          }
+        });
+      });
+    }
+
+    function gambarKontrol() {
+      root.querySelectorAll<HTMLButtonElement>('[data-gf-lebar]').forEach((el) => {
+        el.setAttribute('aria-checked',
+          String(Number(el.dataset.gfLebar) === chipLebar));
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-gf-mode]').forEach((el) => {
+        el.setAttribute('aria-checked', String(el.dataset.gfMode === mode));
+      });
+      root.querySelectorAll<HTMLButtonElement>('[data-gf-latar]').forEach((el) => {
+        el.setAttribute('aria-checked', String(el.dataset.gfLatar === latar));
+      });
+      $('[data-gf-pingpong]').setAttribute('aria-checked', String(pingpong));
+      $('[data-gf-durasi-nilai]').textContent =
+        `${delayMs} ms (${(1000 / delayMs).toFixed(1).replace('.', ',')} fps)`;
+      const { lebar, tinggi } = kanvasUkuran();
+      const jumlah = urutanFinal().length;
+      const perkiraan = perkiraanGif(jumlah, lebar, tinggi);
+      $('[data-gf-meter-nilai]').textContent = `±${kb(perkiraan)}`;
+      $('[data-gf-meter-isi]').style.width =
+        `${Math.min(100, (perkiraan / (10 * 1048576)) * 100)}%`;
+      $('[data-gf-meter-note]').textContent =
+        `Perkiraan kasar ${jumlah} bingkai ${lebar}×${tinggi} — gambar datar jauh lebih kecil, foto noise bisa lebih besar. `
+        + (perkiraan > 10 * 1048576
+          ? 'Di atas 10 MB: turunkan lebar kanvas atau jumlah bingkai agar ringan dikirim.'
+          : 'Ukuran terukur tampil sesudah encode.');
+      $<HTMLButtonElement>('[data-gf-ekspor]').disabled =
+        sibuk || bingkai.length < 2;
+      $<HTMLButtonElement>('[data-gf-ekspor]').textContent = bingkai.length < 2
+        ? 'Buat GIF (perlu minimal 2 bingkai)'
+        : `Buat GIF · ${jumlah} bingkai`;
+    }
+
+    function segarkan() {
+      urutanTampil = urutanFinal();
+      if (posisiTampil >= urutanTampil.length) posisiTampil = 0;
+      gambarStrip();
+      gambarKontrol();
+      gambarPratinjau();
+    }
+
+    async function tambahBerkas(files: File[], ganti: boolean) {
+      warn('');
+      const diterima: Bingkai[] = [];
+      const ditolak: string[] = [];
+      for (const f of files) {
+        if (!f.type.startsWith('image/')) {
+          ditolak.push(`${f.name} (bukan gambar)`);
+          continue;
+        }
+        if (f.size > CAP_GIF_GAMBAR_BYTES) {
+          ditolak.push(`${f.name} (${kb(f.size)} > 25 MB)`);
+          continue;
+        }
+        try {
+          const bitmap = await createImageBitmap(f);
+          diterima.push({ nama: f.name, bitmap, url: URL.createObjectURL(f) });
+        } catch {
+          ditolak.push(`${f.name} (gagal didecode browser)`);
+        }
+      }
+      const gabungan = ganti ? diterima : [...bingkai, ...diterima];
+      if (gabungan.length > CAP_GIF_BINGKAI) {
+        gabungan.splice(CAP_GIF_BINGKAI).forEach((b) => URL.revokeObjectURL(b.url));
+        ditolak.push(`kelebihan di atas cap ${CAP_GIF_BINGKAI} bingkai`);
+      }
+      if (ganti) bingkai.forEach((b) => URL.revokeObjectURL(b.url));
+      bingkai = gabungan;
+      terpilih = 0;
+      posisiTampil = 0;
+      $('[data-gf-kerja]').hidden = bingkai.length === 0;
+      $('[data-gf-hasil]').hidden = true;
+      $('[data-gf-info]').textContent = bingkai.length
+        ? `${bingkai.length} bingkai siap — dibaca lokal, tidak diunggah. Tambah gambar lagi untuk menambah bingkai.`
+        : 'Belum ada bingkai.';
+      if (ditolak.length) warn(`Ditolak: ${ditolak.join('; ')}.`);
+      segarkan();
+      aturBermain(bermain);
+    }
+
+    async function muatContoh() {
+      status('Menggambar contoh bingkai lokal…');
+      const ukuran: Array<[number, number]> = [
+        [480, 360], [480, 360], [360, 480], [480, 360],
+        [480, 270], [480, 360], [360, 480], [480, 360],
+      ];
+      const files: File[] = [];
+      for (let i = 0; i < ukuran.length; i++) {
+        const [w, h] = ukuran[i];
+        const kanvas = document.createElement('canvas');
+        kanvas.width = w; kanvas.height = h;
+        const ctx = kanvas.getContext('2d')!;
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#4a044e');
+        grad.addColorStop(0.55, '#a21caf');
+        grad.addColorStop(1, '#db2777');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+        const t = i / (ukuran.length - 1);
+        const bx = 50 + t * (w - 100);
+        const by = h * 0.72 - Math.abs(Math.sin(t * Math.PI * 2)) * h * 0.42;
+        ctx.beginPath();
+        ctx.arc(bx, by, Math.min(w, h) * 0.13, 0, Math.PI * 2);
+        ctx.fillStyle = '#fde68a';
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,.95)';
+        ctx.font = `800 ${Math.round(Math.min(w, h) * 0.11)}px system-ui, sans-serif`;
+        ctx.fillText(`Bingkai ${i + 1}`, 22, 46);
+        ctx.font = `600 ${Math.round(Math.min(w, h) * 0.055)}px system-ui, sans-serif`;
+        ctx.fillText(`${w}×${h} · contoh lokal`, 22, 46 + Math.min(w, h) * 0.09);
+        const blob = await new Promise<Blob | null>(
+          (res) => kanvas.toBlob(res, 'image/png'));
+        if (blob) files.push(new File([blob], `contoh-${i + 1}.png`, { type: 'image/png' }));
+      }
+      await tambahBerkas(files, true);
+      status('');
+    }
+
+    $('[data-gf-putar]').addEventListener('click', () => aturBermain(!bermain));
+    $<HTMLInputElement>('[data-gf-durasi]').addEventListener('input', (e) => {
+      delayMs = jepitDelayGif(Number((e.target as HTMLInputElement).value));
+      gambarKontrol();
+      gambarPratinjau();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-gf-lebar]').forEach((el) => {
+      el.addEventListener('click', () => {
+        chipLebar = Number(el.dataset.gfLebar);
+        gambarKontrol();
+        gambarPratinjau();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-gf-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        mode = el.dataset.gfMode as 'isi' | 'potong';
+        gambarKontrol();
+        gambarPratinjau();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-gf-latar]').forEach((el) => {
+      el.addEventListener('click', () => {
+        latar = el.dataset.gfLatar!;
+        gambarKontrol();
+        gambarPratinjau();
+      });
+    });
+    $('[data-gf-pingpong]').addEventListener('click', () => {
+      pingpong = !pingpong;
+      segarkan();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-gf-geser]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const hasil = geserBingkai(bingkai, terpilih,
+          Number(el.dataset.gfGeser) as -1 | 1);
+        bingkai = hasil.arr;
+        terpilih = hasil.indeks;
+        segarkan();
+      });
+    });
+    $('[data-gf-hapus]').addEventListener('click', () => {
+      if (!bingkai.length) return;
+      const [terhapus] = bingkai.splice(terpilih, 1);
+      URL.revokeObjectURL(terhapus.url);
+      terpilih = Math.max(0, Math.min(terpilih, bingkai.length - 1));
+      $('[data-gf-kerja]').hidden = bingkai.length === 0;
+      segarkan();
+    });
+
+    $('[data-gf-ekspor]').addEventListener('click', async () => {
+      if (bingkai.length < 2 || sibuk) return;
+      sibuk = true;
+      warn('');
+      gambarKontrol();
+      const progresWrap = $('[data-gf-progres-wrap]');
+      progresWrap.hidden = false;
+      const isi = $('[data-gf-progres-isi]');
+      const teks = $('[data-gf-progres-teks]');
+      isi.style.width = '0%';
+      teks.textContent = '0%';
+      status('Meng-encode GIF di worker…');
+      let batalFn: (() => void) | null = null;
+      $('[data-gf-batal]').onclick = () => batalFn?.();
+      const jobs = await import('../../lib/jobs/store.ts');
+      const job = jobs.registerJob('buat-gif', 'Buat GIF dari Gambar');
+      jobs.setAbort(job.id, () => batalFn?.());
+      try {
+        const { lebar, tinggi } = kanvasUkuran();
+        const urutan = urutanFinal();
+        const kanvas = document.createElement('canvas');
+        kanvas.width = lebar;
+        kanvas.height = tinggi;
+        const ctx = kanvas.getContext('2d', { willReadFrequently: true })!;
+        const dataBingkai = urutan.map((idx) => {
+          gambarBingkaiKe(ctx, bingkai[idx], lebar, tinggi);
+          return ctx.getImageData(0, 0, lebar, tinggi);
+        });
+        const engine = await import('../../lib/tambahan-pipeline/gif-engine.ts');
+        const blob = await engine.encodeGif({
+          lebar, tinggi, delayMs, bingkai: dataBingkai,
+          onProgress: (selesai, total) => {
+            const persen = Math.round((selesai / total) * 100);
+            isi.style.width = `${persen}%`;
+            teks.textContent = `${persen}% · bingkai ${selesai}/${total}`;
+            jobs.setProgress(job.id, persen, `Encode GIF ${selesai}/${total}`);
+          },
+          onMulai: (batal) => { batalFn = batal; },
+        });
+        if (urlHasil) URL.revokeObjectURL(urlHasil);
+        urlHasil = URL.createObjectURL(blob);
+        $<HTMLImageElement>('[data-gf-hasil-img]').src = urlHasil;
+        const nama = 'animasi.gif';
+        const unduh = $<HTMLAnchorElement>('[data-gf-unduh]');
+        unduh.href = urlHasil;
+        unduh.download = nama;
+        unduh.textContent =
+          `Unduh ${nama} · ${urutan.length} bingkai · ${lebar}×${tinggi} · ${kb(blob.size)}`;
+        $('[data-gf-hasil-note]').textContent =
+          `GIF terukur ${kb(blob.size)}, ${urutan.length} bingkai tampil`
+          + (pingpong ? ' (termasuk ping-pong)' : '')
+          + `, ${delayMs} ms per bingkai, loop tanpa henti. Warna terkuantisasi ke palet 256 per bingkai.`;
+        $('[data-gf-hasil]').hidden = false;
+        status('Selesai. GIF hasil terputar di bawah — unduh bila sudah pas.');
+        jobs.completeJob(job.id, [{
+          filename: nama, mimeType: 'image/gif',
+          buffer: await blob.arrayBuffer(),
+        }]);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : 'Encode GIF gagal.';
+        if (pesan === 'Dibatalkan pengguna.') {
+          status('Encode dibatalkan; hasil parsial dibuang.');
+        } else {
+          warn(pesan);
+          status('');
+        }
+        jobs.failJob(job.id, pesan);
+      } finally {
+        sibuk = false;
+        progresWrap.hidden = true;
+        gambarKontrol();
+      }
+    });
+
+    const inputFile = $<HTMLInputElement>('[data-gf-file]');
+    $('[data-gf-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      const files = [...(inputFile.files ?? [])];
+      if (files.length) void tambahBerkas(files, false);
+      inputFile.value = '';
+    });
+    $('[data-gf-contoh]').addEventListener('click', () => void muatContoh());
+    const drop = $('[data-gf-drop]');
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('gf-seret');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('gf-seret'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('gf-seret');
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (files.length) void tambahBerkas(files, false);
+    });
+
+    void muatContoh();
+  }
+</script>

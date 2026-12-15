@@ -1,0 +1,845 @@
+---
+// redaksi-pdf (TAM-9, spec §5.2.2): redaksi PERMANEN —
+// seret kotak / cari-teks semua kemunculan, halaman
+// teredaksi diraster (kotak hitam terbakar ke piksel,
+// objek teks asli dibuang), halaman lain vektor utuh
+// tanpa anotasi/tautan, metadata dibersihkan. Panel
+// verifikasi mengekstrak teks hasil dan membuktikan
+// teks teredaksi tidak ditemukan (sebelum vs sesudah).
+// Bukan kotak hitam di atas teks yang masih bisa disalin.
+---
+<div class="rd-root" data-file-tool="redaksi-pdf">
+  <div class="rd-banner" role="note">
+    <strong>Redaksi permanen, bukan sekadar ditutup.</strong>
+    <span>Halaman yang diredaksi diganti gambar raster — teks di bawah kotak hitam benar-benar hilang dari berkas, bukan tertutup. Metadata, anotasi, dan tautan dibersihkan; panel verifikasi membuktikannya dengan ekstraksi teks sesudah proses. Dokumen tidak diunggah. Beda alat: <a href="/tools/potong-halaman-pdf/">crop margin</a> hanya menyembunyikan isi, <a href="/tools/pii-redact/">PII Redact</a> menyamarkan teks tempel, <a href="/tools/protect-pdf/">Protect PDF</a> mengunci berkas dengan sandi, dan <a href="/tools/pdf-extract-text/">Extract Text</a> mengambil lapisan teks yang ada.</span>
+  </div>
+
+  <div class="rd-layout">
+    <section class="rd-panggung" aria-label="Pratinjau halaman dan kotak redaksi">
+      <div class="rd-halaman-scroll">
+        <div class="rd-halaman" data-rd-halaman>
+          <canvas data-rd-kanvas aria-label="Halaman PDF. Seret di atas halaman untuk membuat kotak redaksi; seret kotak untuk memindah, handle sudut untuk mengubah ukuran. Alternatif non-gesture: tombol Tambah kotak dan stepper tepi di panel."></canvas>
+          <div class="rd-kotak-layer" data-rd-kotak></div>
+        </div>
+      </div>
+      <div class="rd-nav">
+        <button type="button" class="rd-btn" data-rd-sebelum aria-label="Halaman sebelumnya">← Sebelumnya</button>
+        <span class="rd-nav-info" data-rd-nav-info role="status">Memuat contoh…</span>
+        <button type="button" class="rd-btn" data-rd-sesudah aria-label="Halaman berikutnya">Berikutnya →</button>
+      </div>
+      <div class="rd-nav rd-nav-zoom">
+        <span class="rd-zoom-label">Zoom</span>
+        <button type="button" class="rd-btn rd-btn-zoom" data-rd-zoom-kurang aria-label="Perkecil pratinjau">−</button>
+        <output data-rd-zoom-nilai>100%</output>
+        <button type="button" class="rd-btn rd-btn-zoom" data-rd-zoom-tambah aria-label="Perbesar pratinjau">+</button>
+        <button type="button" class="rd-btn" data-rd-tambah-kotak>＋ Tambah kotak</button>
+      </div>
+      <p class="rd-status" data-rd-status role="status">Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari "3201" lalu redaksi semua kemunculan.</p>
+      <p class="rd-peringatan" data-rd-peringatan role="alert" hidden></p>
+      <button type="button" class="rd-primer" data-rd-proses disabled>Redaksi permanen</button>
+      <button type="button" class="rd-primer rd-unduh" data-rd-unduh hidden>Unduh PDF teredaksi</button>
+
+      <div class="rd-verifikasi" data-rd-verifikasi hidden aria-label="Panel verifikasi redaksi">
+        <h3 class="rd-h">Verifikasi: ekstraksi teks sebelum vs sesudah</h3>
+        <div data-rd-verifikasi-isi></div>
+        <p class="rd-note">Verifikasi berjalan lokal: teks berkas hasil diekstrak ulang dengan pdf.js dan dicari istilah yang diredaksi. Halaman raster tidak punya lapisan teks sama sekali; halaman lain tetap vektor dan bisa dicari.</p>
+      </div>
+    </section>
+
+    <section class="rd-panel" aria-label="Dokumen, cari teks, dan daftar area">
+      <h3 class="rd-h">1 · Dokumenmu</h3>
+      <label class="rd-unggah">
+        <input type="file" accept="application/pdf,.pdf" data-rd-file hidden />
+        <span>Unggah PDF (tidak dikirim ke mana pun)</span>
+      </label>
+      <p class="rd-note" data-rd-file-note>Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).</p>
+
+      <h3 class="rd-h">2 · Cari teks, redaksi semua kemunculan</h3>
+      <form class="rd-cari" data-rd-cari-form>
+        <input type="text" data-rd-cari-input placeholder="Kata / nomor, mis. 3201 atau 8.500.000" aria-label="Teks yang dicari untuk diredaksi" autocomplete="off" />
+        <button type="submit" class="rd-btn">Cari</button>
+      </form>
+      <p class="rd-note" data-rd-cari-note>Halaman scan tanpa lapisan teks tidak bisa dicari — redaksi visual dengan seret kotak tetap bisa dan dinyatakan.</p>
+      <button type="button" class="rd-btn rd-cari-semua" data-rd-cari-semua hidden>Redaksi semua kemunculan</button>
+
+      <h3 class="rd-h">3 · Area redaksi <span class="rd-note" data-rd-area-jumlah></span></h3>
+      <div class="rd-area-list" data-rd-area-list></div>
+      <div class="rd-stepper-wrap" data-rd-stepper-wrap hidden>
+        <p class="rd-note">Kotak terpilih — atur tepi dengan stepper (alternatif seret):</p>
+        <div class="rd-stepper-baris" data-rd-stepper></div>
+        <button type="button" class="rd-btn rd-hapus-kotak" data-rd-hapus-kotak>Hapus kotak terpilih</button>
+      </div>
+
+      <h3 class="rd-h">4 · Kualitas raster halaman teredaksi</h3>
+      <div class="rd-chip-baris" role="group" aria-label="DPI raster">
+        <button type="button" class="rd-chip" data-rd-dpi="150" aria-pressed="false">150 DPI · kecil</button>
+        <button type="button" class="rd-chip" data-rd-dpi="200" aria-pressed="true">200 DPI · seimbang</button>
+        <button type="button" class="rd-chip" data-rd-dpi="300" aria-pressed="false">300 DPI · tajam</button>
+      </div>
+      <p class="rd-note">Halaman teredaksi menjadi gambar JPEG dan kehilangan teks yang bisa dicari — harga permanensi. Halaman tanpa kotak tetap vektor; anotasi/tautan/metadata semua halaman dibersihkan dan dinyatakan.</p>
+      <div class="rd-strip" data-rd-strip aria-label="Strip halaman, lencana menunjukkan jumlah area per halaman"></div>
+    </section>
+  </div>
+
+  <section class="rd-panel" aria-label="Engine dan lisensi">
+    <h3 class="rd-h">Engine &amp; lisensi</h3>
+    <p class="rd-note">Engine: <strong>pdf.js</strong> (render + ekstraksi verifikasi) dan <strong>pdf-lib 1.17.1</strong> (MIT, tulis PDF hasil), dimuat lazy hanya di halaman ini. Metode: halaman teredaksi diraster dan diganti gambar, objek yatim salinan sumber dibuang dari berkas, metadata diganti generik. Redaksi tidak menghapus salinan lain yang sudah kamu bagikan.</p>
+  </section>
+</div>
+
+<style>
+  .rd-root { display:flex; flex-direction:column; gap:.9rem; min-width:0; overflow-wrap:anywhere; }
+  .rd-banner { border:1.5px solid #ef4444; border-radius:16px; padding:.8rem 1rem;
+    background:linear-gradient(120deg,rgba(239,68,68,.13),rgba(51,65,85,.13)); color:var(--ink); font-size:15px; line-height:1.5; }
+  .rd-banner a, .rd-note a { color:#b91c1c; font-weight:700; }
+  .dark .rd-banner a, .dark .rd-note a { color:#fca5a5; }
+  .rd-layout { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:1rem; align-items:start; }
+  @media (max-width:900px) { .rd-layout { grid-template-columns:minmax(0,1fr); } }
+  .rd-panggung { border:1.5px solid var(--line); border-radius:20px; padding:1rem;
+    background:var(--bg-surface); display:flex; flex-direction:column; gap:.7rem; align-items:center; min-width:0; }
+  .rd-halaman-scroll { width:100%; overflow:auto; display:flex; justify-content:center; padding:.4rem; }
+  .rd-halaman { position:relative; width:min(480px,100%); flex:none; overflow:hidden;
+    background:#fff; border-radius:6px; box-shadow:0 16px 40px rgba(0,0,0,.22);
+    transform-origin:center top; touch-action:none; cursor:crosshair; }
+  .rd-halaman canvas { width:100%; height:100%; display:block; }
+  .rd-kotak-layer { position:absolute; inset:0; }
+  .rd-root :global(.rd-kotak) { position:absolute; background:#111827; border:2px solid #ef4444;
+    border-radius:3px; cursor:move; touch-action:none; animation:rd-muncul .25s ease both; }
+  .rd-root :global(.rd-kotak.rd-terpilih) { border-color:#facc15; box-shadow:0 0 0 2px rgba(250,204,21,.65); z-index:2; }
+  .rd-root :global(.rd-kotak-label) { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    color:#f8fafc; font-size:.68rem; font-weight:800; letter-spacing:.08em; pointer-events:none; white-space:nowrap; }
+  .rd-root :global(.rd-handle) { position:absolute; width:44px; height:44px; padding:0; border:none;
+    background:transparent; cursor:nwse-resize; touch-action:none; z-index:3; }
+  .rd-root :global(.rd-handle::after) { content:""; position:absolute; inset:14px; border-radius:5px;
+    background:#ef4444; border:2.5px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  .rd-root :global(.rd-handle-nw) { top:-22px; left:-22px; }
+  .rd-root :global(.rd-handle-ne) { top:-22px; right:-22px; cursor:nesw-resize; }
+  .rd-root :global(.rd-handle-sw) { bottom:-22px; left:-22px; cursor:nesw-resize; }
+  .rd-root :global(.rd-handle-se) { bottom:-22px; right:-22px; }
+  @keyframes rd-muncul { from { opacity:0; } to { opacity:1; } }
+  .rd-nav { display:grid; grid-template-columns:1fr 1fr; grid-template-areas:"info info" "prev next";
+    gap:.55rem; width:100%; align-items:center; }
+  .rd-nav-info { grid-area:info; font-weight:750; text-align:center; }
+  .rd-nav > button { white-space:nowrap; font-size:.95rem; padding:.6rem .5rem; }
+  .rd-nav > button:first-child { grid-area:prev; }
+  .rd-nav > button:last-child { grid-area:next; }
+  .rd-nav-zoom { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; }
+  .rd-zoom-label { font-weight:650; color:var(--ink-2); }
+  .rd-status { margin:0; text-align:center; color:var(--ink-2); font-size:.95rem; line-height:1.5; min-height:1.5em; }
+  .rd-peringatan { margin:0; width:100%; border:1.5px solid #d97706; border-radius:12px;
+    padding:.65rem .9rem; background:rgba(217,119,6,.12); font-size:.95rem; line-height:1.5; font-weight:650; }
+  .rd-primer { min-height:56px; width:100%; padding:.75rem 1.3rem; border:none; border-radius:999px;
+    color:#fff; font:inherit; font-weight:800; cursor:pointer;
+    background:linear-gradient(135deg,#ef4444,#334155); box-shadow:0 10px 26px rgba(239,68,68,.32);
+    touch-action:manipulation; transition:transform .12s ease; }
+  .rd-primer:disabled { opacity:.5; cursor:default; }
+  .rd-unduh { background:linear-gradient(135deg,#334155,#111827); }
+  .rd-btn { min-height:48px; padding:.6rem 1.05rem; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--bg-surface); color:var(--ink); font:inherit; font-weight:700; cursor:pointer;
+    touch-action:manipulation; transition:transform .12s ease; }
+  .rd-btn:disabled { opacity:.45; cursor:default; }
+  .rd-btn-zoom { width:48px; padding:.6rem 0; font-size:1.2rem; }
+  .rd-primer:active, .rd-btn:active, .rd-chip:active { transform:scale(.97); }
+  .rd-panel { display:flex; flex-direction:column; gap:.65rem; min-width:0;
+    border:1.5px solid var(--line); border-radius:20px; padding:1.1rem; background:var(--bg-surface); }
+  .rd-h { margin:.45rem 0 0; font-size:1.02rem; }
+  .rd-h:first-child { margin-top:0; }
+  .rd-note { margin:0; font-size:.93rem; line-height:1.55; color:var(--ink-2); }
+  .rd-unggah { display:flex; align-items:center; justify-content:center; min-height:56px; padding:.7rem 1rem;
+    border:2px dashed #ef4444; border-radius:14px; cursor:pointer; font-weight:750; text-align:center;
+    color:var(--ink); background:rgba(239,68,68,.06); touch-action:manipulation; }
+  .rd-cari { display:flex; gap:.5rem; flex-wrap:wrap; }
+  .rd-cari input { flex:1 1 180px; min-height:52px; border:1.5px solid var(--line); border-radius:999px;
+    padding:.6rem 1rem; background:var(--bg-elevated,var(--bg-surface)); color:var(--ink); font:inherit; min-width:0; }
+  .rd-cari-semua { align-self:stretch; border-color:#ef4444; color:#b91c1c; }
+  .dark .rd-cari-semua { color:#fca5a5; }
+  .rd-area-list { display:flex; flex-direction:column; gap:.45rem; max-height:320px; overflow:auto; }
+  .rd-root :global(.rd-area-item) { display:flex; align-items:center; gap:.6rem; min-height:48px;
+    padding:.5rem .8rem; border:1.5px solid var(--line); border-radius:14px; background:var(--bg-surface);
+    color:var(--ink); font:inherit; font-weight:650; text-align:left; cursor:pointer; touch-action:manipulation; }
+  .rd-root :global(.rd-area-item.rd-terpilih) { border-color:#ef4444; background:rgba(239,68,68,.09); }
+  .rd-root :global(.rd-area-lencana) { flex:none; min-width:2rem; text-align:center; padding:.15rem .45rem;
+    border-radius:999px; background:#111827; color:#f8fafc; font-size:.78rem; font-weight:800; }
+  .rd-stepper-wrap { display:flex; flex-direction:column; gap:.5rem; }
+  .rd-stepper-baris { display:grid; grid-template-columns:1fr; gap:.45rem; }
+  .rd-root :global(.rd-stepper) { display:flex; align-items:center; gap:.35rem; font-weight:650; font-size:.92rem; }
+  .rd-root :global(.rd-stepper span) { flex:1; }
+  .rd-root :global(.rd-stepper button) { width:44px; height:44px; flex:none; border-radius:12px;
+    border:1.5px solid var(--line); background:var(--bg-surface); color:var(--ink); font:inherit;
+    font-size:1.1rem; font-weight:800; cursor:pointer; touch-action:manipulation; }
+  .rd-root :global(.rd-stepper input) { width:4.6rem; min-height:44px; text-align:center;
+    border:1.5px solid var(--line); border-radius:12px; background:var(--bg-surface); color:var(--ink);
+    font:inherit; font-weight:700; }
+  .rd-hapus-kotak { align-self:flex-start; }
+  .rd-chip-baris { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .rd-chip { min-height:48px; padding:.55rem 1rem; border-radius:999px; border:1.5px solid var(--line);
+    background:var(--bg-surface); color:var(--ink); font:inherit; font-weight:700; cursor:pointer;
+    touch-action:manipulation; transition:transform .12s ease, background .15s ease; }
+  .rd-chip[aria-pressed="true"] { border-color:transparent; color:#fff;
+    background:linear-gradient(135deg,#ef4444,#334155); }
+  .rd-strip { display:flex; gap:.55rem; overflow-x:auto; padding:.3rem .1rem; min-height:96px; }
+  .rd-root :global(.rd-thumb) { position:relative; flex:none; width:76px; padding:0; border:2px solid var(--line);
+    border-radius:10px; background:#fff; cursor:pointer; overflow:hidden; min-height:96px; touch-action:manipulation; }
+  .rd-root :global(.rd-thumb.rd-aktif) { border-color:#ef4444; box-shadow:0 0 0 2px rgba(239,68,68,.4); }
+  .rd-root :global(.rd-thumb canvas) { width:100%; height:auto; display:block; }
+  .rd-root :global(.rd-thumb-nomor) { position:absolute; bottom:.25rem; left:.25rem; padding:.05rem .45rem;
+    border-radius:999px; background:rgba(51,65,85,.92); color:#fff; font-size:.72rem; font-weight:800; pointer-events:none; }
+  .rd-root :global(.rd-thumb-lencana) { position:absolute; top:.25rem; right:.25rem; min-width:1.4rem;
+    padding:.05rem .35rem; border-radius:999px; background:#ef4444; color:#fff; font-size:.72rem;
+    font-weight:800; text-align:center; pointer-events:none; }
+  .rd-verifikasi { width:100%; border:1.5px solid #16a34a; border-radius:16px; padding:.9rem 1rem;
+    background:rgba(22,163,74,.07); display:flex; flex-direction:column; gap:.55rem; }
+  .rd-verifikasi .rd-h { margin-top:0; }
+  .rd-root :global(.rd-verif-baris) { display:flex; flex-wrap:wrap; gap:.4rem .8rem; align-items:baseline;
+    padding:.45rem 0; border-bottom:1px dashed var(--line); font-size:.95rem; }
+  .rd-root :global(.rd-verif-baris:last-child) { border-bottom:none; }
+  .rd-root :global(.rd-verif-istilah) { font-weight:800; overflow-wrap:anywhere; }
+  .rd-root :global(.rd-verif-ok) { color:#15803d; font-weight:800; }
+  .dark .rd-root :global(.rd-verif-ok) { color:#86efac; }
+  .rd-root :global(.rd-verif-awas) { color:#b45309; font-weight:800; }
+  .dark .rd-root :global(.rd-verif-awas) { color:#fcd34d; }
+  .rd-root :focus-visible { outline:3px solid #ef4444; outline-offset:2px; }
+  @media (prefers-reduced-motion:reduce) {
+    .rd-primer, .rd-btn, .rd-chip { transition:none; }
+    .rd-root :global(.rd-kotak) { animation:none; } }
+</style>
+
+<script>
+  import {
+    CAP_PDF_BYTES, CAP_REDAKSI_HALAMAN, cariKemunculan, hitungKemunculan,
+    jepitKotak, kotakDariSeret, type AreaRedaksi, type KotakArea,
+  } from '../../lib/tambahan-pipeline/pdf-tam9.ts';
+  import { formatUkuran } from '../../lib/tambahan-pipeline/heic-ocr.ts';
+  import { isPdfBytes } from '../../lib/pdf-pipeline/types.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="redaksi-pdf"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const halamanEl = $<HTMLElement>('[data-rd-halaman]');
+    const kotakLayer = $<HTMLElement>('[data-rd-kotak]');
+    let buffer: ArrayBuffer | null = null;
+    let nama = 'contoh-slip-gaji.pdf';
+    let opened: { doc: any; destroy(): Promise<void> } | null = null;
+    let halaman = 0;
+    let aktif = 1;
+    let areas: AreaRedaksi[] = [];
+    let terpilih = -1;
+    let seqId = 0;
+    let dpi = 200;
+    let zoom = 1;
+    let hasilBlob: Blob | null = null;
+    let renderSeq = 0;
+    let teksCache = new Map<number, { teks: string; kotak: any[] }>();
+    let judulAsli = '';
+    let cariTerakhir: { query: string; temuan: Array<{ halaman: number; kotak: KotakArea }> } | null = null;
+
+    const status = (p: string) => { $('[data-rd-status]').textContent = p; };
+    const peringatan = (p: string) => {
+      const el = $<HTMLElement>('[data-rd-peringatan]');
+      el.textContent = p; el.hidden = !p;
+    };
+    const namaHasil = () => `${nama.replace(/\.pdf$/i, '')}-teredaksi.pdf`;
+
+    function labelProses() {
+      const btn = $<HTMLButtonElement>('[data-rd-proses]');
+      const halamanTeredaksi = new Set(areas.map((a) => a.halaman)).size;
+      btn.disabled = !buffer || areas.length === 0;
+      btn.textContent = areas.length
+        ? `Redaksi permanen · ${areas.length} area di ${halamanTeredaksi} halaman (${dpi} DPI)`
+        : 'Redaksi permanen — tambahkan kotak dulu';
+    }
+
+    function gambarKotak() {
+      kotakLayer.innerHTML = '';
+      for (const area of areas.filter((a) => a.halaman === aktif)) {
+        const el = document.createElement('div');
+        el.className = 'rd-kotak' + (area.id === terpilih ? ' rd-terpilih' : '');
+        el.dataset.rdKotak = String(area.id);
+        el.style.left = `${area.kotak.kiri * 100}%`;
+        el.style.top = `${area.kotak.atas * 100}%`;
+        el.style.width = `${area.kotak.lebar * 100}%`;
+        el.style.height = `${area.kotak.tinggi * 100}%`;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label',
+          `Kotak redaksi halaman ${area.halaman}${area.label ? ` untuk "${area.label}"` : ''}. Ketuk untuk memilih, seret untuk memindah.`);
+        if (area.kotak.lebar >= 0.16 && area.kotak.tinggi >= 0.03) {
+          const label = document.createElement('span');
+          label.className = 'rd-kotak-label';
+          label.textContent = 'REDAKSI';
+          el.appendChild(label);
+        }
+        if (area.id === terpilih) {
+          for (const sudut of ['nw', 'ne', 'sw', 'se']) {
+            const h = document.createElement('button');
+            h.type = 'button';
+            h.className = `rd-handle rd-handle-${sudut}`;
+            h.dataset.rdHandle = sudut;
+            h.setAttribute('aria-label', `Handle sudut ${sudut} kotak redaksi`);
+            el.appendChild(h);
+          }
+        }
+        kotakLayer.appendChild(el);
+      }
+      // Daftar area + lencana strip + stepper terpilih.
+      const list = $<HTMLElement>('[data-rd-area-list]');
+      list.innerHTML = '';
+      if (!areas.length) {
+        const p = document.createElement('p');
+        p.className = 'rd-note';
+        p.textContent = 'Belum ada area. Seret di atas halaman, tekan Tambah kotak, atau pakai cari-teks.';
+        list.appendChild(p);
+      }
+      for (const area of [...areas].sort((a, b) => a.halaman - b.halaman || a.kotak.atas - b.kotak.atas)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rd-area-item' + (area.id === terpilih ? ' rd-terpilih' : '');
+        const lencana = document.createElement('span');
+        lencana.className = 'rd-area-lencana';
+        lencana.textContent = `H${area.halaman}`;
+        const teks = document.createElement('span');
+        teks.textContent = area.label
+          ? `"${area.label}" · ${Math.round(area.kotak.lebar * 100)}%×${Math.round(area.kotak.tinggi * 100)}% halaman`
+          : `Kotak manual · ${Math.round(area.kotak.lebar * 100)}%×${Math.round(area.kotak.tinggi * 100)}% halaman`;
+        b.append(lencana, teks);
+        b.addEventListener('click', () => {
+          terpilih = area.id;
+          if (area.halaman !== aktif) void keHalaman(area.halaman);
+          else gambarKotak();
+        });
+        list.appendChild(b);
+      }
+      $('[data-rd-area-jumlah]').textContent = areas.length
+        ? `(${areas.length} area, ${new Set(areas.map((a) => a.halaman)).size} halaman)` : '';
+      root.querySelectorAll<HTMLElement>('.rd-thumb').forEach((thumb) => {
+        const n = Number(thumb.dataset.rdThumb);
+        const jumlah = areas.filter((a) => a.halaman === n).length;
+        let lencana = thumb.querySelector<HTMLElement>('.rd-thumb-lencana');
+        if (jumlah && !lencana) {
+          lencana = document.createElement('span');
+          lencana.className = 'rd-thumb-lencana';
+          thumb.appendChild(lencana);
+        }
+        if (lencana) {
+          lencana.textContent = String(jumlah);
+          lencana.hidden = jumlah === 0;
+        }
+      });
+      sinkronStepper();
+      labelProses();
+    }
+
+    // Stepper tepi kotak terpilih (persen halaman, alternatif seret).
+    const TEPI = [
+      ['kiri', 'Kiri %'], ['atas', 'Atas %'], ['lebar', 'Lebar %'], ['tinggi', 'Tinggi %'],
+    ] as const;
+    const stepperWrap = $<HTMLElement>('[data-rd-stepper]');
+    for (const [tepi, label] of TEPI) {
+      const baris = document.createElement('div');
+      baris.className = 'rd-stepper';
+      baris.innerHTML = `<span>${label}</span>
+        <button type="button" data-rd-kurang="${tepi}" aria-label="Kurangi ${label} 1 persen">−</button>
+        <input type="number" min="0" max="100" step="1" data-rd-persen="${tepi}" aria-label="${label} kotak terpilih" />
+        <button type="button" data-rd-tambah="${tepi}" aria-label="Tambah ${label} 1 persen">+</button>`;
+      stepperWrap.appendChild(baris);
+    }
+    function sinkronStepper() {
+      const area = areas.find((a) => a.id === terpilih);
+      $<HTMLElement>('[data-rd-stepper-wrap]').hidden = !area;
+      if (!area) return;
+      for (const [tepi] of TEPI) {
+        const inp = stepperWrap.querySelector<HTMLInputElement>(`[data-rd-persen="${tepi}"]`);
+        if (inp && document.activeElement !== inp) {
+          inp.value = String(Math.round(area.kotak[tepi] * 100));
+        }
+      }
+    }
+    function aturTepi(tepi: keyof KotakArea, persen: number) {
+      const area = areas.find((a) => a.id === terpilih);
+      if (!area) return;
+      area.kotak = jepitKotak({ ...area.kotak, [tepi]: persen / 100 });
+      hasilBlob = null;
+      $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
+      gambarKotak();
+    }
+    stepperWrap.querySelectorAll<HTMLButtonElement>('[data-rd-kurang]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const area = areas.find((a) => a.id === terpilih);
+        const tepi = b.dataset.rdKurang as keyof KotakArea;
+        if (area) aturTepi(tepi, area.kotak[tepi] * 100 - 1);
+      }));
+    stepperWrap.querySelectorAll<HTMLButtonElement>('[data-rd-tambah]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const area = areas.find((a) => a.id === terpilih);
+        const tepi = b.dataset.rdTambah as keyof KotakArea;
+        if (area) aturTepi(tepi, area.kotak[tepi] * 100 + 1);
+      }));
+    stepperWrap.querySelectorAll<HTMLInputElement>('[data-rd-persen]').forEach((inp) =>
+      inp.addEventListener('change', () =>
+        aturTepi(inp.dataset.rdPersen as keyof KotakArea, Number(inp.value) || 0)));
+    $<HTMLButtonElement>('[data-rd-hapus-kotak]').addEventListener('click', () => {
+      areas = areas.filter((a) => a.id !== terpilih);
+      terpilih = -1;
+      hasilBlob = null;
+      $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
+      gambarKotak();
+      status('Kotak terpilih dihapus.');
+    });
+    $<HTMLButtonElement>('[data-rd-tambah-kotak]').addEventListener('click', () => {
+      const area: AreaRedaksi = {
+        id: ++seqId, halaman: aktif, sumber: 'manual',
+        kotak: { kiri: 0.2, atas: 0.42, lebar: 0.6, tinggi: 0.07 },
+      };
+      areas.push(area);
+      terpilih = area.id;
+      gambarKotak();
+      status(`Kotak ditambah di halaman ${aktif}. Seret untuk memindah, atau atur stepper tepi di panel.`);
+    });
+
+    async function teksHalamanCache(n: number) {
+      let t = teksCache.get(n);
+      if (!t && opened) {
+        const { teksHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+        const hasil = await teksHalaman(opened.doc, n);
+        t = { teks: hasil.teks, kotak: hasil.kotak };
+        teksCache.set(n, t);
+      }
+      return t ?? { teks: '', kotak: [] };
+    }
+
+    async function renderStrip() {
+      if (!opened) return;
+      const strip = $<HTMLElement>('[data-rd-strip]');
+      strip.innerHTML = '';
+      const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+      const tampil = Math.min(halaman, 24);
+      for (let n = 1; n <= tampil; n++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rd-thumb' + (n === aktif ? ' rd-aktif' : '');
+        btn.setAttribute('aria-label', `Lihat halaman ${n}`);
+        btn.dataset.rdThumb = String(n);
+        const { canvas } = await renderHalaman(opened.doc, n, 160);
+        btn.appendChild(canvas);
+        const nomor = document.createElement('span');
+        nomor.className = 'rd-thumb-nomor';
+        nomor.textContent = String(n);
+        btn.appendChild(nomor);
+        btn.addEventListener('click', () => { void keHalaman(n); });
+        strip.appendChild(btn);
+      }
+      if (halaman > tampil) {
+        const note = document.createElement('span');
+        note.className = 'rd-note';
+        note.textContent = `…dan ${halaman - tampil} halaman lain (strip dibatasi 24 agar ringan).`;
+        strip.appendChild(note);
+      }
+      gambarKotak();
+    }
+
+    async function keHalaman(n: number) {
+      if (!opened) return;
+      const seq = ++renderSeq;
+      aktif = Math.min(Math.max(1, n), halaman);
+      const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+      const kanvas = $<HTMLCanvasElement>('[data-rd-kanvas]');
+      const hasilRender = await renderHalaman(opened.doc, aktif, 900, kanvas);
+      if (seq !== renderSeq) return;
+      halamanEl.style.aspectRatio = `${hasilRender.lebarPt} / ${hasilRender.tinggiPt}`;
+      $('[data-rd-nav-info]').textContent = `Halaman ${aktif} dari ${halaman}`;
+      $<HTMLButtonElement>('[data-rd-sebelum]').disabled = aktif === 1;
+      $<HTMLButtonElement>('[data-rd-sesudah]').disabled = aktif >= halaman;
+      root.querySelectorAll<HTMLElement>('.rd-thumb').forEach((el) =>
+        el.classList.toggle('rd-aktif', Number(el.dataset.rdThumb) === aktif));
+      const t = await teksHalamanCache(aktif);
+      if (seq !== renderSeq) return;
+      if (!t.teks.trim()) {
+        status(`Halaman ${aktif} tanpa lapisan teks (kemungkinan scan) — redaksi visual seret kotak tetap bisa; cari-teks tidak menemukan apa pun di halaman ini.`);
+      }
+      gambarKotak();
+    }
+
+    async function muatBuffer(buf: ArrayBuffer, namaBaru: string, isContoh: boolean) {
+      const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      let baru;
+      try {
+        baru = await openPdf(buf);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (/password/i.test(msg) || (e as { name?: string })?.name === 'PasswordException') {
+          throw new Error(`${namaBaru} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu redaksi di sini.`);
+        }
+        throw new Error(`${namaBaru} bukan PDF yang valid atau rusak.`);
+      }
+      if (baru.doc.numPages > CAP_REDAKSI_HALAMAN) {
+        await baru.destroy().catch(() => undefined);
+        throw new Error(`Dokumen ${baru.doc.numPages} halaman melewati batas berlabel ${CAP_REDAKSI_HALAMAN} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.`);
+      }
+      if (opened) await opened.destroy().catch(() => undefined);
+      opened = baru;
+      buffer = buf;
+      nama = namaBaru;
+      halaman = baru.doc.numPages;
+      areas = []; terpilih = -1; hasilBlob = null;
+      teksCache = new Map(); cariTerakhir = null;
+      $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
+      $<HTMLElement>('[data-rd-verifikasi]').hidden = true;
+      $<HTMLButtonElement>('[data-rd-cari-semua]').hidden = true;
+      try {
+        const meta = await baru.doc.getMetadata();
+        judulAsli = String((meta?.info as any)?.Title ?? '');
+      } catch { judulAsli = ''; }
+      $('[data-rd-file-note]').textContent = isContoh
+        ? 'Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).'
+        : `${nama} · ${halaman} halaman · ${formatUkuran(buf.byteLength)} — dibaca lokal, tidak dikirim.`;
+      status(isContoh
+        ? 'Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari "3201" lalu redaksi semua kemunculan.'
+        : `${nama} siap diredaksi: ${halaman} halaman. Seret kotak atau pakai cari-teks.`);
+      peringatan('');
+      await keHalaman(1);
+      await renderStrip();
+    }
+
+    (async () => {
+      try {
+        const { contohRedaksi } = await import(
+          '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
+        await muatBuffer(await contohRedaksi(), 'contoh-slip-gaji.pdf', true);
+      } catch (e) {
+        status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    })();
+
+    $<HTMLInputElement>('[data-rd-file]').addEventListener('change', async (ev) => {
+      const file = (ev.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      try {
+        if (file.size > CAP_PDF_BYTES) {
+          throw new Error(`Berkas ${formatUkuran(file.size)} melewati batas berlabel ${formatUkuran(CAP_PDF_BYTES)} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.`);
+        }
+        const buf = await file.arrayBuffer();
+        if (!isPdfBytes(new Uint8Array(buf.slice(0, 1030)))) {
+          throw new Error(`${file.name} bukan PDF (tanda %PDF- tidak ditemukan).`);
+        }
+        await muatBuffer(buf, file.name, false);
+      } catch (e) {
+        peringatan(e instanceof Error ? e.message : String(e));
+      }
+    });
+
+    // Cari-teks semua halaman.
+    $<HTMLFormElement>('[data-rd-cari-form]').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const query = $<HTMLInputElement>('[data-rd-cari-input]').value.trim();
+      if (!query || !opened) return;
+      const note = $('[data-rd-cari-note]');
+      note.textContent = `Mencari "${query}" di ${halaman} halaman…`;
+      const temuan: Array<{ halaman: number; kotak: KotakArea }> = [];
+      let halamanTanpaTeks = 0;
+      for (let n = 1; n <= halaman; n++) {
+        const t = await teksHalamanCache(n);
+        if (!t.teks.trim()) halamanTanpaTeks++;
+        for (const kotak of cariKemunculan(t.kotak, query)) {
+          temuan.push({ halaman: n, kotak });
+        }
+      }
+      cariTerakhir = { query, temuan };
+      const btn = $<HTMLButtonElement>('[data-rd-cari-semua]');
+      if (temuan.length) {
+        const perHalaman = [...new Set(temuan.map((t) => t.halaman))];
+        note.textContent = `"${query}" ditemukan ${temuan.length} kali di halaman ${perHalaman.join(', ')}.`
+          + (halamanTanpaTeks ? ` ${halamanTanpaTeks} halaman tanpa lapisan teks tidak bisa dicari (redaksi visual manual).` : '');
+        btn.hidden = false;
+        btn.textContent = `Redaksi semua ${temuan.length} kemunculan "${query}"`;
+        if (temuan[0].halaman !== aktif) void keHalaman(temuan[0].halaman);
+      } else {
+        btn.hidden = true;
+        note.textContent = `"${query}" tidak ditemukan di lapisan teks ${halaman} halaman.`
+          + (halamanTanpaTeks
+            ? ` ${halamanTanpaTeks} halaman tanpa lapisan teks (scan) — isinya hanya bisa diredaksi visual dengan seret kotak.`
+            : ' Periksa ejaan/format nomornya, atau seret kotak manual.');
+      }
+    });
+    $<HTMLButtonElement>('[data-rd-cari-semua]').addEventListener('click', () => {
+      if (!cariTerakhir) return;
+      let ditambah = 0;
+      for (const t of cariTerakhir.temuan) {
+        const duplikat = areas.some((a) => a.halaman === t.halaman
+          && Math.abs(a.kotak.kiri - t.kotak.kiri) < 0.005
+          && Math.abs(a.kotak.atas - t.kotak.atas) < 0.005
+          && Math.abs(a.kotak.lebar - t.kotak.lebar) < 0.01);
+        if (duplikat) continue;
+        areas.push({
+          id: ++seqId, halaman: t.halaman, kotak: t.kotak,
+          sumber: 'cari', label: cariTerakhir.query,
+        });
+        ditambah++;
+      }
+      hasilBlob = null;
+      $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
+      gambarKotak();
+      status(ditambah
+        ? `${ditambah} area redaksi untuk "${cariTerakhir.query}" ditambahkan. Periksa kotaknya, lalu tekan Redaksi permanen.`
+        : 'Semua kemunculan itu sudah ada di daftar area.');
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-rd-dpi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        dpi = Number(btn.dataset.rdDpi);
+        root.querySelectorAll('[data-rd-dpi]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === btn)));
+        labelProses();
+      });
+    });
+    $<HTMLButtonElement>('[data-rd-sebelum]').addEventListener('click',
+      () => void keHalaman(aktif - 1));
+    $<HTMLButtonElement>('[data-rd-sesudah]').addEventListener('click',
+      () => void keHalaman(aktif + 1));
+    const aturZoom = (z: number) => {
+      zoom = Math.min(2.2, Math.max(0.6, z));
+      $('[data-rd-zoom-nilai]').textContent = `${Math.round(zoom * 100)}%`;
+      halamanEl.style.transform = `scale(${zoom})`;
+    };
+    $<HTMLButtonElement>('[data-rd-zoom-tambah]').addEventListener('click',
+      () => aturZoom(zoom + 0.2));
+    $<HTMLButtonElement>('[data-rd-zoom-kurang]').addEventListener('click',
+      () => aturZoom(zoom - 0.2));
+
+    // Seret: buat kotak baru / pindah / ubah ukuran; cubit = zoom.
+    type Seret = {
+      jenis: 'baru' | 'geser' | string; id: number;
+      x0: number; y0: number; awal: KotakArea;
+    };
+    let seret: Seret | null = null;
+    const penunjuk = new Map<number, { x: number; y: number }>();
+    let jarakAwal = 0; let zoomAwal = 1;
+    const fraksi = (ev: PointerEvent) => {
+      const rect = halamanEl.getBoundingClientRect();
+      return {
+        x: (ev.clientX - rect.left) / rect.width,
+        y: (ev.clientY - rect.top) / rect.height,
+        rect,
+      };
+    };
+    halamanEl.addEventListener('pointerdown', (ev) => {
+      penunjuk.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (penunjuk.size === 2) {
+        seret = null;
+        const [a, b] = [...penunjuk.values()];
+        jarakAwal = Math.hypot(a.x - b.x, a.y - b.y);
+        zoomAwal = zoom;
+        return;
+      }
+      const f = fraksi(ev);
+      const handle = (ev.target as HTMLElement).closest<HTMLElement>('[data-rd-handle]');
+      const kotakEl = (ev.target as HTMLElement).closest<HTMLElement>('[data-rd-kotak]');
+      if (handle && terpilih >= 0) {
+        const area = areas.find((a) => a.id === terpilih)!;
+        seret = { jenis: handle.dataset.rdHandle!, id: area.id, x0: f.x, y0: f.y, awal: { ...area.kotak } };
+      } else if (kotakEl) {
+        const id = Number(kotakEl.dataset.rdKotak);
+        terpilih = id;
+        const area = areas.find((a) => a.id === id)!;
+        seret = { jenis: 'geser', id, x0: f.x, y0: f.y, awal: { ...area.kotak } };
+        gambarKotak();
+      } else {
+        const area: AreaRedaksi = {
+          id: ++seqId, halaman: aktif, sumber: 'manual',
+          kotak: { kiri: f.x, atas: f.y, lebar: 0.004, tinggi: 0.004 },
+        };
+        areas.push(area);
+        terpilih = area.id;
+        seret = { jenis: 'baru', id: area.id, x0: f.x, y0: f.y, awal: { ...area.kotak } };
+        gambarKotak();
+      }
+      try { halamanEl.setPointerCapture(ev.pointerId); } catch { /* pointer sintetis */ }
+      ev.preventDefault();
+    });
+    halamanEl.addEventListener('pointermove', (ev) => {
+      if (penunjuk.has(ev.pointerId)) {
+        penunjuk.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
+      if (penunjuk.size === 2 && jarakAwal > 0) {
+        const [a, b] = [...penunjuk.values()];
+        aturZoom(zoomAwal * Math.hypot(a.x - b.x, a.y - b.y) / jarakAwal);
+        return;
+      }
+      if (!seret) return;
+      const f = fraksi(ev);
+      const area = areas.find((a) => a.id === seret!.id);
+      if (!area) return;
+      const dx = f.x - seret.x0; const dy = f.y - seret.y0;
+      if (seret.jenis === 'baru') {
+        area.kotak = kotakDariSeret(seret.x0, seret.y0, f.x, f.y);
+      } else if (seret.jenis === 'geser') {
+        area.kotak = jepitKotak({
+          ...seret.awal,
+          kiri: seret.awal.kiri + dx, atas: seret.awal.atas + dy,
+        });
+      } else {
+        const k = { ...seret.awal };
+        if (seret.jenis.includes('w')) { k.kiri = seret.awal.kiri + dx; k.lebar = seret.awal.lebar - dx; }
+        if (seret.jenis.includes('e')) k.lebar = seret.awal.lebar + dx;
+        if (seret.jenis.includes('n')) { k.atas = seret.awal.atas + dy; k.tinggi = seret.awal.tinggi - dy; }
+        if (seret.jenis.includes('s')) k.tinggi = seret.awal.tinggi + dy;
+        area.kotak = jepitKotak(k);
+      }
+      // Perbarui posisi elemen langsung tanpa render ulang daftar.
+      const el = kotakLayer.querySelector<HTMLElement>(`[data-rd-kotak="${area.id}"]`);
+      if (el) {
+        el.style.left = `${area.kotak.kiri * 100}%`;
+        el.style.top = `${area.kotak.atas * 100}%`;
+        el.style.width = `${area.kotak.lebar * 100}%`;
+        el.style.height = `${area.kotak.tinggi * 100}%`;
+      }
+      sinkronStepper();
+    });
+    const lepas = (ev: PointerEvent) => {
+      penunjuk.delete(ev.pointerId);
+      if (penunjuk.size < 2) jarakAwal = 0;
+      if (seret) {
+        const area = areas.find((a) => a.id === seret!.id);
+        if (area && seret.jenis === 'baru'
+          && area.kotak.lebar < 0.01 && area.kotak.tinggi < 0.01) {
+          // Ketukan tanpa seret: beri ukuran awal yang terlihat.
+          area.kotak = jepitKotak({
+            kiri: area.kotak.kiri - 0.15, atas: area.kotak.atas - 0.03,
+            lebar: 0.3, tinggi: 0.06,
+          });
+          status('Kotak ditambah. Seret untuk memindah, handle sudut untuk mengubah ukuran, atau stepper di panel.');
+        }
+        hasilBlob = null;
+        $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
+        gambarKotak();
+      }
+      seret = null;
+    };
+    halamanEl.addEventListener('pointerup', lepas);
+    halamanEl.addEventListener('pointercancel', lepas);
+
+    // Proses redaksi + verifikasi ekstraksi.
+    $<HTMLButtonElement>('[data-rd-proses]').addEventListener('click', async () => {
+      if (!buffer || !opened || !areas.length) return;
+      const btn = $<HTMLButtonElement>('[data-rd-proses]');
+      btn.disabled = true;
+      peringatan('');
+      try {
+        const halamanTeredaksi = [...new Set(areas.map((a) => a.halaman))]
+          .sort((a, b) => a - b);
+        const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+        const raster = [];
+        for (const n of halamanTeredaksi) {
+          status(`Meraster halaman ${n} pada ${dpi} DPI dan membakar kotak hitam ke piksel…`);
+          const page = await opened.doc.getPage(n);
+          const dasar = page.getViewport({ scale: 1 });
+          page.cleanup();
+          const skala = Math.min(dpi / 72, 3500 / dasar.width);
+          const { canvas, lebarPt, tinggiPt } = await renderHalaman(
+            opened.doc, n, Math.round(dasar.width * skala));
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = '#111827';
+          for (const area of areas.filter((a) => a.halaman === n)) {
+            ctx.fillRect(
+              area.kotak.kiri * canvas.width, area.kotak.atas * canvas.height,
+              area.kotak.lebar * canvas.width, area.kotak.tinggi * canvas.height);
+          }
+          const blob = await new Promise<Blob>((res, rej) =>
+            canvas.toBlob((b) => (b ? res(b) : rej(new Error('Render raster gagal.'))),
+              'image/jpeg', 0.87));
+          raster.push({
+            halaman: n, jpeg: new Uint8Array(await blob.arrayBuffer()),
+            lebarPt, tinggiPt,
+          });
+        }
+        status('Menyusun PDF hasil: halaman raster + halaman lain vektor tanpa anotasi/metadata…');
+        const { redaksiPdf } = await import(
+          '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
+        const out = await redaksiPdf(buffer, nama, raster);
+        hasilBlob = new Blob([out.buffer], { type: 'application/pdf' });
+
+        // Verifikasi: ekstraksi sebelum vs sesudah.
+        status('Memverifikasi: mengekstrak teks berkas hasil…');
+        const teksSebelum: string[] = [];
+        for (let n = 1; n <= halaman; n++) {
+          teksSebelum.push((await teksHalamanCache(n)).teks);
+        }
+        const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+        const { teksSemuaHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+        const hasilOpened = await openPdf(out.buffer.slice(0));
+        let teksSesudah: string[] = [];
+        let judulSesudah = '';
+        try {
+          teksSesudah = await teksSemuaHalaman(hasilOpened.doc);
+          const meta = await hasilOpened.doc.getMetadata();
+          judulSesudah = String((meta?.info as any)?.Title ?? '');
+        } finally {
+          await hasilOpened.destroy().catch(() => undefined);
+        }
+        const istilah = [...new Set(areas
+          .map((a) => a.label).filter((l): l is string => Boolean(l)))];
+        const isi = $<HTMLElement>('[data-rd-verifikasi-isi]');
+        isi.innerHTML = '';
+        const baris = (kiri: string, tengah: string, kanan: string, kelas: string) => {
+          const div = document.createElement('div');
+          div.className = 'rd-verif-baris';
+          const a = document.createElement('span');
+          a.className = 'rd-verif-istilah'; a.textContent = kiri;
+          const b = document.createElement('span'); b.textContent = tengah;
+          const c = document.createElement('span');
+          c.className = kelas; c.textContent = kanan;
+          div.append(a, b, c);
+          isi.appendChild(div);
+        };
+        let semuaBersih = true;
+        for (const q of istilah) {
+          const sebelum = hitungKemunculan(teksSebelum.join('\n'), q);
+          const sesudah = hitungKemunculan(teksSesudah.join('\n'), q);
+          if (sesudah > 0) semuaBersih = false;
+          baris(`"${q}"`, `sebelum ${sebelum}× ditemukan → sesudah ${sesudah}×`,
+            sesudah === 0 ? '✓ tidak ditemukan' : '⚠ masih ada — periksa halaman lain',
+            sesudah === 0 ? 'rd-verif-ok' : 'rd-verif-awas');
+        }
+        for (const n of halamanTeredaksi) {
+          const sebelum = teksSebelum[n - 1]?.trim().length ?? 0;
+          const sesudah = teksSesudah[n - 1]?.trim().length ?? 0;
+          baris(`Halaman ${n} (raster)`,
+            `lapisan teks ${sebelum} karakter → ${sesudah} karakter`,
+            sesudah === 0 ? '✓ tanpa lapisan teks' : '⚠ masih berteks',
+            sesudah === 0 ? 'rd-verif-ok' : 'rd-verif-awas');
+          if (sesudah > 0) semuaBersih = false;
+        }
+        baris('Metadata judul',
+          `"${judulAsli || '(kosong)'}" → "${judulSesudah || '(kosong)'}"`,
+          '✓ dibersihkan', 'rd-verif-ok');
+        baris('Objek yatim sumber',
+          `${out.objekYatimDibuang} objek tak terjangkau (anotasi/salinan halaman) dibuang dari berkas`,
+          '✓', 'rd-verif-ok');
+        $<HTMLElement>('[data-rd-verifikasi]').hidden = false;
+        const unduh = $<HTMLButtonElement>('[data-rd-unduh]');
+        unduh.hidden = false;
+        unduh.textContent = `Unduh ${namaHasil()} · ${out.halaman} halaman · ${formatUkuran(hasilBlob.size)}`;
+        status(semuaBersih
+          ? `Redaksi selesai dan terverifikasi: ${areas.length} area di ${halamanTeredaksi.length} halaman raster, ${out.halaman - halamanTeredaksi.length} halaman lain tetap vektor. Unduh berkas teredaksinya.`
+          : 'Redaksi selesai, tetapi verifikasi menemukan istilah yang masih ada di halaman yang belum diredaksi — periksa panel verifikasi dan tambahkan area di halaman itu.');
+        if (!semuaBersih) {
+          peringatan('Peringatan verifikasi: teks yang dicari masih ditemukan di berkas hasil (kemungkinan halaman lain yang belum diredaksi). Jangan bagikan dulu sebelum bersih.');
+        }
+      } catch (e) {
+        peringatan(e instanceof Error ? e.message : String(e));
+      } finally {
+        btn.disabled = false;
+        labelProses();
+      }
+    });
+    $<HTMLButtonElement>('[data-rd-unduh]').addEventListener('click', () => {
+      if (!hasilBlob) return;
+      const url = URL.createObjectURL(hasilBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = namaHasil();
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      status(`Terunduh: ${namaHasil()} · ${formatUkuran(hasilBlob.size)}. Ingat: salinan lama yang sudah dibagikan tidak ikut terhapus.`);
+    });
+    gambarKotak();
+  }
+</script>

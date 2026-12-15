@@ -4,7 +4,7 @@
 // Logika murni target 3 mode/sesi ketik/WPM/akurasi/konsistensi/
 // heatmap/terbaik pribadi, integritas dataset, registry
 // keywords=tags FAQ 5, gradien/glyph, pencarian dua jalur, dan
-// (bila dist ada) aritmetika 232/18/251/252, FAQ tampil=schema,
+// (bila dist ada) aritmetika 252/18/271/272, FAQ tampil=schema,
 // nol tautan mati, chunk lazy, beranda/katalog 0 wasm/0 chunk
 // kategori, CSP utuh.
 // Jalankan: node --test tests/perangkat-per3.test.mjs
@@ -211,7 +211,7 @@ test('registry typing-test spec §2.8: seoTitle/H1/meta/FAQ 5/keywords=tags', ()
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /WPM/);
-  assert.equal(registry.length, 232);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 18);
@@ -334,17 +334,17 @@ function htmlFiles() {
   return out;
 }
 
-test('dist PER-3: aritmetika 251 sitemap / 252 halaman, llms, kategori 10 kartu',
+test('dist PER-3: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu',
   { skip: !hasDist && 'dist typing-test belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 251);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/typing-test/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-keyboard/')));
-    assert.equal(htmlFiles().length, 252);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/typing-test/'));
-    assert.match(llms, /232 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     assert.ok(kat.includes('/tools/typing-test/'));

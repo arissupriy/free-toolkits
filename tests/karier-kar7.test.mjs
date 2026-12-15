@@ -145,9 +145,9 @@ test('privasi konstruksi: hanya profil pengirim lokal, nol kirim/log', () => {
   assert.ok(!/localStorage\.setItem\((?!SENDER_STORE_KEY)/.test(comp));
 });
 
-test('registry KAR-7: keywords=tags spec, FAQ 5, seoTitle spec, total 232', () => {
+test('registry KAR-7: keywords=tags spec, FAQ 5, seoTitle spec, total 246', () => {
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 232);
+  assert.equal(files.length, 265);
   const d = JSON.parse(readFileSync(join(root, 'src/content/tools/label-pengiriman.json'), 'utf8'));
   assert.deepEqual(d.keywords, d.tags);
   assert.deepEqual(d.keywords, ['label pengiriman', 'label thermal', 'label olshop', 'cetak label', 'label 100x150', 'resi']);

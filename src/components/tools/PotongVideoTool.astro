@@ -1,0 +1,687 @@
+---
+ // potong-video (TAM-12, spec §5.7.1): trim rentang
+ // video lokal — timeline handle seret di atas strip
+ // thumbnail, loop segmen, input mm:ss.ms + nudge
+ // ±0,1 dtk, meter perkiraan ukuran hidup, mode
+ // salin-paket (keyframe, tanpa re-encode, jalan tanpa
+ // WebCodecs) vs re-encode presisi (hanya bila probe
+ // isConfigSupported membuktikan), bg-jobs + batal,
+ // pemutar hasil + unduh >=52px durasi+ukuran terukur.
+ // Codec tak terdecode disebut namanya. Beda dari
+ // video-frame-extractor (gambar diam) dan
+ // audio-trimmer (berkas audio); bukan editor video.
+---
+<div class="pv-root" data-file-tool="potong-video">
+  <div class="pv-banner" role="note">
+    <strong>Video tidak diunggah.</strong>
+    <span>Pemotongan berjalan 100% lokal di browser-mu — tanpa akun, tanpa watermark. Ini pemotong rentang, bukan editor video (tanpa transisi/teks). Mau gambar diam dari video? Pakai <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a>. Mau memperkecil ukuran? <a href="/tools/kompres-video/">Kompres Video</a>.</span>
+  </div>
+
+  <section class="pv-panel" aria-label="Pilih video dan potong rentangnya">
+    <div class="pv-drop" data-pv-drop>
+      <p><strong>Pilih berkas video</strong> (maks 200 MB, 30 menit) — atau seret ke sini. Contoh video di bawah digenerate lokal di browser-mu untuk dicoba.</p>
+      <div class="pv-aksi">
+        <button type="button" class="pv-primer" data-pv-pilih>Pilih berkas video</button>
+        <button type="button" class="pv-btn" data-pv-contoh>Contoh video</button>
+      </div>
+      <input type="file" data-pv-file hidden accept="video/*,.mkv,.mov,.webm,.mp4,.m4v"
+        aria-label="Pilih berkas video" />
+      <p class="pv-note" data-pv-info>Menyiapkan contoh video lokal…</p>
+      <div class="pv-probe" data-pv-probe aria-label="Kemampuan browser ini"></div>
+    </div>
+    <p class="pv-warn" data-pv-warn role="alert" hidden></p>
+
+    <div class="pv-kerja" data-pv-kerja hidden>
+      <div class="pv-pemutar-wrap">
+        <video data-pv-pemutar playsinline preload="metadata"
+          aria-label="Pemutar video sumber"></video>
+      </div>
+      <div class="pv-transport">
+        <button type="button" class="pv-putar" data-pv-putar aria-label="Putar segmen terpilih">▶ Putar segmen</button>
+        <button type="button" class="pv-btn pv-loop" data-pv-loop aria-pressed="true">Loop: nyala</button>
+        <span class="pv-waktu" data-pv-waktu role="status">00:00.000 / 00:00.000</span>
+      </div>
+
+      <div class="pv-timeline" data-pv-timeline aria-label="Timeline potong video">
+        <div class="pv-strip" data-pv-strip></div>
+        <div class="pv-redup pv-redup-kiri" data-pv-redup-kiri></div>
+        <div class="pv-redup pv-redup-kanan" data-pv-redup-kanan></div>
+        <div class="pv-rentang" data-pv-rentang></div>
+        <div class="pv-playhead" data-pv-playhead></div>
+        <div class="pv-handle" data-pv-handle-awal role="slider" tabindex="0"
+          aria-label="Handle awal potongan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="pv-grip"></span>
+        </div>
+        <div class="pv-handle" data-pv-handle-akhir role="slider" tabindex="0"
+          aria-label="Handle akhir potongan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <span class="pv-grip"></span>
+        </div>
+      </div>
+      <p class="pv-note">Seret handle ungu untuk memilih rentang. Ketuk timeline untuk melompat; handle juga bisa digeser dengan tombol panah keyboard.</p>
+
+      <div class="pv-numerik">
+        <div class="pv-kolom">
+          <label for="pv-awal">Awal (mm:ss.ms)</label>
+          <div class="pv-stepper">
+            <button type="button" class="pv-nudge" data-pv-nudge="awal:-0.1" aria-label="Awal mundur 0,1 detik">−0,1</button>
+            <input id="pv-awal" data-pv-awal inputmode="decimal" autocomplete="off" />
+            <button type="button" class="pv-nudge" data-pv-nudge="awal:0.1" aria-label="Awal maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div class="pv-kolom">
+          <label for="pv-akhir">Akhir (mm:ss.ms)</label>
+          <div class="pv-stepper">
+            <button type="button" class="pv-nudge" data-pv-nudge="akhir:-0.1" aria-label="Akhir mundur 0,1 detik">−0,1</button>
+            <input id="pv-akhir" data-pv-akhir inputmode="decimal" autocomplete="off" />
+            <button type="button" class="pv-nudge" data-pv-nudge="akhir:0.1" aria-label="Akhir maju 0,1 detik">+0,1</button>
+          </div>
+        </div>
+        <div class="pv-kolom pv-durasi-kolom">
+          <span class="pv-label">Durasi hasil</span>
+          <strong data-pv-durasi-hasil>—</strong>
+        </div>
+      </div>
+
+      <h3 class="pv-h">Mode potong</h3>
+      <div class="pv-mode" role="radiogroup" aria-label="Mode potong">
+        <button type="button" class="pv-kartu" data-pv-mode="salin" role="radio" aria-checked="true">
+          <strong>Salin paket</strong>
+          <span>Cepat, kualitas persis sama, tanpa re-encode. Batas potong mengikuti keyframe terdekat — hasil bisa mulai sedikit sebelum titik pilihanmu.</span>
+        </button>
+        <button type="button" class="pv-kartu" data-pv-mode="presisi" role="radio" aria-checked="false">
+          <strong>Re-encode presisi</strong>
+          <span>Potong tepat di titik pilihan dengan encode ulang (WebCodecs). Lebih lambat, tergantung perangkat; tanpa janji waktu.</span>
+        </button>
+      </div>
+      <p class="pv-note" data-pv-mode-note></p>
+
+      <h3 class="pv-h">Format hasil</h3>
+      <div class="pv-chip-row" role="radiogroup" aria-label="Format hasil">
+        <button type="button" class="pv-chip" data-pv-format="mp4" role="radio" aria-checked="false">MP4 · H.264</button>
+        <button type="button" class="pv-chip" data-pv-format="webm" role="radio" aria-checked="false">WebM · VP9</button>
+      </div>
+      <p class="pv-note" data-pv-format-note></p>
+
+      <div class="pv-meter-wrap">
+        <div class="pv-meter-kepala">
+          <span>Perkiraan ukuran hasil</span>
+          <strong data-pv-meter-nilai>—</strong>
+        </div>
+        <div class="pv-meter"><div class="pv-meter-isi" data-pv-meter-isi></div></div>
+        <p class="pv-note" data-pv-meter-note>Perkiraan dari bitrate rata-rata sumber; ukuran terukur tampil sesudah proses.</p>
+      </div>
+
+      <p class="pv-status" data-pv-status role="status"></p>
+      <div class="pv-progres" data-pv-progres-wrap hidden>
+        <div class="pv-meter pv-meter-progres"><div class="pv-meter-isi pv-progres-isi" data-pv-progres-isi></div></div>
+        <span data-pv-progres-teks>0%</span>
+        <button type="button" class="pv-btn" data-pv-batal>Batal</button>
+      </div>
+      <button type="button" class="pv-primer pv-ekspor" data-pv-ekspor>Potong video</button>
+
+      <div class="pv-hasil" data-pv-hasil hidden>
+        <h3 class="pv-h">Hasil potongan</h3>
+        <div class="pv-pemutar-wrap">
+          <video data-pv-pemutar-hasil controls playsinline preload="metadata"
+            aria-label="Pemutar hasil potongan"></video>
+        </div>
+        <p class="pv-note" data-pv-hasil-note></p>
+        <a class="pv-primer pv-unduh" data-pv-unduh href="#" download>Unduh hasil</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="pv-panel" aria-label="Engine dan lisensi">
+    <h3 class="pv-h">Engine &amp; lisensi</h3>
+    <p class="pv-note">Demux/mux + konversi: <strong>mediabunny 1.66.6</strong> (MPL-2.0, <a href="/licenses/mediabunny-MPL-2.0.txt">teks lisensi</a>) di atas WebCodecs browser-mu, dimuat lazy hanya di halaman ini. Format hasil yang ditawarkan adalah hasil probe <em>isConfigSupported</em> di browser ini — bukan daftar janji. Beda dari <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a> (mengambil gambar diam) dan <a href="/tools/audio-trimmer/">Audio Trimmer</a> (memotong berkas audio pada waveform): di sini rentang videonya yang dipotong. Subtitle untuk hasil potongan bisa digeser waktunya di <a href="/tools/subtitle-converter-time-shifter/">Konverter Subtitle</a>.</p>
+  </section>
+</div>
+
+<style>
+  .pv-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .pv-banner { border: 1.5px solid #8b5cf6; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(139,92,246,.13), rgba(126,34,206,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .pv-banner a, .pv-note a { color: #7e22ce; font-weight: 700; }
+  .dark .pv-banner a, .dark .pv-note a { color: #d8b4fe; }
+  .pv-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .pv-h { margin: .45rem 0 0; font-size: 1.02rem; }
+  .pv-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .pv-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12);
+    font-size: .93rem; line-height: 1.55; }
+  .pv-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .pv-drop.pv-seret { border-color: #8b5cf6; background: rgba(139,92,246,.08); }
+  .pv-drop p { margin: 0; line-height: 1.55; }
+  .pv-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pv-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .pv-primer { min-height: 56px; padding: .75rem 1.3rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; text-align: center; text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #8b5cf6, #7e22ce);
+    box-shadow: 0 10px 26px rgba(139,92,246,.35);
+    touch-action: manipulation; transition: transform .12s ease; }
+  .pv-primer:disabled { opacity: .5; cursor: default; }
+  .pv-btn:active, .pv-primer:active { transform: scale(.97); }
+  .pv-probe { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .pv-root :global(.pv-probe-chip) { min-height: 32px; display: inline-flex;
+    align-items: center; padding: .2rem .7rem; border-radius: 999px;
+    border: 1.5px solid var(--line); font-size: .85rem; font-weight: 700; }
+  .pv-root :global(.pv-probe-chip.pv-ya) { border-color: #8b5cf6;
+    background: rgba(139,92,246,.12); }
+  .pv-root :global(.pv-probe-chip.pv-tidak) { opacity: .65; }
+  .pv-kerja { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .pv-kerja[hidden], .pv-hasil[hidden] { display: none; }
+  .pv-pemutar-wrap { border-radius: 16px; overflow: hidden; background: #0f172a;
+    box-shadow: 0 12px 34px rgba(15,23,42,.25); }
+  .pv-pemutar-wrap video { display: block; width: 100%; max-height: 52vh;
+    aspect-ratio: 16 / 9; object-fit: contain; background: #0f172a; }
+  .pv-transport { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+  .pv-putar { min-height: 52px; padding: .65rem 1.2rem; border: none;
+    border-radius: 999px; color: #fff; font: inherit; font-weight: 800;
+    cursor: pointer; background: linear-gradient(135deg, #8b5cf6, #7e22ce);
+    touch-action: manipulation; }
+  .pv-loop[aria-pressed="true"] { border-color: #8b5cf6;
+    background: rgba(139,92,246,.14); }
+  .pv-waktu { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pv-timeline { position: relative; height: 84px; border-radius: 14px;
+    overflow: visible; touch-action: none; user-select: none;
+    -webkit-user-select: none; margin: .35rem 22px; }
+  .pv-strip { position: absolute; inset: 0; display: flex; border-radius: 14px;
+    overflow: hidden; background: #1e1b4b; }
+  .pv-root :global(.pv-thumb) { flex: 1 1 0; min-width: 0; height: 100%;
+    object-fit: cover; pointer-events: none; }
+  .pv-redup { position: absolute; top: 0; bottom: 0; background: rgba(15,23,42,.62);
+    pointer-events: none; }
+  .pv-redup-kiri { left: 0; border-radius: 14px 0 0 14px; }
+  .pv-redup-kanan { right: 0; border-radius: 0 14px 14px 0; }
+  .pv-rentang { position: absolute; top: -3px; bottom: -3px;
+    border: 3px solid #8b5cf6; border-radius: 12px; pointer-events: none;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.35) inset; }
+  .pv-playhead { position: absolute; top: -6px; bottom: -6px; width: 3px;
+    margin-left: -1.5px; background: #f59e0b; border-radius: 2px;
+    pointer-events: none; z-index: 3; }
+  .pv-handle { position: absolute; top: -8px; bottom: -8px; width: 44px;
+    margin-left: -22px; z-index: 4; cursor: ew-resize; touch-action: none;
+    display: flex; align-items: stretch; justify-content: center; }
+  .pv-grip { width: 16px; border-radius: 8px;
+    background: linear-gradient(180deg, #8b5cf6, #7e22ce);
+    border: 2px solid #fff; box-shadow: 0 4px 14px rgba(15,23,42,.4);
+    position: relative; }
+  .pv-grip::after { content: ""; position: absolute; inset: 38% 4px;
+    border-left: 2px solid rgba(255,255,255,.85);
+    border-right: 2px solid rgba(255,255,255,.85); }
+  .pv-handle:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px;
+    border-radius: 10px; }
+  .pv-numerik { display: grid; grid-template-columns: 1fr 1fr auto; gap: .7rem;
+    align-items: end; }
+  @media (max-width: 640px) { .pv-numerik { grid-template-columns: 1fr; } }
+  .pv-kolom { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+  .pv-kolom label, .pv-label { font-size: .85rem; font-weight: 700;
+    color: var(--ink-2); }
+  .pv-stepper { display: flex; gap: .4rem; }
+  .pv-nudge { min-width: 52px; min-height: 52px; border-radius: 12px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    color: var(--ink); font: inherit; font-weight: 800; cursor: pointer;
+    touch-action: manipulation; }
+  .pv-stepper input { flex: 1; min-width: 0; min-height: 52px; box-sizing: border-box;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: .55rem .7rem;
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; }
+  .pv-durasi-kolom strong { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .pv-mode { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  @media (max-width: 640px) { .pv-mode { grid-template-columns: 1fr; } }
+  .pv-kartu { min-height: 52px; text-align: left; border: 2px solid var(--line);
+    border-radius: 14px; padding: .7rem .85rem; background: var(--bg-surface);
+    color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation;
+    display: flex; flex-direction: column; gap: .25rem; line-height: 1.45; }
+  .pv-kartu span { font-size: .9rem; color: var(--ink-2); }
+  .pv-kartu[aria-checked="true"] { border-color: #8b5cf6;
+    background: rgba(139,92,246,.10); }
+  .pv-kartu:disabled { opacity: .5; cursor: default; }
+  .pv-chip-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .pv-chip { min-height: 52px; padding: .6rem 1.15rem; border-radius: 999px;
+    border: 2px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .pv-chip[aria-checked="true"] { border-color: #8b5cf6;
+    background: rgba(139,92,246,.14); }
+  .pv-chip:disabled { opacity: .45; cursor: default; }
+  .pv-meter-wrap { display: flex; flex-direction: column; gap: .4rem; }
+  .pv-meter-kepala { display: flex; justify-content: space-between; gap: .6rem;
+    font-weight: 700; }
+  .pv-meter-kepala strong { font-variant-numeric: tabular-nums; }
+  .pv-meter { height: 16px; border-radius: 999px; background: rgba(100,116,139,.18);
+    overflow: hidden; }
+  .pv-meter-isi { height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #8b5cf6, #7e22ce);
+    transition: width .25s ease; }
+  .pv-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .pv-progres { display: flex; align-items: center; gap: .6rem; }
+  .pv-progres[hidden] { display: none; }
+  .pv-meter-progres { flex: 1; }
+  .pv-ekspor, .pv-unduh { width: 100%; }
+  .pv-hasil { display: flex; flex-direction: column; gap: .6rem; }
+  .pv-root :focus-visible { outline: 3px solid #8b5cf6; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .pv-btn, .pv-primer, .pv-drop, .pv-meter-isi { transition: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_VIDEO_BYTES, CAP_VIDEO_DURASI_DTK, formatWaktu, jepitRentang,
+    labelCodec, namaHasil, parseWaktu, perkiraanPotong,
+  } from '../../lib/tambahan-pipeline/video.ts';
+  import type { InfoVideo, ProbeKeluaran } from '../../lib/tambahan-pipeline/video-engine.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="potong-video"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-pv-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-pv-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+    const pemutar = $<HTMLVideoElement>('[data-pv-pemutar]');
+
+    let berkas: File | null = null;
+    let info: InfoVideo | null = null;
+    let probe: ProbeKeluaran | null = null;
+    let awal = 0;
+    let akhir = 0;
+    let mode: 'salin' | 'presisi' = 'salin';
+    let format: 'mp4' | 'webm' = 'mp4';
+    let loopNyala = true;
+    let sibuk = false;
+    let urlSumber = '';
+    let urlHasil = '';
+
+    const salinCocok = (f: 'mp4' | 'webm') => {
+      if (!info?.codecVideo) return false;
+      return f === 'mp4'
+        ? ['avc', 'hevc', 'av1'].includes(info.codecVideo)
+        : ['vp9', 'vp8', 'av1'].includes(info.codecVideo);
+    };
+    const presisiBisa = (f: 'mp4' | 'webm') =>
+      Boolean(probe && info?.bisaDecodeVideo && (f === 'mp4' ? probe.mp4 : probe.webm));
+    const formatBisa = (f: 'mp4' | 'webm') =>
+      mode === 'salin' ? salinCocok(f) : presisiBisa(f);
+
+    function gambarRentang() {
+      if (!info) return;
+      const d = info.durasi;
+      const pa = (awal / d) * 100;
+      const pb = (akhir / d) * 100;
+      $('[data-pv-redup-kiri]').style.width = `${pa}%`;
+      $('[data-pv-redup-kanan]').style.width = `${100 - pb}%`;
+      const rentang = $('[data-pv-rentang]');
+      rentang.style.left = `${pa}%`;
+      rentang.style.width = `${pb - pa}%`;
+      $('[data-pv-handle-awal]').style.left = `${pa}%`;
+      $('[data-pv-handle-akhir]').style.left = `${pb}%`;
+      $('[data-pv-handle-awal]').setAttribute('aria-valuenow', String(Math.round(pa)));
+      $('[data-pv-handle-akhir]').setAttribute('aria-valuenow', String(Math.round(pb)));
+      $<HTMLInputElement>('[data-pv-awal]').value = formatWaktu(awal);
+      $<HTMLInputElement>('[data-pv-akhir]').value = formatWaktu(akhir);
+      $('[data-pv-durasi-hasil]').textContent =
+        `${formatWaktu(akhir - awal)} (${(akhir - awal).toFixed(1).replace('.', ',')} dtk)`;
+      const bitrate = Math.min(20_000_000,
+        Math.max(200_000, Math.round(info.bitrateRataBps * 0.9)));
+      const perkiraan = perkiraanPotong({
+        ukuranSumber: berkas?.size ?? 0, durasiSumber: d,
+        durasiPotong: akhir - awal, mode, bitrateTargetBps: bitrate,
+      });
+      $('[data-pv-meter-nilai]').textContent =
+        `±${kb(perkiraan)} dari ${kb(berkas?.size ?? 0)}`;
+      $('[data-pv-meter-isi]').style.width =
+        `${Math.min(100, (perkiraan / Math.max(1, berkas?.size ?? 1)) * 100)}%`;
+      $('[data-pv-meter-note]').textContent = mode === 'salin'
+        ? 'Perkiraan proporsi bitrate rata-rata sumber; batas keyframe bisa menambah sedikit media. Ukuran terukur tampil sesudah proses.'
+        : 'Perkiraan dari bitrate target mendekati sumber; ukuran terukur tampil sesudah proses.';
+    }
+
+    function aturRentang(a: number, b: number) {
+      if (!info) return;
+      const j = jepitRentang(a, b, info.durasi);
+      awal = j.awal; akhir = j.akhir;
+      gambarRentang();
+    }
+
+    function gambarModeFormat() {
+      root.querySelectorAll<HTMLButtonElement>('[data-pv-mode]').forEach((el) => {
+        const m = el.dataset.pvMode as 'salin' | 'presisi';
+        el.setAttribute('aria-checked', String(m === mode));
+        el.disabled = m === 'presisi'
+          ? !(presisiBisa('mp4') || presisiBisa('webm'))
+          : !(salinCocok('mp4') || salinCocok('webm'));
+      });
+      $('[data-pv-mode-note]').textContent = !info ? ''
+        : !info.bisaDecodeVideo
+          ? `Codec video sumber ${labelCodec(info.codecVideo)} tidak dapat didecode browser ini, jadi re-encode presisi dan thumbnail tidak tersedia. Mode salin-paket tetap bisa karena paket disalin tanpa decode.`
+          : mode === 'salin'
+            ? 'Salin paket: hasil mulai di keyframe terdekat sebelum titik awalmu — periksa pemutar hasil untuk melihat batas sebenarnya.'
+            : 'Re-encode presisi: batas tepat di titik pilihan; kecepatan tergantung encoder perangkatmu, tanpa janji waktu.';
+      root.querySelectorAll<HTMLButtonElement>('[data-pv-format]').forEach((el) => {
+        const f = el.dataset.pvFormat as 'mp4' | 'webm';
+        el.setAttribute('aria-checked', String(f === format));
+        el.disabled = !formatBisa(f);
+      });
+      const audioNote = info?.adaAudio && mode === 'presisi' && probe
+        && ((format === 'mp4' && !probe.aac) || (format === 'webm' && !probe.opus))
+        ? ` Trek audio ${labelCodec(info.codecAudio)} tidak bisa di-encode ulang ke ${format === 'mp4' ? 'AAC' : 'Opus'} di browser ini — hasil akan tanpa audio; pilih format lain untuk mempertahankannya.`
+        : '';
+      $('[data-pv-format-note]').textContent = !info ? ''
+        : (mode === 'salin'
+          ? `Salin paket hanya ke kontainer yang menampung codec sumber ${labelCodec(info.codecVideo)}; format lain nonaktif.`
+          : 'Format yang tampil aktif adalah yang terprobe bisa di-encode browser ini.') + audioNote;
+      $<HTMLButtonElement>('[data-pv-ekspor]').disabled =
+        sibuk || !berkas || !formatBisa(format);
+      gambarRentang();
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_VIDEO_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 200 MB (memori tab: hasil ditampung utuh di RAM).`);
+        return;
+      }
+      status('Membaca metadata video…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (!probe) probe = await engine.probeKeluaran();
+        const terbaca = await engine.periksaVideo(file);
+        if (terbaca.durasi > CAP_VIDEO_DURASI_DTK) {
+          warn(`Durasi ${formatWaktu(terbaca.durasi)} melebihi batas berlabel 30 menit.`);
+          status('');
+          return;
+        }
+        berkas = file;
+        info = terbaca;
+        if (urlSumber) URL.revokeObjectURL(urlSumber);
+        urlSumber = URL.createObjectURL(file);
+        pemutar.src = urlSumber;
+        $('[data-pv-kerja]').hidden = false;
+        $('[data-pv-hasil]').hidden = true;
+        $('[data-pv-info]').textContent =
+          `${file.name} · ${kb(file.size)} · ${info.lebar}×${info.tinggi} · `
+          + `${formatWaktu(info.durasi)} · video ${labelCodec(info.codecVideo)}`
+          + (info.adaAudio ? ` · audio ${labelCodec(info.codecAudio)}` : ' · tanpa audio')
+          + ' — dibaca lokal, tidak diunggah.';
+        mode = salinCocok('mp4') || salinCocok('webm') ? 'salin' : 'presisi';
+        format = formatBisa('mp4') ? 'mp4' : 'webm';
+        aturRentang(info.durasi * 0.15, info.durasi * 0.85);
+        gambarModeFormat();
+        status(info.bisaDecodeVideo ? '' :
+          `Codec ${labelCodec(info.codecVideo)} tidak terdecode di browser ini; pemutar dan thumbnail mungkin kosong, salin-paket tetap jalan.`);
+        const strip = $('[data-pv-strip]');
+        strip.innerHTML = '';
+        const thumbs = await engine.stripThumbnail(file, info.durasi, 10, 160);
+        if (berkas !== file) return;
+        strip.innerHTML = thumbs.length
+          ? thumbs.map((t) => t
+            ? `<img class="pv-thumb" src="${t}" alt="" />`
+            : '<div class="pv-thumb"></div>').join('')
+          : Array.from({ length: 10 }, () => '<div class="pv-thumb"></div>').join('');
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Video gagal dibaca.');
+        status('');
+      }
+    }
+
+    async function muatContoh() {
+      status('Menyiapkan contoh video lokal…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (!probe) probe = await engine.probeKeluaran();
+        gambarProbe();
+        const contoh = await engine.buatContohVideo();
+        if (!contoh) {
+          $('[data-pv-info]').textContent =
+            'Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate. Pilih berkas videomu — mode salin-paket tetap bisa jalan tanpa encoder.';
+          status('');
+          return;
+        }
+        await muatBerkas(contoh);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dibuat.');
+        status('');
+      }
+    }
+
+    function gambarProbe() {
+      if (!probe) return;
+      const chip = (label: string, ya: boolean) =>
+        `<span class="pv-probe-chip ${ya ? 'pv-ya' : 'pv-tidak'}">${label}: ${ya ? 'bisa' : 'tidak'}</span>`;
+      $('[data-pv-probe]').innerHTML =
+        chip('Encode MP4/H.264', probe.mp4) + chip('Encode WebM/VP9', probe.webm)
+        + chip('Salin paket', true);
+    }
+
+    // --- interaksi timeline ---
+    const timeline = $('[data-pv-timeline]');
+    const fraksiDariEvent = (e: PointerEvent) => {
+      const r = timeline.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    };
+    let seret: 'awal' | 'akhir' | null = null;
+    const pasangHandle = (sel: string, sisi: 'awal' | 'akhir') => {
+      const el = $(sel);
+      el.addEventListener('pointerdown', (e) => {
+        seret = sisi;
+        try { el.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+        e.preventDefault();
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (seret !== sisi || !info) return;
+        const t = fraksiDariEvent(e) * info.durasi;
+        if (sisi === 'awal') aturRentang(Math.min(t, akhir - 0.1), akhir);
+        else aturRentang(awal, Math.max(t, awal + 0.1));
+        pemutar.currentTime = sisi === 'awal' ? awal : akhir;
+      });
+      el.addEventListener('pointerup', () => { seret = null; });
+      el.addEventListener('keydown', (e) => {
+        const langkah = e.shiftKey ? 1 : 0.1;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const d = (e.key === 'ArrowRight' ? langkah : -langkah);
+          if (sisi === 'awal') aturRentang(awal + d, akhir);
+          else aturRentang(awal, akhir + d);
+          e.preventDefault();
+        }
+      });
+    };
+    pasangHandle('[data-pv-handle-awal]', 'awal');
+    pasangHandle('[data-pv-handle-akhir]', 'akhir');
+    timeline.addEventListener('pointerdown', (e) => {
+      if (!info || (e.target as HTMLElement).closest('.pv-handle')) return;
+      pemutar.currentTime = fraksiDariEvent(e) * info.durasi;
+    });
+
+    pemutar.addEventListener('timeupdate', () => {
+      if (!info) return;
+      const t = pemutar.currentTime;
+      $('[data-pv-playhead]').style.left = `${(t / info.durasi) * 100}%`;
+      $('[data-pv-waktu]').textContent =
+        `${formatWaktu(t)} / ${formatWaktu(info.durasi)}`;
+      if (loopNyala && !pemutar.paused && t >= akhir) {
+        pemutar.currentTime = awal;
+      }
+    });
+    $('[data-pv-putar]').addEventListener('click', () => {
+      if (!pemutar.paused) { pemutar.pause(); return; }
+      if (pemutar.currentTime < awal || pemutar.currentTime >= akhir) {
+        pemutar.currentTime = awal;
+      }
+      void pemutar.play();
+    });
+    pemutar.addEventListener('play', () => {
+      $('[data-pv-putar]').textContent = '❚❚ Jeda';
+    });
+    pemutar.addEventListener('pause', () => {
+      $('[data-pv-putar]').textContent = '▶ Putar segmen';
+    });
+    $('[data-pv-loop]').addEventListener('click', (e) => {
+      loopNyala = !loopNyala;
+      const el = e.currentTarget as HTMLButtonElement;
+      el.setAttribute('aria-pressed', String(loopNyala));
+      el.textContent = `Loop: ${loopNyala ? 'nyala' : 'mati'}`;
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-pv-nudge]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const [sisi, d] = el.dataset.pvNudge!.split(':');
+        const delta = Number(d);
+        if (sisi === 'awal') aturRentang(awal + delta, akhir);
+        else aturRentang(awal, akhir + delta);
+        pemutar.currentTime = sisi === 'awal' ? awal : akhir;
+      });
+    });
+    const pasangInput = (sel: string, sisi: 'awal' | 'akhir') => {
+      const el = $<HTMLInputElement>(sel);
+      el.addEventListener('change', () => {
+        const t = parseWaktu(el.value);
+        if (t === null) {
+          warn(`Format waktu "${el.value}" tidak terbaca — pakai mm:ss.ms, contoh 00:01.500.`);
+          gambarRentang();
+          return;
+        }
+        warn('');
+        if (sisi === 'awal') aturRentang(t, akhir);
+        else aturRentang(awal, t);
+      });
+    };
+    pasangInput('[data-pv-awal]', 'awal');
+    pasangInput('[data-pv-akhir]', 'akhir');
+
+    root.querySelectorAll<HTMLButtonElement>('[data-pv-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        mode = el.dataset.pvMode as 'salin' | 'presisi';
+        if (!formatBisa(format)) format = formatBisa('mp4') ? 'mp4' : 'webm';
+        gambarModeFormat();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-pv-format]').forEach((el) => {
+      el.addEventListener('click', () => {
+        format = el.dataset.pvFormat as 'mp4' | 'webm';
+        gambarModeFormat();
+      });
+    });
+
+    // --- ekspor ---
+    $('[data-pv-ekspor]').addEventListener('click', async () => {
+      if (!berkas || !info || sibuk) return;
+      sibuk = true;
+      warn('');
+      gambarModeFormat();
+      const progresWrap = $('[data-pv-progres-wrap]');
+      progresWrap.hidden = false;
+      const isi = $('[data-pv-progres-isi]');
+      const teks = $('[data-pv-progres-teks]');
+      isi.style.width = '0%';
+      teks.textContent = '0%';
+      status(mode === 'salin' ? 'Menyalin paket…' : 'Meng-encode ulang segmen…');
+      let batalFn: (() => void) | null = null;
+      $('[data-pv-batal]').onclick = () => batalFn?.();
+      const jobs = await import('../../lib/jobs/store.ts');
+      const job = jobs.registerJob('potong-video', 'Potong Video Online');
+      jobs.setAbort(job.id, () => batalFn?.());
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        const bitrate = Math.min(20_000_000,
+          Math.max(200_000, Math.round(info.bitrateRataBps * 0.9)));
+        const hasil = await engine.jalankanKonversi({
+          file: berkas, format,
+          trim: { awal, akhir },
+          mode: mode === 'salin' ? 'salin' : 'transcode',
+          video: { bitrateBps: bitrate },
+          bitrateAudioBps: info.adaAudio && (mode === 'salin'
+            || !probe || (format === 'mp4' ? probe.aac : probe.opus))
+            ? 128_000 : null,
+          onProgress: (f) => {
+            const persen = Math.round(f * 100);
+            isi.style.width = `${persen}%`;
+            teks.textContent = `${persen}%`;
+            jobs.setProgress(job.id, persen,
+              mode === 'salin' ? 'Menyalin paket' : 'Re-encode presisi');
+          },
+          onMulai: (batal) => { batalFn = batal; },
+        });
+        const nama = namaHasil(berkas.name, 'potong', format);
+        if (urlHasil) URL.revokeObjectURL(urlHasil);
+        urlHasil = URL.createObjectURL(hasil.blob);
+        const pemutarHasil = $<HTMLVideoElement>('[data-pv-pemutar-hasil]');
+        pemutarHasil.src = urlHasil;
+        const unduh = $<HTMLAnchorElement>('[data-pv-unduh]');
+        unduh.href = urlHasil;
+        unduh.download = nama;
+        const labelHasil = (durasiTerukur: number | null) => {
+          unduh.textContent = `Unduh ${nama} · ${kb(hasil.blob.size)}`
+            + (durasiTerukur ? ` · ${formatWaktu(durasiTerukur)}` : '');
+          $('[data-pv-hasil-note]').textContent =
+            `Hasil terukur: ${kb(hasil.blob.size)}`
+            + (durasiTerukur ? `, durasi ${formatWaktu(durasiTerukur)}` : '')
+            + `, format ${format.toUpperCase()}, mode ${mode === 'salin' ? 'salin paket (batas keyframe)' : 're-encode presisi'}.`
+            + (hasil.dibuang.length ? ` ${hasil.dibuang.join(' ')}` : '');
+        };
+        labelHasil(null);
+        pemutarHasil.onloadedmetadata = () =>
+          labelHasil(Number.isFinite(pemutarHasil.duration) ? pemutarHasil.duration : null);
+        $('[data-pv-hasil]').hidden = false;
+        status('Selesai. Periksa pemutar hasil, lalu unduh.');
+        jobs.completeJob(job.id, [{
+          filename: nama, mimeType: hasil.blob.type,
+          buffer: await hasil.blob.arrayBuffer(),
+        }]);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : 'Pemotongan gagal.';
+        if (pesan === 'Dibatalkan pengguna.') {
+          status('Pemotongan dibatalkan; hasil parsial dibuang.');
+          jobs.failJob(job.id, pesan);
+        } else {
+          warn(pesan);
+          status('');
+          jobs.failJob(job.id, pesan);
+        }
+      } finally {
+        sibuk = false;
+        progresWrap.hidden = true;
+        gambarModeFormat();
+      }
+    });
+
+    // --- pilih berkas ---
+    const inputFile = $<HTMLInputElement>('[data-pv-file]');
+    $('[data-pv-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      const f = inputFile.files?.[0];
+      if (f) void muatBerkas(f);
+      inputFile.value = '';
+    });
+    $('[data-pv-contoh]').addEventListener('click', () => void muatContoh());
+    const drop = $('[data-pv-drop]');
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('pv-seret');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('pv-seret'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('pv-seret');
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void muatBerkas(f);
+    });
+
+    void muatContoh();
+  }
+</script>

@@ -6,7 +6,7 @@
 // 30/2025, override manual berlabel. Dataset hash cocok meta +
 // banner basi jam dimock (LTV validUntil 2027-01-01). Registry
 // keywords=tags FAQ 5, gradien/glyph, pencarian dua jalur, dan
-// (bila dist ada) aritmetika 232/18/251/252, FAQ tampil=schema,
+// (bila dist ada) aritmetika 252/18/271/272, FAQ tampil=schema,
 // nol tautan mati, dataset lazy, CSP utuh.
 // Jalankan: node --test tests/gaji-gaj7.test.mjs (sesudah build)
 import { test } from 'node:test';
@@ -154,8 +154,8 @@ test('DSR zona patokan + LTV PADG 30/2025', () => {
 });
 
 // ---------- Registry ----------
-test('registry GAJ-7: 232 tool / 18 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 232);
+test('registry GAJ-7: 246 tool / 18 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
+  assert.equal(registry.length, 265);
   assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   const harga = bySlug.get('bphtb-pbb');
   const pajak = bySlug.get('simulasi-kpr');
@@ -278,13 +278,13 @@ function htmlFiles() {
   return out;
 }
 
-test('dist GAJ-7: aritmetika 251 sitemap / 252 halaman, llms.txt', { skip: !hasDist && 'dist bphtb-pbb belum dibangun' }, () => {
+test('dist GAJ-7: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist bphtb-pbb belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 251);
+  assert.equal(locs.length, 284);
   assert.ok(locs.some((u) => u.includes('/tools/bphtb-pbb')));
   assert.ok(locs.some((u) => u.includes('/tools/simulasi-kpr')));
-  assert.equal(htmlFiles().length, 252);
+  assert.equal(htmlFiles().length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('bphtb-pbb') && llms.includes('simulasi-kpr'), 'llms bphtb+kpr');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

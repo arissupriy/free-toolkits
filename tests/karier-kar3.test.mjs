@@ -117,7 +117,7 @@ test('cv-ats: teks PDF terekstrak memuat nama + pengalaman fixture', async () =>
   assert.match(text, /Microsoft Excel/);
 });
 
-test('registry KAR-3: cv-ats keywords=tags identik, FAQ spec, kategori benar, total 232', () => {
+test('registry KAR-3: cv-ats keywords=tags identik, FAQ spec, kategori benar, total 246', () => {
   const e = JSON.parse(readFileSync(join(root, 'src/content/tools/cv-ats.json'), 'utf8'));
   assert.equal(e.category, 'Karier & Administrasi Indonesia');
   assert.equal(e.compiler, 'js');
@@ -129,7 +129,7 @@ test('registry KAR-3: cv-ats keywords=tags identik, FAQ spec, kategori benar, to
   assert.ok(e.howTo.length >= 3);
   assert.ok(GLYPHS['cv-ats'], 'glyph cv-ats');
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 232);
+  assert.equal(files.length, 265);
 });
 
 test('gradien cv-ats bebas tabrakan dua arah vs semua pasangan terdaftar', () => {

@@ -3,7 +3,7 @@
 // (keywords = tags, FAQ, gradien/glyph bebas tabrakan dua arah),
 // pencarian dua jalur (palet cermin jsSearch + search.wasm) posisi
 // 0 untuk kueri representatif 10 tool baru + regresi tool lama,
-// dan (bila dist/ ada) aritmetika 232/18/251/252, FAQ tampil =
+// dan (bila dist/ ada) aritmetika 252/18/271/272, FAQ tampil =
 // schema = registry, sitemap/llms.txt, nol tautan mati, beranda/
 // kategori 0 .wasm. Fase ekspansi berikutnya menaikkan total di
 // sini bersama sprint pemiliknya (pola tes KAR-3..KAR-7).
@@ -32,8 +32,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
   .map((f) => ({ slug: f.replace(/\.json$/, ''), ...JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')) }));
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
-test('registry KAR-8: 232 tool / 18 kategori / 10 tool karier persis', () => {
-  assert.equal(registry.length, 232);
+test('registry KAR-8: 246 tool / 18 kategori / 10 tool karier persis', () => {
+  assert.equal(registry.length, 265);
   assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug).sort(),
@@ -179,10 +179,10 @@ const unesc = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
 const norm = (s) => unesc(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
-test('dist KAR-8: aritmetika 251 sitemap / 252 halaman, llms.txt lengkap', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
+test('dist KAR-8: aritmetika 271 sitemap / 272 halaman, llms.txt lengkap', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 251);
+  assert.equal(locs.length, 284);
   assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id')));
   for (const slug of NEW) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   assert.ok(locs.some((u) => u.includes('/kategori/karier-administrasi-indonesia')));
@@ -194,7 +194,7 @@ test('dist KAR-8: aritmetika 251 sitemap / 252 halaman, llms.txt lengkap', { ski
       else if (e.name.endsWith('.html')) htmlFiles.push(p);
     }
   })(DIST);
-  assert.equal(htmlFiles.length, 252);
+  assert.equal(htmlFiles.length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const slug of NEW) assert.ok(llms.includes(slug), `llms ${slug}`);
   assert.match(llms, /Karier/);

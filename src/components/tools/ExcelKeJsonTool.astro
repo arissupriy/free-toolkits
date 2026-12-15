@@ -1,0 +1,520 @@
+---
+// excel-ke-json (TAM-5, spec §5.3.1): grid hidup sheet
+// terpilih header disorot, chip sheet >=44px, ketuk/ganti
+// nama kunci JSON + saklar tipe per kolom dengan pratinjau
+// JSON berubah seketika, salin >=44px + unduh JSON/CSV
+// >=52px berlabel baris+ukuran; arah balik JSON/CSV -> grid
+// -> unduh XLSX. Engine lazy hanya halaman ini:
+// read-excel-file 9.3.27 + write-excel-file 4.1.13 (MIT).
+// .xls lama dilabeli tak didukung, formula nilai tersimpan
+// dinyatakan, cap 20 MB / 100.000 baris / 200 kolom.
+// Beda dari json-csv (CSV<->JSON teks tempel): di sini
+// berkas XLSX multi-sheet + pemetaan kolom.
+---
+<div class="xj-root" data-file-tool="excel-ke-json">
+  <div class="xj-banner" role="note">
+    <strong>Berkas Excel tidak diunggah.</strong>
+    <span>Konversi berjalan di browser-mu; engine hanya dimuat di halaman ini. Sel formula dibaca nilai tersimpan terakhirnya (tidak dihitung ulang), dan format .xls lama tidak didukung — simpan sebagai .xlsx dulu. Untuk CSV↔JSON dari teks tempel, pakai <a href="/tools/json-csv/">konverter JSON ↔ CSV</a>.</span>
+  </div>
+
+  <div class="xj-chips" data-xj-mode role="group" aria-label="Arah konversi">
+    <button type="button" class="xj-chip" data-mode="excel" aria-pressed="true">Excel → JSON/CSV</button>
+    <button type="button" class="xj-chip" data-mode="balik" aria-pressed="false">JSON/CSV → Excel</button>
+  </div>
+
+  <section class="xj-panel" data-xj-panel-excel aria-label="Pilih berkas Excel">
+    <div class="xj-drop" data-xj-drop>
+      <p><strong>Pilih berkas .xlsx</strong> (maks 20 MB, 100.000 baris) — atau seret ke sini. Contoh penjualan di bawah sudah terisi untuk dicoba.</p>
+      <div class="xj-aksi-baris">
+        <button type="button" class="xj-primer xj-pilih" data-xj-pilih>Pilih berkas .xlsx</button>
+        <button type="button" class="xj-btn" data-xj-contoh>Pakai contoh lagi</button>
+      </div>
+      <input type="file" data-xj-file accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden
+        aria-label="Pilih berkas Excel xlsx" />
+      <p class="xj-note" data-xj-info></p>
+    </div>
+    <p class="xj-warn" data-xj-warn role="alert" hidden></p>
+
+    <h3 class="xj-h">Sheet</h3>
+    <div class="xj-chips" data-xj-sheets role="group" aria-label="Pilih sheet"></div>
+
+    <div class="xj-layout">
+      <div class="xj-kolom-utama">
+        <h3 class="xj-h">Grid sheet <span class="xj-note" data-xj-grid-note></span></h3>
+        <div class="xj-grid-wrap" data-xj-grid-wrap tabindex="0" aria-label="Grid data sheet, geser untuk melihat semua kolom"></div>
+
+        <h3 class="xj-h">Pemetaan kolom → kunci JSON</h3>
+        <p class="xj-note">Ganti nama kunci, pilih tipe, atau matikan kolom — pratinjau JSON berubah seketika. Teks angka Indonesia (1.250.000) hanya jadi angka bila tipe Angka dipilih.</p>
+        <div class="xj-peta" data-xj-peta></div>
+      </div>
+
+      <div class="xj-kolom-hasil">
+        <h3 class="xj-h">Pratinjau JSON hidup</h3>
+        <dl class="xj-stats">
+          <div class="xj-stat"><dt>Baris data</dt><dd data-xj-stat-baris>—</dd></div>
+          <div class="xj-stat"><dt>Kolom aktif</dt><dd data-xj-stat-kolom>—</dd></div>
+          <div class="xj-stat"><dt>Ukuran JSON</dt><dd data-xj-stat-ukuran>—</dd></div>
+        </dl>
+        <pre class="xj-json" data-xj-json tabindex="0" aria-label="Pratinjau JSON hasil"></pre>
+        <p class="xj-note" data-xj-json-note></p>
+        <p class="xj-status" data-xj-status role="status"></p>
+        <button type="button" class="xj-btn" data-xj-salin>Salin JSON</button>
+        <button type="button" class="xj-primer" data-xj-unduh-json>Unduh JSON</button>
+        <button type="button" class="xj-primer xj-primer-2" data-xj-unduh-csv>Unduh CSV</button>
+        <p class="xj-note">CSV hasil dilindungi formula injection (sel diawali =, +, -, @ diberi awalan apostrof). Lihat CSV besar di <a href="/tools/csv-viewer/">CSV viewer</a>; rapikan JSON di <a href="/tools/json-format/">JSON formatter</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="xj-panel" data-xj-panel-balik aria-label="JSON atau CSV menjadi Excel" hidden>
+    <h3 class="xj-h">Tempel JSON (array objek) atau CSV</h3>
+    <textarea class="xj-teks" data-xj-teks rows="9" spellcheck="false"
+      aria-label="JSON array objek atau CSV untuk diubah menjadi Excel"></textarea>
+    <div class="xj-aksi-baris">
+      <button type="button" class="xj-btn" data-xj-balik-contoh>Isi contoh JSON</button>
+      <button type="button" class="xj-btn" data-xj-balik-proses>Buat grid dari teks</button>
+    </div>
+    <p class="xj-status" data-xj-balik-status role="status"></p>
+    <div class="xj-grid-wrap" data-xj-balik-grid tabindex="0" aria-label="Grid hasil dari JSON atau CSV"></div>
+    <button type="button" class="xj-primer" data-xj-unduh-xlsx disabled>Unduh XLSX</button>
+    <p class="xj-note">Nilai bersarang (objek/array di dalam JSON) ditulis sebagai teks JSON apa adanya, tidak diratakan diam-diam. Teks yang diawali = tetap teks, bukan formula.</p>
+  </section>
+
+  <section class="xj-panel" aria-label="Engine dan lisensi">
+    <h3 class="xj-h">Engine &amp; lisensi</h3>
+    <p class="xj-note">Baca XLSX: <strong>read-excel-file 9.3.27</strong> (MIT, <a href="/licenses/read-excel-file-MIT.txt">teks lisensi</a>). Tulis XLSX: <strong>write-excel-file 4.1.13</strong> (MIT, <a href="/licenses/write-excel-file-MIT.txt">teks lisensi</a>). Keduanya dimuat lazy hanya di halaman ini. Database SQLite bisa dibuka di <a href="/tools/sqlite-viewer/">SQLite viewer</a>.</p>
+  </section>
+</div>
+
+<style>
+  .xj-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; }
+  .xj-banner { border: 1.5px solid #10b981; border-radius: 16px; padding: .8rem 1rem;
+    background: linear-gradient(120deg, rgba(16,185,129,.13), rgba(21,128,61,.13));
+    color: var(--ink); font-size: 15px; line-height: 1.5; }
+  .xj-banner a, .xj-note a { color: #047857; font-weight: 700; }
+  .dark .xj-banner a, .dark .xj-note a { color: #6ee7b7; }
+  .xj-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); }
+  .xj-panel[hidden] { display: none; }
+  .xj-h { margin: .35rem 0 0; font-size: 1.02rem; }
+  .xj-h:first-child { margin-top: 0; }
+  .xj-note { margin: 0; font-size: .93rem; line-height: 1.55; color: var(--ink-2); }
+  .xj-warn { margin: 0; border: 1.5px solid #f59e0b; border-radius: 12px;
+    padding: .6rem .8rem; background: rgba(245,158,11,.12); font-size: .93rem; line-height: 1.55; }
+  .xj-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1.1rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: flex-start;
+    transition: border-color .15s ease, background .15s ease; }
+  .xj-drop.xj-seret { border-color: #10b981; background: rgba(16,185,129,.08); }
+  .xj-drop p { margin: 0; line-height: 1.55; }
+  .xj-aksi-baris { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .xj-btn { min-height: 48px; padding: .6rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .xj-primer { min-height: 56px; padding: .75rem 1.3rem; border: none; border-radius: 999px;
+    color: #fff; font: inherit; font-weight: 800; cursor: pointer; text-align: center;
+    background: linear-gradient(135deg, #10b981, #15803d);
+    box-shadow: 0 10px 26px rgba(16,185,129,.35); touch-action: manipulation;
+    transition: transform .12s ease; }
+  .xj-primer-2 { background: linear-gradient(135deg, #059669, #166534); }
+  .xj-primer:disabled { opacity: .5; cursor: default; }
+  .xj-btn:active, .xj-primer:active, .xj-chip:active { transform: scale(.97); }
+  .xj-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .xj-chip { min-height: 48px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease, background .15s ease; }
+  .xj-root :global(.xj-chip) { min-height: 48px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .xj-root :global(.xj-chip[aria-pressed="true"]) { background: linear-gradient(135deg, #10b981, #15803d);
+    color: #fff; border-color: transparent; }
+  .xj-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .xj-layout { grid-template-columns: minmax(0, 1fr); } }
+  .xj-kolom-utama, .xj-kolom-hasil { display: flex; flex-direction: column; gap: .65rem; min-width: 0; }
+  .xj-kolom-hasil { position: sticky; top: 1rem; }
+  @media (max-width: 900px) { .xj-kolom-hasil { position: static; } }
+  .xj-grid-wrap { overflow: auto; max-height: 420px; border: 1.5px solid var(--line);
+    border-radius: 14px; min-width: 0; }
+  .xj-grid-wrap :global(table) { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  .xj-grid-wrap :global(th), .xj-grid-wrap :global(td) {
+    padding: .45rem .65rem; border-bottom: 1px solid var(--line);
+    text-align: left; white-space: nowrap; max-width: 260px;
+    overflow: hidden; text-overflow: ellipsis; }
+  .xj-grid-wrap :global(thead th) { position: sticky; top: 0; z-index: 1;
+    background: linear-gradient(135deg, rgba(16,185,129,.92), rgba(21,128,61,.92));
+    color: #fff; font-weight: 800; }
+  .xj-grid-wrap :global(td.xj-angka) { text-align: right; font-variant-numeric: tabular-nums; }
+  .xj-grid-wrap :global(td.xj-nomor) { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .xj-grid-wrap :global(tr) { animation: xj-masuk .35s ease both; }
+  @keyframes xj-masuk { from { opacity: 0; } to { opacity: 1; } }
+  .xj-peta { display: flex; flex-direction: column; gap: .5rem; }
+  .xj-peta :global(.xj-peta-baris) { display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    gap: .5rem; align-items: center; border: 1.5px solid var(--line);
+    border-radius: 14px; padding: .55rem .65rem; }
+  @media (max-width: 560px) {
+    .xj-peta :global(.xj-peta-baris) {
+      grid-template-columns: minmax(0, 1fr) auto; }
+    .xj-peta :global(.xj-peta-header) { grid-column: 1 / -1; }
+    .xj-peta :global(.xj-peta-baris input[type="text"]) {
+      grid-column: 1 / -1; }
+  }
+  .xj-peta :global(.xj-peta-header) { font-weight: 700; overflow-wrap: anywhere; }
+  .xj-peta :global(input[type="text"]), .xj-peta :global(select) {
+    min-height: 48px; box-sizing: border-box; width: 100%;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: .55rem .7rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font: inherit; font-size: 16px; }
+  .xj-peta :global(.xj-aktif) { min-height: 48px; min-width: 64px; padding: .5rem .8rem;
+    border-radius: 999px; border: 1.5px solid var(--line);
+    background: var(--bg-surface); color: var(--ink); font: inherit;
+    font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .xj-peta :global(.xj-aktif[aria-pressed="true"]) {
+    background: linear-gradient(135deg, #10b981, #15803d); color: #fff;
+    border-color: transparent; }
+  .xj-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    gap: .55rem; margin: 0; }
+  .xj-stat { border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .75rem; }
+  .xj-stat dt { font-size: .8rem; color: var(--ink-2); font-weight: 650; }
+  .xj-stat dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 800;
+    font-variant-numeric: tabular-nums; }
+  .xj-json { margin: 0; border: 1.5px solid var(--line); border-radius: 14px;
+    padding: .85rem; overflow: auto; max-height: 380px; font-size: .85rem;
+    line-height: 1.55; background: var(--bg-elevated, var(--bg-surface));
+    white-space: pre; }
+  .xj-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
+  .xj-teks { width: 100%; box-sizing: border-box; min-height: 180px;
+    border: 1.5px solid var(--line); border-radius: 14px; padding: .8rem .9rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font-family: ui-monospace, monospace; font-size: 15px; line-height: 1.55; }
+  .xj-root :focus-visible { outline: 3px solid #10b981; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .xj-btn, .xj-primer, .xj-chip, .xj-drop { transition: none; }
+    .xj-grid-wrap :global(tr) { animation: none; }
+  }
+</style>
+
+<script>
+  import {
+    CAP_EXCEL_BARIS, CAP_EXCEL_BYTES, CAP_EXCEL_KOLOM, CONTOH_JSON_BALIK,
+    CONTOH_SHEET, PRATINJAU_BARIS, deteksiFormatExcel, namaHasilExcel,
+    objekKeCsv, parseBalikKeTabel, pemetaanDariSheet, sheetKeObjek,
+  } from '../../lib/tambahan-pipeline/excel.ts';
+  import type { PemetaanKolom, SelExcel, TabelBalik, TipeKolom }
+    from '../../lib/tambahan-pipeline/excel.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="excel-ke-json"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    interface Sheet { sheet: string; data: SelExcel[][] }
+    let sheets: Sheet[] = structuredClone(CONTOH_SHEET);
+    let sheetAktif = 0;
+    let pemetaan: PemetaanKolom[] = [];
+    let namaSumber = 'contoh-penjualan.xlsx';
+    let tabelBalik: TabelBalik | null = null;
+    const status = (p: string) => { $('[data-xj-status]').textContent = p; };
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const teksSel = (sel: SelExcel) => sel === null || sel === undefined
+      ? '' : sel instanceof Date ? sel.toISOString().slice(0, 10) : String(sel);
+
+    function objekAktif() {
+      return sheetKeObjek(sheets[sheetAktif].data, pemetaan);
+    }
+    function kunciAktif() {
+      return pemetaan.filter((p) => p.aktif && p.kunci.trim())
+        .map((p) => p.kunci.trim());
+    }
+
+    function renderGrid(wadah: HTMLElement, header: string[],
+      baris: SelExcel[][], maks: number) {
+      const tabel = document.createElement('table');
+      const thead = document.createElement('thead');
+      const trH = document.createElement('tr');
+      const thNo = document.createElement('th'); thNo.textContent = '#';
+      trH.append(thNo);
+      for (const h of header) {
+        const th = document.createElement('th'); th.textContent = h; trH.append(th);
+      }
+      thead.append(trH); tabel.append(thead);
+      const tbody = document.createElement('tbody');
+      baris.slice(0, maks).forEach((r, i) => {
+        const tr = document.createElement('tr');
+        const tdNo = document.createElement('td');
+        tdNo.className = 'xj-nomor'; tdNo.textContent = String(i + 1);
+        tr.append(tdNo);
+        header.forEach((_, c) => {
+          const td = document.createElement('td');
+          const sel = r[c] ?? null;
+          td.textContent = teksSel(sel);
+          td.title = td.textContent;
+          if (typeof sel === 'number') td.className = 'xj-angka';
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      tabel.append(tbody);
+      wadah.replaceChildren(tabel);
+    }
+
+    function renderHasil() {
+      const objek = objekAktif();
+      const jsonPenuh = JSON.stringify(objek, null, 2);
+      const pratinjau = JSON.stringify(objek.slice(0, 50), null, 2);
+      $('[data-xj-json]').textContent = pratinjau;
+      $('[data-xj-json-note]').textContent = objek.length > 50
+        ? `Pratinjau 50 dari ${objek.length.toLocaleString('id-ID')} baris — salin/unduh memuat semuanya.`
+        : `${objek.length.toLocaleString('id-ID')} baris, semuanya tampil.`;
+      $('[data-xj-stat-baris]').textContent = objek.length.toLocaleString('id-ID');
+      $('[data-xj-stat-kolom]').textContent = String(kunciAktif().length);
+      $('[data-xj-stat-ukuran]').textContent = kb(new Blob([jsonPenuh]).size);
+      $<HTMLButtonElement>('[data-xj-unduh-json]').textContent =
+        `Unduh JSON · ${objek.length.toLocaleString('id-ID')} baris · ${kb(new Blob([jsonPenuh]).size)}`;
+      const csv = objekKeCsv(objek, kunciAktif());
+      $<HTMLButtonElement>('[data-xj-unduh-csv]').textContent =
+        `Unduh CSV · ${objek.length.toLocaleString('id-ID')} baris · ${kb(new Blob([csv]).size)}`;
+    }
+
+    function renderPeta() {
+      const wadah = $('[data-xj-peta]');
+      wadah.replaceChildren(...pemetaan.map((p, i) => {
+        const baris = document.createElement('div');
+        baris.className = 'xj-peta-baris';
+        const label = document.createElement('span');
+        label.className = 'xj-peta-header';
+        label.textContent = p.header;
+        const kunci = document.createElement('input');
+        kunci.type = 'text'; kunci.value = p.kunci;
+        kunci.setAttribute('aria-label', `Kunci JSON untuk kolom ${p.header}`);
+        kunci.addEventListener('input', () => {
+          pemetaan[i].kunci = kunci.value; renderHasil();
+        });
+        const tipe = document.createElement('select');
+        tipe.setAttribute('aria-label', `Tipe kolom ${p.header}`);
+        for (const [nilai, teks] of [['teks', 'Teks'], ['angka', 'Angka'],
+          ['tanggal', 'Tanggal'], ['boolean', 'Boolean']] as const) {
+          const opt = document.createElement('option');
+          opt.value = nilai; opt.textContent = teks;
+          opt.selected = p.tipe === nilai;
+          tipe.append(opt);
+        }
+        tipe.addEventListener('change', () => {
+          pemetaan[i].tipe = tipe.value as TipeKolom; renderHasil();
+        });
+        const aktif = document.createElement('button');
+        aktif.type = 'button'; aktif.className = 'xj-aktif';
+        aktif.textContent = p.aktif ? 'Ikut' : 'Lewat';
+        aktif.setAttribute('aria-pressed', String(p.aktif));
+        aktif.setAttribute('aria-label', `Kolom ${p.header} ikut hasil`);
+        aktif.addEventListener('click', () => {
+          pemetaan[i].aktif = !pemetaan[i].aktif;
+          aktif.textContent = pemetaan[i].aktif ? 'Ikut' : 'Lewat';
+          aktif.setAttribute('aria-pressed', String(pemetaan[i].aktif));
+          renderHasil();
+        });
+        baris.append(label, kunci, tipe, aktif);
+        return baris;
+      }));
+    }
+
+    function pilihSheet(i: number) {
+      sheetAktif = i;
+      const data = sheets[i].data;
+      pemetaan = pemetaanDariSheet(data);
+      root.querySelectorAll('[data-xj-sheets] button').forEach((b, j) =>
+        b.setAttribute('aria-pressed', String(j === i)));
+      const header = pemetaan.map((p) => p.header);
+      renderGrid($('[data-xj-grid-wrap]'), header, data.slice(1),
+        PRATINJAU_BARIS);
+      const total = Math.max(0, data.length - 1);
+      $('[data-xj-grid-note]').textContent =
+        `— sheet "${sheets[i].sheet}", ${total.toLocaleString('id-ID')} baris data`
+        + (total > PRATINJAU_BARIS
+          ? ` (grid menampilkan ${PRATINJAU_BARIS} pertama)` : '');
+      renderPeta();
+      renderHasil();
+    }
+
+    function muatSheets(baru: Sheet[], info: string) {
+      sheets = baru;
+      const wadah = $('[data-xj-sheets]');
+      wadah.replaceChildren(...sheets.map((s, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'xj-chip';
+        btn.textContent = `${s.sheet} (${Math.max(0, s.data.length - 1).toLocaleString('id-ID')} baris)`;
+        btn.setAttribute('aria-pressed', String(i === 0));
+        btn.addEventListener('click', () => pilihSheet(i));
+        return btn;
+      }));
+      $('[data-xj-info]').textContent = info;
+      pilihSheet(0);
+    }
+
+    async function terimaBerkas(file: File) {
+      const warn = $('[data-xj-warn]');
+      warn.hidden = true;
+      if (file.size > CAP_EXCEL_BYTES) {
+        warn.hidden = false;
+        warn.textContent = `Berkas ${kb(file.size)} melebihi batas 20 MB — bagi sheet-nya atau ekspor CSV per bagian.`;
+        return;
+      }
+      const kepala = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      const format = deteksiFormatExcel(kepala);
+      if (format === 'xls-lama') {
+        warn.hidden = false;
+        warn.textContent = 'Ini format .xls lama (biner OLE2, Excel 97–2003) — tidak didukung. Buka di Excel/LibreOffice lalu simpan sebagai .xlsx.';
+        status('Berkas .xls lama ditolak — lihat pesan di atas.');
+        return;
+      }
+      if (format !== 'xlsx') {
+        warn.hidden = false;
+        warn.textContent = 'Isi berkas ini bukan XLSX (tidak diawali arsip ZIP PK) — periksa berkasnya.';
+        status('Berkas ditolak — bukan XLSX.');
+        return;
+      }
+      status(`Membaca ${file.name} di browser…`);
+      try {
+        const { bacaXlsx } = await import(
+          '../../lib/tambahan-pipeline/excel-engine.ts');
+        const hasil = await bacaXlsx(file);
+        const totalBaris = hasil.reduce(
+          (n, s) => n + Math.max(0, s.data.length - 1), 0);
+        if (totalBaris > CAP_EXCEL_BARIS) {
+          warn.hidden = false;
+          warn.textContent = `Total ${totalBaris.toLocaleString('id-ID')} baris data melebihi batas ${CAP_EXCEL_BARIS.toLocaleString('id-ID')} baris — bagi berkasnya per sheet/bagian.`;
+          status('Berkas ditolak — terlalu banyak baris.');
+          return;
+        }
+        const kolomMaks = Math.max(0,
+          ...hasil.map((s) => Math.max(0, ...s.data.map((r) => r.length))));
+        namaSumber = file.name;
+        muatSheets(hasil,
+          `${file.name} · ${kb(file.size)} · ${hasil.length} sheet · ${totalBaris.toLocaleString('id-ID')} baris data`
+          + (kolomMaks > CAP_EXCEL_KOLOM
+            ? ` · kolom dibatasi ${CAP_EXCEL_KOLOM} pertama per sheet` : '')
+          + '. Berkas tetap di perangkatmu; formula dibaca nilai tersimpannya.');
+        status(`Sheet "${hasil[0].sheet}" siap dipetakan.`);
+      } catch (e) {
+        warn.hidden = false;
+        warn.textContent = `XLSX tidak bisa dibaca: ${e instanceof Error ? e.message : e}`;
+        status('Gagal membaca XLSX — lihat pesan di atas.');
+      }
+    }
+
+    const inputFile = $<HTMLInputElement>('[data-xj-file]');
+    $('[data-xj-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      const f = inputFile.files?.[0];
+      if (f) void terimaBerkas(f);
+    });
+    const drop = $('[data-xj-drop]');
+    for (const ev of ['dragover', 'dragenter']) {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('xj-seret'); });
+    }
+    for (const ev of ['dragleave', 'drop']) {
+      drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('xj-seret'); });
+    }
+    drop.addEventListener('drop', (e) => {
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) void terimaBerkas(f);
+    });
+    $('[data-xj-contoh]').addEventListener('click', () => {
+      namaSumber = 'contoh-penjualan.xlsx';
+      muatSheets(structuredClone(CONTOH_SHEET),
+        'Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah.');
+      status('Contoh dimuat lagi.');
+    });
+
+    function unduh(blob: Blob, nama: string) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = nama;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+    $('[data-xj-salin]').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(
+          JSON.stringify(objekAktif(), null, 2));
+        status(`JSON ${objekAktif().length.toLocaleString('id-ID')} baris disalin.`);
+      } catch {
+        status('Salin otomatis ditolak browser — unduh berkas JSON-nya saja.');
+      }
+    });
+    $('[data-xj-unduh-json]').addEventListener('click', () => {
+      const objek = objekAktif();
+      const blob = new Blob([JSON.stringify(objek, null, 2)],
+        { type: 'application/json' });
+      const nama = namaHasilExcel(namaSumber, sheets[sheetAktif].sheet, 'json');
+      unduh(blob, nama);
+      status(`${nama} · ${objek.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh.`);
+    });
+    $('[data-xj-unduh-csv]').addEventListener('click', () => {
+      const objek = objekAktif();
+      const blob = new Blob([objekKeCsv(objek, kunciAktif())],
+        { type: 'text/csv' });
+      const nama = namaHasilExcel(namaSumber, sheets[sheetAktif].sheet, 'csv');
+      unduh(blob, nama);
+      status(`${nama} · ${objek.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh (anti formula-injection).`);
+    });
+
+    // Mode arah balik JSON/CSV -> XLSX.
+    root.querySelectorAll('[data-xj-mode] button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = (btn as HTMLElement).dataset.mode;
+        root.querySelectorAll('[data-xj-mode] button').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === btn)));
+        $('[data-xj-panel-excel]').hidden = mode !== 'excel';
+        $('[data-xj-panel-balik]').hidden = mode !== 'balik';
+      });
+    });
+    const teksBalik = $<HTMLTextAreaElement>('[data-xj-teks]');
+    teksBalik.value = CONTOH_JSON_BALIK;
+    function prosesBalik() {
+      const st = $('[data-xj-balik-status]');
+      try {
+        tabelBalik = parseBalikKeTabel(teksBalik.value);
+        renderGrid($('[data-xj-balik-grid]'), tabelBalik.header,
+          tabelBalik.baris, PRATINJAU_BARIS);
+        const btn = $<HTMLButtonElement>('[data-xj-unduh-xlsx]');
+        btn.disabled = false;
+        btn.textContent =
+          `Unduh XLSX · ${tabelBalik.baris.length.toLocaleString('id-ID')} baris · ${tabelBalik.header.length} kolom`;
+        st.textContent =
+          `Grid terbentuk: ${tabelBalik.baris.length.toLocaleString('id-ID')} baris × ${tabelBalik.header.length} kolom.`;
+      } catch (e) {
+        tabelBalik = null;
+        $<HTMLButtonElement>('[data-xj-unduh-xlsx]').disabled = true;
+        st.textContent = e instanceof Error ? e.message : 'Teks tidak bisa diurai.';
+      }
+    }
+    $('[data-xj-balik-contoh]').addEventListener('click', () => {
+      teksBalik.value = CONTOH_JSON_BALIK; prosesBalik();
+    });
+    $('[data-xj-balik-proses]').addEventListener('click', prosesBalik);
+    teksBalik.addEventListener('input', prosesBalik);
+    $('[data-xj-unduh-xlsx]').addEventListener('click', async () => {
+      if (!tabelBalik) return;
+      const st = $('[data-xj-balik-status]');
+      st.textContent = 'Menulis XLSX di browser…';
+      try {
+        const { tulisXlsx } = await import(
+          '../../lib/tambahan-pipeline/excel-engine.ts');
+        const blob = await tulisXlsx(tabelBalik, 'Data');
+        unduh(blob, 'hasil-json-ke-excel.xlsx');
+        st.textContent =
+          `hasil-json-ke-excel.xlsx · ${tabelBalik.baris.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh.`;
+      } catch (e) {
+        st.textContent = `Gagal menulis XLSX: ${e instanceof Error ? e.message : e}`;
+      }
+    });
+
+    muatSheets(structuredClone(CONTOH_SHEET),
+      'Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah, atau pilih berkas .xlsx-mu.');
+    prosesBalik();
+  }
+</script>
