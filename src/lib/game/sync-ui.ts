@@ -134,31 +134,57 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
     return sitekey;
   }
 
-  /** Form ber-Turnstile yang mengembang; submit aktif sesudah token. */
+  /** Form ber-Turnstile yang mengembang; submit ter-gate token
+   * (nonaktif sampai verifikasi sukses, nonaktif lagi saat
+   * kedaluwarsa/error/reset) dan status berdampingan widget —
+   * pesan form tidak jauh dari tombol (defect cek live 15 Des). */
   function formTurnstile(
     aksi: 'create' | 'pair' | 'redeem',
-    bangun: (token: () => string | null, reset: () => void) => HTMLElement[],
+    bangun: (
+      token: () => string | null, reset: () => void,
+      gerbang: (b: HTMLButtonElement) => void,
+      status: (pesan: string) => void,
+    ) => HTMLElement[],
   ): HTMLElement {
     const bungkus = el('div', 'gn-sync-form');
     const dalam = el('div');
     bungkus.append(dalam);
     let token: string | null = null;
     let resetWidget: (() => void) | null = null;
+    const tergerbang: HTMLButtonElement[] = [];
+    const statusEl = el('p', 'gn-catatan',
+      'Selesaikan verifikasi anti-bot untuk mengaktifkan tombol.');
+    statusEl.setAttribute('aria-live', 'polite');
+    statusEl.setAttribute('role', 'status');
     const wadahWidget = el('div');
     wadahWidget.style.margin = '10px 0';
-    dalam.append(...bangun(() => token, () => resetWidget?.()), wadahWidget);
+    dalam.append(
+      ...bangun(
+        () => token,
+        () => resetWidget?.(),
+        (b) => { b.disabled = !token; tergerbang.push(b); },
+        (pesan) => { statusEl.textContent = pesan; },
+      ),
+      wadahWidget, statusEl,
+    );
     requestAnimationFrame(() => bungkus.classList.add('buka'));
     void (async () => {
       try {
         const kunci = await ambilSitekey();
         if (!kunci) {
-          catatan.textContent = 'Sinkronisasi belum aktif di server ini — progresmu tetap aman di perangkat ini.';
+          statusEl.textContent = 'Sinkronisasi belum aktif di server ini — progresmu tetap aman di perangkat ini.';
           return;
         }
         resetWidget = await pasangWidgetTurnstile(
-          wadahWidget, kunci, aksi, (t) => { token = t; });
+          wadahWidget, kunci, aksi, (t) => {
+            token = t;
+            for (const b of tergerbang) b.disabled = !t;
+            statusEl.textContent = t
+              ? 'Verifikasi selesai — tombol aktif.'
+              : 'Selesaikan verifikasi anti-bot untuk mengaktifkan tombol.';
+          });
       } catch (e) {
-        catatan.textContent = e instanceof Error ? e.message : 'Verifikasi gagal dimuat.';
+        statusEl.textContent = e instanceof Error ? e.message : 'Verifikasi gagal dimuat.';
       }
     })();
     return bungkus;
@@ -190,10 +216,11 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
     const aksi = el('div', 'gn-sync-aksi');
     const tombolBuat = tombol('Buat kode sinkronisasi', () => {
       tombolBuat.disabled = true;
-      const form = formTurnstile('create', (token, reset) => [
-        tombol('Buat akun anonim', async () => {
+      const form = formTurnstile('create', (token, reset, gerbang, status) => {
+        const buat = tombol('Buat akun anonim', async () => {
           const t = token();
-          if (!t) { catatan.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+          if (!t) { status('Selesaikan verifikasi anti-bot dulu.'); return; }
+          buat.disabled = true;
           try {
             const hasil = await buatAkun(t);
             isi.replaceChildren(
@@ -216,10 +243,12 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
             isi.append(aksiKode);
           } catch (e) {
             reset();
-            catatan.textContent = e instanceof Error ? e.message : 'Gagal membuat akun.';
+            status(e instanceof Error ? e.message : 'Gagal membuat akun.');
           }
-        }, true),
-      ]);
+        }, true);
+        gerbang(buat);
+        return [buat];
+      });
       isi.append(form);
     }, true);
     const tombolMasuk = tombol('Punya kode? Masuk', () => {
@@ -230,11 +259,11 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
       inputKode.placeholder = 'XXXX-XXXX-XXXX-… atau kode pairing';
       inputKode.setAttribute('aria-label', 'Kode sinkronisasi atau kode pairing');
       const label = el('label', undefined, 'Kode sinkronisasi / pairing');
-      const form = formTurnstile('redeem', (token, reset) => [
-        label, inputKode,
-        tombol('Masuk', async () => {
+      const form = formTurnstile('redeem', (token, reset, gerbang, status) => {
+        const masuk = tombol('Masuk', async () => {
           const t = token();
-          if (!t) { catatan.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+          if (!t) { status('Selesaikan verifikasi anti-bot dulu.'); return; }
+          masuk.disabled = true;
           const kode = inputKode.value.trim();
           const bersih = kode.replace(/[-\s]/g, '');
           try {
@@ -243,10 +272,12 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
             await sesudahMasuk('Berhasil masuk. Progres tersinkron ditarik ke perangkat ini.');
           } catch (e) {
             reset();
-            catatan.textContent = e instanceof Error ? e.message : 'Kode tidak dikenali.';
+            status(e instanceof Error ? e.message : 'Kode tidak dikenali.');
           }
-        }, true),
-      ]);
+        }, true);
+        gerbang(masuk);
+        return [label, inputKode, masuk];
+      });
       isi.append(form);
       inputKode.focus();
     });
@@ -269,13 +300,11 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
         opsi.onBerubah?.(hasil);
       }, true),
       tombol('Hubungkan perangkat lain', () => {
-        const form = formTurnstile('pair', (token, reset) => [
-          el('p', undefined,
-            'Buat kode pairing sekali pakai (10 menit), lalu masukkan lewat '
-            + '"Punya kode? Masuk" di browser/perangkat lain.'),
-          tombol('Buat kode pairing', async () => {
+        const form = formTurnstile('pair', (token, reset, gerbang, status) => {
+          const buatPairBtn = tombol('Buat kode pairing', async () => {
             const t = token();
-            if (!t) { catatan.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+            if (!t) { status('Selesaikan verifikasi anti-bot dulu.'); return; }
+            buatPairBtn.disabled = true;
             try {
               const hasil = await buatPair(t);
               form.replaceChildren();
@@ -300,10 +329,17 @@ export function pasangPanelSync<T>(opsi: OpsiPanelSync<T>): PanelSync {
               hitungTimer = setInterval(perbarui, 1000);
             } catch (e) {
               reset();
-              catatan.textContent = e instanceof Error ? e.message : 'Gagal membuat kode pairing.';
+              status(e instanceof Error ? e.message : 'Gagal membuat kode pairing.');
             }
-          }, true),
-        ]);
+          }, true);
+          gerbang(buatPairBtn);
+          return [
+            el('p', undefined,
+              'Buat kode pairing sekali pakai (10 menit), lalu masukkan lewat '
+              + '"Punya kode? Masuk" di browser/perangkat lain.'),
+            buatPairBtn,
+          ];
+        });
         isi.append(form);
       }),
       tombol('Keluar di perangkat ini', async () => {

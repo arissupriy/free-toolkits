@@ -171,3 +171,19 @@ test('GAM-3 nol tautan mati internal dari halaman akun + ular', () => {
     }
   }
 });
+
+test('GAM-3 form Turnstile: submit ter-gate token + status lokal aria-live', () => {
+  // Regresi defect cek live 15 Des: pesan anti-bot jauh di bawah
+  // lipatan + tombol aktif sebelum verifikasi. Kedua permukaan
+  // (halaman akun + panel sync) wajib pola yang sama.
+  for (const berkas of ['src/lib/game/akun-main.ts', 'src/lib/game/sync-ui.ts']) {
+    const src = read(berkas);
+    assert.match(src, /role', 'status'/, `${berkas} status role=status`);
+    assert.match(src, /aria-live', 'polite'/, `${berkas} status aria-live`);
+    assert.match(src, /Selesaikan verifikasi anti-bot untuk mengaktifkan tombol/,
+      `${berkas} petunjuk gating berdampingan widget`);
+    assert.match(src, /disabled = !t/, `${berkas} tombol mengikuti token`);
+    assert.doesNotMatch(src, /catatan\.textContent = 'Selesaikan verifikasi anti-bot dulu/,
+      `${berkas} pesan anti-bot tidak lagi ke catatan global jauh`);
+  }
+});

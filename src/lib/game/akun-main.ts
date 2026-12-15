@@ -42,6 +42,8 @@ const CSS_AKUN = `
 .gn-akun-save strong{font-size:17px}
 .gn-akun-save span{display:block;color:#6e6e73;font-size:14px;margin-top:2px}
 .gn-akun-catatan{font-size:14.5px;color:#424245;min-height:22px}
+.gn-akun-form{display:grid;gap:12px;margin-top:16px;justify-items:start}
+.gn-akun-form .gn-akun-catatan{margin:0}
 .gn-akun-status{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;min-height:44px}
 .gn-akun-titik{width:12px;height:12px;border-radius:50%;background:#aeaeb2;flex:none}
 .gn-akun-titik.ok{background:#248a3d}
@@ -83,13 +85,36 @@ export function pasangAkun(root: HTMLElement): void {
   root.replaceChildren(akar, catatan);
   let sitekey: string | null = null;
 
+  /** Status lokal berdampingan widget+tombol (aria-live) — pesan
+   * form tidak boleh jauh di bawah lipatan (defect cek live 15 Des). */
+  function statusForm(): HTMLParagraphElement {
+    const p = el('p', 'gn-akun-catatan',
+      'Selesaikan verifikasi anti-bot untuk mengaktifkan tombol.');
+    p.setAttribute('aria-live', 'polite');
+    p.setAttribute('role', 'status');
+    return p;
+  }
+  /** Tombol submit ter-gate token: aktif hanya sesudah Turnstile
+   * sukses; kedaluwarsa/error/reset menonaktifkan lagi. */
+  function gerbang(
+    tombolSubmit: HTMLButtonElement, status: HTMLParagraphElement,
+  ): (t: string | null) => void {
+    tombolSubmit.disabled = true;
+    return (t) => {
+      tombolSubmit.disabled = !t;
+      status.textContent = t
+        ? 'Verifikasi selesai — tombol aktif.'
+        : 'Selesaikan verifikasi anti-bot untuk mengaktifkan tombol.';
+    };
+  }
+
   async function widget(
     wadah: HTMLElement, aksi: 'create' | 'redeem',
-    onToken: (t: string | null) => void,
+    onToken: (t: string | null) => void, status: HTMLParagraphElement,
   ): Promise<(() => void) | null> {
     if (!sitekey) sitekey = (await cekSesi()).turnstileSiteKey;
     if (!sitekey) {
-      catatan.textContent = 'Sinkronisasi belum aktif di server ini.';
+      status.textContent = 'Sinkronisasi belum aktif di server ini.';
       return null;
     }
     const gelap = document.documentElement.classList.contains('dark');
@@ -136,8 +161,10 @@ export function pasangAkun(root: HTMLElement): void {
       let token: string | null = null;
       let reset: (() => void) | null = null;
       const wadah = el('div');
+      const status = statusForm();
       const buat = tombol('Buat akun anonim', async () => {
-        if (!token) { catatan.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+        if (!token) { status.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+        buat.disabled = true;
         try {
           const hasil = await buatAkun(token);
           areaForm.replaceChildren(
@@ -157,11 +184,15 @@ export function pasangAkun(root: HTMLElement): void {
           areaForm.append(aksiKode);
         } catch (e) {
           reset?.();
-          catatan.textContent = e instanceof Error ? e.message : 'Gagal membuat akun.';
+          status.textContent = e instanceof Error ? e.message : 'Gagal membuat akun.';
         }
       }, 'primer');
-      areaForm.replaceChildren(buat, wadah);
-      void widget(wadah, 'create', (t) => { token = t; }).then((r) => { reset = r; });
+      const form = el('div', 'gn-akun-form');
+      form.append(wadah, status, buat);
+      areaForm.replaceChildren(form);
+      const setToken = gerbang(buat, status);
+      void widget(wadah, 'create', (t) => { token = t; setToken(t); }, status)
+        .then((r) => { reset = r; });
     }, 'primer');
     const tombolMasuk = tombol('Punya kode? Masuk', () => {
       tombolMasuk.disabled = true;
@@ -173,8 +204,10 @@ export function pasangAkun(root: HTMLElement): void {
       input.placeholder = 'XXXX-XXXX-XXXX-… atau kode pairing';
       input.setAttribute('aria-label', 'Kode sinkronisasi atau kode pairing');
       const wadah = el('div');
+      const status = statusForm();
       const masuk = tombol('Masuk', async () => {
-        if (!token) { catatan.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+        if (!token) { status.textContent = 'Selesaikan verifikasi anti-bot dulu.'; return; }
+        masuk.disabled = true;
         const kode = input.value.trim();
         try {
           if (kode.replace(/[-\s]/g, '').length <= 10) await masukPair(kode, token);
@@ -183,12 +216,16 @@ export function pasangAkun(root: HTMLElement): void {
           await tampil();
         } catch (e) {
           reset?.();
-          catatan.textContent = e instanceof Error ? e.message : 'Kode tidak dikenali.';
+          status.textContent = e instanceof Error ? e.message : 'Kode tidak dikenali.';
         }
       }, 'primer');
       const label = el('label', undefined, 'Kode sinkronisasi / pairing');
-      areaForm.replaceChildren(label, input, wadah, masuk);
-      void widget(wadah, 'redeem', (t) => { token = t; }).then((r) => { reset = r; });
+      const form = el('div', 'gn-akun-form');
+      form.append(wadah, status, masuk);
+      areaForm.replaceChildren(label, input, form);
+      const setToken = gerbang(masuk, status);
+      void widget(wadah, 'redeem', (t) => { token = t; setToken(t); }, status)
+        .then((r) => { reset = r; });
       input.focus();
     });
     aksi.append(tombolBuat, tombolMasuk);
