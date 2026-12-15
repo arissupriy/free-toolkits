@@ -33,8 +33,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry KAR-8: 246 tool / 18 kategori / 10 tool karier persis', () => {
-  assert.equal(registry.length, 265);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
+  assert.equal(registry.length, 266);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug).sort(),
     [...NEW].sort(),
@@ -182,7 +182,7 @@ const norm = (s) => unesc(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
 test('dist KAR-8: aritmetika 271 sitemap / 272 halaman, llms.txt lengkap', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 284);
+  assert.equal(locs.length, 286);
   assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id')));
   for (const slug of NEW) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   assert.ok(locs.some((u) => u.includes('/kategori/karier-administrasi-indonesia')));
@@ -194,7 +194,7 @@ test('dist KAR-8: aritmetika 271 sitemap / 272 halaman, llms.txt lengkap', { ski
       else if (e.name.endsWith('.html')) htmlFiles.push(p);
     }
   })(DIST);
-  assert.equal(htmlFiles.length, 285);
+  assert.equal(htmlFiles.length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const slug of NEW) assert.ok(llms.includes(slug), `llms ${slug}`);
   assert.match(llms, /Karier/);

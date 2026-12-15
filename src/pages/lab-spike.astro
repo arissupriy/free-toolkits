@@ -1,0 +1,220 @@
+---
+// LAB-0 spike: panggung lab prototipe. BUKAN halaman produksi — tidak di
+// registry/sitemap/search, noindex, tidak ditautkan dari mana pun.
+// Mengukur: boot Worker+SQLite, round-trip router, iframe sandbox
+// origin-opaque (stored XSS), terminal buatan sendiri, tab mobile.
+---
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>LAB-0 Spike — Lab Pentest Virtual</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:#0c0a09; color:#e7e5e4; }
+  header { padding:10px 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; border-bottom:1px solid #292524; }
+  header strong { font-size:15px; } .badge { background:#78350f; color:#fde68a; padding:2px 8px; border-radius:99px; font-size:11px; }
+  #status { font-size:12px; color:#a8a29e; }
+  nav.tabs { display:none; }
+  main { display:grid; grid-template-columns:1.2fr 1fr 0.8fr; gap:10px; padding:10px; }
+  section { background:#1c1917; border:1px solid #292524; border-radius:12px; padding:10px; min-width:0; }
+  h2 { font-size:13px; margin:0 0 8px; color:#d6d3d1; }
+  .addr { display:flex; gap:6px; margin-bottom:8px; }
+  input, textarea, button { font:inherit; font-size:14px; border-radius:8px; border:1px solid #44403c; background:#0c0a09; color:#e7e5e4; padding:10px; min-height:44px; }
+  input, textarea { flex:1; min-width:0; }
+  button { background:#292524; cursor:pointer; padding:10px 14px; }
+  button:active { background:#44403c; }
+  iframe { width:100%; height:420px; border:0; border-radius:8px; background:#fff; }
+  #term-out { height:300px; overflow:auto; background:#000; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:12.5px; white-space:pre-wrap; word-break:break-word; }
+  .quick { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
+  .quick button { min-height:44px; font-size:12px; font-family:ui-monospace,monospace; }
+  textarea { width:100%; height:110px; font-family:ui-monospace,monospace; font-size:12.5px; }
+  #resp { font-family:ui-monospace,monospace; font-size:12px; white-space:pre-wrap; max-height:180px; overflow:auto; }
+  .row { display:flex; gap:6px; margin-top:8px; }
+  #assess { font-size:13px; line-height:1.7; }
+  .done { color:#4ade80; } .todo { color:#a8a29e; }
+  @media (max-width: 860px) {
+    main { grid-template-columns:1fr; }
+    nav.tabs { display:flex; gap:6px; padding:8px 10px 0; }
+    nav.tabs button { flex:1; }
+    nav.tabs button[aria-selected="true"] { background:#78350f; }
+    section { display:none; }
+    section.active { display:block; }
+    iframe { height:52dvh; } #term-out { height:44dvh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <strong>Lab Pentest Virtual</strong><span class="badge">LAB-0 SPIKE</span>
+  <span id="status">memuat mesin dunia…</span>
+  <button id="reset" type="button">Reset dunia</button>
+</header>
+<nav class="tabs" role="tablist">
+  <button type="button" data-tab="target" aria-selected="true">Target</button>
+  <button type="button" data-tab="term" aria-selected="false">Terminal</button>
+  <button type="button" data-tab="rep" aria-selected="false">Repeater</button>
+  <button type="button" data-tab="misi" aria-selected="false">Misi</button>
+</nav>
+<main>
+  <section id="panel-target" class="active">
+    <h2>Browser virtual — toko.local</h2>
+    <form class="addr" id="addr-form">
+      <input id="addr" value="http://toko.local/" aria-label="Alamat virtual" autocomplete="off" />
+      <button type="submit">Buka</button>
+    </form>
+    <iframe id="frame" title="Jendela target virtual" sandbox="allow-scripts"></iframe>
+    <div id="dialog" role="status"></div>
+  </section>
+  <section id="panel-term">
+    <h2>Terminal virtual</h2>
+    <div id="term-out" aria-live="polite"></div>
+    <div class="quick">
+      <button type="button" data-cmd="help">help</button>
+      <button type="button" data-cmd='curl "http://toko.local/cari?q=kopi"'>curl cari</button>
+      <button type="button" data-cmd="ffuf-lite http://toko.local/FUZZ">ffuf-lite</button>
+      <button type="button" data-cmd="dig metadata.local">dig</button>
+    </div>
+    <form class="row" id="term-form">
+      <input id="term-in" placeholder="curl http://toko.local/ …" aria-label="Perintah terminal" autocomplete="off" autocapitalize="off" />
+      <button type="button" id="complete" aria-label="Lengkapi perintah">Tab</button>
+      <button type="submit">Jalan</button>
+    </form>
+    <div class="quick" id="history"></div>
+  </section>
+  <section id="panel-rep">
+    <h2>Repeater HTTP mini</h2>
+    <textarea id="raw" aria-label="Request mentah">GET /cari?q=kopi HTTP/1.1
+Host: toko.local
+Cookie: kategori=sembako</textarea>
+    <div class="row"><button type="button" id="send">Kirim ke router virtual</button></div>
+    <div id="resp"></div>
+  </section>
+  <section id="panel-misi">
+    <h2>Kasus mini: dump tabel pengguna</h2>
+    <div id="assess">—</div>
+    <form class="row" id="flag-form">
+      <input id="flag" placeholder="FTK{…}" aria-label="Flag" autocomplete="off" />
+      <button type="submit">Periksa</button>
+    </form>
+    <div id="flag-result" role="status"></div>
+  </section>
+</main>
+<script>
+  import { verifyFlag } from '../lib/lab-spike/engine.ts';
+  import { complete } from '../lib/lab-spike/terminal.ts';
+
+  const worker = new Worker(new URL('../workers/lab-spike-worker.ts', import.meta.url));
+  let seq = 0; const pending = new Map();
+  const call = (msg) => new Promise((res) => { const id = ++seq; pending.set(id, res); worker.postMessage({ id, ...msg }); });
+  worker.onmessage = (e) => { const { id, ...rest } = e.data; pending.get(id)?.(rest); pending.delete(id); };
+
+  const $ = (s) => document.querySelector(s);
+  const frame = $('#frame'), status = $('#status');
+  const cookies = {};
+
+  function renderAssessment(a) {
+    if (!a) return;
+    const item = (ok, label) => `<div class="${ok ? 'done' : 'todo'}">${ok ? '✓' : '○'} ${label}</div>`;
+    $('#assess').innerHTML =
+      item(a.errorSqlTerlihat, 'Error SQL terlihat (recon)') +
+      item(a.dumpPengguna, 'Dump tabel pengguna (dampak)') +
+      item(a.xssTersimpanMenyala, 'Stored XSS menyala di admin virtual') +
+      item(a.traversalTerbaca, 'Traversal berkas terbaca') +
+      item(a.ssrfInternal, 'SSRF ke layanan internal') +
+      `<div>Kebisingan ${a.kebisingan} · kewaspadaan ${a.kewaspadaan}/3 · skor jalur ${a.skorJalur}` +
+      `${a.lockoutTerjadi ? ' · lockout terjadi' : ''}${a.sesiDibatalkan ? ' · sesi dibatalkan' : ''}</div>`;
+  }
+
+  async function navigate(url) {
+    const r = await call({ type: 'request', request: { method: 'GET', url, cookies } });
+    if (!r.ok) { status.textContent = 'galat: ' + r.error; return; }
+    Object.assign(cookies, r.response.setCookies);
+    $('#addr').value = url;
+    frame.srcdoc = r.response.body;
+    status.textContent = `${r.response.status} · round-trip ${r.roundTripMs.toFixed(1)} ms · latency virtual ${r.response.ms} ms`;
+    renderAssessment(r.assessment);
+  }
+
+  $('#addr-form').addEventListener('submit', (e) => { e.preventDefault(); navigate($('#addr').value); });
+  $('#reset').addEventListener('click', async () => {
+    const r = await call({ type: 'reset' });
+    status.textContent = `dunia di-reset persis · boot ${r.bootMs} ms`;
+    renderAssessment(r.assessment); navigate('http://toko.local/');
+  });
+
+  // Callback dari iframe sandbox origin-opaque: dialog virtual + bukti XSS.
+  window.addEventListener('message', async (e) => {
+    if (e.source !== frame.contentWindow || !e.data?.lab) return;
+    if (e.data.lab === 'dialog-virtual') $('#dialog').textContent = 'Dialog virtual di jendela target: ' + e.data.pesan;
+    if (e.data.lab === 'xss') {
+      $('#dialog').textContent = 'Callback virtual menerima: ' + JSON.stringify(e.data);
+      const r = await call({ type: 'xss-callback', detail: JSON.stringify(e.data) });
+      renderAssessment(r.assessment);
+    }
+  });
+
+  const out = $('#term-out'), hist = [];
+  const print = (lines) => { out.textContent += lines.join('\n') + '\n'; out.scrollTop = out.scrollHeight; };
+  async function runTerm(line) {
+    print(['$ ' + line]);
+    hist.push(line);
+    $('#history').innerHTML = hist.slice(-4).map((h) => `<button type="button" data-hist="${h.replace(/"/g, '&quot;')}">↺ ${h.slice(0, 28)}</button>`).join('');
+    const r = await call({ type: 'command', line });
+    if (r.result?.clear) out.textContent = '';
+    else print(r.result?.lines ?? ['galat']);
+    renderAssessment(r.assessment);
+  }
+  $('#term-form').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#term-in').value.trim(); if (v) { runTerm(v); $('#term-in').value = ''; } });
+  $('#complete').addEventListener('click', () => {
+    const c = complete($('#term-in').value);
+    if (c.length === 1) $('#term-in').value = c[0] + ' ';
+    else if (c.length) print([c.join('  ')]);
+  });
+  document.addEventListener('click', (e) => {
+    const cmd = e.target.closest('[data-cmd]')?.dataset.cmd;
+    const h = e.target.closest('[data-hist]')?.dataset.hist;
+    if (cmd) runTerm(cmd);
+    if (h) { $('#term-in').value = h; $('#term-in').focus(); }
+  });
+
+  $('#send').addEventListener('click', async () => {
+    const raw = $('#raw').value;
+    const [head, body] = raw.split(/\n\s*\n/);
+    const lines = head.split('\n');
+    const [method, path] = lines[0].split(/\s+/);
+    const headers = {}; const ck = { ...cookies };
+    for (const l of lines.slice(1)) {
+      const i = l.indexOf(':'); if (i < 0) continue;
+      const k = l.slice(0, i).trim().toLowerCase(), v = l.slice(i + 1).trim();
+      if (k === 'cookie') for (const pair of v.split(';')) { const [a, ...b] = pair.trim().split('='); if (a) ck[a] = b.join('='); }
+      else headers[k] = v;
+    }
+    const r = await call({ type: 'request', request: { method, url: 'http://toko.local' + path, headers, body, cookies: ck } });
+    $('#resp').textContent = `HTTP/1.1 ${r.response.status} (${r.roundTripMs.toFixed(1)} ms)\n` +
+      Object.entries(r.response.headers).map(([k, v]) => `${k}: ${v}`).join('\n') + '\n\n' +
+      r.response.body.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 900);
+    frame.srcdoc = r.response.body;
+    renderAssessment(r.assessment);
+  });
+
+  $('#flag-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#flag-result').textContent = (await verifyFlag($('#flag').value)) ? 'Flag benar — kasus selesai.' : 'Flag belum benar.';
+  });
+
+  document.querySelectorAll('nav.tabs button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('nav.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    document.querySelectorAll('main section').forEach((s) => s.classList.toggle('active', s.id === 'panel-' + b.dataset.tab));
+  }));
+
+  const boot = await call({ type: 'boot' });
+  status.textContent = boot.ok ? `mesin dunia siap · boot Worker+SQLite ${boot.bootMs} ms` : 'galat boot: ' + boot.error;
+  renderAssessment(boot.assessment);
+  print(['Shell virtual Lab Pentest — ketik help. Target: http://toko.local']);
+  navigate('http://toko.local/');
+</script>
+</body>
+</html>

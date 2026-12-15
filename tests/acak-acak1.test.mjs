@@ -341,7 +341,7 @@ test('shell kategori: gradien/intro/title spec 3.C, slug benar, belum ada tool k
     'Acak, Permainan & Kreator Sosial — Tool Gratis Online',
   );
   const registry = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(registry.length, 265, 'registry sesudah ACAK-6: 239 tool');
+  assert.equal(registry.length, 266, 'registry sesudah ACAK-6: 239 tool');
   const toolKategoriBaru = registry.filter((f) =>
     JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')).category
       === 'Acak, Permainan & Kreator Sosial');
@@ -371,10 +371,10 @@ test('dist ACAK-1: 228/18/247/248, beranda 0 wasm/chunk kategori, CSP utuh', (t)
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'sitemap.xml'))) return t.skip('dist belum ada');
   const locs = readFileSync(join(dist, 'sitemap.xml'), 'utf8').match(/<loc>/g) ?? [];
-  assert.equal(locs.length, 284, 'sitemap 284 = 265 tool + 18 kategori + beranda');
+  assert.equal(locs.length, 286, 'sitemap 286 = 266 tool + 19 kategori + beranda');
   const kategori = readdirSync(join(dist, 'kategori'), { withFileTypes: true })
     .filter((d) => d.isDirectory()).map((d) => d.name);
-  assert.equal(kategori.length, 18, '18 halaman kategori');
+  assert.equal(kategori.length, 19, '19 halaman kategori');
   assert.ok(kategori.includes('acak-permainan-kreator'),
     'kategori lahir ACAK-2 slug override');
   const html = [];
@@ -385,7 +385,7 @@ test('dist ACAK-1: 228/18/247/248, beranda 0 wasm/chunk kategori, CSP utuh', (t)
     }
   };
   jalan(dist);
-  assert.equal(html.length, 285, 'build 285 = sitemap 284 + 404');
+  assert.equal(html.length, 288, 'build 288 = sitemap 286 + 404 + lab-spike noindex');
   const beranda = readFileSync(join(dist, 'index.html'), 'utf8');
   assert.ok(!beranda.includes('.wasm'), 'beranda 0 wasm');
   const chunkKategori = readdirSync(join(dist, '_astro'))

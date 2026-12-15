@@ -50,7 +50,9 @@ persetujuan Aris — commit lokal bukan push.
 
 ## Definition of Done (setiap tugas)
 
-- Build lolos: npm run build (termasuk build:wasm)
+- Build lolos: npm run build (termasuk build:wasm; cache wasm inkremental
+  per modul — lihat docs/build-per-tool.md; gerbang milestone memakai
+  `node scripts/build-wasm.mjs --force` sebelum build penuh)
 - Perilaku terverifikasi dengan bukti (tes Node untuk wasm, wrangler dev untuk UI)
 - Pekerjaan UI: audit overflow mobile lolos — `node tests/responsive-audit.mjs` (CDP, lebar 390px) menunjukkan 0 halaman meluber (scrollWidth ≤ lebar target); screenshot review wajib menyertakan lebar mobile, bukan desktop saja
 - Guardrail ukuran: TinyGo < 500 KB per modul single / img-lite < 400 KB,

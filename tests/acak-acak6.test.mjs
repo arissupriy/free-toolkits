@@ -210,10 +210,10 @@ test('registry ACAK-6: 232/18, kategori 10/10, keywords=tags, FAQ 5, meta', () =
   // Kata fake/palsu tidak di title/keywords mockup (spec §2.10).
   const mock = registry.find((x) => x.slug === 'mockup-postingan');
   assert.ok(!/fake|palsu/i.test(`${mock.title} ${mock.seoTitle} ${mock.keywords.join(' ')}`));
-  assert.equal(registry.length, 265);
+  assert.equal(registry.length, 266);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 18);
+  assert.equal(cats.size, 19);
   assert.equal(cats.get('Acak, Permainan & Kreator Sosial'), 10, 'kategori 10/10');
 });
 
@@ -330,14 +330,14 @@ test('dist ACAK-6: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist meme/mockup belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 284);
+    assert.equal(locs.length, 286);
     assert.ok(locs.some((u) => u.endsWith('/tools/meme-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/mockup-postingan/')));
-    assert.equal(htmlFiles().length, 285);
+    assert.equal(htmlFiles().length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/meme-generator/'));
     assert.ok(llms.includes('/tools/mockup-postingan/'));
-    assert.match(llms, /265 alat/);
+    assert.match(llms, /266 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu',

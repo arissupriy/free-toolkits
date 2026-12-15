@@ -143,8 +143,8 @@ test('tenggat setor tanggal 15 + geser akhir pekan/libur; .ics valid', () => {
 
 // ---------- Registry ----------
 test('registry GAJ-6: 246 tool / 18 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 265);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
+  assert.equal(registry.length, 266);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   const harga = bySlug.get('harga-jual-umkm');
   const pajak = bySlug.get('pajak-umkm');
   for (const t of [harga, pajak]) {
@@ -269,10 +269,10 @@ function htmlFiles() {
 test('dist GAJ-6: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist harga-jual-umkm belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 284);
+  assert.equal(locs.length, 286);
   assert.ok(locs.some((u) => u.includes('/tools/harga-jual-umkm')));
   assert.ok(locs.some((u) => u.includes('/tools/pajak-umkm')));
-  assert.equal(htmlFiles().length, 285);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('harga-jual-umkm') && llms.includes('pajak-umkm'), 'llms harga+pajak');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

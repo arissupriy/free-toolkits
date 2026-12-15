@@ -27,5 +27,5 @@ const stubElkMermaid = {
 export default defineConfig({
   output: 'static',
   site: SITE,
-  vite: { plugins: [tailwindcss(), stubElkMermaid] },
+  vite: { plugins: [tailwindcss(), stubElkMermaid], optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] } },
 });

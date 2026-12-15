@@ -74,8 +74,8 @@ test('graphviz engine asli: contoh semua engine + sintaks rusak', async () => {
 });
 
 test('registry TAM-6: 252/18, keywords=tags, FAQ 5, meta, gradien/glyph', () => {
-  assert.equal(registry.length, 265);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
+  assert.equal(registry.length, 266);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   for (const slug of Object.keys(HARAP)) {
@@ -162,10 +162,10 @@ test('dist TAM-6: aritmetika 271/272, llms, kategori, FAQ=schema, silang',
   { skip: !hasDist && 'dist TAM-6 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 284);
-    assert.equal(walkFiles(DIST, '.html').length, 285);
+    assert.equal(locs.length, 286);
+    assert.equal(walkFiles(DIST, '.html').length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /265 alat/);
+    assert.match(llms, /266 alat/);
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
@@ -212,7 +212,9 @@ test('dist TAM-6: ELK ABSEN, nol tautan mati, chunk lazy, CSP, lisensi',
       const isi = readFileSync(f, 'utf8');
       // 'elk.layered' hanya boleh sebagai string registry loader
       // di mermaid.core; implementasi elkjs (1.622.287 B) absen.
-      assert.ok(!isi.includes('elk.layered') || /mermaid\.core\./.test(f),
+      // String registry loader boleh di chunk mermaid kecil mana pun
+      // (split chunk berubah antar-build); implementasi elkjs raksasa.
+      assert.ok(!isi.includes('elk.layered') || isi.length < 100_000,
         `implementasi ELK diduga di: ${f} ${isi.length}`);
       assert.ok(!isi.includes('org.eclipse.elk'), `penanda elkjs di ${f}`);
     }

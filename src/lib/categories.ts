@@ -29,6 +29,7 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Islami & Budaya': ['#047857', '#b45309'], // emerald-700 -> amber-700 (Fase 3 ekspansi ISL-1; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
   'Tes Perangkat & Ketik': ['#0891b2', '#7c3aed'], // cyan-600 -> violet-600 (Fase 4 ekspansi PER-2; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
   'Acak, Permainan & Kreator Sosial': ['#db2777', '#f59e0b'], // pink-600 -> amber-500 (Fase 5 ekspansi ACAK-1 shell; halaman lahir bersama tool pertama ACAK-2, pasangan ter-audit bebas tabrakan dua arah, spec §1.B)
+  'Lab Keamanan': ['#7c2d12', '#b91c1c'], // orange-900 -> red-700 (arena lab ofensif, beda dari AppSec defensif)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -313,6 +314,7 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'video-ke-mp3': ['#8b5cf6', '#be185d'], // violet-500 -> pink-700 (TAM-13; delta D-11 ter-audit bebas tabrakan dua arah)
   'hapus-background': ['#d946ef', '#7e22ce'], // fuchsia-500 -> purple-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
   'sensor-wajah': ['#ef4444', '#be123c'], // red-500 -> rose-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
+  'lab-etika-recon': ['#9a3412', '#dc2626'], // orange-800 -> red-600 (target lab ofensif)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -411,6 +413,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Acak, Permainan & Kreator Sosial': [
     'Tool gratis untuk memilih, bermain, dan membuat konten langsung di browser — dua bahasa dalam satu kategori. Sisi panggung untuk kelas dan acara: roda putar (spin wheel) dan acak nama untuk memilih siswa atau membagi kelompok, bracket turnamen dan generator bingo untuk lomba, serta dadu, koin, kartu, dan truth or dare untuk bermain. Sisi studio untuk kreator: generator OG image dan banner sosmed, ubah kode menjadi gambar, meme generator dari gambarmu sendiri, dan mockup postingan berlabel jelas untuk contoh tampilan.',
     'Semua berjalan 100% lokal di perangkatmu — daftar nama siswa, foto, dan gambarmu tidak pernah diunggah ke server mana pun, tanpa akun. Hasil acak yang menentukan pemenang ditarik dengan CSPRNG (crypto.getRandomValues) dan rejection sampling tanpa bias modulo, diputuskan sebelum animasi bergerak, jadi putaran roda dan kocokan hanya berhenti pada hasil yang adil itu. Mockup postingan selalu membawa label MOCKUP yang terbakar ke gambar hasil.',
+  ],
+  'Lab Keamanan': [
+    'Lab Pentest Virtual berbahasa Indonesia: belajar penetration testing web dengan menyerang toko online fiktif yang hidup utuh di dalam halaman ini — browser virtual, terminal virtual, repeater HTTP, database SQLite asli, dan target yang bereaksi terhadap kebisinganmu seperti pentest sungguhan. Setiap misi adalah kasus bercabang, bukan tutorial linear: filter menutup satu vektor, kamu mencari jalur lain; penilaian dari state dan kualitas jalur, ditutup perbaikan yang harus kamu buktikan.',
+    'Semua berjalan 100% lokal di perangkatmu tanpa akun: tidak ada request keluar, payload hanya hidup di dunia virtual terisolasi, dan progres tersimpan di perangkat ini (bisa diekspor sebagai kode). Hanya serang sistem milikmu atau yang berizin tertulis — etika itu misi pertamanya.',
   ],
 };
 

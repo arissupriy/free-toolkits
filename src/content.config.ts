@@ -56,6 +56,14 @@ const tools = defineCollection({
     // sebagai blok FAQ terlihat + FAQPage JSON-LD (tidak ada FAQ
     // siluman). Kosong = tidak ada schema/blok FAQ.
     faq: z.array(z.object({ q: z.string(), a: z.string() })).default([]),
+    // LAB-1: metadata misi Lab Keamanan (topik/model/level/rujukan).
+    lab: z.object({
+      topik: z.string(), model: z.string(),
+      level: z.enum(['pemula', 'menengah', 'lanjut']),
+      prasyarat: z.array(z.string()).default([]),
+      rujukan: z.object({ wstg: z.string().optional(), cwe: z.string().optional(),
+        top10: z.string().optional(), asvs: z.string().optional(), cve: z.string().optional() }).default({}),
+    }).optional(),
   }),
 });
 
