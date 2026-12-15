@@ -28,7 +28,8 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Kalkulator Gaji, Pajak & UMKM': ['#15803d', '#a16207'], // green-700 -> yellow-700 (Fase 2 ekspansi GAJ-2; pasangan ter-audit bebas tabrakan dua arah)
   'Islami & Budaya': ['#047857', '#b45309'], // emerald-700 -> amber-700 (Fase 3 ekspansi ISL-1; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
   'Tes Perangkat & Ketik': ['#0891b2', '#7c3aed'], // cyan-600 -> violet-600 (Fase 4 ekspansi PER-2; pasangan ter-audit bebas tabrakan dua arah, spec §1.A)
-  'Acak, Permainan & Kreator Sosial': ['#db2777', '#f59e0b'], // pink-600 -> amber-500 (Fase 5 ekspansi ACAK-1 shell; halaman lahir bersama tool pertama ACAK-2, pasangan ter-audit bebas tabrakan dua arah, spec §1.B)
+  'Acak, Permainan & Kreator Sosial': ['#db2777', '#f59e0b'],
+  'Game Nusantara': ['#991b1b', '#b45309'], // red-800 -> amber-700 (GAM-1; merah bata -> cokelat-emas kunyit, ter-audit bebas tabrakan dua arah terhadap 294 pasangan existing; hub lahir bersama game pertama GAM-2) // pink-600 -> amber-500 (Fase 5 ekspansi ACAK-1 shell; halaman lahir bersama tool pertama ACAK-2, pasangan ter-audit bebas tabrakan dua arah, spec §1.B)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
   'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
@@ -313,6 +314,7 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'video-ke-mp3': ['#8b5cf6', '#be185d'], // violet-500 -> pink-700 (TAM-13; delta D-11 ter-audit bebas tabrakan dua arah)
   'hapus-background': ['#d946ef', '#7e22ce'], // fuchsia-500 -> purple-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
   'sensor-wajah': ['#ef4444', '#be123c'], // red-500 -> rose-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
+  'ular-klasik': ['#7c2d12', '#d97706'], // orange-900 -> amber-600 (GAM-2; keluarga merah-bata/kunyit kategori, ter-audit bebas tabrakan dua arah terhadap 295 pasangan)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */
@@ -411,6 +413,10 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Acak, Permainan & Kreator Sosial': [
     'Tool gratis untuk memilih, bermain, dan membuat konten langsung di browser — dua bahasa dalam satu kategori. Sisi panggung untuk kelas dan acara: roda putar (spin wheel) dan acak nama untuk memilih siswa atau membagi kelompok, bracket turnamen dan generator bingo untuk lomba, serta dadu, koin, kartu, dan truth or dare untuk bermain. Sisi studio untuk kreator: generator OG image dan banner sosmed, ubah kode menjadi gambar, meme generator dari gambarmu sendiri, dan mockup postingan berlabel jelas untuk contoh tampilan.',
     'Semua berjalan 100% lokal di perangkatmu — daftar nama siswa, foto, dan gambarmu tidak pernah diunggah ke server mana pun, tanpa akun. Hasil acak yang menentukan pemenang ditarik dengan CSPRNG (crypto.getRandomValues) dan rejection sampling tanpa bias modulo, diputuskan sebelum animasi bergerak, jadi putaran roda dan kocokan hanya berhenti pada hasil yang adil itu. Mockup postingan selalu membawa label MOCKUP yang terbakar ke gambar hasil.',
+  ],
+  'Game Nusantara': [
+    'Game Nusantara adalah permainan gratis bertema Indonesia yang berjalan langsung di browser: ular klasik, congklak, panjat pinang, adu layangan, sampai simulator usaha seperti warung, toko kelontong, rental, dan kos. Main tanpa memasang aplikasi dan tanpa membuat akun — cukup buka halamannya dan tekan Main.',
+    'Semua game bersifat local-first: permainan berjalan sepenuhnya di perangkatmu dan progres tersimpan di perangkat ini, bukan di server. Sesudah kunjungan pertama, game tetap bisa dimainkan offline. Setiap game menyatakan batas penyimpanannya sendiri di halamannya, dan kode cadangan tersedia untuk memindahkan progres ke perangkat lain.',
   ],
 };
 

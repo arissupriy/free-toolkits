@@ -166,8 +166,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-5: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 265);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 18);
+  assert.equal(registry.length, 266);
+  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
   const z = bySlug.get('kalkulator-zakat');
   assert.equal(z.category, 'Islami & Budaya');
   assert.equal(z.title, 'Kalkulator Zakat — Penghasilan, Maal, Emas & Fitrah');
@@ -297,9 +297,9 @@ function htmlFiles() {
 test('dist ISL-5: aritmetika 271 sitemap / 272 halaman, llms, kategori 7 kartu', { skip: !hasDist && 'dist ISL-5 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 284);
+  assert.equal(locs.length, 286);
   assert.ok(locs.some((u) => u.includes('/tools/kalkulator-zakat')));
-  assert.equal(htmlFiles().length, 285);
+  assert.equal(htmlFiles().length, 287);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('kalkulator-zakat'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

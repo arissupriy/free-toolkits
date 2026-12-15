@@ -60,7 +60,7 @@ persetujuan Aris — commit lokal bukan push.
 
 ## Guardrail proyek (dari spek pendiri)
 
-- Zero backend, output Astro 'static', zero-upload: semua proses di perangkat pengguna
+- Zero backend untuk tool, output Astro 'static', zero-upload: semua proses tool di perangkat pengguna, selamanya (amendemen terbatas D-2 Game Nusantara, disetujui Aris 2026-12-15: game Kategori 19 local-first — progres di IndexedDB perangkat; HANYA save game yang pemain pilih sinkronkan yang kelak meninggalkan perangkat lewat /api/* same-origin, dan klaim UI kondisional per `game.simpan`; sinkronisasi belum dibangun sebelum GAM-3, jadi tidak ada copy yang boleh mengklaimnya)
 - Semua eksekusi wasm di Web Worker, tidak di main thread
 - Jangan campur wasm_exec.js Go standar dan TinyGo
 - Hindari encoding/json dan fmt di tool TinyGo (membengkakkan wasm ~5x);

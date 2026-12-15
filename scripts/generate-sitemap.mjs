@@ -72,7 +72,7 @@ export function buildLlmsTxt(site, cats) {
   const lines = [
     '# free-toolkits',
     '',
-    `> Kumpulan ${total} alat web gratis yang berjalan 100% client-side di browser — tanpa unggah, tanpa akun, tanpa server. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
+    `> Kumpulan ${total} alat dan game web gratis yang berjalan client-side di browser — tool tanpa unggah dan tanpa akun; game local-first dengan progres tersimpan di perangkat pengguna. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
     '',
     'Setiap tautan di bawah membuka halaman alat yang bersangkutan. Deskripsi diringkas dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs.',
     '',

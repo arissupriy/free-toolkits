@@ -37,17 +37,22 @@ const DESCRIPTION_SUFFIXES = [
   ' Gratis.',
 ];
 
-export function metaDescription(text: string): string {
+export function metaDescription(text: string, opts: { tanpaUnggah?: boolean } = {}): string {
+  // Game cloud-opsional (fondasi §8.4) tidak boleh mewarisi sufiks
+  // "tanpa unggah"; tool/game lokal tetap seperti semula.
+  const suffixes = opts.tanpaUnggah === false
+    ? [' Gratis, tanpa akun — progres tersimpan di perangkatmu.', ' Gratis, tanpa akun.', ' Gratis.']
+    : DESCRIPTION_SUFFIXES;
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length > 160) {
     const cut = clean.slice(0, 157);
     return cut.slice(0, cut.lastIndexOf(' ') > 100 ? cut.lastIndexOf(' ') : 157).trimEnd() + '…';
   }
   if (clean.length >= 140) return clean;
-  for (const s of DESCRIPTION_SUFFIXES) {
+  for (const s of suffixes) {
     if (clean.length + s.length <= 160 && clean.length + s.length >= 140) return clean + s;
   }
-  for (const s of DESCRIPTION_SUFFIXES) {
+  for (const s of suffixes) {
     if (clean.length + s.length <= 160) return clean + s;
   }
   return clean;

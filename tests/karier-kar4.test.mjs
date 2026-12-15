@@ -211,7 +211,7 @@ test('registry KAR-4: dua tool keywords=tags spec, FAQ, total 246', () => {
   assert.match(tanda.description, /bukan TTE tersertifikasi/);
   assert.ok(GLYPHS['generator-surat-resmi'] && GLYPHS['tanda-tangan']);
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 265);
+  assert.equal(files.length, 266);
 });
 
 test('gradien KAR-4 bebas tabrakan dua arah vs semua pasangan terdaftar', () => {

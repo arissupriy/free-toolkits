@@ -15,6 +15,7 @@ export interface ModelKartu {
   baris: string[]; // maks. 4 baris ringkasan
   gradien: [string, string];
   tanggal: string; // teks tanggal tampil, mis. "13 Desember 2026"
+  kepala?: string; // baris kepala; baku Kategori 16, game mengisi "Game Nusantara"
 }
 
 export function buatModelKartu(m: Partial<ModelKartu>): ModelKartu {
@@ -24,6 +25,7 @@ export function buatModelKartu(m: Partial<ModelKartu>): ModelKartu {
     subjudul: m.subjudul?.trim() || '',
     baris: (m.baris ?? []).map((b) => b.trim()).filter(Boolean).slice(0, 4),
     gradien: m.gradien ?? GRADIEN_KATEGORI,
+    kepala: m.kepala?.trim() || 'free-toolkits · Tes Perangkat & Ketik',
     tanggal: m.tanggal?.trim() || '',
   };
 }
@@ -71,7 +73,7 @@ export function gambarKartu(
 
   ctx.font = '700 34px system-ui, sans-serif';
   ctx.globalAlpha = 0.92;
-  ctx.fillText('free-toolkits · Tes Perangkat & Ketik', 64, 84);
+  ctx.fillText(m.kepala ?? 'free-toolkits · Tes Perangkat & Ketik', 64, 84);
   ctx.globalAlpha = 1;
   ctx.font = '800 58px system-ui, sans-serif';
   ctx.fillText(m.judul, 64, 158, 700);
