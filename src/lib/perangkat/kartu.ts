@@ -15,7 +15,7 @@ export interface ModelKartu {
   baris: string[]; // maks. 4 baris ringkasan
   gradien: [string, string];
   tanggal: string; // teks tanggal tampil, mis. "13 Desember 2026"
-  kepala?: string; // baris kepala; baku Kategori 16, game mengisi "Game Nusantara"
+  kepala?: string; // baris kepala kartu; baku Kategori 16
 }
 
 export function buatModelKartu(m: Partial<ModelKartu>): ModelKartu {

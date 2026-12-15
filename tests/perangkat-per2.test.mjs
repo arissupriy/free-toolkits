@@ -238,10 +238,10 @@ test('registry tes-keyboard spec §2.1: seoTitle/H1/meta/FAQ 5/keywords=tags', (
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /menyala/);
   // Aritmetika registry: 239 tool, kategori tepat 8 tool (PER-6).
-  assert.equal(registry.length, 267);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, 18);
   assert.equal(cats.get('Tes Perangkat & Ketik'), 10);
 });
 
@@ -380,14 +380,14 @@ test('dist PER-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist tes-keyboard belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 289);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-keyboard/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/tes-perangkat-ketik/')));
-    assert.equal(htmlFiles().length, 289);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('## Tes Perangkat & Ketik'));
     assert.ok(llms.includes('/tools/tes-keyboard/'));
-    assert.match(llms, /267 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     assert.ok(kat.includes('/tools/tes-keyboard/'));

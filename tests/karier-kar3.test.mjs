@@ -129,7 +129,7 @@ test('registry KAR-3: cv-ats keywords=tags identik, FAQ spec, kategori benar, to
   assert.ok(e.howTo.length >= 3);
   assert.ok(GLYPHS['cv-ats'], 'glyph cv-ats');
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 267);
+  assert.equal(files.length, 265);
 });
 
 test('gradien cv-ats bebas tabrakan dua arah vs semua pasangan terdaftar', () => {

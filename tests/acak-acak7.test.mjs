@@ -43,8 +43,8 @@ const GRADIEN = {
 };
 
 test('registry 10/10: kategori, FAQ 5, keywords=tags identik, aritmetika 232/18', () => {
-  assert.equal(registry.length, 267, '246 tool');
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19, '19 kategori');
+  assert.equal(registry.length, 265, '246 tool');
+  assert.equal(new Set(registry.map((t) => t.category)).size, 18, '18 kategori');
   const kat = registry.filter((t) => t.category === 'Acak, Permainan & Kreator Sosial');
   assert.deepEqual(kat.map((t) => t.slug).sort(), [...TOOLS].sort(),
     'kategori tepat 10 tool spec §2');
@@ -261,7 +261,7 @@ test('dist ACAK-7: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, kateg
   { skip: !hasDist && 'dist ACAK-7 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 288, 'sitemap 288 loc');
+    assert.equal(locs.length, 284, 'sitemap 284 = 265 tool + 18 kategori + beranda');
     assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id/')),
       'semua loc arc.ai.id');
     for (const slug of TOOLS) {
@@ -269,12 +269,12 @@ test('dist ACAK-7: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, kateg
         `sitemap memuat ${slug}`);
     }
     assert.ok(locs.includes('https://arc.ai.id/kategori/acak-permainan-kreator/'));
-    assert.equal(htmlFiles().length, 289, '289 halaman build');
+    assert.equal(htmlFiles().length, 285, 'build 285 = sitemap 284 + 404');
     const katDirs = readdirSync(join(DIST, 'kategori'), { withFileTypes: true })
       .filter((e) => e.isDirectory());
-    assert.equal(katDirs.length, 19, '19 halaman kategori');
+    assert.equal(katDirs.length, 18, '18 halaman kategori');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /267 alat/);
+    assert.match(llms, /265 alat/);
     assert.ok(llms.includes('Acak, Permainan & Kreator Sosial'),
       'llms memuat seksi kategori');
     for (const t of registry) {

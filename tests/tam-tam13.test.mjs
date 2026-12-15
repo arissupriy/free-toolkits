@@ -139,8 +139,8 @@ test('BUKTI @mediabunny/mp3-encoder 1.66.6: pin, LAME LGPL, ukuran bundle', () =
 });
 
 test('registry TAM-13: 265/18, Audio/Video 13, keywords=tags, FAQ 5', () => {
-  assert.equal(registry.length, 267);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, 265);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.equal(
     registry.filter((t) => t.category === 'Audio, Video & Media Lokal').length, 13);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
@@ -230,10 +230,10 @@ test('dist TAM-13: aritmetika 284/285, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-13 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 289);
-    assert.equal(walkFiles(DIST, '.html').length, 289);
+    assert.equal(locs.length, 284);
+    assert.equal(walkFiles(DIST, '.html').length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /267 alat/);
+    assert.match(llms, /265 alat/);
     for (const slug of ['video-ke-gif', 'video-ke-mp3']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

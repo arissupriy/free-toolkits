@@ -6,7 +6,7 @@
 // - Navigasi/halaman : network-first, fallback cache (deploy baru tetap segar).
 // - /_astro/*        : cache-first (nama file ber-hash, immutable secara konstruksi).
 // - /wasm/*, ikon, favicon, manifest : stale-while-revalidate (URL stabil antar deploy).
-const CACHE_VERSION = 'v3'; // v3 GAM-1: kecualikan /api/* + auth (fondasi §8.5)
+const CACHE_VERSION = 'v4'; // v4 pemisahan Game Nusantara: buang cache halaman game lama
 const CACHE_PAGES = `free-toolkits-pages-${CACHE_VERSION}`;
 const CACHE_ASSETS = `free-toolkits-assets-${CACHE_VERSION}`;
 const CACHE_RUNTIME = `free-toolkits-runtime-${CACHE_VERSION}`;
@@ -97,14 +97,6 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (!isSameOrigin(url)) return; // jangan pernah meng-cache lintas origin
-  // Game Nusantara (fondasi §8.5): respons API/auth TIDAK PERNAH masuk
-  // cache — save/profil bisa basi dan bocor antar-pengguna di perangkat
-  // bersama; callback OAuth ber-?code= juga tidak boleh tersimpan.
-  // Cache-Control no-store saja tidak cukup: cache.put manual SW tidak
-  // menghormatinya, jadi handler fetch melewatkan path ini total.
-  if (url.pathname === '/api' || url.pathname.startsWith('/api/')
-    || url.pathname === '/akun' || url.pathname.startsWith('/akun/')
-    || url.pathname.startsWith('/auth/')) return;
 
   if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {
     event.respondWith(networkFirst(request, CACHE_PAGES));

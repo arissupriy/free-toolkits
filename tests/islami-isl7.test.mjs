@@ -226,8 +226,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-7: 218/17, keywords=tags spec, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 267);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
+  assert.equal(registry.length, 265);
+  assert.equal(new Set(registry.map((x) => x.category)).size, 18);
   const t = bySlug.get('konverter-satuan-tanah');
   assert.equal(t.category, 'Islami & Budaya');
   assert.equal(t.title, 'Konverter Satuan Tanah — Tumbak, Bata, Rante, Bau ke Meter');
@@ -362,9 +362,9 @@ function htmlFiles() {
 test('dist ISL-7: aritmetika 271 sitemap / 272 halaman, llms, kategori 9 kartu', { skip: !hasDist && 'dist ISL-7 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 289);
+  assert.equal(locs.length, 284);
   assert.ok(locs.some((u) => u.includes('/tools/konverter-satuan-tanah')));
-  assert.equal(htmlFiles().length, 289);
+  assert.equal(htmlFiles().length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('konverter-satuan-tanah'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

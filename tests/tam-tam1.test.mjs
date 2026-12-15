@@ -279,10 +279,10 @@ test('registry TAM-1: 236/18, keywords=tags, FAQ 5, meta, kategori rumah', () =>
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}`);
   }
-  assert.equal(registry.length, 267);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, 18);
   assert.equal(cats.get('Gambar & Grafik'), 32);
   assert.equal(cats.get('Manipulasi Teks & Penulisan'), 17);
   assert.equal(cats.get('Matematika, Statistik & Konversi'), 11);
@@ -424,16 +424,16 @@ test('dist TAM-1: aritmetika 271 sitemap / 272 halaman, llms, kategori',
   { skip: !hasDist && 'dist TAM-1 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 289);
+    assert.equal(locs.length, 284);
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
     }
-    assert.equal(htmlFiles().length, 289);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
     }
-    assert.match(llms, /267 alat/);
+    assert.match(llms, /265 alat/);
     for (const [kat, slug] of [['gambar-grafik', 'twibbon'],
       ['manipulasi-teks-penulisan', 'bionic-reading'],
       ['matematika-statistik-konversi', 'kalkulator-ipk'],

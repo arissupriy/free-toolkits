@@ -130,7 +130,7 @@ test('privasi konstruksi: nol storage/console/fetch di tool KAR-6', () => {
 
 test('registry KAR-6: keywords=tags spec, FAQ 5, seoTitle, total 246', () => {
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 267);
+  assert.equal(files.length, 265);
   const nik = JSON.parse(readFileSync(join(root, 'src/content/tools/pembaca-nik.json'), 'utf8'));
   const fk = JSON.parse(readFileSync(join(root, 'src/content/tools/format-npwp-kk.json'), 'utf8'));
   for (const d of [nik, fk]) {

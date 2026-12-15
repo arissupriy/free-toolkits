@@ -396,10 +396,10 @@ test('registry bracket-turnamen spec §2.3 + aritmetika 228/18 kategori 6', () =
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /[Bb]racket|[Bb]agan turnamen/);
-  assert.equal(registry.length, 267);
+  assert.equal(registry.length, 265);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, 18);
   assert.equal(cats.get('Acak, Permainan & Kreator Sosial'), 10,
     'kategori berisi 10 tool sesudah ACAK-6');
 });
@@ -564,14 +564,14 @@ test('dist ACAK-4: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist bingo-generator/bracket-turnamen belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 289);
+    assert.equal(locs.length, 284);
     assert.ok(locs.some((u) => u.endsWith('/tools/bingo-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/bracket-turnamen/')));
-    assert.equal(htmlFiles().length, 289);
+    assert.equal(htmlFiles().length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/bingo-generator/'));
     assert.ok(llms.includes('/tools/bracket-turnamen/'));
-    assert.match(llms, /267 alat/);
+    assert.match(llms, /265 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu',

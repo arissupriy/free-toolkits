@@ -149,8 +149,8 @@ test('BUKTI gifenc 1.0.3: GIF89a loop, 4 bingkai, delay 160ms', async () => {
 });
 
 test('registry TAM-12: 265/18, Audio/Video 13, keywords=tags, FAQ 5', () => {
-  assert.equal(registry.length, 267);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, 265);
+  assert.equal(new Set(registry.map((t) => t.category)).size, 18);
   assert.equal(
     registry.filter((t) => t.category === 'Audio, Video & Media Lokal').length, 13);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
@@ -246,10 +246,10 @@ test('dist TAM-12: aritmetika 280/281, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-12 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 289);
-    assert.equal(walkFiles(DIST, '.html').length, 289);
+    assert.equal(locs.length, 284);
+    assert.equal(walkFiles(DIST, '.html').length, 285);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /267 alat/);
+    assert.match(llms, /265 alat/);
     for (const slug of ['potong-video', 'kompres-video', 'buat-gif']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

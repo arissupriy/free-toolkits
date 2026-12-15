@@ -44,23 +44,6 @@ const tools = defineCollection({
       multiple: z.boolean().default(true),
       dropLabel: z.string().optional(),
     }).optional(),
-    // Game Nusantara (Kategori 19, fondasi §8.2): keberadaan objek
-    // ini penanda "ini game"; 265 entri lama tidak tersentuh.
-    // `simpan` menggerakkan klaim privasi kondisional (§8.4).
-    // 'cloud-opsional' hanya boleh dipakai sesudah sinkronisasi
-    // GAM-3 live — sebelum itu copy-nya akan berbohong.
-    game: z.object({
-      genre: z.enum(['simulasi', 'tradisional', 'papan', 'kata', 'arcade', 'refleks', 'puzzle']),
-      pemain: z.object({ min: z.number().int().min(1), maks: z.number().int().min(1) }),
-      durasiMenit: z.tuple([z.number().min(0), z.number().min(0)]),
-      simpan: z.enum(['tanpa', 'lokal', 'cloud-opsional']),
-      offline: z.boolean().default(true),
-      kontrol: z.array(z.enum(['sentuh', 'keyboard', 'mouse', 'gamepad'])).default(['sentuh']),
-      // Orientasi panggung (aturan Aris 2026-12-15): splash ->
-      // fullscreen + kunci orientasi ini; diputuskan di konsep
-      // tiap game dari desain panggungnya.
-      orientasi: z.enum(['portrait', 'landscape', 'bebas']).default('bebas'),
-    }).optional(),
     component: z.string(),
     keywords: z.array(z.string()).default([]),
     // Delta P-2 ekspansi: tags mengalir ke t.data agar palet SiteNav

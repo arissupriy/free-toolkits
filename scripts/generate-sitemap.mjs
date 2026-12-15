@@ -72,7 +72,7 @@ export function buildLlmsTxt(site, cats) {
   const lines = [
     '# free-toolkits',
     '',
-    `> Kumpulan ${total} alat dan game web gratis yang berjalan client-side di browser — tool tanpa unggah dan tanpa akun; game local-first dengan progres tersimpan di perangkat pengguna. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
+    `> Kumpulan ${total} alat web gratis yang berjalan client-side di browser — tanpa unggah dan tanpa akun. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
     '',
     'Setiap tautan di bawah membuka halaman alat yang bersangkutan. Deskripsi diringkas dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs.',
     '',
@@ -159,8 +159,6 @@ function main() {
 
   const pages = [
     { path: '/', lastmod: fileDate('src/pages/index.astro'), changefreq: 'daily', priority: '1.0' },
-    // Halaman akun sinkronisasi GAM-3 (rute statis fondasi §8.1).
-    { path: '/akun/', lastmod: fileDate('src/pages/akun.astro'), changefreq: 'monthly', priority: '0.4' },
     ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8' })),
     ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: '0.7' })),
   ];
@@ -169,7 +167,7 @@ function main() {
   writeFileSync(join(root, 'public/robots.txt'), buildRobotsTxt(site));
   writeFileSync(join(root, 'public/llms.txt'), buildLlmsTxt(site, cats));
 
-  console.log(`sitemap.xml: 1 beranda + 1 akun + ${cats.length} kategori + ${tools.length} tool; robots.txt + llms.txt dibangkitkan dari ${site}`);
+  console.log(`sitemap.xml: 1 beranda + ${cats.length} kategori + ${tools.length} tool; robots.txt + llms.txt dibangkitkan dari ${site}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

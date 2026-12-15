@@ -237,8 +237,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-6: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 267);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
+  assert.equal(registry.length, 265);
+  assert.equal(new Set(registry.map((x) => x.category)).size, 18);
   const w = bySlug.get('waris-faraid');
   assert.equal(w.category, 'Islami & Budaya');
   assert.equal(w.title, 'Kalkulator Waris Islam (Faraid) — Pohon Keluarga Interaktif');
@@ -368,9 +368,9 @@ function htmlFiles() {
 test('dist ISL-6: aritmetika 271 sitemap / 272 halaman, llms, kategori 9 kartu', { skip: !hasDist && 'dist ISL-6 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 289);
+  assert.equal(locs.length, 284);
   assert.ok(locs.some((u) => u.includes('/tools/waris-faraid')));
-  assert.equal(htmlFiles().length, 289);
+  assert.equal(htmlFiles().length, 285);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('waris-faraid'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

@@ -6,14 +6,13 @@ export const BRAND = 'free-toolkits';
 export const SITE = 'https://arc.ai.id';
 
 /**
- * Slug tool yang CSP-nya dilonggarkan khusus per-halaman (#171;
- * ular-klasik/warung-tycoon = permukaan auth Turnstile GAM-3).
+ * Slug tool yang CSP-nya dilonggarkan khusus per-halaman (#171).
  * ClientRouter tidak membuat dokumen baru, jadi CSP halaman asal yang ketat
  * tetap berlaku saat navigasi lunak — tautan ke tool ini harus memuat penuh
  * (data-astro-reload). Halaman tool-nya sendiri juga punya safety-net reload
  * (lihat ReachabilityTool.astro) bila sampai lewat jalur yang terlewat.
  */
-export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker', 'ular-klasik', 'warung-tycoon']);
+export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker']);
 
 /** Atribut ` data-astro-reload` untuk tautan ke tool di FULL_RELOAD_SLUGS. */
 export function linkReloadAttr(slug: string): string {
@@ -38,12 +37,9 @@ const DESCRIPTION_SUFFIXES = [
   ' Gratis.',
 ];
 
-export function metaDescription(text: string, opts: { tanpaUnggah?: boolean } = {}): string {
-  // Game cloud-opsional (fondasi §8.4) tidak boleh mewarisi sufiks
-  // "tanpa unggah"; tool/game lokal tetap seperti semula.
-  const suffixes = opts.tanpaUnggah === false
-    ? [' Gratis, tanpa akun — progres tersimpan di perangkatmu.', ' Gratis, tanpa akun.', ' Gratis.']
-    : DESCRIPTION_SUFFIXES;
+export function metaDescription(text: string): string {
+  // Zero-upload tanpa syarat: semua tool lokal, sufiks selalu jujur.
+  const suffixes = DESCRIPTION_SUFFIXES;
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length > 160) {
     const cut = clean.slice(0, 157);
