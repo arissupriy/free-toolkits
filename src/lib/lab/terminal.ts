@@ -3,6 +3,7 @@
 // merender baris, riwayat ketuk, dan tombol perintah cepat.
 // Perintah berbicara ke VirtualWorld, tidak pernah ke jaringan asli.
 import type { VirtualWorld, VRequest } from './world.ts';
+import { ANSI, warnaStatus } from './ansi.ts';
 
 export const COMMANDS = ['help', 'curl', 'ffuf-lite', 'base64', 'jwt', 'dig', 'grep', 'history', 'clear'] as const;
 
@@ -33,10 +34,11 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
   switch (cmd) {
     case 'help':
       return { lines: [
-        'Perintah virtual: curl, ffuf-lite, base64, jwt, dig, grep, history, clear',
-        'Contoh: curl "http://wirasekara.local/cari?q=kopi"',
+        `${ANSI.bold}${ANSI.brightCyan}Perintah virtual${ANSI.reset}: curl, ffuf-lite, base64, jwt, dig, grep, history, clear`,
+        `${ANSI.dim}Contoh:${ANSI.reset} curl "http://wirasekara.local/cari?q=kopi"`,
         '        curl -H "Cookie: kategori=sembako" http://wirasekara.local/cari?q=',
         '        ffuf-lite http://wirasekara.local/FUZZ',
+        `${ANSI.dim}Semua perintah hanya berbicara ke dunia virtual wirasekara.local.${ANSI.reset}`,
       ] };
     case 'clear':
       return { lines: [], clear: true };
@@ -48,18 +50,18 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
       try {
         return { lines: [decode ? atob(data) : btoa(data)] };
       } catch {
-        return { lines: ['base64: masukan tidak sah'] };
+        return { lines: [`${ANSI.red}base64: masukan tidak sah${ANSI.reset}`] };
       }
     }
     case 'jwt': {
       const token = rest[0] ?? '';
       const parts = token.split('.');
-      if (parts.length !== 3) return { lines: ['jwt: token harus tiga bagian header.payload.signature'] };
+      if (parts.length !== 3) return { lines: [`${ANSI.red}jwt: token harus tiga bagian header.payload.signature${ANSI.reset}`] };
       try {
         const dec = (s: string) => JSON.stringify(JSON.parse(atob(s.replace(/-/g, '+').replace(/_/g, '/'))), null, 2);
         return { lines: ['header:', dec(parts[0]), 'payload:', dec(parts[1])] };
       } catch {
-        return { lines: ['jwt: gagal decode'] };
+        return { lines: [`${ANSI.red}jwt: gagal decode${ANSI.reset}`] };
       }
     }
     case 'dig': {
@@ -69,7 +71,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
         'db.internal.local': 'db.internal.local. 300 IN A 10.10.0.20',
         'metadata.local': 'metadata.local. 300 IN A 169.254.169.254',
       };
-      return { lines: [known[host] ?? `;; ${host} tidak ditemukan di DNS virtual`] };
+      return { lines: [known[host] ? `${ANSI.cyan}${known[host]}${ANSI.reset}` : `${ANSI.yellow};; ${host} tidak ditemukan di DNS virtual${ANSI.reset}`] };
     }
     case 'grep': {
       return { lines: ['grep: pakai di LAB-1 bersama VFS; spike: coba curl /berkas?nama=robots.txt'] };
@@ -102,28 +104,34 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
           method = (rest[++i] ?? 'GET').toUpperCase();
         } else if (!a.startsWith('-')) url = a;
       }
-      if (!url) return { lines: ['curl: URL wajib, mis. curl http://wirasekara.local/'] };
+      if (!url) return { lines: [`${ANSI.red}curl: URL wajib, mis. curl http://wirasekara.local/${ANSI.reset}`] };
       if (!/^https?:\/\//.test(url)) url = 'http://' + url;
       const request: VRequest = { method, url, headers, body, cookies };
       const res = world.handle(request);
       const text = res.body.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       return {
         request,
-        lines: [`HTTP/1.1 ${res.status} (${res.ms} ms virtual)`, ...Object.entries(res.headers).map(([k, v]) => `${k}: ${v}`), '', text.slice(0, 1200)],
+        lines: [
+          `${ANSI.bold}${warnaStatus(res.status)}HTTP/1.1 ${res.status}${ANSI.reset} ${ANSI.dim}(${res.ms} ms virtual)${ANSI.reset}`,
+          ...Object.entries(res.headers).map(([k, v]) => `${ANSI.cyan}${k}${ANSI.reset}: ${v}`),
+          ...(Object.keys(res.setCookies).length ? [`${ANSI.magenta}set-cookie${ANSI.reset}: ${Object.entries(res.setCookies).map(([k, v]) => `${k}=${v}`).join('; ')}`] : []),
+          '',
+          text.slice(0, 1200).replace(/FTK\{[^}]+\}/g, (f) => `${ANSI.bold}${ANSI.brightGreen}${f}${ANSI.reset}`),
+        ],
       };
     }
     case 'ffuf-lite': {
       const template = rest[0] ?? '';
-      if (!template.includes('FUZZ')) return { lines: ['ffuf-lite: URL harus memuat FUZZ, mis. ffuf-lite http://wirasekara.local/FUZZ'] };
-      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', '.env', 'robots.txt', 'backup'];
-      const lines = ['ffuf-lite: 10 kata, jeda virtual — fuzzing bising menaikkan kewaspadaan target'];
+      if (!template.includes('FUZZ')) return { lines: [`${ANSI.red}ffuf-lite: URL harus memuat FUZZ, mis. ffuf-lite http://wirasekara.local/FUZZ${ANSI.reset}`] };
+      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup'];
+      const lines = [`${ANSI.yellow}ffuf-lite: ${wordlist.length} kata — fuzzing bising menaikkan kewaspadaan target${ANSI.reset}`];
       for (const w of wordlist) {
         const res = world.handle({ method: 'GET', url: template.replace('FUZZ', w) });
-        if (res.status !== 404) lines.push(`${w.padEnd(12)} [${res.status}] ${res.body.length} B`);
+        if (res.status !== 404) lines.push(`${w.padEnd(24)} ${warnaStatus(res.status)}[${res.status}]${ANSI.reset} ${ANSI.dim}${res.body.length} B${ANSI.reset}`);
       }
       return { lines };
     }
     default:
-      return { lines: [`${cmd}: perintah tidak dikenal di shell virtual — ketik help`] };
+      return { lines: [`${ANSI.red}${cmd}: perintah tidak dikenal${ANSI.reset} di shell virtual — ketik ${ANSI.bold}help${ANSI.reset}`] };
   }
 }

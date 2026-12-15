@@ -197,7 +197,7 @@ test('BUKTI ORT 1.31.1 MIT pin + varian tunggal + model hash', () => {
 });
 
 test('registry TAM-14: 265/18, Gambar 32, keywords=tags, FAQ 5', () => {
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 272);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   assert.equal(
     registry.filter((t) => t.category === 'Gambar & Grafik').length, 32);
@@ -294,10 +294,10 @@ test('dist TAM-14: aritmetika 284/285, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-14 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 292);
     assert.equal(walkFiles(DIST, '.html').length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /266 alat/);
+    assert.match(llms, /272 alat/);
     for (const slug of ['hapus-background', 'sensor-wajah']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

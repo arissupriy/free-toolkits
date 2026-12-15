@@ -161,7 +161,7 @@ test('profil opt-in hanya nama+alamat perusahaan, dapat dihapus', () => {
 
 // ---------- Registry / gradien / glyph ----------
 test('registry GAJ-3: 246 tool / 18 kategori, slip-gaji keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 272);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug),
@@ -282,9 +282,9 @@ function htmlFiles() {
 test('dist GAJ-3: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist slip-gaji belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 292);
   assert.ok(locs.some((u) => u.includes('/tools/slip-gaji')));
-  assert.equal(htmlFiles().length, 288);
+  assert.equal(htmlFiles().length, 294);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('slip-gaji'), 'llms slip-gaji');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

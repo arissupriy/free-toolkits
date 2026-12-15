@@ -315,6 +315,12 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'hapus-background': ['#d946ef', '#7e22ce'], // fuchsia-500 -> purple-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
   'sensor-wajah': ['#ef4444', '#be123c'], // red-500 -> rose-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
   'lab-etika-recon': ['#9a3412', '#dc2626'], // orange-800 -> red-600 (target lab ofensif)
+  'lab-sqli-error': ['#7f1d1d', '#ea580c'], // LAB G1 misi (bebas tabrakan dua arah)
+  'lab-sqli-union': ['#831843', '#dc2626'], // LAB G1 misi (bebas tabrakan dua arah)
+  'lab-xss-reflected': ['#713f12', '#eab308'], // LAB G1 misi (bebas tabrakan dua arah)
+  'lab-xss-stored': ['#500724', '#db2777'], // LAB G1 misi (bebas tabrakan dua arah)
+  'lab-idor-horizontal': ['#134e4a', '#0891b2'], // LAB G1 misi (bebas tabrakan dua arah)
+  'lab-berkas-terekspos': ['#3b0764', '#9333ea'], // LAB G1 misi (bebas tabrakan dua arah)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */

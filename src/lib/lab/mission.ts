@@ -23,6 +23,12 @@ export interface MissionDef {
   /** Percabangan wajib dinyatakan (syarat Aris): filter, reaksi, jalur alternatif, jalan buntu. */
   cabang: { filter?: string; reaksiTarget?: string; jalurAlternatif: string[]; jalanBuntu: string[]; rantai?: string };
   langkah: Langkah[];
+  /** Tujuan akhir dalam satu kalimat awam — selalu tampil di panggung. */
+  tujuanAkhir: string;
+  /** Satu aksi pertama yang jelas: tombol utama saat misi dibuka. */
+  aksiPertama: { label: string; tab: 'target' | 'term' | 'rep'; url?: string; perintah?: string };
+  /** Label dampak yang dinilai, kunci = field Assessment. */
+  dampakLabel: Record<string, string>;
   /** SHA-256 flag; flag plaintext tidak disimpan di bundle misi. */
   flagHash: string;
   perbaikan: string;
@@ -39,6 +45,10 @@ export function validateMission(m: MissionDef): string[] {
   for (const f of ['recon', 'eksploitasi', 'dampak', 'perbaikan', 'buktikan-perbaikan'] as Fase[])
     if (!fase.has(f)) err.push(`fase ${f} belum ada`);
   for (const l of m.langkah) if (l.hint.some((h) => !h.trim())) err.push(`hint 3 tingkat belum lengkap: ${l.id}`);
+  const faseWajib: Fase[] = ['recon', 'hipotesis', 'uji', 'eksploitasi', 'dampak', 'perbaikan', 'buktikan-perbaikan'];
+  for (const f of faseWajib) if (!fase.has(f)) err.push(`fase ${f} belum ada (7 fase wajib)`);
+  if (!m.tujuanAkhir?.trim()) err.push('tujuanAkhir wajib');
+  if (!m.aksiPertama?.label?.trim()) err.push('aksiPertama wajib');
   return err;
 }
 

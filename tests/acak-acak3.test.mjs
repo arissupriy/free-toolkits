@@ -293,7 +293,7 @@ test('registry truth-or-dare spec §2.6 + aritmetika 228/18 kategori 6', () => {
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /[Tt]ruth or dare/);
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 272);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 19);
@@ -457,14 +457,14 @@ test('dist ACAK-3: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist dadu-koin-kartu/truth-or-dare belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 292);
     assert.ok(locs.some((u) => u.endsWith('/tools/dadu-koin-kartu/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/truth-or-dare/')));
-    assert.equal(htmlFiles().length, 288);
+    assert.equal(htmlFiles().length, 294);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/dadu-koin-kartu/'));
     assert.ok(llms.includes('/tools/truth-or-dare/'));
-    assert.match(llms, /266 alat/);
+    assert.match(llms, /272 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu', 'truth-or-dare']) {

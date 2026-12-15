@@ -163,5 +163,5 @@ test('tarif kustom mengubah hasil + terlabel', () => {
 
 test('aritmetika registry GAJ-2: 246 tool', () => {
   const tools = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(tools.length, 266);
+  assert.equal(tools.length, 272);
 });

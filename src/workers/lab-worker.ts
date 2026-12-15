@@ -23,7 +23,7 @@ async function boot(cfg) {
 }
 
 self.onmessage = async (e: MessageEvent) => {
-  const { id, type, request, line, detail, cfg } = e.data ?? {};
+  const { id, type, request, line, detail, cfg, jenis } = e.data ?? {};
   const t0 = performance.now();
   try {
     if (type === 'boot' || type === 'reset' || !world) {
@@ -39,7 +39,8 @@ self.onmessage = async (e: MessageEvent) => {
       const result = runCommand(world, line, history);
       (self as any).postMessage({ id, ok: true, result, assessment: world.assessment(), roundTripMs: performance.now() - t0 });
     } else if (type === 'xss-callback') {
-      world.recordXssCallback(String(detail ?? ''));
+      if (jenis === 'reflected') world.recordXssReflected(String(detail ?? ''));
+      else world.recordXssCallback(String(detail ?? ''));
       (self as any).postMessage({ id, ok: true, assessment: world.assessment() });
     } else if (type === 'assessment') {
       (self as any).postMessage({ id, ok: true, assessment: world.assessment(), bootMs });

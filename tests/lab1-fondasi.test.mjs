@@ -43,7 +43,8 @@ test('format misi: percabangan + fase + hint wajib', () => {
   const base = { slug: 'x', topik: 'SQLi', model: 'UNION', level: 'pemula', judul: 'x', skenario: 'x',
     prasyarat: [], rujukan: {}, cabang: { jalurAlternatif: ['cookie'], jalanBuntu: ['q ter-encode'] },
     flagHash: 'a'.repeat(64), perbaikan: 'parameterized', dunia: {},
-    langkah: ['recon','eksploitasi','dampak','perbaikan','buktikan-perbaikan'].map((fase, i) =>
+    tujuanAkhir: 'buktikan dampaknya', aksiPertama: { label: 'Mulai', tab: 'target' }, dampakLabel: {},
+    langkah: ['recon','hipotesis','uji','eksploitasi','dampak','perbaikan','buktikan-perbaikan'].map((fase, i) =>
       ({ id: 'l'+i, fase, judul: fase, tujuan: 'buktikan', buktiState: 'x', hint: ['a','b','c'] })) };
   assert.deepEqual(validateMission(base), []);
   assert.ok(validateMission({ ...base, cabang: { jalurAlternatif: [], jalanBuntu: [] } }).length >= 2);

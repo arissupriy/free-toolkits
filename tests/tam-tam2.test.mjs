@@ -306,7 +306,7 @@ test('registry TAM-2: 246/18, Dokumen 18, keywords=tags, FAQ 5, meta', () => {
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}: ${meta}`);
   }
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 272);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 19);
@@ -446,16 +446,16 @@ test('dist TAM-2: aritmetika 271 sitemap / 272 halaman, llms, kategori',
   { skip: !hasDist && 'dist TAM-2 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 292);
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
     }
-    assert.equal(htmlFiles().length, 288);
+    assert.equal(htmlFiles().length, 294);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
     }
-    assert.match(llms, /266 alat/);
+    assert.match(llms, /272 alat/);
     const html = readFileSync(join(DIST, 'kategori/dokumen-pdf/index.html'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(html.includes(`/tools/${slug}/`), `kategori memuat ${slug}`);

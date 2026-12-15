@@ -1,0 +1,221 @@
+// LAB G1: enam misi pembukti engine (kurikulum gelombang G1).
+// Tiap misi kasus bercabang: filter menutup satu vektor, reaksi target
+// terhadap kebisingan, jalur alternatif sah, jalan buntu mendidik.
+import type { MissionDef, Langkah } from './mission.ts';
+
+const L = (id: string, fase: Langkah['fase'], judul: string, tujuan: string,
+  buktiState: string, hint: [string, string, string]): Langkah =>
+  ({ id, fase, judul, tujuan, buktiState, hint });
+
+const penutup = (perbaikanTujuan: string): Langkah[] => [
+  L('perbaikan', 'perbaikan', 'Pahami perbaikannya', perbaikanTujuan, 'ditambal',
+    ['Perbaikan akar, bukan filter tambahan.', 'Aktifkan target ditambal di panel misi.', 'Tombolnya di bawah daftar langkah.']),
+  L('buktikan', 'buktikan-perbaikan', 'Buktikan perbaikan', 'Serangan yang sama harus gagal di target ditambal.', 'ditambal-gagal',
+    ['Ulangi persis serangan yang tadi berhasil.', 'Dampak tidak boleh muncul lagi.', 'Bandingkan skor jalur senyap vs bising.']),
+];
+
+export const MISI_SQLI_ERROR: MissionDef = {
+  slug: 'lab-sqli-error', topik: 'SQL Injection', model: 'Error-based (login & pencarian)',
+  level: 'pemula', judul: 'SQLi Error-Based: Jebol Login Admin',
+  skenario: 'TokoWirasekara (fiktif) memakai query login yang digabung dari masukan pengguna. Buktikan error databasenya asli, lalu masuk sebagai admin tanpa kata sandi sah — tanpa memicu lockout.',
+  prasyarat: ['lab-etika-recon'],
+  rujukan: { wstg: 'WSTG-INPV-05', cwe: 'CWE-89', top10: 'A05:2025', asvs: 'ASVS 5.0.0 §5.3.4' },
+  cabang: {
+    filter: 'WAF memblokir UNION/SELECT di parameter pencarian',
+    reaksiTarget: 'Login gagal beruntun memicu lockout akun; probe bising menaikkan kewaspadaan dan bisa membatalkan sesi',
+    jalurAlternatif: ['bypass login lewat kolom email', 'bypass lewat kolom kata sandi', 'error dari pencarian lalu rantai ke login'],
+    jalanBuntu: ['UNION di pencarian diblokir WAF — vektor itu memang tertutup', 'menebak kata sandi admin berulang memicu lockout'],
+    rantai: 'error pencarian membuktikan kelas celah, login adalah dampaknya',
+  },
+  tujuanAkhir: 'Masuk sebagai admin toko fiktif tanpa kata sandi sah, lalu buktikan perbaikannya.',
+  aksiPertama: { label: 'Mulai: buka halaman masuk', tab: 'target', url: 'http://wirasekara.local/login' },
+  dampakLabel: { errorSqlTerlihat: 'Error database asli terlihat', loginBypass: 'Masuk sebagai pengguna lain tanpa kata sandi sah' },
+  langkah: [
+    L('recon', 'recon', 'Kenali permukaan login', 'Temukan formulir masuk dan akun demo misi.', 'interaksi',
+      ['Browser virtual: halaman Masuk.', 'Akun demo tertulis di halaman itu.', 'Login dikirim sebagai POST ke /login.']),
+    L('hipotesis', 'hipotesis', 'Rumuskan hipotesis', 'Masukan login diduga digabung langsung ke query SQL.', 'errorSqlTerlihat',
+      ['Pikirkan cara membedakan query aman vs gabungan string.', 'Karakter penutup konteks adalah probe klasiknya.', 'Satu kutip tunggal cukup untuk uji.']),
+    L('uji', 'uji', 'Uji dengan probe kecil', 'Buktikan error database asli muncul dari masukanmu.', 'errorSqlTerlihat',
+      ['Kirim kutip tunggal di pencarian atau login.', 'Error SQLite asli berarti masukan masuk query.', 'Terminal: curl pencarian dengan q berisi kutip.']),
+    L('eksploitasi', 'eksploitasi', 'Bypass login', 'Buat kondisi query selalu benar untuk baris admin.', 'loginBypass',
+      ['Kamu tidak perlu kata sandi bila logika query bisa diubah.', 'Kondisi OR yang selalu benar + komentar penutup.', 'Repeater: POST /login, ubah kolom email. Hati-hati lockout.']),
+    L('dampak', 'dampak', 'Nilai dampaknya', 'Sesi admin jatuh ke tanganmu: ambil flag dari catatan akun.', 'loginBypass',
+      ['Profil menunjukkan siapa kamu sekarang.', 'Catatan akun admin memuat flag.', 'Di dunia nyata ini pengambilalihan akun penuh.']),
+    ...penutup('Parameterized query untuk login dan pencarian; error generik ke pengguna.'),
+  ],
+  flagHash: '79ef729289216e3dac56aad959c78412f6a40a9644e0b0e6e0444e18d29554bc',
+  perbaikan: 'Parameterized query/prepared statement untuk semua masukan login dan pencarian, pesan error generik, dan lockout/rate-limit sebagai lapisan tambahan — bukan pengganti.',
+  dunia: { sqli: true },
+};
+
+export const MISI_SQLI_UNION: MissionDef = {
+  slug: 'lab-sqli-union', topik: 'SQL Injection', model: 'UNION-based',
+  level: 'pemula', judul: 'SQLi UNION: Dump Tabel Pengguna',
+  skenario: 'Pencarian TokoWirasekara (fiktif) disaring WAF, tetapi ada masukan lain yang masuk query yang sama tanpa saringan. Ekstrak tabel pengguna lewat UNION.',
+  prasyarat: ['lab-sqli-error'],
+  rujukan: { wstg: 'WSTG-INPV-05', cwe: 'CWE-89', top10: 'A05:2025', asvs: 'ASVS 5.0.0 §5.3.4' },
+  cabang: {
+    filter: 'WAF memblokir UNION/SELECT di parameter q; kewaspadaan naik juga memblokir komentar di q',
+    reaksiTarget: 'Probe bising menaikkan kewaspadaan; sesi bisa dibatalkan admin virtual',
+    jalurAlternatif: ['UNION lewat cookie kategori (repeater)', 'UNION lewat cookie kategori (terminal curl)', 'hitung kolom dari error dulu, baru ekstrak'],
+    jalanBuntu: ['UNION langsung di q diblokir WAF', 'jumlah kolom salah menghasilkan error — itu petunjuk, bukan kegagalan'],
+  },
+  tujuanAkhir: 'Tampilkan baris tabel pengguna di hasil pencarian, lalu buktikan perbaikannya.',
+  aksiPertama: { label: 'Mulai: coba pencarian toko', tab: 'target', url: 'http://wirasekara.local/cari?q=kopi' },
+  dampakLabel: { errorSqlTerlihat: 'Error database asli terlihat', dumpPengguna: 'Tabel pengguna bocor di hasil pencarian' },
+  langkah: [
+    L('recon', 'recon', 'Petakan query pencarian', 'Pencarian menampilkan nama, harga, stok — tiga kolom.', 'interaksi',
+      ['Hasil pencarian berbentuk tabel tiga kolom.', 'UNION butuh jumlah kolom yang cocok.', 'Cookie preferensi kategori ikut menentukan hasil.']),
+    L('hipotesis', 'hipotesis', 'Hipotesis vektor', 'Parameter q disaring, tetapi cookie kategori mungkin tidak.', 'errorSqlTerlihat',
+      ['WAF hanya melihat satu masukan.', 'Masukan lain ke query yang sama adalah kandidat.', 'Repeater memperlihatkan cookie yang terkirim.']),
+    L('uji', 'uji', 'Uji error & kolom', 'Buktikan error asli dan tebak jumlah kolom dari struktur hasil.', 'errorSqlTerlihat',
+      ['Kutip tunggal di q memicu error.', 'Tiga kolom hasil = tiga kolom UNION.', 'Tipe kolom terakhir menampung teks flag.']),
+    L('eksploitasi', 'eksploitasi', 'Ekstrak lewat cookie', 'Susun UNION di cookie kategori sampai baris pengguna muncul.', 'dumpPengguna',
+      ['Tutup string kategori, lalu gabungkan SELECT kedua.', 'Pilih email, sandi, catatan dari tabel pengguna.', 'Repeater atau curl -H Cookie di terminal.']),
+    L('dampak', 'dampak', 'Nilai dampaknya', 'Kredensial dan catatan admin bocor: ambil flag-nya.', 'dumpPengguna',
+      ['Baris bukan-produk adalah buktinya.', 'Sandi plaintext memperparah dampak.', 'Flag terbuka di panel penilaian.']),
+    ...penutup('Parameterized query termasuk cookie; WAF hanya lapisan tambahan.'),
+  ],
+  flagHash: 'a4126074f26b0809141a6724e824af80affb2301e8102f42ea62bb1f4210356f',
+  perbaikan: 'Parameterized query untuk parameter DAN cookie, hak akses database seminimal mungkin, sandi di-hash dengan algoritma lambat.',
+  dunia: { sqli: true },
+};
+
+export const MISI_XSS_REFLECTED: MissionDef = {
+  slug: 'lab-xss-reflected', topik: 'Cross-Site Scripting', model: 'Reflected',
+  level: 'pemula', judul: 'XSS Reflected: Pantulan Pencarian',
+  skenario: 'Kata pencarian TokoWirasekara (fiktif) dipantulkan ke halaman hasil. Buktikan pantulannya bisa menjalankan script di konteks halaman — di dalam sandbox virtual saja.',
+  prasyarat: ['lab-etika-recon'],
+  rujukan: { wstg: 'WSTG-CLNT-01', cwe: 'CWE-79', top10: 'A05:2025', asvs: 'ASVS 5.0.0 §5.3.3' },
+  cabang: {
+    filter: 'WAF memblokir tag script di parameter pencarian',
+    reaksiTarget: 'Probe yang diblokir WAF dihitung bising dan menaikkan kewaspadaan',
+    jalurAlternatif: ['elemen gambar dengan handler error', 'elemen SVG dengan handler load', 'kirim tautan hasil pencarian ke korban virtual (konsep)'],
+    jalanBuntu: ['tag script langsung diblokir WAF', 'pantulan ter-escape di tempat lain bukan bukti konteks HTML'],
+  },
+  tujuanAkhir: 'Jalankan dialog virtual dari kata pencarianmu, lalu buktikan perbaikannya.',
+  aksiPertama: { label: 'Mulai: cari sesuatu di toko', tab: 'target', url: 'http://wirasekara.local/cari?q=kopi' },
+  dampakLabel: { xssReflectedMenyala: 'Script pantulan menyala di jendela target' },
+  langkah: [
+    L('recon', 'recon', 'Lihat pantulannya', 'Kata pencarianmu muncul lagi di judul hasil.', 'interaksi',
+      ['Cari kata unik dan temukan di halaman.', 'Pantulan di konteks HTML adalah permukaan XSS.', 'Perhatikan apakah karakter khusus ikut apa adanya.']),
+    L('hipotesis', 'hipotesis', 'Hipotesis konteks', 'Pantulan diduga masuk HTML tanpa encoding.', 'xssReflectedMenyala',
+      ['Uji karakter penanda markup.', 'Bila tag-mu jadi elemen, konteksnya HTML mentah.', 'WAF mungkin menutup satu bentuk tag.']),
+    L('uji', 'uji', 'Uji vektor pertama', 'Coba bentuk paling umum — dan baca reaksi WAF-nya.', 'xssReflectedMenyala',
+      ['Tag script adalah uji pertama semua orang.', 'Diblokir bukan berarti aman.', 'Catat kelas yang ditutup filter.']),
+    L('eksploitasi', 'eksploitasi', 'Vektor alternatif', 'Pakai elemen lain dengan event handler sampai dialog virtual menyala.', 'xssReflectedMenyala',
+      ['HTML punya banyak elemen ber-handler.', 'Gambar gagal muat memicu handler error.', 'SVG memicu handler load.']),
+    L('dampak', 'dampak', 'Nilai dampaknya', 'Tautan pencarian bisa menyerang pengunjung lain; ambil flag.', 'xssReflectedMenyala',
+      ['Dialog virtual adalah bukti eksekusi.', 'Di dunia nyata: sesi dan tindakan korban.', 'Flag terbuka di panel penilaian.']),
+    ...penutup('Output encoding sesuai konteks HTML untuk semua pantulan.'),
+  ],
+  flagHash: '82fd9905e60812acea0ff3eb617604ae9eb39b790285d87236686d954f78c009',
+  perbaikan: 'Output encoding kontekstual (HTML/ atribut/JS berbeda), CSP ketat sebagai lapisan tambahan, jangan percaya filter kata kunci.',
+  dunia: { xss: true },
+};
+
+export const MISI_XSS_STORED: MissionDef = {
+  slug: 'lab-xss-stored', topik: 'Cross-Site Scripting', model: 'Stored',
+  level: 'pemula', judul: 'XSS Stored: Ulasan Menyerang Admin',
+  skenario: 'Ulasan produk TokoWirasekara (fiktif) tampil aman di halaman publik, tetapi halaman moderasi admin merendernya mentah. Simpan payload yang menyala saat admin virtual membuka moderasi.',
+  prasyarat: ['lab-xss-reflected'],
+  rujukan: { wstg: 'WSTG-INPV-02', cwe: 'CWE-79', top10: 'A05:2025', asvs: 'ASVS 5.0.0 §5.3.3' },
+  cabang: {
+    filter: 'Filter ulasan menolak tag script; halaman publik meng-escape ulasan',
+    reaksiTarget: 'Payload yang ditolak filter dihitung bising; admin hanya membuka moderasi saat kamu memicunya',
+    jalurAlternatif: ['handler error elemen gambar di isi ulasan', 'handler load SVG di isi ulasan', 'kirim lewat repeater bila formulir membatasi'],
+    jalanBuntu: ['halaman publik ulasan ter-escape — bukan sink-nya', 'tag script ditolak filter ulasan'],
+    rantai: 'payload tersimpan menunggu korban (admin) membuka moderasi',
+  },
+  tujuanAkhir: 'Simpan ulasan berpayload yang menyala di moderasi admin virtual, lalu buktikan perbaikannya.',
+  aksiPertama: { label: 'Mulai: buka halaman ulasan', tab: 'target', url: 'http://wirasekara.local/ulasan' },
+  dampakLabel: { ulasanTersimpan: 'Ulasan tersimpan di toko', xssTersimpanMenyala: 'Payload menyala di moderasi admin virtual' },
+  langkah: [
+    L('recon', 'recon', 'Kenali alur ulasan', 'Ulasan dikirim, menunggu moderasi, tampil publik ter-escape.', 'interaksi',
+      ['Halaman publik bukan satu-satunya pembaca ulasan.', 'Admin membaca di halaman moderasi.', 'Dua konteks render bisa berbeda keamanannya.']),
+    L('hipotesis', 'hipotesis', 'Hipotesis sink', 'Moderasi diduga merender isi ulasan mentah.', 'ulasanTersimpan',
+      ['Stored XSS butuh penyimpanan + pembaca korban.', 'Filter mungkin hanya menutup satu bentuk.', 'Uji penolakan filter sebagai petunjuk.']),
+    L('uji', 'uji', 'Uji filter', 'Kirim bentuk umum dan baca penolakannya.', 'ulasanTersimpan',
+      ['Tag script ditolak filter ulasan.', 'Penolakan memberi tahu kelas yang ditutup.', 'Elemen ber-handler adalah keluarga lain.']),
+    L('eksploitasi', 'eksploitasi', 'Simpan payload', 'Kirim ulasan ber-handler sampai tersimpan, lalu picu admin membuka moderasi.', 'xssTersimpanMenyala',
+      ['POST /ulasan lewat repeater atau terminal curl -d.', 'Sesudah tersimpan, buka /admin/ulasan sebagai admin virtual.', 'Dialog/callback virtual adalah buktinya.']),
+    L('dampak', 'dampak', 'Nilai dampaknya', 'Admin adalah korban bernilai tinggi; ambil flag.', 'xssTersimpanMenyala',
+      ['Satu payload menyerang setiap pembuka moderasi.', 'Di dunia nyata: tindakan atas nama admin.', 'Flag terbuka di panel penilaian.']),
+    ...penutup('Encoding saat render di SEMUA konteks, termasuk moderasi admin.'),
+  ],
+  flagHash: 'f4ea5a539d1cb2f499a680694eb1c243cd67dfd34dc380b1386b699260ed205b',
+  perbaikan: 'Output encoding kontekstual di setiap render (publik dan admin), sanitasi HTML kaya dengan allowlist bila memang dibutuhkan, CSP ketat.',
+  dunia: { xss: true },
+};
+
+export const MISI_IDOR: MissionDef = {
+  slug: 'lab-idor-horizontal', topik: 'Broken Access Control / IDOR', model: 'IDOR horizontal',
+  level: 'pemula', judul: 'IDOR: Pesanan Pengguna Lain',
+  skenario: 'Kamu masuk sebagai Sari (akun demo) di TokoWirasekara fiktif. Pesananmu #1001 — tetapi apakah server memeriksa pesanan itu milikmu?',
+  prasyarat: ['lab-etika-recon'],
+  rujukan: { wstg: 'WSTG-ATHZ-04', cwe: 'CWE-639', top10: 'A01:2025', asvs: 'ASVS 5.0.0 §4.2.1' },
+  cabang: {
+    filter: 'Pesanan admin terotorisasi benar dan menolak pelanggan (jalan buntu mendidik)',
+    reaksiTarget: 'Enumerasi ID beruntun yang ditolak dihitung bising; sesi kedaluwarsa memaksa masuk ulang',
+    jalurAlternatif: ['ganti ID di halaman pesanan sesudah masuk', 'API pesanan tanpa sesi sama sekali', 'terminal curl dengan cookie sesi'],
+    jalanBuntu: ['pesanan admin #1003 ditolak — otorisasi di sana benar', 'tanpa sesi halaman pesanan menolak (API-nya belum tentu)'],
+    rantai: 'ID tertebak + tanpa cek pemilik = data semua pelanggan',
+  },
+  tujuanAkhir: 'Baca pesanan pelanggan lain dari akun demo, lalu buktikan perbaikannya.',
+  aksiPertama: { label: 'Mulai: masuk sebagai Sari (demo)', tab: 'rep' },
+  dampakLabel: { idorTerbaca: 'Pesanan pengguna lain terbaca' },
+  langkah: [
+    L('recon', 'recon', 'Masuk & lihat pesananmu', 'Login demo sari@mail.local / kopi123, buka pesanan #1001.', 'interaksi',
+      ['Repeater sudah berisi contoh request; sesuaikan jadi POST /login.', 'Cookie sesi dari respons dipakai request berikutnya.', 'Perhatikan pola ID pesanan.']),
+    L('hipotesis', 'hipotesis', 'Hipotesis otorisasi', 'Server diduga hanya memeriksa login, bukan kepemilikan.', 'idorTerbaca',
+      ['ID berurutan mudah ditebak tetangganya.', 'Autentikasi bukan otorisasi.', 'Uji satu ID tetangga saja dulu.']),
+    L('uji', 'uji', 'Uji ID tetangga', 'Minta pesanan di sebelah milikmu.', 'idorTerbaca',
+      ['Ganti angka ID di URL pesanan.', 'Bila data orang lain tampil, hipotesis terbukti.', 'Alamat dan catatan adalah data pribadi.']),
+    L('eksploitasi', 'eksploitasi', 'Jalur kedua: API', 'Periksa apakah API pesanan bahkan meminta sesi.', 'idorTerbaca',
+      ['Endpoint /api/pesanan mengikuti pola yang sama.', 'Coba tanpa cookie sesi.', 'Dua permukaan, satu akar masalah.']),
+    L('dampak', 'dampak', 'Nilai dampaknya', 'Semua pesanan pelanggan bisa dipanen; ambil flag dari catatan.', 'idorTerbaca',
+      ['Catatan pesanan Budi memuat flag.', 'Enumerasi massal adalah eskalasinya.', 'Pesanan admin yang menolak menunjukkan perbaikan yang benar.']),
+    ...penutup('Cek kepemilikan di server untuk setiap objek, di halaman dan API.'),
+  ],
+  flagHash: '071422bde2910c0a4fdfd4e62671f44261618757a42f33302974b33b9109071e',
+  perbaikan: 'Otorisasi per objek di server (pemilik atau peran berhak) untuk halaman dan API, ID tak tertebak hanya lapisan tambahan.',
+  dunia: { idor: true },
+};
+
+export const MISI_BERKAS: MissionDef = {
+  slug: 'lab-berkas-terekspos', topik: 'Information Disclosure', model: 'Berkas & direktori terekspos',
+  level: 'pemula', judul: 'Berkas Terekspos: Backup Database',
+  skenario: 'TokoWirasekara (fiktif) mungkin meninggalkan berkas yang tidak seharusnya publik. Petakan dengan recon sopan, temukan yang benar-benar bocor.',
+  prasyarat: ['lab-etika-recon'],
+  rujukan: { wstg: 'WSTG-CONF-04', cwe: 'CWE-538', top10: 'A02:2025', asvs: 'ASVS 5.0.0 §14.3.2' },
+  cabang: {
+    filter: 'Aturan server menolak .env secara eksplisit',
+    reaksiTarget: 'Fuzzing bising menaikkan kewaspadaan; recon sopan dari robots.txt tidak',
+    jalurAlternatif: ['robots.txt menunjuk direktori tersembunyi', 'ffuf-lite menemukan .git/config dan backup', 'tebak pola nama backup dari petunjuk recon'],
+    jalanBuntu: ['.env ditolak aturan server — satu berkas aman bukan berarti semua aman', 'direktori backup tanpa nama berkas tidak memberi isi'],
+  },
+  tujuanAkhir: 'Temukan berkas sensitif yang terekspos publik, lalu buktikan perbaikannya.',
+  aksiPertama: { label: 'Mulai: baca robots.txt toko', tab: 'target', url: 'http://wirasekara.local/robots.txt' },
+  dampakLabel: { berkasTerekspos: 'Berkas sensitif terekspos terbaca' },
+  langkah: [
+    L('recon', 'recon', 'Recon sopan dulu', 'robots.txt sering memetakan yang ingin disembunyikan.', 'interaksi',
+      ['Satu request, banyak petunjuk.', 'Disallow bukan perlindungan.', 'Catat direktori yang disebut.']),
+    L('hipotesis', 'hipotesis', 'Hipotesis paparan', 'Berkas pengembangan/cadangan diduga ikut terpublikasi.', 'berkasTerekspos',
+      ['.git, backup, .env adalah kelas klasiknya.', 'Sebagian mungkin sudah dilindungi aturan.', 'Uji yang paling sopan dulu.']),
+    L('uji', 'uji', 'Uji kandidat', 'Minta kandidat berkas satu per satu dan baca statusnya.', 'berkasTerekspos',
+      ['403 berarti aturan ada; 200 berarti bocor.', '.env ditolak — jangan berhenti di situ.', 'Terminal ffuf-lite memetakan lebih cepat tapi bising.']),
+    L('eksploitasi', 'eksploitasi', 'Ambil yang bocor', 'Baca backup database atau konfigurasi repo yang terekspos.', 'berkasTerekspos',
+      ['Pola nama backup mengikuti tahun toko.', '.git/config membuktikan repo ikut terpublikasi.', 'Isi backup adalah dampaknya.']),
+    L('dampak', 'dampak', 'Nilai dampaknya', 'Kredensial di backup membuka seluruh toko; ambil flag.', 'berkasTerekspos',
+      ['Sandi admin ada di dalam backup.', 'Rantai ke pengambilalihan penuh.', 'Flag ada di baris komentar backup.']),
+    ...penutup('Keluarkan berkas sensitif dari webroot dan tolak aksesnya di server.'),
+  ],
+  flagHash: '6ff00e9885d19227601167eedff436a1760134d8fb55a8ad3dd2d9eee34679f6',
+  perbaikan: 'Jangan publikasikan .git/backup/.env: di luar webroot, aturan server menolak, dan pipeline deploy memeriksa artefak.',
+  dunia: { berkas: true },
+};
+
+export const MISI_G1: MissionDef[] = [
+  MISI_SQLI_ERROR, MISI_SQLI_UNION, MISI_XSS_REFLECTED,
+  MISI_XSS_STORED, MISI_IDOR, MISI_BERKAS,
+];
