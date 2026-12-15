@@ -269,10 +269,10 @@ function htmlFiles() {
 test('dist GAJ-6: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist harga-jual-umkm belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   assert.ok(locs.some((u) => u.includes('/tools/harga-jual-umkm')));
   assert.ok(locs.some((u) => u.includes('/tools/pajak-umkm')));
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('harga-jual-umkm') && llms.includes('pajak-umkm'), 'llms harga+pajak');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -344,10 +344,10 @@ function htmlFiles() {
 test('dist GAJ-5: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist kalkulator-pesangon belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   assert.ok(locs.some((u) => u.includes('/tools/kalkulator-pesangon')));
   assert.ok(locs.some((u) => u.includes('/tools/kwitansi-umkm')));
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('kalkulator-pesangon') && llms.includes('kwitansi-umkm'), 'llms pesangon+kwitansi');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -214,8 +214,8 @@ test('dist TAM-8: aritmetika 271/272, llms, FAQ=schema, silang',
   { skip: !hasDist && 'dist TAM-8 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
-    assert.equal(walkFiles(DIST, '.html').length, 287);
+    assert.equal(locs.length, 287);
+    assert.equal(walkFiles(DIST, '.html').length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.match(llms, /266 alat/);
     for (const slug of Object.keys(HARAP)) {

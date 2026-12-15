@@ -416,7 +416,7 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   ],
   'Game Nusantara': [
     'Game Nusantara adalah permainan gratis bertema Indonesia yang berjalan langsung di browser: ular klasik, congklak, panjat pinang, adu layangan, sampai simulator usaha seperti warung, toko kelontong, rental, dan kos. Main tanpa memasang aplikasi dan tanpa membuat akun — cukup buka halamannya dan tekan Main.',
-    'Semua game bersifat local-first: permainan berjalan sepenuhnya di perangkatmu dan progres tersimpan di perangkat ini, bukan di server. Sesudah kunjungan pertama, game tetap bisa dimainkan offline. Setiap game menyatakan batas penyimpanannya sendiri di halamannya, dan kode cadangan tersedia untuk memindahkan progres ke perangkat lain.',
+    'Semua game bersifat local-first: permainan berjalan sepenuhnya di perangkatmu dan progres utama tersimpan di perangkat ini. Sesudah kunjungan pertama, game tetap bisa dimainkan offline. Sinkronisasi berkode anonim bersifat opsional per game — hanya save yang kamu pilih masuk yang disalin ke server, tanpa email dan tanpa mengunci konten. Setiap game menyatakan batas penyimpanannya sendiri di halamannya, dan kode cadangan selalu tersedia.',
   ],
 };
 

@@ -281,10 +281,10 @@ function htmlFiles() {
 test('dist GAJ-7: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist bphtb-pbb belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   assert.ok(locs.some((u) => u.includes('/tools/bphtb-pbb')));
   assert.ok(locs.some((u) => u.includes('/tools/simulasi-kpr')));
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('bphtb-pbb') && llms.includes('simulasi-kpr'), 'llms bphtb+kpr');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

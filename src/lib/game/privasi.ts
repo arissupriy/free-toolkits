@@ -1,10 +1,9 @@
 // Klaim privasi kondisional Game Nusantara (fondasi §8.4, keputusan
 // D-2): tool tetap zero-upload selamanya; game local-first; hanya
 // save game yang pemain pilih sinkronkan yang kelak meninggalkan
-// perangkat. Sinkronisasi BELUM dibangun (GAM-3) — tidak ada game
-// yang boleh mendeklarasikan 'cloud-opsional' sebelum itu live,
-// dan copy di bawah tidak mengklaim sinkronisasi sudah ada untuk
-// game 'lokal'/'tanpa'.
+// perangkat. Sinkronisasi dibangun GAM-3 (kode anonim, /api/*);
+// game 'cloud-opsional' wajib terdaftar di GAME_IDS worker +
+// blok CSP permukaan auth _headers + FULL_RELOAD_SLUGS.
 
 export type SimpanGame = 'tanpa' | 'lokal' | 'cloud-opsional';
 
@@ -39,7 +38,6 @@ export function klaimPrivasi(simpan?: SimpanGame | null): KlaimPrivasi {
         judul: 'Save game hanya ada di browser ini (IndexedDB). Menghapus data situs atau berganti perangkat menghilangkan progres; gunakan kode cadangan di dalam game untuk memindahkannya.',
       };
     case 'cloud-opsional':
-      // Hanya sah dipakai sesudah sinkronisasi GAM-3 live.
       return {
         pendek: 'Progres di perangkat ini · sinkronisasi opsional',
         badge: 'Progres tersimpan di perangkat ini — sinkronisasi ke akun hanya bila kamu memilih masuk',

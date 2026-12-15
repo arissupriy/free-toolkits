@@ -380,10 +380,10 @@ test('dist PER-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist tes-keyboard belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 287);
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-keyboard/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/tes-perangkat-ketik/')));
-    assert.equal(htmlFiles().length, 287);
+    assert.equal(htmlFiles().length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('## Tes Perangkat & Ketik'));
     assert.ok(llms.includes('/tools/tes-keyboard/'));

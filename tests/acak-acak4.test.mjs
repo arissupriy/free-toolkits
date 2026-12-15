@@ -564,10 +564,10 @@ test('dist ACAK-4: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist bingo-generator/bracket-turnamen belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 287);
     assert.ok(locs.some((u) => u.endsWith('/tools/bingo-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/bracket-turnamen/')));
-    assert.equal(htmlFiles().length, 287);
+    assert.equal(htmlFiles().length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/bingo-generator/'));
     assert.ok(llms.includes('/tools/bracket-turnamen/'));

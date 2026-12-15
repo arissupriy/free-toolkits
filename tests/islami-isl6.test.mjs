@@ -368,9 +368,9 @@ function htmlFiles() {
 test('dist ISL-6: aritmetika 271 sitemap / 272 halaman, llms, kategori 9 kartu', { skip: !hasDist && 'dist ISL-6 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   assert.ok(locs.some((u) => u.includes('/tools/waris-faraid')));
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('waris-faraid'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

@@ -363,11 +363,11 @@ test('dist TAM-3: aritmetika 271 sitemap / 272 halaman, llms, kategori',
   { skip: !hasDist && 'dist TAM-3 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 287);
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
     }
-    assert.equal(htmlFiles().length, 287);
+    assert.equal(htmlFiles().length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

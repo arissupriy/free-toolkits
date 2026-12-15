@@ -457,12 +457,12 @@ test('dist ACAK-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist spin-wheel/acak-nama belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 287);
     assert.ok(locs.some((u) => u.endsWith('/tools/spin-wheel/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/acak-nama/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/acak-permainan-kreator/')),
       'halaman kategori lahir slug override');
-    assert.equal(htmlFiles().length, 287);
+    assert.equal(htmlFiles().length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/spin-wheel/'));
     assert.ok(llms.includes('/tools/acak-nama/'));

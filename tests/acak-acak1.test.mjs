@@ -371,7 +371,7 @@ test('dist ACAK-1: 228/18/247/248, beranda 0 wasm/chunk kategori, CSP utuh', (t)
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'sitemap.xml'))) return t.skip('dist belum ada');
   const locs = readFileSync(join(dist, 'sitemap.xml'), 'utf8').match(/<loc>/g) ?? [];
-  assert.equal(locs.length, 286, 'sitemap 286 loc');
+  assert.equal(locs.length, 287, 'sitemap 287 loc');
   const kategori = readdirSync(join(dist, 'kategori'), { withFileTypes: true })
     .filter((d) => d.isDirectory()).map((d) => d.name);
   assert.equal(kategori.length, 19, '19 halaman kategori');
@@ -385,7 +385,7 @@ test('dist ACAK-1: 228/18/247/248, beranda 0 wasm/chunk kategori, CSP utuh', (t)
     }
   };
   jalan(dist);
-  assert.equal(html.length, 287, '287 halaman build');
+  assert.equal(html.length, 288, '288 halaman build');
   const beranda = readFileSync(join(dist, 'index.html'), 'utf8');
   assert.ok(!beranda.includes('.wasm'), 'beranda 0 wasm');
   const chunkKategori = readdirSync(join(dist, '_astro'))

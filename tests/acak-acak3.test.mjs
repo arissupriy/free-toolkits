@@ -457,10 +457,10 @@ test('dist ACAK-3: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist dadu-koin-kartu/truth-or-dare belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
+    assert.equal(locs.length, 287);
     assert.ok(locs.some((u) => u.endsWith('/tools/dadu-koin-kartu/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/truth-or-dare/')));
-    assert.equal(htmlFiles().length, 287);
+    assert.equal(htmlFiles().length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/dadu-koin-kartu/'));
     assert.ok(llms.includes('/tools/truth-or-dare/'));

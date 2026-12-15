@@ -63,14 +63,14 @@ instalasi di sprint ini.
 - [x] Gerbang GAM-2: tes hijau, chunk ≤60 KB gzip terukur (konflik budget-vs-kualitas dilaporkan berangka bila ada), screenshot desktop+mobile kualitas seni direview, sentuh terukur, census 861, aritmetika 266/19/286/287, pencarian posisi 0; commit lokal — milestone live tanpa backend atas kartu Aris
 
 ## GAM-3 — Sync kode sinkronisasi (prasyarat izin/resource + kartu Aris)
-- [ ] Prasyarat Aris: izin D1 token diperluas / database dibuat + persetujuan milestone resource produksi (hasil spike GAM-0)
-- [ ] deploy.py diperluas sesuai desain spike (bundle API, binding D1, secrets via API terpisah) + tes deploy statis tidak regresi, header live terverifikasi
-- [ ] Worker /api/* run_worker_first + ASSETS, respons no-store/nosniff, CPU per endpoint terukur di Worker free sungguhan (menutup UNVERIFIED spike)
-- [ ] D1 users/identities/sessions/saves + kode sinkronisasi ≥128-bit hash+pepper, pairing sekali pakai TTL ±10 menit, sesi cookie __Host- HttpOnly, CSRF Origin/Sec-Fetch-Site
-- [ ] Sync blob ≤64 KB/game + ≤256 KB/akun divalidasi server, debounce ≤6 request/sesi, antrean offline, konflik 409 dipilih pemain (tanpa timpa diam-diam)
-- [ ] Turnstile hanya create/pair/redeem + CSP permukaan auth sesuai spike, rate limit aplikasi, respons anti-enumerasi; CSP halaman lain utuh terbukti header live
-- [ ] Ekspor data + hapus akun berjenjang + copy retensi 90 hari/Time Travel jujur; halaman akun dihitung ulang aritmetikanya
-- [ ] Gerbang GAM-3: uji dua browser (pair, sync, konflik, offline-antre, hapus), header live, kuota request/CPU teramati; commit + milestone deploy atas kartu Aris
+- [x] Prasyarat Aris: izin D1 token diperluas (token full-control baru di Vault, D1 list terbaca 2026-12-15) — database BELUM dibuat, persetujuan milestone resource produksi tetap gerbang di bawah
+- [ ] deploy.py diperluas sesuai desain spike (bundle API, binding D1, secrets via API terpisah) + tes deploy statis tidak regresi — KODE+TES SELESAI LOKAL (dry-run 5/5); sisa: header live terverifikasi di milestone
+- [ ] Worker /api/* run_worker_first + ASSETS, respons no-store/nosniff — SELESAI LOKAL (wrangler dev workerd+D1 lokal + benchmark in-process PUT 64 KB avg 0,71 ms); sisa: CPU per endpoint di Worker free sungguhan (menutup UNVERIFIED spike) di milestone
+- [x] D1 users/identities/sessions/saves (+pair_codes/rate_limits delta) + kode sinkronisasi 160-bit hash HMAC+pepper, pairing sekali pakai TTL 10 menit klaim atomik, sesi cookie __Host- HttpOnly, CSRF Origin/Sec-Fetch-Site + header klien
+- [x] Sync blob ≤64 KB/game + ≤256 KB/akun divalidasi server, debounce anggaran ≤6 request otomatis/sesi, antrean offline persisten, konflik 409 dipilih pemain (tanpa timpa diam-diam, termasuk ganti akun/progres pra-sync)
+- [ ] Turnstile hanya create/pair/redeem + CSP permukaan auth sesuai spike, rate limit aplikasi, respons anti-enumerasi — SELESAI LOKAL (CSP ter-scope /akun/ + game cloud-opsional ter-assert); sisa: widget nyata + CSP halaman lain utuh terbukti header live di milestone
+- [x] Ekspor data + hapus akun berjenjang (satu save/semua save/akun re-autentikasi) + copy retensi 90 hari/Time Travel 7 hari jujur; halaman /akun/ aritmetika 266/19/287/288 census 864
+- [ ] Gerbang GAM-3: uji dua browser LOKAL lulus (pair, sync, konflik, offline-antre, hapus — smoke CDP 15/15); sisa milestone atas kartu Aris: buat D1 free-toolkits-game + migrasi, widget Turnstile, secrets SYNC_PEPPER/TURNSTILE_SECRET, deploy Worker free-toolkits, header live + CPU/kuota teramati (runbook worker/README.md)
 
 ## GAM-4 — Warung Tycoon (tycoon pembukti pola, ±4 sub-sprint)
 - [ ] Rules+simulasi ekonomi/pelanggan/event/settle offline cap ganda (8 jam @50% + ≤3× laba harian) teruji seeded; skema save prestige disiapkan, UI prestige menyusul

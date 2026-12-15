@@ -221,7 +221,7 @@ test('dist PER-8: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, katego
   { skip: !hasDist && 'dist PER-8 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286, 'sitemap 286 loc');
+    assert.equal(locs.length, 287, 'sitemap 287 loc');
     assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id/')),
       'semua loc arc.ai.id');
     for (const slug of TOOLS) {
@@ -229,7 +229,7 @@ test('dist PER-8: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, katego
         `sitemap memuat ${slug}`);
     }
     assert.ok(locs.includes('https://arc.ai.id/kategori/tes-perangkat-ketik/'));
-    assert.equal(htmlFiles().length, 287, '287 halaman build');
+    assert.equal(htmlFiles().length, 288, '288 halaman build');
     const katDirs = readdirSync(join(DIST, 'kategori'), { withFileTypes: true })
       .filter((e) => e.isDirectory());
     assert.equal(katDirs.length, 19, '19 halaman kategori');

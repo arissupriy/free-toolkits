@@ -25,9 +25,11 @@ import {
 } from './ular-rules.ts';
 import {
   dataUlarKosong, normalisasiDataUlar, catatHasilRun, buatPengelolaUlar,
-  ID_GAME_ULAR, type DataUlar,
+  ID_GAME_ULAR, VERSI_SAVE_ULAR, type DataUlar,
 } from './ular-save.ts';
 import { PerenderUlar } from './ular-render.ts';
+import { KlienSync, petunjukMasuk } from './sync.ts';
+import { pasangPanelSync, type PanelSync } from './sync-ui.ts';
 import { RESEP_ULAR, resepMakan } from './ular-audio.ts';
 
 const CSS_ULAR = `
@@ -125,6 +127,8 @@ export function pasangUlarKlasik(root: HTMLElement): void {
 
   let data: DataUlar = dataUlarKosong();
   let pengelola: ReturnType<typeof buatPengelolaUlar> | null = null;
+  let klienSync: KlienSync<DataUlar> | null = null;
+  let panelSync: PanelSync | null = null;
   let pesanStore: string | null = null;
   let mode: ModeUlar = 'klasik';
   let state: StateUlar = buatRun(mode, 20261215);
@@ -233,7 +237,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
   );
 
   const catatan = el('p', 'gn-catatan',
-    'Progres tersimpan di perangkat ini — tanpa akun, tanpa unggah.');
+    'Progres tersimpan di perangkat ini — sinkronisasi berkode anonim opsional di panel samping.');
 
   // Urutan mobile spec §4.1: HUD -> papan -> D-pad (jangkauan ibu
   // jari) -> petunjuk/aksi/catatan di bawahnya.
@@ -257,7 +261,8 @@ export function pasangUlarKlasik(root: HTMLElement): void {
   kartuRiwayat.append(el('h3', undefined, 'Run terakhir'));
   const isiRiwayat = el('p', undefined, 'Belum ada run tercatat di perangkat ini.');
   kartuRiwayat.append(isiRiwayat);
-  samping.append(kartuTerbaik, kartuCara, kartuRiwayat);
+  const wadahSync = el('div');
+  samping.append(kartuTerbaik, wadahSync, kartuCara, kartuRiwayat);
 
   isi.append(utama, samping);
   panggung.append(isi);
@@ -329,6 +334,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
     try {
       await pengelola.simpan(data);
       simpanTerakhirMs = performance.now();
+      if (klienSync && petunjukMasuk(localStorage)) void klienSync.tandaiKotor();
     } catch { /* cap/kuota: permainan tetap jalan, pesan di panel kode */ }
   }
   function simpanRunBerjalan(paksa = false): void {
@@ -337,6 +343,13 @@ export function pasangUlarKlasik(root: HTMLElement): void {
     }
     if (paksa || performance.now() - simpanTerakhirMs > 1000) void simpanSekarang();
   }
+
+  function dorongSync(): void {
+    if (!klienSync || !petunjukMasuk(localStorage)) return;
+    void klienSync.dorong({ adaPetunjuk: true })
+      .then((hasil) => panelSync?.tampilkanHasil(hasil));
+  }
+  window.addEventListener('online', () => dorongSync());
 
   // --- Alur permainan ---
   function pilihMode(kunci: ModeUlar): void {
@@ -430,6 +443,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
     jedaSejakMs = performance.now();
     overlay.textContent = '';
     simpanRunBerjalan(true);
+    dorongSync();
     audio.mainkan('jeda');
     const panel = buatPanel({
       judul: 'Jeda',
@@ -563,7 +577,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
 
   function selesaiRun(penuh: boolean): void {
     const rekor = catatHasilRun(data, state, new Date().toISOString().slice(0, 10));
-    void simpanSekarang();
+    void simpanSekarang().then(() => dorongSync());
     void mintaPersist(navigator.storage);
     catatRiwayatGame(localStorage, ID_GAME_ULAR,
       `${MODE_ULAR[mode].label} ${state.skor}`,
@@ -852,6 +866,54 @@ export function pasangUlarKlasik(root: HTMLElement): void {
     segarkanSamping();
     segarkanDpad();
     ukurPapan();
+
+    klienSync = new KlienSync<DataUlar>({
+      gameId: ID_GAME_ULAR, versiKini: VERSI_SAVE_ULAR, store,
+      deviceId: idPerangkat(localStorage),
+      // Envelope hanya bila ada progres bermakna: perangkat segar
+      // tidak boleh memicu konflik melawan cloud yang sudah ada.
+      ambilEnvelope: async () => {
+        const berarti = data.total.main > 0 || data.run !== null
+          || Object.values(data.terbaik).some((t) => t.skor > 0);
+        return berarti && pengelola ? pengelola.simpan(data) : null;
+      },
+      terapkanEnvelope: async (env) => {
+        const hasil = normalisasiDataUlar(env.data);
+        if (!hasil) throw new Error('Save tersinkron tidak dikenali sebagai progres Ular Klasik.');
+        data = hasil;
+        await pengelola?.tulisEnvelope(env);
+        if (data.run) mode = data.run.mode;
+        for (const [k, chip] of chipMode) {
+          chip.setAttribute('aria-pressed', k === mode ? 'true' : 'false');
+        }
+        segarkanHud();
+        segarkanSamping();
+        if (fase === 'menu') keMenu();
+      },
+    });
+    panelSync = pasangPanelSync({
+      klien: klienSync,
+      namaGame: 'Ular Klasik',
+      ringkasanLokal: async () => {
+        const terbaik = (Object.entries(MODE_ULAR) as [ModeUlar, typeof MODE_ULAR.klasik][])
+          .map(([k, def]) => `${def.label} ${data.terbaik[k].skor}`).join(' · ');
+        return `Terbaik: ${terbaik}. Total ${data.total.main} permainan`
+          + (data.run ? `, run ${MODE_ULAR[data.run.mode].label} skor ${data.run.skor} berjalan.` : '.');
+      },
+      salinCadanganLokal: async () => {
+        if (!pengelola) throw new Error('Penyimpanan belum siap.');
+        return eksporKode(await pengelola.simpan(data));
+      },
+      onBerubah: () => { segarkanHud(); segarkanSamping(); },
+    });
+    wadahSync.replaceChildren(panelSync.elemen);
+    if (petunjukMasuk(localStorage)) {
+      const hasil = await klienSync.rekonsiliasi({ adaPetunjuk: true });
+      panelSync.tampilkanHasil(hasil);
+      if (hasil.jenis !== 'belum-masuk') {
+        catatan.textContent = 'Progres tersimpan di perangkat ini dan tersinkron ke akunmu.';
+      }
+    }
   })();
 
   segarkanHud();

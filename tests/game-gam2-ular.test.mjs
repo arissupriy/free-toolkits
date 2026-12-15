@@ -294,7 +294,7 @@ test('GAM-2 save versi lebih baru ditolak jujur tanpa menghapus', async () => {
   assert.match(muat.pesan, /lebih baru/);
 });
 
-test('GAM-2 registry/SEO: 266/19, game lokal, keywords=tags, FAQ 5, gradien bebas tabrakan', () => {
+test('GAM-2 registry/SEO: 266/19, game cloud-opsional (GAM-3), keywords=tags, FAQ 5, gradien bebas tabrakan', () => {
   const registry = readdirSync(join(root, 'src/content/tools'))
     .filter((f) => f.endsWith('.json'))
     .map((f) => ({ slug: f.replace(/\.json$/, ''), ...JSON.parse(read(`src/content/tools/${f}`)) }));
@@ -310,10 +310,10 @@ test('GAM-2 registry/SEO: 266/19, game lokal, keywords=tags, FAQ 5, gradien beba
   assert.equal(ular.faq.length, 5);
   assert.deepEqual(ular.game, {
     genre: 'arcade', pemain: { min: 1, maks: 1 }, durasiMenit: [1, 4],
-    simpan: 'lokal', offline: true, kontrol: ['sentuh', 'keyboard', 'mouse', 'gamepad'],
+    simpan: 'cloud-opsional', offline: true, kontrol: ['sentuh', 'keyboard', 'mouse', 'gamepad'],
   });
-  // Copy jujur sebelum GAM-3: tidak mengklaim sinkronisasi.
-  assert.doesNotMatch(JSON.stringify(ular), /sinkron/i);
+  // Copy jujur sesudah GAM-3: sinkronisasi opsional dinyatakan.
+  assert.match(JSON.stringify(ular), /sinkronisasi opsional berkode anonim/);
   assert.match(ular.description, /tersimpan di perangkat ini/);
   // Gradien ular bebas tabrakan dua arah; glyph khusus ada.
   const cats = read('src/lib/categories.ts');

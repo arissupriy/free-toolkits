@@ -182,7 +182,7 @@ const norm = (s) => unesc(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim()
 test('dist KAR-8: aritmetika 271 sitemap / 272 halaman, llms.txt lengkap', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id')));
   for (const slug of NEW) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   assert.ok(locs.some((u) => u.includes('/kategori/karier-administrasi-indonesia')));

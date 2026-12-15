@@ -253,11 +253,11 @@ const pageHtml = (slug) => readFileSync(join(DIST, `tools/${slug}/index.html`), 
 test('dist GAJ-9: aritmetika 271 sitemap / 272 halaman, llms.txt, kategori tepat 13', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id')));
   for (const slug of NEW) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   assert.ok(locs.some((u) => u.includes('/kategori/kalkulator-gaji-pajak-umkm')));
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.match(llms, /## Kalkulator Gaji, Pajak & UMKM/);
   for (const slug of NEW) assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

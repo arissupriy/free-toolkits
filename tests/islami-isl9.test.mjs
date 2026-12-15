@@ -147,13 +147,13 @@ test('dist: aritmetika 252/18/271/272, kategori tepat 10 kartu, sitemap/llms reg
   { skip: !hasDist && 'dist belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286, 'sitemap 249 = 239 tool + 18 kategori + beranda');
+    assert.equal(locs.length, 287, 'sitemap 249 = 239 tool + 18 kategori + beranda');
     for (const t of registry) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${t.slug}/`)),
         `sitemap memuat ${t.slug}`);
     }
     assert.ok(locs.some((u) => u.endsWith('/kategori/islami-budaya/')));
-    assert.equal(htmlFiles().length, 287, 'build 272 = sitemap + 404');
+    assert.equal(htmlFiles().length, 288, 'build 272 = sitemap + 404');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('Islami & Budaya'), 'llms seksi Islami & Budaya');
     for (const slug of TOOLS) assert.ok(llms.includes(slug), `llms ${slug}`);

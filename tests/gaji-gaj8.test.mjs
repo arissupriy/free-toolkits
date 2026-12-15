@@ -342,9 +342,9 @@ function htmlFiles() {
 test('dist GAJ-8: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist pajak-kendaraan belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   for (const slug of Object.keys(SEO)) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), slug);
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const slug of Object.keys(SEO)) assert.ok(llms.includes(slug), `llms ${slug}`);
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -272,11 +272,11 @@ function htmlFiles() {
 test('dist ISL-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 3 kartu', { skip: !hasDist && 'dist ISL-2 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 286);
+  assert.equal(locs.length, 287);
   for (const slug of ['arah-kiblat', 'imsakiyah-cetak']) {
     assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), `sitemap ${slug}`);
   }
-  assert.equal(htmlFiles().length, 287);
+  assert.equal(htmlFiles().length, 288);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('arah-kiblat') && llms.includes('imsakiyah-cetak'), 'llms dua tool');
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

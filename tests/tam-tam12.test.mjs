@@ -246,8 +246,8 @@ test('dist TAM-12: aritmetika 280/281, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-12 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 286);
-    assert.equal(walkFiles(DIST, '.html').length, 287);
+    assert.equal(locs.length, 287);
+    assert.equal(walkFiles(DIST, '.html').length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.match(llms, /266 alat/);
     for (const slug of ['potong-video', 'kompres-video', 'buat-gif']) {

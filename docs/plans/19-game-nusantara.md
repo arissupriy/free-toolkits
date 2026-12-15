@@ -375,3 +375,53 @@ UNVERIFIED tersisa: CPU Worker nyata, izin tulis
 secrets/Turnstile, field metadata `run_worker_first`/binding
 d1, perilaku widget Turnstile nyata — semuanya gerbang GAM-3
 berpersetujuan milestone, bukan penghalang fase-1.
+
+## Delta GAM-3 — implementasi lokal selesai, milestone live menunggu kartu Aris (2026-12-15)
+
+Prasyarat Spike-2 tertutup sebagian: Aris mengganti token Vault
+dengan token full-control; D1 list terbaca (database existing
+`video-prompter-history` tidak disentuh). Database produksi,
+widget Turnstile, secrets, dan deploy **belum** dibuat/dijalankan
+— runbook persisnya di `worker/README.md`.
+
+Keputusan implementasi (delta dari desain spike, tercatat):
+- Worker JS polos dua modul tanpa bundler: `worker/api.js` entry
+  (default export saja — workerd menolak named export
+  non-handler, terbukti `wrangler dev` lokal) + `worker/api-core.js`
+  logika; deploy.py mengunggah multi-modul. Metadata terkonfirmasi
+  docs resmi 2026-12-15: `assets.config.run_worker_first` array,
+  binding `{type:"d1",database_id}`, secrets PUT
+  `{name,text,type:"secret_text"}`. `keep_bindings`
+  secret_text/secret_key agar versi baru/rollback tidak menghapus
+  secret. Var `TURNSTILE_DEV_BYPASS`/pepper/secret sebagai
+  plain_text ditolak mekanis deploy.py.
+- Skema D1 fondasi + `pair_codes` + `rate_limits` (delta perlu
+  §5.2/§6.2). Kode sinkronisasi 160-bit Crockford tergrup,
+  hash HMAC+pepper domain-terpisah; pairing 50-bit sekali pakai
+  TTL 10 menit klaim UPDATE atomik; sesi 256-bit cookie
+  `__Host-session` 90 hari; CSRF Origin/Sec-Fetch-Site + header
+  `X-GN-Client`; anti-enumerasi respons kode seragam; rate limit
+  jendela tetap per IP/user; hapus berjenjang + re-autentikasi;
+  pembersihan retensi 90 hari sebagai handler `scheduled`
+  (cron opsional, format endpoint schedules UNVERIFIED).
+- Klien: anggaran otomatis ≤6 request/sesi halaman, petunjuk
+  login lokal (tanpa akun = nol request), antrean offline
+  persisten, konflik 409 dua kartu pilihan; ganti akun dan
+  progres pra-sync tidak tertimpa diam-diam; perangkat segar
+  tanpa progres bermakna tidak memicu konflik. Panel shell
+  "brankas progres" + halaman `/akun/`; Turnstile dimuat malas
+  hanya saat form auth dibuka; CSP auth hanya `/akun/` +
+  `/tools/ular-klasik/*`, Ular `simpan: cloud-opsional`.
+- Aritmetika baru: **266 entri / 19 kategori / sitemap 287 /
+  build 288 / census 864** (halaman akun +1 sitemap/build).
+  Chunk Ular 22,2 KB gzip; beranda nol chunk game/akun.
+- Benchmark lokal in-process (D1 mock SQLite, migrasi asli):
+  PUT save 64 KB avg 0,71 ms p95 1,20 ms; redeem salah avg
+  0,28 ms; sesi avg 0,17 ms. Headroom besar terhadap 10 ms,
+  tetapi CPU isolate Worker free nyata + widget Turnstile nyata
+  + header live tetap **UNVERIFIED** sampai milestone.
+- Bukti lokal: tes API 13/13, deploy dry-run 5/5, klien dua
+  perangkat 6/6, UI/CSP/aritmetika/pencarian 8/8, smoke CDP dua
+  konteks browser 15/15 (pair/sync/konflik/offline/hapus),
+  screenshot desktop+mobile direview (kartu konflik diperbaiki
+  container-query), workerd+D1 lokal via wrangler dev.
