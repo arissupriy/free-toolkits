@@ -28,6 +28,7 @@ import {
   ID_GAME_ULAR, VERSI_SAVE_ULAR, type DataUlar,
 } from './ular-save.ts';
 import { PerenderUlar } from './ular-render.ts';
+import { pasangLayarMasuk } from './masuk.ts';
 import { KlienSync, petunjukMasuk } from './sync.ts';
 import { pasangPanelSync, type PanelSync } from './sync-ui.ts';
 import { RESEP_ULAR, resepMakan } from './ular-audio.ts';
@@ -269,6 +270,65 @@ export function pasangUlarKlasik(root: HTMLElement): void {
   root.replaceChildren(panggung);
   const layar = new TumpukanLayar(panggung);
 
+  // --- Splash Sawah Senja + fullscreen portrait (shell masuk) ---
+  let selesaikanSiap!: () => void;
+  const janjiSiap = new Promise<void>((r) => { selesaikanSiap = r; });
+  const seniSplash = el('div');
+  seniSplash.setAttribute('aria-hidden', 'true');
+  seniSplash.innerHTML = `<svg viewBox="0 0 520 240" width="100%" role="img" aria-label="Ular sawah di petak sawah saat senja">
+<defs><linearGradient id="gn-ular-langit" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#7c2d12"/><stop offset=".55" stop-color="#c2410c"/>
+<stop offset="1" stop-color="#f59e0b"/></linearGradient></defs>
+<rect width="520" height="240" rx="24" fill="url(#gn-ular-langit)"/>
+<circle cx="392" cy="74" r="38" fill="#fde68a"/>
+<path d="M0 150 Q130 118 260 142 T520 132 V240 H0 Z" fill="#166534"/>
+<path d="M0 178 Q160 150 320 172 T520 166 V240 H0 Z" fill="#14532d"/>
+<path d="M0 206 Q180 184 360 200 T520 198 V240 H0 Z" fill="#052e16"/>
+<g stroke="#86efac" stroke-width="3" opacity=".55">
+<path d="M40 240 L150 152M150 240 L235 146M270 240 L325 144M395 240 L415 140M505 240 L495 138"/></g>
+<path d="M52 196 C140 150 210 216 300 172 C360 142 410 150 448 118" fill="none"
+ stroke="#14532d" stroke-width="30" stroke-linecap="round"/>
+<path d="M52 196 C140 150 210 216 300 172 C360 142 410 150 448 118" fill="none"
+ stroke="#22c55e" stroke-width="22" stroke-linecap="round"/>
+<circle cx="452" cy="114" r="19" fill="#4ade80"/>
+<circle cx="459" cy="108" r="4" fill="#052e16"/>
+<path d="M470 118 l20 4 M490 122 l8-7 M490 122 l9 6" stroke="#ef4444" stroke-width="4" stroke-linecap="round"/>
+<circle cx="96" cy="120" r="15" fill="#ef4444"/><path d="M96 105 q4-12 16-14" stroke="#16a34a" stroke-width="5" fill="none" stroke-linecap="round"/>
+<circle cx="238" cy="96" r="12" fill="#fb923c"/><circle cx="330" cy="206" r="11" fill="#facc15"/>
+</svg>`;
+  const infoSplash = el('div');
+  infoSplash.style.cssText = 'display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%';
+  const terbaikSplash = el('p', 'gn-catatan', '');
+  terbaikSplash.style.textAlign = 'center';
+  const tombolLanjutSplash = tombolShell('Lanjutkan run', () => {
+    audio.bukaDariGesture();
+    peganganMasuk.masuk(() => lanjutkanRunTersimpan());
+  });
+  tombolLanjutSplash.hidden = true;
+  const tombolSuaraSplash = tombolShell('', () => {
+    audio.bukaDariGesture();
+    audio.ubahSetting({ bisu: !audio.setting.bisu });
+    segarkanSuaraSplash();
+  });
+  function segarkanSuaraSplash(): void {
+    tombolSuaraSplash.textContent = audio.setting.bisu ? '🔇 Suara mati' : '🔊 Suara hidup';
+    tombolSuaraSplash.setAttribute('aria-pressed', String(!audio.setting.bisu));
+  }
+  segarkanSuaraSplash();
+  infoSplash.append(terbaikSplash, tombolLanjutSplash, tombolSuaraSplash);
+  const peganganMasuk = pasangLayarMasuk({
+    panggung,
+    orientasi: 'portrait',
+    judul: 'Ular Klasik',
+    subjudul: 'Ular sawah di petak senja — makan buah tropis, tumbuh, dan jangan menabrak pematang.',
+    seni: seniSplash,
+    info: infoSplash,
+    labelMasuk: '▶ Main',
+    siap: janjiSiap,
+    onMasuk: () => { audio.bukaDariGesture(); ukurPapan(); },
+    onKeluarPenuh: () => { if (fase === 'main' || fase === 'siap') jedaPermainan(); ukurPapan(); },
+  });
+
   // --- Ukuran papan: muat 360×640 bersama D-pad, maks 560 desktop ---
   function ukurPapan(): void {
     const lebarWadah = utama.clientWidth || root.clientWidth || 360;
@@ -322,8 +382,14 @@ export function pasangUlarKlasik(root: HTMLElement): void {
       : 'Belum ada run tercatat di perangkat ini.';
     const run = data.run;
     tombolLanjutRun.hidden = !(run && fase === 'menu');
+    tombolLanjutSplash.hidden = !run;
+    terbaikSplash.textContent = (Object.entries(MODE_ULAR) as [ModeUlar, typeof MODE_ULAR.klasik][])
+      .map(([k, def]) => `${def.label} ${data.terbaik[k].skor || '—'}`).join(' · ')
+      + (petunjukMasuk(localStorage) ? ' · tersinkron ke akunmu' : ' · tersimpan di perangkat ini');
     if (run) {
       tombolLanjutRun.textContent =
+        `Lanjutkan ${MODE_ULAR[run.mode].label} · skor ${run.skor}`;
+      tombolLanjutSplash.textContent =
         `Lanjutkan ${MODE_ULAR[run.mode].label} · skor ${run.skor}`;
     }
   }
@@ -655,6 +721,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
   // --- Input ---
   function belok(arah: Arah, perangkat: 'sentuh' | 'keyboard' | 'gamepad'): void {
     input.perangkatTerakhir = perangkat;
+    if (peganganMasuk.elemen.isConnected) return; // splash masih di depan
     if (fase === 'menu') {
       audio.bukaDariGesture();
       mulaiDariMenu();
@@ -805,7 +872,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
       else if (fase === 'jeda' && layar.jumlah > 0) { layar.tutup(); lanjutDariJeda(); }
     }
     if (input.konsumsi('konfirmasi', waktuMs)) {
-      if (fase === 'menu' && layar.jumlah === 0) { audio.bukaDariGesture(); mulaiDariMenu(); }
+      if (fase === 'menu' && layar.jumlah === 0 && !peganganMasuk.elemen.isConnected) { audio.bukaDariGesture(); mulaiDariMenu(); }
       else if (fase === 'hasil' && layar.jumlah === 0) mulaiRunBaru();
     }
 
@@ -866,6 +933,7 @@ export function pasangUlarKlasik(root: HTMLElement): void {
     segarkanSamping();
     segarkanDpad();
     ukurPapan();
+    selesaikanSiap();
 
     klienSync = new KlienSync<DataUlar>({
       gameId: ID_GAME_ULAR, versiKini: VERSI_SAVE_ULAR, store,

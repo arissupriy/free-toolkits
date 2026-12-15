@@ -108,6 +108,30 @@ dibangun sekali di sprint fondasi, dipakai semua game. Isi minimum:
 - Token sentuh fondasi: target sekunder ≥44px, aksi utama ≥52px
   (≥56px untuk tombol keluar fullscreen, mengikuti preseden
   `presentasi.ts`). Ditegakkan tes sprint, diukur rendered.
+- **Layar masuk: splash + fullscreen + orientasi** (aturan Aris
+  2026-12-15, retrofit Ular + Warung): membuka game menampilkan
+  splash screen ber-art-direction khas game itu (bukan templat
+  generik berganti judul) dengan indikator loading jujur terikat
+  kesiapan nyata (save termuat), animasi masuk singkat yang bisa
+  dilewati, menu utama ringkas (mode/lanjut/status sync/suara),
+  dan tombol Masuk besar ≥52px. Ketukan Masuk adalah gestur sah
+  untuk `requestFullscreen` panggung + `screen.orientation.lock`
+  sesuai deklarasi registry `game.orientasi`
+  (`portrait|landscape|bebas`, diputuskan di konsep tiap game dari
+  desain panggungnya; game landscape di mobile dipaksa landscape).
+  Browser mewajibkan gestur dan kunci orientasi hanya bekerja di
+  fullscreen (Android Chrome); iOS Safari tidak mendukung
+  keduanya — fallback jujur: panggung penuh-jendela + layar
+  "putar perangkat" terdesain/animatif saat orientasi tidak cocok
+  di perangkat sentuh, dengan jalan keluar "Tetap main".
+  Desktop: fullscreen dengan tombol keluar ≥56px jelas, mode
+  jendela tetap tersedia. Keluar fullscreen menjeda aman, progres
+  tidak hilang. Panggung mengisi fullscreen dengan safe-area;
+  sentuh ≥44/primer ≥52 di kedua orientasi; reduced-motion
+  dihormati. Gerbang tiap game: screenshot splash+panggung
+  desktop+mobile sesuai orientasi deklarasinya. Fullscreen/kunci
+  sungguhan di perangkat nyata tidak terbukti headless —
+  dinyatakan UNVERIFIED sampai uji perangkat Aris.
 
 ### 3.2 Loop & performa
 - `requestAnimationFrame`, delta ter-clamp; timestep simulasi tetap
@@ -487,6 +511,7 @@ game: z.object({
   offline: z.boolean().default(true),
   kontrol: z.array(z.enum(['sentuh', 'keyboard', 'mouse', 'gamepad']))
              .default(['sentuh']),
+  orientasi: z.enum(['portrait', 'landscape', 'bebas']).default('bebas'),
 }).optional(),
 ```
 

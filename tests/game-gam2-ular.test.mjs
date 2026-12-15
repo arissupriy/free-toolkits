@@ -310,7 +310,7 @@ test('GAM-2 registry/SEO: 267/19, game cloud-opsional (GAM-3), keywords=tags, FA
   assert.equal(ular.faq.length, 5);
   assert.deepEqual(ular.game, {
     genre: 'arcade', pemain: { min: 1, maks: 1 }, durasiMenit: [1, 4],
-    simpan: 'cloud-opsional', offline: true, kontrol: ['sentuh', 'keyboard', 'mouse', 'gamepad'],
+    simpan: 'cloud-opsional', offline: true, kontrol: ['sentuh', 'keyboard', 'mouse', 'gamepad'], orientasi: 'portrait',
   });
   // Copy jujur sesudah GAM-3: sinkronisasi opsional dinyatakan.
   assert.match(JSON.stringify(ular), /sinkronisasi opsional berkode anonim/);

@@ -116,6 +116,18 @@ try {
   hasil.fasePagi = await evalJs('window.__warung.fase()');
   await evalJs('document.querySelector(".gn-panggung").scrollIntoView()');
   await sleep(350);
+  await shot('warung-splash-desktop.png');
+  // Splash -> Masuk Warung (gestur fullscreen) -> pagi.
+  await tunggu('!document.querySelector("[data-gn-masuk]")?.disabled', 8000, 'splash siap');
+  hasil.splashMasukTinggi = await evalJs(
+    'document.querySelector("[data-gn-masuk]").getBoundingClientRect().height');
+  await evalJs('document.querySelector("[data-gn-masuk]").click()');
+  await sleep(600);
+  hasil.splashHilang = await evalJs('!document.querySelector(".gn-splash")');
+  hasil.penuh = await evalJs(
+    '!!document.fullscreenElement || document.querySelector(".gn-panggung").classList.contains("gn-penuh")');
+  await evalJs('document.querySelector(".gn-keluar-penuh")?.click()');
+  await sleep(400);
   await shot('warung-pagi-desktop.png');
 
   // Buka Warung -> pelanggan pertama <=20 dtk (jaminan sim <=6 dtk).
@@ -601,6 +613,9 @@ if (!hasil.frameThrottle || hasil.frameThrottle.p95 > 100) {
   gagal.push('frame p95 throttle 4x: ' + JSON.stringify(hasil.frameThrottle));
 }
 if (!hasil.offline?.adaController) gagal.push('offline: controller tidak terpasang');
+if (!hasil.splashHilang) gagal.push('splash tidak hilang sesudah Masuk');
+if (!hasil.penuh) gagal.push('fullscreen/panggung-penuh tidak aktif sesudah Masuk');
+if (!(hasil.splashMasukTinggi >= 52)) gagal.push('tombol Masuk splash <52: ' + hasil.splashMasukTinggi);
 if (consoleErrors.length) gagal.push('console error: ' + consoleErrors.join('; '));
 if (gagal.length) { console.error('GAGAL:', gagal.join(' | ')); process.exit(1); }
 console.log('SMOKE GAM-4 LULUS');

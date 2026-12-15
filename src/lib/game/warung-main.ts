@@ -41,6 +41,7 @@ import {
 } from './warung-save.ts';
 import { svgMakanan, svgPelanggan, svgCincinSabar, svgLangit, type MoodPelanggan } from './warung-art.ts';
 import { RESEP_WARUNG } from './warung-audio.ts';
+import { pasangLayarMasuk } from './masuk.ts';
 import { KlienSync, petunjukMasuk } from './sync.ts';
 import { pasangPanelSync, type PanelSync } from './sync-ui.ts';
 
@@ -620,6 +621,67 @@ export function pasangWarungTycoon(root: HTMLElement): void {
   root.replaceChildren(panggung);
 
   const layar = new TumpukanLayar(panggung);
+
+  // --- Splash etalase + fullscreen portrait (shell masuk) ---
+  let selesaikanSiap!: () => void;
+  const janjiSiap = new Promise<void>((r) => { selesaikanSiap = r; });
+  const seniSplash = el('div');
+  seniSplash.setAttribute('aria-hidden', 'true');
+  seniSplash.innerHTML = `<svg viewBox="0 0 520 250" width="100%" role="img" aria-label="Etalase kaca warung makan">
+<defs><linearGradient id="gn-warung-langit" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#451a03"/><stop offset="1" stop-color="#7f1d1d"/></linearGradient></defs>
+<rect width="520" height="250" rx="24" fill="url(#gn-warung-langit)"/>
+<circle cx="452" cy="44" r="24" fill="#fde68a" opacity=".9"/>
+<g><path d="M40 34 h440 l26 52 q-28 18-55 0 q-28 18-55 0 q-28 18-55 0 q-28 18-55 0 q-28 18-55 0 q-28 18-55 0 q-28 18-55 0 q-28 18-55 0 q-14 9-28 4 Z" fill="#dc2626"/>
+<path d="M96 34 h56 l10 56 q-18 10-38 2 ZM208 34 h56 l8 58 q-18 8-36 0 ZM320 34 h56 l6 58 q-18 8-34 0 ZM424 34 h56 l14 50 q-16 12-34 6 Z" fill="#fff7e8" opacity=".92"/></g>
+<rect x="86" y="104" width="348" height="104" rx="12" fill="rgba(186,230,253,.28)" stroke="#fcd9a0" stroke-width="4"/>
+<line x1="86" y1="156" x2="434" y2="156" stroke="#fcd9a0" stroke-width="3" opacity=".7"/>
+<g>
+<ellipse cx="150" cy="140" rx="42" ry="13" fill="#78350f"/><circle cx="132" cy="132" r="13" fill="#b45309"/><circle cx="156" cy="130" r="13" fill="#92400e"/><circle cx="172" cy="136" r="11" fill="#d97706"/>
+<ellipse cx="262" cy="140" rx="42" ry="13" fill="#365314"/><circle cx="244" cy="132" r="12" fill="#65a30d"/><circle cx="268" cy="130" r="12" fill="#84cc16"/><circle cx="286" cy="136" r="10" fill="#4d7c0f"/>
+<ellipse cx="372" cy="140" rx="42" ry="13" fill="#7f1d1d"/><circle cx="354" cy="132" r="12" fill="#ef4444"/><circle cx="378" cy="130" r="12" fill="#dc2626"/><circle cx="394" cy="136" r="10" fill="#f87171"/>
+<ellipse cx="150" cy="192" rx="42" ry="13" fill="#713f12"/><circle cx="138" cy="184" r="12" fill="#facc15"/><circle cx="164" cy="184" r="12" fill="#eab308"/>
+<ellipse cx="262" cy="192" rx="42" ry="13" fill="#581c87"/><circle cx="250" cy="184" r="12" fill="#a855f7"/><circle cx="276" cy="184" r="12" fill="#9333ea"/>
+<ellipse cx="372" cy="192" rx="42" ry="13" fill="#164e63"/><circle cx="360" cy="184" r="12" fill="#22d3ee"/><circle cx="386" cy="184" r="12" fill="#0891b2"/>
+</g>
+<g stroke="#fff7e8" stroke-width="4" fill="none" stroke-linecap="round" opacity=".75">
+<path d="M140 118 q6-10 0-20M262 118 q6-10 0-20M372 118 q6-10 0-20"/></g>
+<rect x="60" y="208" width="400" height="16" rx="8" fill="#451a03"/>
+</svg>`;
+  const infoSplash = el('div');
+  infoSplash.style.cssText = 'display:flex;flex-direction:column;gap:10px;align-items:stretch;width:100%';
+  const progresSplash = el('p', 'gn-catatan', '');
+  progresSplash.style.textAlign = 'center';
+  const tombolSuaraSplash = tombolShell('', () => {
+    audio.bukaDariGesture();
+    audio.ubahSetting({ bisu: !audio.setting.bisu });
+    segarkanSuaraSplash();
+  });
+  function segarkanSuaraSplash(): void {
+    tombolSuaraSplash.textContent = audio.setting.bisu ? '🔇 Suara mati' : '🔊 Suara hidup';
+    tombolSuaraSplash.setAttribute('aria-pressed', String(!audio.setting.bisu));
+  }
+  function segarkanSplash(): void {
+    progresSplash.textContent = `${data.namaWarung} · ${tahapDari(meta.tahap).nama}`
+      + ` · hari ke-${meta.hariKe} · kas ${formatRupiah(meta.kas)}`
+      + (petunjukMasuk(localStorage) ? ' · tersinkron ke akunmu' : ' · tersimpan di perangkat ini');
+    segarkanSuaraSplash();
+  }
+  infoSplash.append(progresSplash, tombolSuaraSplash);
+  segarkanSplash();
+  pasangLayarMasuk({
+    panggung,
+    orientasi: 'portrait',
+    judul: 'Warung Tycoon',
+    subjudul: 'Di balik etalase kaca: masak, layani antrean jam makan, atur harga, buka cabang.',
+    seni: seniSplash,
+    info: infoSplash,
+    labelMasuk: '▶ Masuk Warung',
+    siap: janjiSiap,
+    onMasuk: () => { audio.bukaDariGesture(); },
+    onKeluarPenuh: () => { if (fase === 'buka') jedaPermainan(); },
+  });
+
   const kurangiGerak = () => gerak.kurangiGerak
     || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -2069,6 +2131,8 @@ export function pasangWarungTycoon(root: HTMLElement): void {
     });
     audio.ubahSetting({ sfx: data.pengaturan.sfx });
     siapkanPagi();
+    segarkanSplash();
+    selesaikanSiap();
 
     klienSync = new KlienSync<DataWarung>({
       gameId: ID_GAME_WARUNG, versiKini: VERSI_SAVE_WARUNG, store,

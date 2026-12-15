@@ -56,6 +56,10 @@ const tools = defineCollection({
       simpan: z.enum(['tanpa', 'lokal', 'cloud-opsional']),
       offline: z.boolean().default(true),
       kontrol: z.array(z.enum(['sentuh', 'keyboard', 'mouse', 'gamepad'])).default(['sentuh']),
+      // Orientasi panggung (aturan Aris 2026-12-15): splash ->
+      // fullscreen + kunci orientasi ini; diputuskan di konsep
+      // tiap game dari desain panggungnya.
+      orientasi: z.enum(['portrait', 'landscape', 'bebas']).default('bebas'),
     }).optional(),
     component: z.string(),
     keywords: z.array(z.string()).default([]),

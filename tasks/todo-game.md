@@ -87,4 +87,4 @@ instalasi di sprint ini.
 - [ ] Balok Susun: rules rotasi/kantong/skor vektor, antrean Berikutnya 3, Ultra 2 menit, tanpa tendangan kaya/bonus-T v1, SFX saja
 - [ ] Panjat Pinang: model pegangan/selip sungguhan (bukan animasi kalengan), tap Kiri/Kanan + Mode Santai satu tombol v1, 8 tiang liga
 - [ ] Adu Layangan: prototipe rasa tarik-ulur gerbang pertama, model angin/gerusan benang sungguhan, best-of-3 baku, liga 8 lawan, berdua menyusul
-- [ ] Gerbang tiap game: bar kualitas + fisika/model + aset terbaik + screenshot seni desktop+mobile + tes/census/pencarian/chunk/sentuh; akhir gelombang-1 275/19/295/296 terverifikasi programatik
+- [ ] Gerbang tiap game: bar kualitas + fisika/model + aset terbaik + splash khas game + fullscreen/orientasi deklarasi registry (aturan Aris 2026-12-15, fondasi §3.1) + screenshot seni desktop+mobile splash+panggung + tes/census/pencarian/chunk/sentuh; akhir gelombang-1 275/19/295/296 terverifikasi programatik

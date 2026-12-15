@@ -707,7 +707,7 @@ test('GAM-4 registry/SEO: 267/19, cloud-opsional, keywords=tags, FAQ 5, gradien 
   assert.equal(warung.faq.length, 5);
   assert.deepEqual(warung.game, {
     genre: 'simulasi', pemain: { min: 1, maks: 1 }, durasiMenit: [5, 20],
-    simpan: 'cloud-opsional', offline: true, kontrol: ['sentuh', 'keyboard', 'mouse'],
+    simpan: 'cloud-opsional', offline: true, kontrol: ['sentuh', 'keyboard', 'mouse'], orientasi: 'portrait',
   });
   assert.match(warung.description, /sinkronisasi opsional berkode anonim/);
   assert.match(warung.description, /tersimpan di perangkat ini/);
