@@ -294,11 +294,11 @@ test('GAM-2 save versi lebih baru ditolak jujur tanpa menghapus', async () => {
   assert.match(muat.pesan, /lebih baru/);
 });
 
-test('GAM-2 registry/SEO: 266/19, game cloud-opsional (GAM-3), keywords=tags, FAQ 5, gradien bebas tabrakan', () => {
+test('GAM-2 registry/SEO: 267/19, game cloud-opsional (GAM-3), keywords=tags, FAQ 5, gradien bebas tabrakan', () => {
   const registry = readdirSync(join(root, 'src/content/tools'))
     .filter((f) => f.endsWith('.json'))
     .map((f) => ({ slug: f.replace(/\.json$/, ''), ...JSON.parse(read(`src/content/tools/${f}`)) }));
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 267);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   const ular = registry.find((t) => t.slug === 'ular-klasik');
   assert.ok(ular);
@@ -323,7 +323,7 @@ test('GAM-2 registry/SEO: 266/19, game cloud-opsional (GAM-3), keywords=tags, FA
   assert.match(read('src/lib/glyphs.ts'), /'ular-klasik':/);
   // Cross-links dua arah ke slug existing saja.
   const slugPage = read('src/pages/tools/[slug].astro');
-  assert.match(slugPage, /'ular-klasik': \['spin-wheel', 'bingo-generator', 'typing-test'\]/);
+  assert.match(slugPage, /'ular-klasik': \['warung-tycoon', 'spin-wheel', 'bingo-generator', 'typing-test'\]/);
   for (const dari of ['spin-wheel', 'bingo-generator', 'typing-test']) {
     assert.match(slugPage, new RegExp(`'${dari}': \\[[^\\]]*'ular-klasik'`), dari);
   }

@@ -23,10 +23,10 @@ const registry = readdirSync(join(root, 'src/content/tools'))
   .filter((f) => f.endsWith('.json'))
   .map((f) => ({ slug: f.replace(/\.json$/, ''), ...JSON.parse(read(`src/content/tools/${f}`)) }));
 
-test('GAM-1 aritmetika: kategori game siap, hub lahir bersama game pertama (GAM-2: 266/19)', () => {
-  assert.equal(registry.length, 266);
+test('GAM-1 aritmetika: kategori game siap, hub lahir bersama game pertama (GAM-2: 266/19, GAM-4: 267/19)', () => {
+  assert.equal(registry.length, 267);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
-  assert.equal(registry.filter((t) => t.game).length, 1, 'Ular Klasik game pertama GAM-2');
+  assert.equal(registry.filter((t) => t.game).length, 2, 'Ular Klasik GAM-2 + Warung Tycoon GAM-4');
   assert.equal(categorySlug('Game Nusantara'), 'game-nusantara');
   assert.deepEqual(categoryGradient('Game Nusantara'), ['#991b1b', '#b45309']);
   // Gradien bebas tabrakan dua arah terhadap semua pasangan existing.

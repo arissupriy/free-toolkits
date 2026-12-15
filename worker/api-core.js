@@ -33,7 +33,7 @@ export const TTL_SESI_MS = 90 * 24 * 3600 * 1000;
 // gameId dikenal server (fondasi §6.2): game cloud-opsional baru
 // wajib ditambahkan di sini + registry; tes GAM-3 meng-assert
 // keduanya sinkron.
-export const GAME_IDS = ['ular-klasik'];
+export const GAME_IDS = ['ular-klasik', 'warung-tycoon'];
 
 const NAMA_COOKIE = '__Host-session';
 const MAKS_BODY_BYTES = 128 * 1024;

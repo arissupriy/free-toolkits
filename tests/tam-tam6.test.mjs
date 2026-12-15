@@ -74,7 +74,7 @@ test('graphviz engine asli: contoh semua engine + sintaks rusak', async () => {
 });
 
 test('registry TAM-6: 252/18, keywords=tags, FAQ 5, meta, gradien/glyph', () => {
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 267);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
@@ -162,10 +162,10 @@ test('dist TAM-6: aritmetika 271/272, llms, kategori, FAQ=schema, silang',
   { skip: !hasDist && 'dist TAM-6 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 287);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, 289);
+    assert.equal(walkFiles(DIST, '.html').length, 289);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /266 alat/);
+    assert.match(llms, /267 alat/);
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

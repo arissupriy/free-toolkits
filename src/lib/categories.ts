@@ -315,6 +315,7 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'hapus-background': ['#d946ef', '#7e22ce'], // fuchsia-500 -> purple-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
   'sensor-wajah': ['#ef4444', '#be123c'], // red-500 -> rose-700 (TAM-14; delta D-11 ter-audit bebas tabrakan dua arah)
   'ular-klasik': ['#7c2d12', '#d97706'], // orange-900 -> amber-600 (GAM-2; keluarga merah-bata/kunyit kategori, ter-audit bebas tabrakan dua arah terhadap 295 pasangan)
+  'warung-tycoon': ['#991b1b', '#f59e0b'], // red-800 -> amber-500 (GAM-4; merah-bata/kunyit kategori, ter-audit bebas tabrakan dua arah terhadap 296 pasangan)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */

@@ -7,13 +7,13 @@ export const SITE = 'https://arc.ai.id';
 
 /**
  * Slug tool yang CSP-nya dilonggarkan khusus per-halaman (#171;
- * ular-klasik = permukaan auth Turnstile GAM-3).
+ * ular-klasik/warung-tycoon = permukaan auth Turnstile GAM-3).
  * ClientRouter tidak membuat dokumen baru, jadi CSP halaman asal yang ketat
  * tetap berlaku saat navigasi lunak — tautan ke tool ini harus memuat penuh
  * (data-astro-reload). Halaman tool-nya sendiri juga punya safety-net reload
  * (lihat ReachabilityTool.astro) bila sampai lewat jalur yang terlewat.
  */
-export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker', 'ular-klasik']);
+export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker', 'ular-klasik', 'warung-tycoon']);
 
 /** Atribut ` data-astro-reload` untuk tautan ke tool di FULL_RELOAD_SLUGS. */
 export function linkReloadAttr(slug: string): string {

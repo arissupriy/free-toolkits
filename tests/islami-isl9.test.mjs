@@ -51,7 +51,7 @@ function htmlFiles() {
 }
 
 test('registry akhir: 232/18, 10 tool kategori Islami & Budaya, keywords=tags 10/10', () => {
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 267);
   assert.equal(new Set(registry.map((x) => x.category)).size, 19);
   const isl = registry.filter((t) => t.category === 'Islami & Budaya');
   assert.deepEqual(isl.map((t) => t.slug).sort(), [...TOOLS].sort());
@@ -88,7 +88,7 @@ test('gradien kategori + 10 per-tool nol tabrakan dua arah, glyph 10 unik', () =
   }
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   const semua = [...glyphs.matchAll(/^ {2}'([a-z0-9-]+)': '(.+)'[,]?$/gm)];
-  assert.equal(semua.length, 266, 'glyph terdaftar 265');
+  assert.equal(semua.length, 267, 'glyph terdaftar 267');
   const mine = TOOLS.map((slug) => {
     const g = semua.find((m) => m[1] === slug);
     assert.ok(g, `glyph ${slug}`);
@@ -147,13 +147,13 @@ test('dist: aritmetika 252/18/271/272, kategori tepat 10 kartu, sitemap/llms reg
   { skip: !hasDist && 'dist belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 287, 'sitemap 249 = 239 tool + 18 kategori + beranda');
+    assert.equal(locs.length, 288, 'sitemap 288 = 239 tool + 18 kategori + beranda');
     for (const t of registry) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${t.slug}/`)),
         `sitemap memuat ${t.slug}`);
     }
     assert.ok(locs.some((u) => u.endsWith('/kategori/islami-budaya/')));
-    assert.equal(htmlFiles().length, 288, 'build 272 = sitemap + 404');
+    assert.equal(htmlFiles().length, 289, 'build 272 = sitemap + 404');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('Islami & Budaya'), 'llms seksi Islami & Budaya');
     for (const slug of TOOLS) assert.ok(llms.includes(slug), `llms ${slug}`);

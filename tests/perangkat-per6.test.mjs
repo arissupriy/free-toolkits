@@ -297,7 +297,7 @@ test('registry tes-webcam spec §2.4 + aritmetika 232/18 kategori 10', () => {
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /tes webcam/);
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 267);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 19);
@@ -454,14 +454,14 @@ test('dist PER-6: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist tes-mic/tes-webcam belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 287);
+    assert.equal(locs.length, 289);
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-mic/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-webcam/')));
-    assert.equal(htmlFiles().length, 288);
+    assert.equal(htmlFiles().length, 289);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/tes-mic/'));
     assert.ok(llms.includes('/tools/tes-webcam/'));
-    assert.match(llms, /266 alat/);
+    assert.match(llms, /267 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     for (const slug of ['tes-keyboard', 'typing-test', 'tes-reaksi',

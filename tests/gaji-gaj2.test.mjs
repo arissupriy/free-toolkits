@@ -98,7 +98,7 @@ test('tarif kustom mengubah hasil + terlabel; preset dari dataset', () => {
 
 // ---------- Registry / gradien / glyph ----------
 test('registry GAJ-2: 246 tool / 18 kategori, gaji-bersih keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 267);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   assert.deepEqual(registry.filter((t) => t.category === CAT).map((t) => t.slug), ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik']);
   const t = bySlug.get('gaji-bersih');
@@ -232,10 +232,10 @@ function htmlFiles() {
 test('dist GAJ-2: aritmetika 271 sitemap / 272 halaman, llms.txt, kategori SEO', { skip: !hasDist && 'dist/ belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 287);
+  assert.equal(locs.length, 289);
   assert.ok(locs.some((u) => u.includes('/tools/gaji-bersih')));
   assert.ok(locs.some((u) => u.includes('/kategori/kalkulator-gaji-pajak-umkm')));
-  assert.equal(htmlFiles().length, 288);
+  assert.equal(htmlFiles().length, 289);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('gaji-bersih') && llms.includes(CAT), 'llms gaji-bersih + seksi kategori');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

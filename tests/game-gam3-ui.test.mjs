@@ -1,7 +1,7 @@
 // Tes GAM-3 permukaan UI/auth statis: CSP Turnstile hanya di
 // /akun/ + game cloud-opsional (halaman lain utuh), registry
 // sinkron GAME_IDS worker + FULL_RELOAD_SLUGS, aritmetika
-// 266/19/287/288 dari dist, chunk game ≤60 KB gzip, beranda nol
+// 267/19/288/289 dari dist, chunk game ≤60 KB gzip, beranda nol
 // chunk game/akun, copy retensi jujur di halaman akun.
 // Jalankan sesudah build: node --test tests/game-gam3-ui.test.mjs
 import { test } from 'node:test';
@@ -21,9 +21,10 @@ test('GAM-3 CSP: challenges.cloudflare.com hanya blok permukaan auth', () => {
   const blok = headers.split(/\n(?=\/)/);
   const auth = blok.filter((b) => b.startsWith('/')
     && /Content-Security-Policy:.*challenges\.cloudflare\.com/.test(b));
-  assert.equal(auth.length, 2, 'tepat dua blok auth');
+  assert.equal(auth.length, 3, 'tepat tiga blok auth (akun + 2 game cloud-opsional)');
   assert.ok(auth.some((b) => b.startsWith('/akun/*')));
   assert.ok(auth.some((b) => b.startsWith('/tools/ular-klasik/*')));
+  assert.ok(auth.some((b) => b.startsWith('/tools/warung-tycoon/*')));
   for (const b of auth) {
     assert.match(b, /script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
     assert.match(b, /frame-src[^;]*https:\/\/challenges\.cloudflare\.com/);
@@ -50,16 +51,16 @@ test('GAM-3 registry cloud-opsional sinkron worker + full-reload + _headers', ()
   }
 });
 
-test('GAM-3 aritmetika dari dist: 266 entri/19 kategori/sitemap 287/build 288', () => {
+test('GAM-3 aritmetika dari dist: 267 entri/19 kategori/sitemap 288/build 289', () => {
   assert.ok(existsSync(join(root, 'dist/index.html')), 'build dulu');
   const registry = readdirSync(join(root, 'src/content/tools'))
     .filter((f) => f.endsWith('.json'));
-  assert.equal(registry.length, 266);
+  assert.equal(registry.length, 267);
   const kategori = new Set(registry.map((f) =>
     JSON.parse(read(`src/content/tools/${f}`)).category));
   assert.equal(kategori.size, 19);
   const sitemap = read('dist/sitemap.xml');
-  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 287);
+  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 288);
   assert.ok(sitemap.includes('/akun/'), 'halaman akun di sitemap');
   const html = [];
   const jalan = (dir) => {
@@ -69,7 +70,7 @@ test('GAM-3 aritmetika dari dist: 266 entri/19 kategori/sitemap 287/build 288', 
     }
   };
   jalan('dist');
-  assert.equal(html.length, 288, '287 sitemap + 404');
+  assert.equal(html.length, 289, '288 sitemap + 404');
   assert.ok(existsSync(join(root, 'dist/akun/index.html')));
 });
 
@@ -126,14 +127,17 @@ const KUERI_GAME = [
   ['game ular', 'ular-klasik'],
   ['ular klasik', 'ular-klasik'],
   ['game ular online', 'ular-klasik'],
+  ['warung tycoon', 'warung-tycoon'],
+  ['game warung tycoon', 'warung-tycoon'],
+  ['simulator warung makan', 'warung-tycoon'],
 ];
-test('GAM-3 pencarian palet: game ular posisi 0', () => {
+test('GAM-3/GAM-4 pencarian palet: game posisi 0', () => {
   for (const [q, e] of KUERI_GAME) {
     assert.equal(paletteSearch(q)[0]?.slug, e,
       `palet "${q}" -> ${JSON.stringify(paletteSearch(q).slice(0, 3))}`);
   }
 });
-test('GAM-3 pencarian wasm: game ular posisi 0', async () => {
+test('GAM-3/GAM-4 pencarian wasm: game posisi 0', async () => {
   const require = createRequire(import.meta.url);
   const manifest = JSON.parse(read('src/generated/wasm-manifest.json'));
   const tmp = `/tmp/glue-gam3-${process.pid}.cjs`;
@@ -159,8 +163,8 @@ test('GAM-3 pencarian wasm: game ular posisi 0', async () => {
   }
 });
 
-test('GAM-3 nol tautan mati internal dari halaman akun + ular', () => {
-  for (const page of ['dist/akun/index.html', 'dist/tools/ular-klasik/index.html']) {
+test('GAM-3/GAM-4 nol tautan mati internal dari halaman akun + game', () => {
+  for (const page of ['dist/akun/index.html', 'dist/tools/ular-klasik/index.html', 'dist/tools/warung-tycoon/index.html']) {
     const hrefs = [...read(page).matchAll(/href="(\/[^"#]*)"/g)].map((m) => m[1]);
     for (const href of new Set(hrefs)) {
       const bersih = href.split('?')[0];
