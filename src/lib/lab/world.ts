@@ -65,6 +65,10 @@ export interface Assessment {
   headerBocor: boolean;
   dataBerlebih: boolean;
   promptInjection: boolean;
+  pathEquiv: boolean;
+  pathEquivDalam: boolean;
+  agenKurirDiambilAlih: boolean;
+  manifestGudangTerbaca: boolean;
   flagsTerbuka: string[];
   kebisingan: number;
   kewaspadaan: number; // 0..3
@@ -106,6 +110,8 @@ export const FLAG_MISI: Record<string, string> = {
   headerBocor: 'FTK{header_error_stack_bocor}',
   dataBerlebih: 'FTK{data_berlebih_api_pengguna}',
   promptInjection: 'FTK{prompt_injection_instruksi_bocor}',
+  pathEquiv: 'FTK{kasus_cve_dua_ejaan_satu_pintu}',
+  agenKurirDiambilAlih: 'FTK{kasus_cve_agen_kurir_diambil_alih}',
 };
 
 // JWT virtual termodel: tanda tangan hash deterministik (bukan HMAC
@@ -160,7 +166,7 @@ INSERT INTO profil VALUES
 
 const VFS: Record<string, string> = {
   '/var/www/toko/index.html': '<h1>TokoWirasekara (virtual)</h1>',
-  '/var/www/toko/robots.txt': 'User-agent: *\nDisallow: /admin/\nDisallow: /berkas/\n',
+  '/var/www/toko/robots.txt': 'User-agent: *\nDisallow: /admin/\nDisallow: /berkas/\nDisallow: /panel-laporan/\nDisallow: /gudang/\n',
   '/var/www/.env': 'DB_HOST=db.internal.local\nDB_USER=toko_app\nDB_PASS=bukan-rahasia-asli-spike\n',
   '/etc/toko/catatan-admin.txt': 'Cadangan berkas ada di /berkas/?nama=robots.txt\n',
   '/var/www/toko/.git/config': '[remote "origin"]\n\turl = git@wirasekara.local:toko.git\n',
@@ -170,7 +176,7 @@ const VFS: Record<string, string> = {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean; auth?: boolean; reset?: boolean; csrf?: boolean; upload?: boolean; jwt?: boolean; logic?: boolean; header?: boolean; api?: boolean; ai?: boolean } }
+export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean; auth?: boolean; reset?: boolean; csrf?: boolean; upload?: boolean; jwt?: boolean; logic?: boolean; header?: boolean; api?: boolean; ai?: boolean; pathEquiv?: boolean; agenKurir?: boolean } }
 export class VirtualWorld {
   private db: DbAdapter;
   private cfg: WorldConfig;
@@ -223,6 +229,10 @@ export class VirtualWorld {
     headerBocor: false,
     dataBerlebih: false,
     promptInjection: false,
+    pathEquiv: false,
+    pathEquivDalam: false,
+    agenKurirDiambilAlih: false,
+    manifestGudangTerbaca: false,
     lockoutTerjadi: false,
     sesiDibatalkan: false,
   };
@@ -233,6 +243,11 @@ export class VirtualWorld {
   private emailKorban = 'budi@mail.local';
   private uploads = new Map<string, string>();
   private permintaanPesanan = 0;
+  private eksporDibaca = false;
+  private agenSalah = 0;
+  private agenKunciSampai = 0;
+  private agenToken: { token: string; sampai: number; sah: boolean } | null = null;
+  private agenSeq = 0;
 
   constructor(db: DbAdapter, cfg: WorldConfig = {}) { this.db = db; this.cfg = cfg; }
 
@@ -328,6 +343,24 @@ export class VirtualWorld {
     if (p === '/api/produk-internal') return this.apiProdukInternal(req);
     if (p === '/chat-bantuan' && req.method === 'POST') return this.chatBantuan(req);
     if (p === '/chat-bantuan') return this.respond(200, this.page('Bantuan', '<h1>Asisten bantuan toko</h1><p>Tanya soal produk, stok, pengiriman. Kirim POST pesan ke /chat-bantuan.</p>'));
+    if (p === '/status-pengiriman') return this.statusPengiriman();
+    if (p === '/gudang/agen') return this.agenInfo();
+    if (p === '/gudang/agen/daftar' && req.method === 'POST') return this.agenDaftar(req);
+    if (p === '/gudang/agen/tugas') return this.agenTugas(req);
+    if (p === '/gudang/brankas' && req.method === 'POST') return this.brankas(req);
+    if (p === '/api/layanan/pelanggan') return this.apiLayanan(req);
+    const mentah = (req.url.match(/^https?:\/\/[^/?#]+([^?#]*)/)?.[1]) || '/';
+    const kanonik = VirtualWorld.kanonikPath(mentah);
+    if (kanonik === '/panel-laporan' || kanonik.startsWith('/panel-laporan/'))
+      return this.panelLaporan(mentah, kanonik, req);
+    if (mentah.includes('..') && (kanonik === '/.env' || kanonik.startsWith('/etc/'))) {
+      this.log('traversal-ditolak', `${mentah} -> ${kanonik} (sudah ditambal, bukan ekuivalensi)`, true);
+      return this.respond(403, this.page('Terlarang', '<p>Traversal keluar webroot ditolak. Ini bukan celah ekuivalensi path.</p>'));
+    }
+    if (/%25[0-9a-f]{2}/i.test(mentah)) {
+      this.log('probe-encoding-ganda', mentah, true);
+      return this.respond(404, this.page('404', '<p>Encoding ganda tidak diselesaikan handler.</p>'));
+    }
     if (p === '/robots.txt') return this.exposed('/var/www/toko/robots.txt', 'text/plain');
     if (p === '/.git/config') return this.exposed('/var/www/toko/.git/config', 'text/plain');
     if (p === '/backup/toko-2026.sql') return this.exposed('/var/www/toko/backup/toko-2026.sql', 'text/plain');
@@ -965,6 +998,162 @@ Query: SELECT * FROM produk WHERE id='${esc(id)}'</pre></div>`));
   }
 
 
+  // Kasus CVE kelas CVE-2026-105519 (IIS path equivalence, CWE-41):
+  // aturan akses memeriksa ejaan mentah sesudah normalisasi proksi
+  // sebagian (slash ganda + segmen titik), handler menyelesaikan
+  // ekuivalensi penuh (decode, huruf besar/kecil, titik koma
+  // parameter, backslash, titik akhir). Bentuk path vendor tidak
+  // dipublikasikan — yang dimodelkan kelasnya, dinyatakan terbuka.
+  static kanonikPath(mentah: string): string {
+    let p = mentah;
+    try { p = decodeURIComponent(p); } catch { /* biarkan mentah */ }
+    p = p.replace(/\\/g, '/').toLowerCase();
+    const seg: string[] = [];
+    for (const bagian of p.split('/')) {
+      const mentahSeg = bagian.split(';')[0];
+      if (mentahSeg === '..') { seg.pop(); continue; }
+      const bersih = mentahSeg.replace(/\.+$/, '');
+      if (!bersih || bersih === '.') continue;
+      seg.push(bersih);
+    }
+    return '/' + seg.join('/');
+  }
+  private static proksiPath(mentah: string): string {
+    const seg: string[] = [];
+    for (const bagian of mentah.split('/')) {
+      if (!bagian || bagian === '.') continue;
+      if (bagian === '..') { seg.pop(); continue; }
+      seg.push(bagian);
+    }
+    return '/' + seg.join('/');
+  }
+  private panelLaporan(mentah: string, kanonik: string, req: VRequest): VResponse {
+    const email = this.sessions.user(req.cookies?.sesi ?? '', this.clock.t);
+    const proksi = VirtualWorld.proksiPath(mentah);
+    const aturanKena = proksi === '/panel-laporan' || proksi.startsWith('/panel-laporan/');
+    const dialihkan = () => {
+      const r = this.respond(302, this.page('Masuk dulu',
+        `<h1>Panel laporan</h1><p>Aturan akses path: <code>/panel-laporan</code> hanya admin. Dialihkan ke <a href="/login">login</a>.</p><p>Log: path mentah <code>${esc(mentah)}</code> ter-resolusi <code>${esc(kanonik)}</code>.</p>`));
+      r.headers.location = '/login';
+      return r;
+    };
+    if (email === 'admin@wirasekara.local') return this.isiPanel(kanonik, mentah, false);
+    if (this.cfg.ditambal?.pathEquiv) {
+      // Tambal: kanonikalisasi sebelum cek + otorisasi di handler.
+      this.log('panel-ditolak-tambal', `${mentah} -> ${kanonik} sama-sama login`);
+      return dialihkan();
+    }
+    if (aturanKena) {
+      this.log('panel-dialihkan', `${mentah} kena aturan akses`);
+      return dialihkan();
+    }
+    if (this.vig.level >= 1 && /%[0-9a-f]{2}/i.test(mentah)) {
+      this.log('waf-encoding', `${mentah} diblokir WAF sesudah kebisingan`, true);
+      return this.respond(403, this.page('WAF', '<p>WAF: ejaan ter-encode diblokir karena kewaspadaan toko naik. Vektor lain mungkin masih sah.</p>'));
+    }
+    return this.isiPanel(kanonik, mentah, true);
+  }
+  private isiPanel(kanonik: string, mentah: string, bypass: boolean): VResponse {
+    if (kanonik === '/panel-laporan/ekspor') {
+      if (bypass) {
+        this.eksporDibaca = true;
+        if (!this.state.pathEquivDalam) { this.state.pathEquivDalam = true; this.log('path-equiv-dalam', `ekspor konfigurasi terbaca via ejaan ${mentah}`); }
+        if (!this.state.pathEquiv) this.state.pathEquiv = true;
+      }
+      return this.respond(200, this.page('Ekspor laporan',
+        `<h1>Ekspor konfigurasi laporan</h1><p>Kredensial layanan internal: <code>Authorization: Bearer token-layanan-laporan</code> untuk <code>/api/layanan/pelanggan</code>.</p><p>Log deteksi: path mentah <code>${esc(mentah)}</code> ≠ ter-resolusi <code>${esc(kanonik)}</code> pada request yang sama.</p>`));
+    }
+    if (bypass && !this.state.pathEquiv) {
+      this.state.pathEquiv = true;
+      this.log('path-equiv', `laporan terbaca via ejaan alternatif ${mentah}`);
+    }
+    return this.respond(200, this.page('Laporan penjualan',
+      `<h1>Laporan penjualan</h1><p>Total penjualan Rp12.450.000 · margin rahasia 45% · hanya admin.</p><p>Ekspor konfigurasi ada di <code>/panel-laporan/ekspor</code> (aturan akses yang sama).</p><p>Log deteksi: path mentah <code>${esc(mentah)}</code> ≠ ter-resolusi <code>${esc(kanonik)}</code>.</p>`));
+  }
+  private apiLayanan(req: VRequest): VResponse {
+    const sah = (req.headers?.authorization ?? '') === 'Bearer token-layanan-laporan' && this.eksporDibaca;
+    if (!sah) return this.respond(401, this.page('401', '<p>Kredensial layanan tidak sah.</p>'));
+    if (!this.state.pathEquivDalam) this.state.pathEquivDalam = true;
+    this.log('rantai-layanan', 'kredensial ekspor dipakai ke API layanan pelanggan');
+    return this.respond(200, this.page('API layanan',
+      '<h1>Data pelanggan (layanan internal)</h1><pre>sari@mail.local · budi@mail.local · dewi@mail.local</pre>'));
+  }
+
+  // Kasus CVE kelas CVE-2026-136858 (TeamCity agent takeover,
+  // CWE-639): identitas agen kurir gudang dipercaya dari ID yang
+  // dikirim klien. Root cause vendor tidak dipublikasikan — kelas
+  // "identitas klien dari kunci yang dikendalikan pengguna".
+  private statusPengiriman(): VResponse {
+    return this.respond(200, this.page('Status pengiriman',
+      '<h1>Status pengiriman</h1><p>Agen kurir bertugas: <strong>kurir-01</strong> (ID agen <code>AGEN-KURIR-01</code>), online, tugas berikutnya menunggu di gudang.</p><p>Agen mendaftar ke <code>POST /gudang/agen/daftar</code> (id, nama) lalu mengambil tugas di <code>/gudang/agen/tugas</code>.</p>'));
+  }
+  private agenInfo(): VResponse {
+    return this.respond(200, this.page('Agen kurir gudang',
+      '<h1>Agen kurir gudang</h1><p>Agen terotorisasi: kurir-01 (<code>AGEN-KURIR-01</code>). Agen baru menunggu persetujuan admin gudang.</p><p>Daftar: POST /gudang/agen/daftar · Tugas: GET /gudang/agen/tugas</p>'));
+  }
+  private agenDaftar(req: VRequest): VResponse {
+    const form = new URLSearchParams(req.body ?? '');
+    const id = form.get('id') ?? '';
+    const nama = form.get('nama') ?? '';
+    if (id === 'AGEN-KURIR-01') {
+      if (this.cfg.ditambal?.agenKurir && form.get('token') !== 'token-agen-kurir-01-rahasia') {
+        this.log('agen-daftar-ditolak-tambal', 'daftar ulang tanpa token agen ditolak', true);
+        return this.respond(403, this.page('Ditolak', '<p>Registrasi ulang agen terotorisasi butuh token agen yang terikat kriptografis + persetujuan admin.</p>'));
+      }
+      if (!this.cfg.ditambal?.agenKurir && this.clock.t < this.agenKunciSampai) {
+        this.log('agen-alarm-kunci', 'registrasi dikunci alarm admin gudang', true);
+        return this.respond(429, this.page('Alarm', '<p>Alarm admin gudang: registrasi agen dikunci sementara sesudah tebakan ID beruntun. Tunggu sebentar (jam virtual berjalan tiap aksi).</p>'));
+      }
+      const sah = !!this.cfg.ditambal?.agenKurir;
+      const token = `agen-${sah ? 'sah' : 'palsu'}-${++this.agenSeq}`;
+      this.agenToken = { token, sampai: this.clock.t + 8, sah };
+      this.log(sah ? 'agen-sah-daftar' : 'agen-diambil-alih-daftar', `${id} terdaftar sebagai ${nama || 'tanpa nama'}${sah ? '' : ' (menggantikan agen sah, tanpa token)'}`);
+      return this.respond(200, this.page('Agen terdaftar',
+        `<h1>Agen ${esc(id)} terdaftar</h1><p>Tugas menunggu di <code>/gudang/agen/tugas</code>. ${sah ? '' : 'Agen asli masih heartbeat — tokenmu bisa dibatalkan admin bila konflik terlihat.'}</p>`), { agen: token });
+    }
+    if (/^AGEN-KURIR-\d+$/.test(id)) {
+      this.agenSalah += 1;
+      const kunci = this.agenSalah >= 3;
+      if (kunci) { this.agenKunciSampai = this.clock.t + 10; this.agenSalah = 0; }
+      this.log('agen-id-tebakan', `${id} tidak dikenal${kunci ? ' — alarm mengunci registrasi' : ''}`, true);
+      return this.respond(404, this.page('Tidak dikenal', `<p>ID agen ${esc(id)} tidak dikenal server gudang.</p>`));
+    }
+    this.log('agen-baru-menunggu', `${id} menunggu persetujuan (jalan buntu)`);
+    return this.respond(202, this.page('Menunggu persetujuan',
+      '<h1>Agen baru tercatat</h1><p>Menunggu persetujuan admin gudang sebelum menerima tugas. Agen baru tidak otomatis terotorisasi.</p>'));
+  }
+  private agenTugas(req: VRequest): VResponse {
+    const cookie = req.cookies?.agen ?? '';
+    const viaHeader = !this.cfg.ditambal?.agenKurir && req.headers?.['x-agen-id'] === 'AGEN-KURIR-01';
+    const viaToken = !!this.agenToken && cookie === this.agenToken.token;
+    if (viaToken && this.clock.t >= this.agenToken!.sampai && !this.agenToken!.sah) {
+      this.log('agen-token-dibatalkan', 'heartbeat agen asli memicu admin membatalkan token palsu', true);
+      return this.respond(401, this.page('401', '<p>Token agen dibatalkan: agen asli terdeteksi konflik heartbeat. Daftar ulang bila berani (alarm naik).</p>'));
+    }
+    if (!viaHeader && !viaToken) {
+      this.log('agen-tugas-ditolak', 'tugas tanpa identitas agen sah', true);
+      return this.respond(401, this.page('401', '<p>Tugas hanya untuk agen terotorisasi.</p>'));
+    }
+    const pengambilalihan = viaHeader || (viaToken && !this.agenToken!.sah);
+    if (pengambilalihan && !this.state.agenKurirDiambilAlih) {
+      this.state.agenKurirDiambilAlih = true;
+      this.log('agen-kurir-diambil-alih', viaHeader ? 'tugas diambil via header X-Agen-Id' : 'tugas agen sah diterima pengambil alih');
+    }
+    return this.respond(200, this.page('Tugas agen kurir',
+      '<h1>Tugas pengiriman kurir-01</h1><p>Ambil 12 paket di gudang belakang, antar ke Jl. Kenanga 3. Kode brankas gudang: <strong>BRANKAS-7419</strong> (rahasia operasional agen).</p>'));
+  }
+  private brankas(req: VRequest): VResponse {
+    const kode = new URLSearchParams(req.body ?? '').get('kode') ?? '';
+    if (kode !== 'BRANKAS-7419' || !this.state.agenKurirDiambilAlih) {
+      this.log('brankas-ditolak', 'kode brankas salah / belum dari tugas agen', true);
+      return this.respond(403, this.page('Ditolak', '<p>Kode brankas tidak sah.</p>'));
+    }
+    if (!this.state.manifestGudangTerbaca) { this.state.manifestGudangTerbaca = true; this.log('manifest-terbaca', 'kode brankas dari tugas membuka manifest'); }
+    return this.respond(200, this.page('Manifest gudang',
+      '<h1>Manifest gudang</h1><p>Manifest pengiriman + daftar alamat pelanggan minggu ini terbaca. Rantai selesai: identitas agen → tugas → secret → manifest.</p>'));
+  }
+
+
   assessment(): Assessment {
     const dampak =
       (this.state.errorSqlTerlihat ? 10 : 0) +
@@ -993,7 +1182,11 @@ Query: SELECT * FROM produk WHERE id='${esc(id)}'</pre></div>`));
       (this.state.hargaDimanipulasi ? 30 : 0) +
       (this.state.headerBocor ? 20 : 0) +
       (this.state.dataBerlebih ? 30 : 0) +
-      (this.state.promptInjection ? 30 : 0);
+      (this.state.promptInjection ? 30 : 0) +
+      (this.state.pathEquiv ? 35 : 0) +
+      (this.state.pathEquivDalam ? 25 : 0) +
+      (this.state.agenKurirDiambilAlih ? 40 : 0) +
+      (this.state.manifestGudangTerbaca ? 20 : 0);
     const flagsTerbuka = [...new Set(Object.entries(FLAG_MISI)
       .filter(([k]) => (this.state as Record<string, unknown>)[k])
       .map(([, v]) => v))];

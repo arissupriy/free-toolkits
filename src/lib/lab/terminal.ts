@@ -134,7 +134,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
     case 'ffuf-lite': {
       const template = rest[0] ?? '';
       if (!template.includes('FUZZ')) return { lines: [`${ANSI.red}ffuf-lite: URL harus memuat FUZZ, mis. ffuf-lite http://wirasekara.local/FUZZ${ANSI.reset}`] };
-      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup', 'lupa-sandi', 'unggah-avatar', 'token-demo', 'checkout', 'chat-bantuan', 'api/pengguna', 'halaman-penyerang'];
+      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup', 'lupa-sandi', 'unggah-avatar', 'token-demo', 'checkout', 'chat-bantuan', 'api/pengguna', 'halaman-penyerang', 'panel-laporan', 'status-pengiriman', 'gudang/agen'];
       const lines = [`${ANSI.yellow}ffuf-lite: ${wordlist.length} kata — fuzzing bising menaikkan kewaspadaan target${ANSI.reset}`];
       for (const w of wordlist) {
         const res = world.handle({ method: 'GET', url: template.replace('FUZZ', w) });

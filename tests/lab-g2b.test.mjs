@@ -1,5 +1,5 @@
 // LAB G2b: 10 model inti tersisa + prompt injection D-7 — kedua
-// jalur + mode ditambal per misi, validator 27 misi, reset persis.
+// jalur + mode ditambal per misi, validator 29 misi, reset persis.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
@@ -16,8 +16,8 @@ const post = (w, url, body, cookies, headers) => w.handle({ method: 'POST', url,
 const loginSari = (w) => ({ sesi: post(w, 'http://wirasekara.local/login', 'email=sari%40mail.local&sandi=kopi123').setCookies.sesi });
 const B = 'http://wirasekara.local';
 
-test('validator: 27 misi lolos format bercabang 7 fase', () => {
-  assert.equal(SEMUA_MISI.length, 27);
+test('validator: 29 misi lolos format bercabang 7 fase', () => {
+  assert.equal(SEMUA_MISI.length, 29);
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
 });
 
