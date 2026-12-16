@@ -136,7 +136,10 @@ export function zakatFitrah(input: {
   return {
     jiwa, satuan: input.satuan, perJiwa: takaran, hargaPerSatuan: harga,
     manual: harga !== presetHarga,
-    totalRupiah: roundIDR(totalTakaran * harga),
+    // Preset harga adalah turunan acuan uang SK yang dibulatkan untuk
+    // ditampilkan (50.000/3,5 = 14.286); total preset harus persis
+    // jiwa x acuan uang, bukan 50.001/jiwa akibat pembulatan harga.
+    totalRupiah: harga === presetHarga ? jiwa * presetUang : roundIDR(totalTakaran * harga),
     totalKg: jiwa * ZAKAT_PARAMS.fitrah.kgBerasPerJiwa,
     totalLiter: jiwa * ZAKAT_PARAMS.fitrah.literBerasPerJiwa,
   };

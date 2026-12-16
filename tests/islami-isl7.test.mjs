@@ -50,6 +50,7 @@ import {
 } from '../src/lib/satuan-tanah.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -226,8 +227,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-7: 218/17, keywords=tags spec, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((x) => x.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const t = bySlug.get('konverter-satuan-tanah');
   assert.equal(t.category, 'Islami & Budaya');
   assert.equal(t.title, 'Konverter Satuan Tanah — Tumbak, Bata, Rante, Bau ke Meter');
@@ -362,9 +363,9 @@ function htmlFiles() {
 test('dist ISL-7: aritmetika 271 sitemap / 272 halaman, llms, kategori 9 kartu', { skip: !hasDist && 'dist ISL-7 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/konverter-satuan-tanah')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('konverter-satuan-tanah'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

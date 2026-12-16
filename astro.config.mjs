@@ -27,5 +27,10 @@ const stubElkMermaid = {
 export default defineConfig({
   output: 'static',
   site: SITE,
+  // Gelombang 2: CSS tidak pernah di-inline ke HTML. Scoped style kecil
+  // ratusan komponen tool tadinya menumpuk inline di tiap halaman;
+  // sebagai berkas eksternal ter-hash ia ter-cache + bisa dipangkas
+  // per halaman oleh scripts/prune-tool-css.mjs sesudah build.
+  build: { inlineStylesheets: 'never' },
   vite: { plugins: [tailwindcss(), stubElkMermaid], optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] } },
 });

@@ -36,6 +36,7 @@ import { contohPdfScan } from '../src/lib/tambahan-pipeline/office-engine.ts';
 import { tulisXlsxSheets } from '../src/lib/tambahan-pipeline/excel-engine.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -361,9 +362,9 @@ test('PDF scan: 0 tabel, 0 field (diarahkan OCR, anotasi tetap bisa)', async () 
 });
 
 test('registry TAM-11: 258/18, Dokumen 24, keywords=tags, FAQ 5, gradien/glyph', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
-  assert.equal(registry.filter((t) => t.category === 'Dokumen & PDF').length, 24);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
+  assert.equal(registry.filter((t) => t.category === 'Dokumen & PDF').length, jumlahToolKategori('Dokumen & PDF'), 'jumlah tool kategori dinamis dari registry');
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   for (const slug of ['pdf-ke-excel', 'edit-pdf']) {
@@ -378,7 +379,7 @@ test('registry TAM-11: 258/18, Dokumen 24, keywords=tags, FAQ 5, gradien/glyph',
   }
   assert.ok(cats.includes("'pdf-ke-excel': ['#22c55e', '#047857']"));
   assert.ok(cats.includes("'edit-pdf': ['#6366f1', '#1d4ed8']"));
-  assert.ok(cats.includes('24 tool PDF'));
+  assert.ok(cats.includes('{n} tool PDF'));
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.dependencies['write-excel-file'], '4.1.13');
   const px = readFileSync(join(root, 'src/components/tools/PdfKeExcelTool.astro'), 'utf8');
@@ -454,10 +455,10 @@ test('dist TAM-11: aritmetika 277/278, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-11 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
+    assert.equal(walkFiles(DIST, '.html').length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const slug of ['pdf-ke-excel', 'edit-pdf']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

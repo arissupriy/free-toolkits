@@ -81,6 +81,7 @@ for (const t of tools) {
 
 <script>
   import { linkReloadAttr } from '../../lib/site';
+  import { loadCatalog } from '../../lib/catalog-client';
   // Logika sidebar: render pustaka pribadi, penanda aktif, ciut/lebarkan,
   // drawer mobile, dan toggle tema kedua. Listener dokumen diikat sekali
   // (elemen sidebar sendiri persisten via transition:persist).
@@ -94,9 +95,8 @@ for (const t of tools) {
     try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; }
     catch { return []; }
   }
-  function indexBySlug(): Map<string, Idx> {
-    let idx: Idx[] = [];
-    try { idx = JSON.parse(document.getElementById('free-tools-index')?.textContent || '[]') as Idx[]; } catch { /* abaikan */ }
+  async function indexBySlug(): Promise<Map<string, Idx>> {
+    const idx = (await loadCatalog()) as Idx[];
     return new Map(idx.map((e) => [e.slug, e]));
   }
   function rowHtml(e: Idx): string {
@@ -108,7 +108,7 @@ for (const t of tools) {
     </a>`;
   }
 
-  function paintActive() {
+  async function paintActive() {
     const sb = document.getElementById('free-sidebar');
     if (!sb) return;
     sb.querySelectorAll('[aria-current]').forEach((el) => el.removeAttribute('aria-current'));
@@ -118,7 +118,7 @@ for (const t of tools) {
     }
     const m = location.pathname.match(/^\/tools\/([^/]+)\/?$/);
     if (!m) return;
-    const entry = indexBySlug().get(m[1]);
+    const entry = (await indexBySlug()).get(m[1]);
     if (entry) {
       sb.querySelectorAll<HTMLElement>('[data-sb-cat]').forEach((el) => {
         if (el.dataset.sbCat === entry.category) el.setAttribute('aria-current', 'true');
@@ -127,14 +127,14 @@ for (const t of tools) {
     sb.querySelector(`[data-sb-tool="${m[1]}"]`)?.setAttribute('aria-current', 'page');
   }
 
-  function renderLibrary() {
+  async function renderLibrary() {
     const wrap = document.getElementById('sb-library');
     const pinsEl = document.getElementById('sb-pins');
     const recentEl = document.getElementById('sb-recent');
     const pinsHead = document.getElementById('sb-pins-head');
     const recentHead = document.getElementById('sb-recent-head');
     if (!wrap || !pinsEl || !recentEl || !pinsHead || !recentHead) return;
-    const bySlug = indexBySlug();
+    const bySlug = await indexBySlug();
     const pins = readList('free.pinned').filter((s) => bySlug.has(s)).slice(0, 6);
     const recent = readList('free.recent').filter((s) => bySlug.has(s) && !pins.includes(s)).slice(0, 4);
     pinsEl.innerHTML = pins.map((s) => rowHtml(bySlug.get(s)!)).join('');

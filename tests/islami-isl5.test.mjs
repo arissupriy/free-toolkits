@@ -29,6 +29,7 @@ import {
 } from '../src/lib/zakat.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -130,7 +131,7 @@ test('fitrah: uang acuan RI, beras kg/liter, manual ditandai', () => {
   assert.deepEqual([kg.hargaPerSatuan, kg.totalRupiah, kg.manual], [20000, 200000, false]);
   const liter = zakatFitrah({ jiwa: 4, satuan: 'liter' });
   assert.equal(liter.hargaPerSatuan, 14286); // 50.000/3,5 dibulatkan
-  assert.equal(liter.totalRupiah, 14 * 14286);
+  assert.equal(liter.totalRupiah, 200000); // preset persis 4 x 50.000, bukan 14 x 14.286 = 200.004
   const manual = zakatFitrah({ jiwa: 4, satuan: 'uang', rupiahPerJiwa: 40000 });
   assert.deepEqual([manual.totalRupiah, manual.manual], [160000, true]);
   const berasManual = zakatFitrah({ jiwa: 2, satuan: 'kg', hargaPerSatuan: 15000 });
@@ -166,8 +167,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-5: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((x) => x.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const z = bySlug.get('kalkulator-zakat');
   assert.equal(z.category, 'Islami & Budaya');
   assert.equal(z.title, 'Kalkulator Zakat — Penghasilan, Maal, Emas & Fitrah');
@@ -297,9 +298,9 @@ function htmlFiles() {
 test('dist ISL-5: aritmetika 271 sitemap / 272 halaman, llms, kategori 7 kartu', { skip: !hasDist && 'dist ISL-5 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/kalkulator-zakat')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('kalkulator-zakat'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

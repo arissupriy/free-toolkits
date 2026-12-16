@@ -18,6 +18,7 @@ import { renderA4Pdf } from '../src/lib/karier-pipeline/a4.ts';
 import { TOOL_GRADIENTS, CATEGORY_GRADIENTS } from '../src/lib/categories.ts';
 import { GLYPHS } from '../src/lib/glyphs.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
+import { jumlahTool } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const klasik = templateById('klasik');
@@ -129,7 +130,7 @@ test('registry KAR-3: cv-ats keywords=tags identik, FAQ spec, kategori benar, to
   assert.ok(e.howTo.length >= 3);
   assert.ok(GLYPHS['cv-ats'], 'glyph cv-ats');
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 272);
+  assert.equal(files.length, jumlahTool(), 'total tool dinamis dari registry');
 });
 
 test('gradien cv-ats bebas tabrakan dua arah vs semua pasangan terdaftar', () => {

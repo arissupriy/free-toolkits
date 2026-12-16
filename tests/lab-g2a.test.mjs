@@ -7,6 +7,7 @@ import { VirtualWorld, SEED_SQL } from '../src/lib/lab/world.ts';
 import { runCommand } from '../src/lib/lab/terminal.ts';
 import { validateMission, verifyFlag } from '../src/lib/lab/mission.ts';
 import { SEMUA_MISI } from '../src/lib/lab/misi.ts';
+import { jumlahToolKategori } from './helpers/aritmetika.mjs';
 
 const sqlite3 = await sqlite3InitModule();
 const newWorld = (cfg) => { const db = officialAdapter(sqlite3); db.exec(SEED_SQL); return new VirtualWorld(db, cfg); };
@@ -15,7 +16,7 @@ const post = (w, url, body, cookies) => w.handle({ method: 'POST', url, body, co
 const loginSari = (w) => ({ sesi: post(w, 'http://wirasekara.local/login', 'email=sari%40mail.local&sandi=kopi123').setCookies.sesi });
 
 test('validator: 29 misi (etika + G1 + G2a + G2b + Kasus CVE) lolos format bercabang 7 fase', () => {
-  assert.equal(SEMUA_MISI.length, 59);
+  assert.equal(SEMUA_MISI.length, jumlahToolKategori('Lab Keamanan'), 'misi lab = tool kategori Lab Keamanan (dinamis)');
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
 });
 

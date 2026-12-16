@@ -34,6 +34,8 @@ const DESCRIPTION_SUFFIXES = [
   ' Gratis dan tanpa unggah — diproses di perangkatmu.',
   ' Gratis, tanpa akun, tanpa unggah.',
   ' Gratis, tanpa akun.',
+  ' Diproses lokal di perangkatmu.',
+  ' Langsung di browsermu.',
   ' Gratis.',
 ];
 
@@ -46,7 +48,24 @@ export function metaDescription(text: string): string {
     // di tengah klausa); jatuh ke potong kata bila tidak ada.
     const head = clean.slice(0, 160);
     const sentenceEnd = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
-    if (sentenceEnd >= 100) return head.slice(0, sentenceEnd + 1);
+    if (sentenceEnd >= 100) {
+      const base = head.slice(0, sentenceEnd + 1);
+      if (base.length >= 140) return base;
+      // Batas kalimat terlalu pendek (<140): lengkapi sufiks jujur agar
+      // tetap di kisaran 140–160, bukan cuplikan 119–139 karakter.
+      // Sufiks yang klaimnya sudah disebut cuplikan dilewati (anti dobel
+      // "Gratis, tanpa akun. Gratis, tanpa akun, …").
+      const klaim = ['gratis', 'tanpa akun', 'tanpa unggah', 'di perangkatmu'];
+      for (const s of suffixes) {
+        const dobel = klaim.some(
+          (k) => base.toLowerCase().includes(k) && s.toLowerCase().includes(k),
+        );
+        if (!dobel && base.length + s.length <= 160 && base.length + s.length >= 140) {
+          return base + s;
+        }
+      }
+      if (base.length >= 120) return base;
+    }
     const cut = clean.slice(0, 157);
     return cut.slice(0, cut.lastIndexOf(' ') > 100 ? cut.lastIndexOf(' ') : 157).trimEnd() + '…';
   }

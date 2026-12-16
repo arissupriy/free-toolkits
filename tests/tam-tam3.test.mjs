@@ -35,6 +35,7 @@ import { muatFont, buatHasil }
   from '../src/lib/tambahan-pipeline/font-engine.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -223,10 +224,10 @@ test('registry TAM-3: 246/18, keywords=tags, FAQ 5, meta, kategori rumah', () =>
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}`);
   }
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Manipulasi Teks & Penulisan'), 17);
   assert.equal(cats.get('Desain, CSS, Warna & SVG'), 17);
 });
@@ -244,8 +245,8 @@ test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-3', () => {
     assert.equal(pairs.filter((p) => p === pair).length, 1, pair);
     assert.equal(pairs.filter((p) => p === balik).length, 0, balik);
   }
-  assert.match(cats, /Tujuh belas tool gratis untuk teks/);
-  assert.match(cats, /Tujuh belas tool gratis untuk desain/);
+  assert.match(cats, /\{n\} tool gratis untuk teks/);
+  assert.match(cats, /\{n\} tool gratis untuk desain/);
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   const semua = [...glyphs.matchAll(/'([a-z0-9-]+)': '([^']+)'/g)].map((m) => m[2]);
   for (const slug of Object.keys(HARAP)) {
@@ -257,7 +258,7 @@ test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-3', () => {
   for (const [slug, komp] of [['keterbacaan-teks', 'KeterbacaanTeksTool'],
     ['teks-tulisan-tangan', 'TeksTulisanTanganTool'],
     ['font-subset', 'FontSubsetTool']]) {
-    assert.ok(slugPage.includes(`'${slug}': ${komp}`), `map ${slug}`);
+    assert.ok(slugPage.includes(`'${slug}': '${komp}.astro'`), `map ${slug}`);
   }
   const tautan = (slug) => {
     const m = slugPage.match(new RegExp(`  '${slug}': \\[([^\\]]*)\\]`));
@@ -363,16 +364,16 @@ test('dist TAM-3: aritmetika 271 sitemap / 272 halaman, llms, kategori',
   { skip: !hasDist && 'dist TAM-3 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
     }
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
     }
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const [kat, slug] of [
       ['manipulasi-teks-penulisan', 'keterbacaan-teks'],
       ['desain-css-warna-svg', 'teks-tulisan-tangan'],

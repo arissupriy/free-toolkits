@@ -25,6 +25,7 @@ import { CAP_ENTRI_BYTES, adalahMobi, buatRar4, contohRar, htmlKeTeks,
 import { ByteBudget } from '../src/lib/file-pipeline/budget.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -203,8 +204,8 @@ test('EPUB DRM/font/MOBI + sanitasi bab terskrip', () => {
 });
 
 test('registry TAM-7: 252/18, keywords=tags, FAQ 5, meta, gradien/glyph', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   for (const slug of Object.keys(HARAP)) {
@@ -295,10 +296,10 @@ test('dist TAM-7: aritmetika 271/272, llms, FAQ=schema, silang',
   { skip: !hasDist && 'dist TAM-7 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
+    assert.equal(walkFiles(DIST, '.html').length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

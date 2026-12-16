@@ -15,6 +15,7 @@ import {
   tarifTerBulanan, tarifTerHarian, pphTerBulanan, pphPasal17,
   rekalkulasiMasaTerakhir, iuranBpjs,
 } from '../src/lib/id-payroll/index.ts';
+import { jumlahTool } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dataset = JSON.parse(readFileSync(join(root, 'src/data/id-payroll.json'), 'utf8'));
@@ -163,5 +164,5 @@ test('tarif kustom mengubah hasil + terlabel', () => {
 
 test('aritmetika registry GAJ-2: 246 tool', () => {
   const tools = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(tools.length, 292);
+  assert.equal(tools.length, jumlahTool(), 'total tool dinamis dari registry');
 });

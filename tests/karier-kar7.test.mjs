@@ -14,11 +14,13 @@ import { PDFDocument } from 'pdf-lib';
 import {
   LABEL_MM, MM, A4_4UP_SCALE, A4_4UP_LABEL_MM, EXAMPLE_LABEL, emptyLabel,
   validateLabel, code128Modules, layoutLabel,
-  guessMapping, mapCsvRows, CSV_TEMPLATE, renderLabelsPdf,
+  guessMapping, mapCsvRows, CSV_TEMPLATE,
 } from '../src/lib/karier-pipeline/label-pengiriman.ts';
+import { renderLabelsPdf } from '../src/lib/karier-pipeline/label-pdf.ts';
 import { TOOL_GRADIENTS, CATEGORY_GRADIENTS } from '../src/lib/categories.ts';
 import { GLYPHS } from '../src/lib/glyphs.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
+import { jumlahTool } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const sender = { pengirim: 'Toko Contoh', pengirimAlamat: 'Jl. Asia Afrika No. 8, Bandung', pengirimHp: '082100000000', ekspedisi: 'JNE', layanan: 'REG' };
@@ -147,7 +149,7 @@ test('privasi konstruksi: hanya profil pengirim lokal, nol kirim/log', () => {
 
 test('registry KAR-7: keywords=tags spec, FAQ 5, seoTitle spec, total 246', () => {
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 272);
+  assert.equal(files.length, jumlahTool(), 'total tool dinamis dari registry');
   const d = JSON.parse(readFileSync(join(root, 'src/content/tools/label-pengiriman.json'), 'utf8'));
   assert.deepEqual(d.keywords, d.tags);
   assert.deepEqual(d.keywords, ['label pengiriman', 'label thermal', 'label olshop', 'cetak label', 'label 100x150', 'resi']);

@@ -36,6 +36,7 @@ import {
 import { hasilDulu } from '../src/lib/acak-pipeline/acak.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -396,10 +397,10 @@ test('registry bracket-turnamen spec §2.3 + aritmetika 228/18 kategori 6', () =
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /[Bb]racket|[Bb]agan turnamen/);
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Acak, Permainan & Kreator Sosial'), 10,
     'kategori berisi 10 tool sesudah ACAK-6');
 });
@@ -461,8 +462,8 @@ test('sumber komponen: hasilDulu, batas jujur, :global, pdf-lib lazy, tanpa Math
     assert.ok(!/Math\.random\s*[(,)]/.test(isi), `${f} tanpa Math.random`);
   }
   const slugPage = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
-  assert.ok(slugPage.includes("'bingo-generator': BingoTool"));
-  assert.ok(slugPage.includes("'bracket-turnamen': BracketTool"));
+  assert.ok(slugPage.includes("'bingo-generator': 'BingoTool.astro'"));
+  assert.ok(slugPage.includes("'bracket-turnamen': 'BracketTool.astro'"));
   assert.match(slugPage,
     /'bingo-generator': \[[^\]]*'spin-wheel'[^\]]*'acak-nama'[^\]]*'truth-or-dare'[^\]]*'dadu-koin-kartu'/);
   assert.match(slugPage,
@@ -564,14 +565,14 @@ test('dist ACAK-4: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist bingo-generator/bracket-turnamen belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.some((u) => u.endsWith('/tools/bingo-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/bracket-turnamen/')));
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/bingo-generator/'));
     assert.ok(llms.includes('/tools/bracket-turnamen/'));
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu',

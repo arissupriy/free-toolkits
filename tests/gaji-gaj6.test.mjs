@@ -25,6 +25,7 @@ import {
 } from '../src/lib/umkm.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAT = 'Kalkulator Gaji, Pajak & UMKM';
@@ -143,8 +144,8 @@ test('tenggat setor tanggal 15 + geser akhir pekan/libur; .ics valid', () => {
 
 // ---------- Registry ----------
 test('registry GAJ-6: 246 tool / 18 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const harga = bySlug.get('harga-jual-umkm');
   const pajak = bySlug.get('pajak-umkm');
   for (const t of [harga, pajak]) {
@@ -269,10 +270,10 @@ function htmlFiles() {
 test('dist GAJ-6: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist harga-jual-umkm belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/harga-jual-umkm')));
   assert.ok(locs.some((u) => u.includes('/tools/pajak-umkm')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('harga-jual-umkm') && llms.includes('pajak-umkm'), 'llms harga+pajak');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

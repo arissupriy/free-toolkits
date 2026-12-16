@@ -20,6 +20,7 @@ import { CONTOH_GRAPHVIZ, CONTOH_MERMAID, ENGINE_GRAPHVIZ, barisError,
   from '../src/lib/tambahan-pipeline/diagram.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -74,8 +75,8 @@ test('graphviz engine asli: contoh semua engine + sintaks rusak', async () => {
 });
 
 test('registry TAM-6: 252/18, keywords=tags, FAQ 5, meta, gradien/glyph', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   for (const slug of Object.keys(HARAP)) {
@@ -162,10 +163,10 @@ test('dist TAM-6: aritmetika 271/272, llms, kategori, FAQ=schema, silang',
   { skip: !hasDist && 'dist TAM-6 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
+    assert.equal(walkFiles(DIST, '.html').length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
@@ -211,11 +212,13 @@ test('dist TAM-6: ELK ABSEN, nol tautan mati, chunk lazy, CSP, lisensi',
       assert.ok(!/(^|\/)elk-[A-Za-z0-9_-]+\.js$/.test(f), `berkas ELK di dist: ${f}`);
       const isi = readFileSync(f, 'utf8');
       // 'elk.layered' hanya boleh sebagai string registry loader
-      // di mermaid.core; implementasi elkjs (1.622.287 B) absen.
-      // String registry loader boleh di chunk mermaid kecil mana pun
-      // (split chunk berubah antar-build); implementasi elkjs raksasa.
-      assert.ok(!isi.includes('elk.layered') || isi.length < 100_000,
-        `implementasi ELK diduga di: ${f} ${isi.length}`);
+      // mermaid (segelintir penanda elk.*); implementasi elkjs
+      // (1.622.287 B, penanda org.eclipse.elk di bawah) absen.
+      // Gelombang 2: split chunk berubah, mermaid.core kini >100k
+      // sehingga heuristik ukuran lama tidak berlaku — hitung penanda.
+      const penandaElk = (isi.match(/elk\.[a-zA-Z.]+/g) ?? []).length;
+      assert.ok(penandaElk <= 10,
+        `implementasi ELK diduga di: ${f} (${penandaElk} penanda elk.*)`);
       assert.ok(!isi.includes('org.eclipse.elk'), `penanda elkjs di ${f}`);
     }
     console.log(`ELK absen: ${semuaJs.length} berkas JS dist diperiksa, 0 chunk elkjs`);

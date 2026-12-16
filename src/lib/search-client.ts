@@ -4,19 +4,12 @@
 //   pointerenter/focus pada Search Pill, atau ⌘K) atau kueri pertama.
 // - Kueri yang datang sebelum engine siap ditahan lalu dijalankan saat ready.
 // - Bila wasm gagal dimuat/diinstansiasi, fallback transparan ke filter JS
-//   Fase 1 atas indeks JSON tertanam (#free-tools-index) — pencarian tidak
-//   pernah mati total.
+//   Fase 1 atas katalog eksternal /katalog.json (gelombang 2; dulu JSON
+//   inline di tiap halaman) — pencarian tidak pernah mati total.
 
-export interface SearchEntry {
-  slug: string;
-  title: string;
-  category: string;
-  engine: string;
-  keywords: string;
-  rank: number;
-  grad: [string, string];
-  glyph: string;
-}
+import { loadCatalog, type CatalogEntry } from './catalog-client';
+
+export type SearchEntry = CatalogEntry;
 
 export interface RankedHit {
   entry: SearchEntry;
@@ -56,29 +49,26 @@ function state(): SearchState {
   return win.__freeSearch;
 }
 
-export function readSearchIndex(): SearchEntry[] {
-  try {
-    const el = document.getElementById('free-tools-index');
-    return el ? (JSON.parse(el.textContent || '[]') as SearchEntry[]) : [];
-  } catch { return []; }
+export function readSearchIndex(): Promise<SearchEntry[]> {
+  return loadCatalog();
 }
 
-function entryMap(): Map<string, SearchEntry> {
-  return new Map(readSearchIndex().map((e) => [e.slug, e]));
+async function entryMap(): Promise<Map<string, SearchEntry>> {
+  return new Map((await loadCatalog()).map((e) => [e.slug, e]));
 }
 
 /** Daftar awal palet: peringkat kurasi tertinggi dulu (R_d), lalu judul. */
-export function topEntries(limit: number): SearchEntry[] {
-  return [...readSearchIndex()]
+export async function topEntries(limit: number): Promise<SearchEntry[]> {
+  return [...(await loadCatalog())]
     .sort((a, b) => (b.rank ?? 1) - (a.rank ?? 1) || a.title.localeCompare(b.title))
     .slice(0, limit);
 }
 
 // ===== Fallback JS (perilaku Fase 1, dipertahankan persis) =====
-function jsSearch(query: string, limit: number): SearchOutcome {
+async function jsSearch(query: string, limit: number): Promise<SearchOutcome> {
   const t0 = performance.now();
   const q = query.toLowerCase().trim();
-  const hits = readSearchIndex()
+  const hits = (await loadCatalog())
     .map((e) => {
       const title = e.title.toLowerCase();
       let s = 0;
@@ -150,6 +140,7 @@ function ensureWorker(): Promise<boolean> {
 
 /** Pemicu preload (idle / pointerenter / focus / ⌘K). Aman dipanggil berulang. */
 export function preloadSearch(): void {
+  void loadCatalog();
   void ensureWorker();
 }
 
@@ -169,7 +160,7 @@ async function queryWorker(query: string, limit: number): Promise<SearchOutcome>
     st.worker!.postMessage({ type: 'query', id, query, limit });
   });
   const parsed = JSON.parse(json) as { ms: number; hits: { id: string; score: number }[] };
-  const bySlug = entryMap();
+  const bySlug = await entryMap();
   const hits: RankedHit[] = [];
   for (const h of parsed.hits) {
     const entry = bySlug.get(h.id);

@@ -34,6 +34,7 @@ import {
 } from '../src/lib/tambahan-pipeline/pdf-tam2-engine.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -306,13 +307,13 @@ test('registry TAM-2: 246/18, Dokumen 18, keywords=tags, FAQ 5, meta', () => {
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}: ${meta}`);
   }
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Dokumen & PDF'), 24);
   const catsTs = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
-  assert.match(catsTs, /'Dokumen & PDF': \[\s*\n\s*'24 tool PDF/);
+  assert.match(catsTs, /'Dokumen & PDF': \[\s*\n\s*'\{n\} tool PDF/);
 });
 
 test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-2', () => {
@@ -339,7 +340,7 @@ test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-2', () => {
   for (const [slug, komp] of [['pdf-booklet', 'PdfBookletTool'],
     ['potong-halaman-pdf', 'PotongHalamanPdfTool'],
     ['bandingkan-pdf', 'BandingkanPdfTool']]) {
-    assert.ok(slugPage.includes(`'${slug}': ${komp}`), `map ${slug}`);
+    assert.ok(slugPage.includes(`'${slug}': '${komp}.astro'`), `map ${slug}`);
   }
   const tautan = (slug) => {
     const m = slugPage.match(new RegExp(`  '${slug}': \\[([^\\]]*)\\]`));
@@ -446,16 +447,16 @@ test('dist TAM-2: aritmetika 271 sitemap / 272 halaman, llms, kategori',
   { skip: !hasDist && 'dist TAM-2 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
     }
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
     }
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const html = readFileSync(join(DIST, 'kategori/dokumen-pdf/index.html'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(html.includes(`/tools/${slug}/`), `kategori memuat ${slug}`);

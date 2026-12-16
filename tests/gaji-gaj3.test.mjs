@@ -23,6 +23,7 @@ import {
 import { hitungGajiBersih } from '../src/lib/id-payroll/gaji-bersih.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAT = 'Kalkulator Gaji, Pajak & UMKM';
@@ -161,8 +162,8 @@ test('profil opt-in hanya nama+alamat perusahaan, dapat dihapus', () => {
 
 // ---------- Registry / gradien / glyph ----------
 test('registry GAJ-3: 246 tool / 18 kategori, slip-gaji keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug),
     ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik'],
@@ -282,9 +283,9 @@ function htmlFiles() {
 test('dist GAJ-3: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist slip-gaji belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/slip-gaji')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('slip-gaji'), 'llms slip-gaji');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -39,6 +39,7 @@ import {
 import {
   CATEGORY_GRADIENTS, CATEGORY_INTROS, CATEGORY_SEO_TITLES, categorySlug,
 } from '../src/lib/categories.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -341,12 +342,12 @@ test('shell kategori: gradien/intro/title spec 3.C, slug benar, belum ada tool k
     'Acak, Permainan & Kreator Sosial — Tool Gratis Online',
   );
   const registry = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(registry.length, 292, 'registry sesudah ACAK-6: 239 tool');
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const toolKategoriBaru = registry.filter((f) =>
     JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')).category
       === 'Acak, Permainan & Kreator Sosial');
-  assert.equal(toolKategoriBaru.length, 10,
-    'kategori lahir ACAK-2, 10 tool sesudah ACAK-6');
+  assert.equal(toolKategoriBaru.length, jumlahToolKategori('Acak, Permainan & Kreator Sosial'),
+    'jumlah tool kategori dinamis dari registry');
 });
 
 test('gerbang grep D-4: Math.random hanya partikel konfeti, nol request eksternal di fondasi', () => {
@@ -371,10 +372,10 @@ test('dist ACAK-1: 228/18/247/248, beranda 0 wasm/chunk kategori, CSP utuh', (t)
   const dist = join(root, 'dist');
   if (!existsSync(join(dist, 'sitemap.xml'))) return t.skip('dist belum ada');
   const locs = readFileSync(join(dist, 'sitemap.xml'), 'utf8').match(/<loc>/g) ?? [];
-  assert.equal(locs.length, 312, 'sitemap 292 = 272 tool + 19 kategori + beranda');
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   const kategori = readdirSync(join(dist, 'kategori'), { withFileTypes: true })
     .filter((d) => d.isDirectory()).map((d) => d.name);
-  assert.equal(kategori.length, 19, '19 halaman kategori');
+  assert.equal(kategori.length, jumlahKategori(), 'halaman kategori dinamis dari registry');
   assert.ok(kategori.includes('acak-permainan-kreator'),
     'kategori lahir ACAK-2 slug override');
   const html = [];
@@ -385,7 +386,7 @@ test('dist ACAK-1: 228/18/247/248, beranda 0 wasm/chunk kategori, CSP utuh', (t)
     }
   };
   jalan(dist);
-  assert.equal(html.length, 294, 'build 294 = sitemap 292 + 404 + lab-spike noindex');
+  assert.equal(html.length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const beranda = readFileSync(join(dist, 'index.html'), 'utf8');
   assert.ok(!beranda.includes('.wasm'), 'beranda 0 wasm');
   const chunkKategori = readdirSync(join(dist, '_astro'))

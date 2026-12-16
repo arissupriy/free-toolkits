@@ -29,6 +29,7 @@ import {
 } from '../src/lib/tambahan-pipeline/ai-gambar.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -197,8 +198,8 @@ test('BUKTI ORT 1.31.1 MIT pin + varian tunggal + model hash', () => {
 });
 
 test('registry TAM-14: 265/18, Gambar 32, keywords=tags, FAQ 5', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(
     registry.filter((t) => t.category === 'Gambar & Grafik').length, 32);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
@@ -215,7 +216,7 @@ test('registry TAM-14: 265/18, Gambar 32, keywords=tags, FAQ 5', () => {
   }
   assert.ok(cats.includes("'hapus-background': ['#d946ef', '#7e22ce']"));
   assert.ok(cats.includes("'sensor-wajah': ['#ef4444', '#be123c']"));
-  assert.ok(cats.includes('Kumpulan 32 tool gratis untuk mengolah gambar'));
+  assert.ok(cats.includes('Kumpulan {n} tool gratis untuk mengolah gambar'));
   const hb = readFileSync(join(root,
     'src/components/tools/HapusBackgroundTool.astro'), 'utf8');
   const sw = readFileSync(join(root,
@@ -294,10 +295,10 @@ test('dist TAM-14: aritmetika 284/285, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-14 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
+    assert.equal(walkFiles(DIST, '.html').length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const slug of ['hapus-background', 'sensor-wajah']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

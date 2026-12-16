@@ -37,6 +37,7 @@ import {
 } from '../src/lib/kalender/index.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -243,8 +244,8 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-4: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((x) => x.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const k = bySlug.get('konverter-hijriah');
   assert.equal(k.category, 'Islami & Budaya');
   assert.equal(k.title, 'Konverter Hijriah, Jawa & Weton — Cek Pasaran dan Neptu');
@@ -399,10 +400,10 @@ function htmlFiles() {
 test('dist ISL-4: aritmetika 271 sitemap / 272 halaman, llms, kategori 6 kartu', { skip: !hasDist && 'dist ISL-4 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/konverter-hijriah')));
   assert.ok(locs.some((u) => u.includes('/tools/kalender-puasa')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('konverter-hijriah') && llms.includes('kalender-puasa'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

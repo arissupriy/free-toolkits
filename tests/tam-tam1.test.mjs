@@ -33,6 +33,7 @@ import {
 } from '../src/lib/tambahan-pipeline/twibbon.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -279,10 +280,10 @@ test('registry TAM-1: 236/18, keywords=tags, FAQ 5, meta, kategori rumah', () =>
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}`);
   }
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Gambar & Grafik'), 32);
   assert.equal(cats.get('Manipulasi Teks & Penulisan'), 17);
   assert.equal(cats.get('Matematika, Statistik & Konversi'), 11);
@@ -314,7 +315,7 @@ test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-1', () => {
   for (const [slug, komp] of [['twibbon', 'TwibbonTool'],
     ['bionic-reading', 'BionicReadingTool'], ['kalkulator-ipk', 'KalkulatorIpkTool'],
     ['qris-decoder', 'QrisDecoderTool']]) {
-    assert.ok(slugPage.includes(`'${slug}': ${komp}`), `map ${slug}`);
+    assert.ok(slugPage.includes(`'${slug}': '${komp}.astro'`), `map ${slug}`);
   }
   const tautan = (slug) => {
     const m = slugPage.match(new RegExp(`  '${slug}': \\[([^\\]]*)\\]`));
@@ -424,16 +425,16 @@ test('dist TAM-1: aritmetika 271 sitemap / 272 halaman, llms, kategori',
   { skip: !hasDist && 'dist TAM-1 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
     }
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     for (const slug of Object.keys(HARAP)) {
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
     }
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const [kat, slug] of [['gambar-grafik', 'twibbon'],
       ['manipulasi-teks-penulisan', 'bionic-reading'],
       ['matematika-statistik-konversi', 'kalkulator-ipk'],

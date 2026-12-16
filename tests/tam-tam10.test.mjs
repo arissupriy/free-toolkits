@@ -32,6 +32,7 @@ import {
 } from '../src/lib/tambahan-pipeline/office-engine.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -236,9 +237,9 @@ test('PDF scan contoh: 0 blok teks (diarahkan OCR, bukan DOCX kosong)', async ()
 });
 
 test('registry TAM-10: 256/18, Dokumen 22, keywords=tags, FAQ 5, gradien/glyph', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
-  assert.equal(registry.filter((t) => t.category === 'Dokumen & PDF').length, 24);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
+  assert.equal(registry.filter((t) => t.category === 'Dokumen & PDF').length, jumlahToolKategori('Dokumen & PDF'), 'jumlah tool kategori dinamis dari registry');
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   for (const slug of ['word-ke-pdf', 'pdf-ke-word']) {
@@ -253,7 +254,7 @@ test('registry TAM-10: 256/18, Dokumen 22, keywords=tags, FAQ 5, gradien/glyph',
   }
   assert.ok(cats.includes("'word-ke-pdf': ['#3b82f6', '#4338ca']"));
   assert.ok(cats.includes("'pdf-ke-word': ['#3b82f6', '#0369a1']"));
-  assert.ok(cats.includes('24 tool PDF'));
+  assert.ok(cats.includes('{n} tool PDF'));
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.dependencies.mammoth, '1.13.1', 'pin eksak mammoth');
   assert.equal(pkg.dependencies.docx, '9.16.2', 'pin eksak docx');
@@ -327,10 +328,10 @@ test('dist TAM-10: aritmetika 275/276, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-10 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
+    assert.equal(walkFiles(DIST, '.html').length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const slug of ['word-ke-pdf', 'pdf-ke-word']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

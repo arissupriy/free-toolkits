@@ -30,7 +30,10 @@ interface Props {
   engine?: string;
   related?: ToolCardData[];
 }
-const { title, seoTitle, description, category, howTo = [], faq = [], icon, slug, engine, related = [] } = Astro.props;
+const { title, seoTitle: seoTitleRaw, description, category, howTo = [], faq = [], icon, slug, engine, related = [] } = Astro.props;
+// seoTitle registry tanpa brand; layout menambahkannya. Sufiks brand yang
+// terlanjur tertulis di data dibuang agar tidak jadi "… | free-toolkits | free-toolkits".
+const seoTitle = seoTitleRaw?.replace(new RegExp(`\\s*\\|\\s*${BRAND}$`), '');
 // Baris ringkas di atas workspace: hanya kalimat pertama deskripsi.
 // Deskripsi lengkap tetap tampil utuh di bagian "Tentang tool ini"
 // di bawah workspace (permintaan pemilik 2026-12-07: fokus ke tool dulu).
@@ -65,41 +68,42 @@ const jsonLd = [
     <ClientRouter />
   </head>
   <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
-    <SiteNav />
+    <SiteNav compact />
     <SideBar />
     <NavProgress />
-    <main class="mx-auto w-full max-w-[1600px] px-4 pb-20 sm:px-6" data-tool-slug={slug} transition:name="page-main">
-      <nav aria-label="breadcrumb" class="mt-5 text-sm text-muted">
-        <ol class="flex flex-wrap items-center gap-1.5">
-          <li><a href="/" class="hover:underline">Beranda</a></li>
-          <li aria-hidden="true">›</li>
-          <li><a href={`/kategori/${catSlug}/`} class="hover:underline">{category}</a></li>
-          <li aria-hidden="true">›</li>
-          <li aria-current="page" class="font-medium text-ink">{title}</li>
+    <main id="konten" tabindex="-1" class="mx-auto w-full max-w-[1600px] px-4 pb-20 sm:px-6" data-tool-slug={slug} transition:name="page-main">
+      {/* Chrome ringkas (audit gelombang 3): breadcrumb satu baris target
+          44px, judul+deskripsi singkat rapat, lencana sebaris — workspace
+          harus mulai jauh di atas 35% viewport pertama mobile. Deskripsi
+          lengkap tetap di bawah workspace (aturan 2026-12-07). */}
+      <nav aria-label="breadcrumb" class="mt-1 text-[13px] text-muted">
+        <ol class="flex items-center gap-1">
+          <li class="shrink-0"><a href="/" class="inline-flex min-h-[44px] items-center hover:underline">Beranda</a></li>
+          <li aria-hidden="true" class="shrink-0">›</li>
+          <li class="min-w-0"><a href={`/kategori/${catSlug}/`} class="flex min-h-[44px] items-center truncate hover:underline">{category}</a></li>
+          <li aria-hidden="true" class="hidden shrink-0 sm:block">›</li>
+          <li aria-current="page" class="hidden min-w-0 truncate font-medium text-ink sm:block">{title}</li>
         </ol>
       </nav>
-      <div class="mt-4 flex items-start gap-4">
-        {icon && <ToolSquircle slug={icon} category={category} size={56} vtName={`tool-${icon}`} />}
+      <div class="flex items-center gap-3">
+        {icon && <ToolSquircle slug={icon} category={category} size={44} />}
         <div class="min-w-0 flex-1">
-          <h1 class="text-3xl font-semibold leading-[1.12] tracking-tight sm:text-4xl">{title}</h1>
-          <p class="mt-2 text-[13px] text-muted">{category}</p>
+          <h1 class="text-[26px] font-semibold leading-[1.08] tracking-tight sm:text-4xl">{title}</h1>
+          <p class="mt-1 line-clamp-2 max-w-2xl text-sm leading-snug text-muted">{shortDesc}</p>
         </div>
-        {slug && <span class="shrink-0 pt-1"><PinButton slug={slug} title={title} size={18} /></span>}
+        {slug && <span class="shrink-0"><PinButton slug={slug} title={title} size={18} /></span>}
       </div>
-      <p class="mt-3 max-w-2xl truncate leading-relaxed text-muted">{shortDesc}</p>
-      <div class="mt-3 flex flex-wrap items-center gap-2.5">
+      <div class="mt-2 flex flex-wrap items-center gap-2">
         <PrivacyBadge />
         {engine && <span class="engine-badge">Engine {engine}</span>}
-        <span class="inline-flex items-center gap-1.5 text-xs font-medium text-privacy">
-          <span class="h-1.5 w-1.5 rounded-full bg-privacy"></span>
-          0 KB diunggah
-        </span>
       </div>
       <!-- data-nosnippet: label UI workspace bukan bahan cuplikan pencarian;
            cuplikan harus dari meta description registry. -->
-      <section class="mt-5 rounded-[24px] border border-hairline bg-elevated p-5 sm:p-7" data-reveal data-workspace data-nosnippet>
+      <section class="mt-3 rounded-[24px] border border-hairline bg-elevated p-4 sm:mt-4 sm:p-7" data-reveal data-workspace data-nosnippet>
+        <h2 class="sr-only">Workspace {title}</h2>
         <slot />
       </section>
+      <p id="tool-live" class="sr-only" role="status" aria-live="polite"></p>
 
       <section class="mt-12" data-reveal aria-label="Tentang tool ini">
         <h2 class="text-xl font-semibold tracking-tight">Tentang tool ini</h2>
@@ -166,6 +170,43 @@ const jsonLd = [
       }
       recordRecent();
       document.addEventListener('astro:page-load', recordRecent);
+
+      // Pengumuman hasil untuk pembaca layar (audit gelombang 3): tool yang
+      // workspace-nya belum punya aria-live sendiri diumumkan lewat region
+      // ini saat isi workspace berubah (debounce + throttle, bukan tiap
+      // ketukan). Tool real-time (jam/stopwatch/tes ketik/lab) dikecualikan
+      // agar tidak mengumumkan tiap detik; lab punya regionnya sendiri.
+      const REALTIME = /^(lab-|typing-|stopwatch|timer-|jam-|metronome|tes-reaksi|reaction-)/;
+      function bindLiveAnnouncer() {
+        const main = document.querySelector<HTMLElement>('[data-tool-slug]');
+        const live = document.getElementById('tool-live');
+        const ws = document.querySelector<HTMLElement>('[data-workspace]');
+        if (!main || !live || !ws || ws.dataset.liveBound) return;
+        const slug = main.dataset.toolSlug || '';
+        if (REALTIME.test(slug)) return;
+        if (ws.querySelector('[aria-live]')) return; // tool sudah mengumumkan sendiri
+        ws.dataset.liveBound = '1';
+        let timer = 0; let last = 0; let primed = false;
+        const title = document.querySelector('h1')?.textContent?.trim() || 'Tool';
+        new MutationObserver((muts) => {
+          const meaningful = muts.some((m) => {
+            const t = m.target as HTMLElement;
+            return t.nodeType === 1 && !t.closest('input, textarea, select, [aria-hidden="true"]');
+          });
+          if (!meaningful) return;
+          if (!primed) { primed = true; return; } // abaikan render awal
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            const now = Date.now();
+            if (now - last < 4000) return;
+            last = now;
+            live.textContent = '';
+            requestAnimationFrame(() => { live.textContent = `Hasil ${title} diperbarui.`; });
+          }, 900);
+        }).observe(ws, { childList: true, subtree: true, characterData: true });
+      }
+      bindLiveAnnouncer();
+      document.addEventListener('astro:page-load', bindLiveAnnouncer);
     </script>
     <style>
       /* Blok FAQ (Delta P-1): details/summary bawaan, baris sentuh

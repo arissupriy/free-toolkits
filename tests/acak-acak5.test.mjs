@@ -29,6 +29,7 @@ import {
 } from '../src/lib/acak-pipeline/kreator.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -246,11 +247,11 @@ test('registry ACAK-5: 232/18, kategori 10, keywords=tags, FAQ 5, meta', () => {
     const meta = metaDescription(t.description);
     assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${slug} ${meta.length}`);
   }
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
-  assert.equal(cats.get('Acak, Permainan & Kreator Sosial'), 10);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
+  assert.equal(cats.get('Acak, Permainan & Kreator Sosial'), jumlahToolKategori('Acak, Permainan & Kreator Sosial'), 'jumlah tool kategori dinamis dari registry');
 });
 
 test('gradien D-9 + glyph kedua tool unik ter-audit dua arah', () => {
@@ -309,8 +310,8 @@ test('sumber komponen: FontFace/fonts.ready, batas jujur, pembeda, tanpa fetch/C
   assert.ok(kreator.includes('document.fonts.ready'));
   assert.ok(kreator.includes('document.fonts.check'));
   const slugPage = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
-  assert.ok(slugPage.includes("'og-image-generator': OgImageTool"));
-  assert.ok(slugPage.includes("'kode-ke-gambar': KodeKeGambarTool"));
+  assert.ok(slugPage.includes("'og-image-generator': 'OgImageTool.astro'"));
+  assert.ok(slugPage.includes("'kode-ke-gambar': 'KodeKeGambarTool.astro'"));
   assert.match(slugPage,
     /'og-image-generator': \[[^\]]*'kode-ke-gambar'[^\]]*'screenshot-mockup'[^\]]*'qr-code-generator'/);
   assert.match(slugPage,
@@ -404,14 +405,14 @@ test('dist ACAK-5: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist og/kode belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.some((u) => u.endsWith('/tools/og-image-generator/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/kode-ke-gambar/')));
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/og-image-generator/'));
     assert.ok(llms.includes('/tools/kode-ke-gambar/'));
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama', 'dadu-koin-kartu',

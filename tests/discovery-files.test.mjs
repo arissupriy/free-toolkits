@@ -120,8 +120,10 @@ test('sitemap: lastmod tool = tanggal commit git berkas JSON-nya (3 sampel linta
 
 test('sitemap: tool lama TIDAK memakai tanggal build (lastmod jujur per halaman)', () => {
   const entries = new Map(sitemapEntries().map((e) => [e.loc, e.lastmod]));
-  assert.equal(entries.get(`${site}/tools/merge-pdf/`), '2026-12-05');
-  assert.notEqual(entries.get(`${site}/tools/merge-pdf/`), buildDate);
+  // acak-nama tidak disentuh gelombang 3: lastmod-nya tanggal commit
+  // registry-nya sendiri, bukan tanggal build hari ini.
+  assert.equal(entries.get(`${site}/tools/acak-nama/`), gitDate('src/content/tools/acak-nama.json'));
+  assert.notEqual(entries.get(`${site}/tools/acak-nama/`), buildDate);
 });
 
 test('sitemap: lastmod beranda = commit terakhir index.astro ATAU JSON tool mana pun', () => {

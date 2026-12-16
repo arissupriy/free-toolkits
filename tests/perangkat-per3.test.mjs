@@ -24,6 +24,7 @@ import {
 } from '../src/lib/perangkat/typing.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -211,10 +212,10 @@ test('registry typing-test spec §2.8: seoTitle/H1/meta/FAQ 5/keywords=tags', ()
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /WPM/);
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Tes Perangkat & Ketik'), 10);
 });
 
@@ -249,7 +250,7 @@ test('sumber komponen: aliran/kursor/mode/autocorrect/viewport, tanpa fetch', ()
   assert.ok(!tt.includes('fetch('), 'tanpa fetch');
   assert.ok(!tt.includes('getUserMedia'), 'tanpa izin perangkat');
   const slugPage = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
-  assert.ok(slugPage.includes("'typing-test': TypingTestTool"));
+  assert.ok(slugPage.includes("'typing-test': 'TypingTestTool.astro'"));
   assert.match(slugPage, /'typing-test': \[[^\]]*'tes-keyboard'/,
     'tautan ke tes-keyboard');
   assert.match(slugPage, /'tes-keyboard': \[[^\]]*'typing-test'/,
@@ -338,13 +339,13 @@ test('dist PER-3: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist typing-test belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.some((u) => u.endsWith('/tools/typing-test/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-keyboard/')));
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/typing-test/'));
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     assert.ok(kat.includes('/tools/typing-test/'));

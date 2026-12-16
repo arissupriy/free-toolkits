@@ -117,7 +117,7 @@ const CSS = `
 .acak-daftar textarea:focus-visible{outline:3px solid #db2777;outline-offset:2px}
 .acak-daftar-aksi{display:flex;flex-wrap:wrap;gap:.55rem}
 .acak-daftar-aksi button{min-height:52px;padding:.6rem 1.15rem;border-radius:999px;border:1.5px solid var(--acak-garis,#d8d2e8);background:var(--acak-latar,#fff);color:inherit;font:inherit;font-weight:700;cursor:pointer}
-.acak-daftar-aksi button.acak-primer{min-height:56px;border:none;color:#fff;background:linear-gradient(135deg,#db2777,#f59e0b)}
+.acak-daftar-aksi button.acak-primer{min-height:56px;border:none;color:#fff;background:linear-gradient(135deg,#db2777,#a36907)}
 .acak-daftar-aksi button:disabled{opacity:.45;cursor:not-allowed}
 .acak-daftar-aksi button:focus-visible,.acak-chip button:focus-visible{outline:3px solid #db2777;outline-offset:2px}
 .acak-chip-baris{display:flex;flex-wrap:wrap;gap:.45rem;min-height:44px}

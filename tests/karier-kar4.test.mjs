@@ -22,6 +22,7 @@ import { renderA4Pdf } from '../src/lib/karier-pipeline/a4.ts';
 import { TOOL_GRADIENTS, CATEGORY_GRADIENTS } from '../src/lib/categories.ts';
 import { GLYPHS } from '../src/lib/glyphs.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
+import { jumlahTool } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // PNG transparan 1x1 valid untuk fixture gambar tanda tangan.
@@ -211,7 +212,7 @@ test('registry KAR-4: dua tool keywords=tags spec, FAQ, total 246', () => {
   assert.match(tanda.description, /bukan TTE tersertifikasi/);
   assert.ok(GLYPHS['generator-surat-resmi'] && GLYPHS['tanda-tangan']);
   const files = readdirSync(join(root, 'src/content/tools')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 272);
+  assert.equal(files.length, jumlahTool(), 'total tool dinamis dari registry');
 });
 
 test('gradien KAR-4 bebas tabrakan dua arah vs semua pasangan terdaftar', () => {

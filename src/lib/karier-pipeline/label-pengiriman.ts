@@ -2,7 +2,9 @@
 // thermal 100×150 mm, layout teks berpenyusutan font bertahap,
 // barcode resi Code128 (encoder jsbarcode existing — data modul yang
 // sama untuk pratinjau SVG dan bar vektor PDF), pemetaan batch CSV,
-// dan render PDF presisi mm (thermal persis 100×150; A4 4-up
+// Render PDF presisi mm hidup di label-pdf.ts (diimpor dinamis saat
+// tombol unduh ditekan agar pdf-lib tidak membebani muat awal —
+// gelombang 2; thermal persis 100×150; A4 4-up
 // diperkecil terhitung karena 2×2 label 100×150 = 200×300 mm tidak
 // muat di A4 210×297 — skala dinyatakan jujur, bukan diklaim persis).
 // Label ini BUKAN label resmi ekspedisi/marketplace dan tidak
@@ -10,8 +12,7 @@
 // halaman; satu-satunya penyimpanan adalah profil pengirim lokal
 // berlabel yang dapat dihapus (di komponen).
 import JsBarcode from 'jsbarcode';
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { approxMeasure, sanitizeWinAnsi } from './a4.ts';
+import { approxMeasure, sanitizeWinAnsi } from './a4-text.ts';
 
 export const MM = 72 / 25.4;
 export const LABEL_MM = { w: 100, h: 150 } as const;
@@ -54,7 +55,7 @@ export const EXAMPLE_LABEL: LabelData = {
   pengirimHp: '0821-0000-0000',
 };
 
-const isBlank = (s: string) => s.trim() === '';
+export const isBlank = (s: string) => s.trim() === '';
 
 /** Masalah label tunggal; fatal = tidak layak cetak. */
 export function validateLabel(l: LabelData): { fatal: string[]; warn: string[] } {
@@ -258,144 +259,3 @@ export const CSV_TEMPLATE =
   'penerima,alamat,hp,resi,ekspedisi,layanan,catatan\n' +
   '"Sari Contoh","Jl. Merdeka No. 10, Kota Bandung 40135",081200000000,JNE1234567890CONTOH,JNE,REG,"Isi: 1 pcs kaos (contoh)"\n' +
   '"Budi Contoh","Jl. Sudirman No. 25, Jakarta Pusat 10220",082100000000,JNE1234567891CONTOH,JNE,REG,"Isi: 2 pcs buku (contoh)"\n';
-
-// ---- Render PDF ----
-
-function drawBlock(page: PDFPage, block: LabelBlock, x: number, topY: number, innerW: number, scale: number, fonts: { regular: PDFFont; bold: PDFFont }) {
-  let y = block.y;
-  for (const ln of block.lines) {
-    const font = ln.bold ? fonts.bold : fonts.regular;
-    const size = ln.size * scale;
-    const text = sanitizeWinAnsi(ln.text);
-    const w = font.widthOfTextAtSize(text, size);
-    const tx = ln.align === 'center' ? x + (innerW * scale - w) / 2
-      : ln.align === 'right' ? x + innerW * scale - w : x;
-    page.drawText(text, {
-      x: tx, y: topY - (y + ln.size) * scale, size, font,
-      color: ln.muted ? rgb(0.35, 0.35, 0.35) : rgb(0, 0, 0),
-    });
-    y += ln.size * block.lineHeight;
-  }
-  return y;
-}
-
-/** Gambar satu label; (x, topY) = sudut kiri-atas dalam koordinat PDF. */
-function drawLabel(page: PDFPage, l: LabelData, x: number, topY: number, scale: number, fonts: { regular: PDFFont; bold: PDFFont }) {
-  const lay = layoutLabel(l);
-  const innerW = lay.width - lay.pad * 2;
-  const ix = x + lay.pad * scale;
-  const line = (yFromTop: number, thickness = 0.8) => page.drawLine({
-    start: { x: ix, y: topY - yFromTop * scale },
-    end: { x: ix + innerW * scale, y: topY - yFromTop * scale },
-    thickness: thickness * scale, color: rgb(0, 0, 0),
-  });
-
-  drawBlock(page, lay.header, ix, topY, innerW, scale, fonts);
-  if (!isBlank(l.layanan)) {
-    const text = sanitizeWinAnsi(l.layanan.trim().toUpperCase());
-    const size = 13 * scale;
-    const w = fonts.bold.widthOfTextAtSize(text, size);
-    page.drawRectangle({
-      x: ix + innerW * scale - w - 12 * scale, y: topY - (lay.pad + 19) * scale,
-      width: w + 12 * scale, height: 20 * scale,
-      borderColor: rgb(0, 0, 0), borderWidth: 1.1 * scale,
-    });
-    page.drawText(text, { x: ix + innerW * scale - w - 6 * scale, y: topY - (lay.pad + 14.5) * scale, size, font: fonts.bold });
-  }
-  line(lay.pad + 24, 1.4);
-
-  const modules = code128Modules(l.resi);
-  if (modules) {
-    const quiet = 10;
-    const moduleW = (innerW * scale) / (modules.length + quiet * 2);
-    const barsTop = topY - lay.barcodeY * scale;
-    const barsH = 58 * scale;
-    let runStart: number | null = null;
-    for (let i = 0; i <= modules.length; i++) {
-      const on = i < modules.length && modules[i] === '1';
-      if (on && runStart === null) runStart = i;
-      if (!on && runStart !== null) {
-        page.drawRectangle({
-          x: ix + (quiet + runStart) * moduleW, y: barsTop - barsH,
-          width: (i - runStart) * moduleW, height: barsH, color: rgb(0, 0, 0),
-        });
-        runStart = null;
-      }
-    }
-    const resiText = sanitizeWinAnsi(l.resi.trim());
-    const size = 13 * scale;
-    const w = fonts.bold.widthOfTextAtSize(resiText, size);
-    page.drawText(resiText, { x: ix + (innerW * scale - w) / 2, y: barsTop - barsH - 15 * scale, size, font: fonts.bold });
-  } else {
-    const text = isBlank(l.resi) ? '- tanpa nomor resi -' : '- resi tidak dapat dibarcode -';
-    const size = 11 * scale;
-    const w = fonts.regular.widthOfTextAtSize(text, size);
-    page.drawText(text, { x: ix + (innerW * scale - w) / 2, y: topY - (lay.barcodeY + 18) * scale, size, font: fonts.regular, color: rgb(0.35, 0.35, 0.35) });
-  }
-  line(lay.barcodeY + lay.barcodeH + 2, 0.7);
-
-  drawBlock(page, lay.penerima, ix, topY, innerW, scale, fonts);
-  if (lay.catatan) {
-    const h = lay.catatan.lines.reduce((s, ln) => s + ln.size * 1.28, 0) + 8;
-    page.drawRectangle({
-      x: ix, y: topY - (lay.catatan.y + h) * scale,
-      width: innerW * scale, height: h * scale,
-      borderColor: rgb(0.45, 0.45, 0.45), borderWidth: 0.7 * scale,
-    });
-    drawBlock(page, { ...lay.catatan, y: lay.catatan.y + 4 }, ix + 6 * scale, topY, innerW - 12, scale, fonts);
-  }
-
-  line(lay.pengirim.y - 4, 0.7);
-  drawBlock(page, lay.pengirim, ix, topY, innerW, scale, fonts);
-  const footer = 'Bukan label resmi ekspedisi - resi diterbitkan ekspedisi';
-  const fSize = 7 * scale;
-  const fw = fonts.regular.widthOfTextAtSize(footer, fSize);
-  page.drawText(footer, {
-    x: ix + (innerW * scale - fw) / 2, y: topY - (lay.footerY + 7) * scale,
-    size: fSize, font: fonts.regular, color: rgb(0.45, 0.45, 0.45),
-  });
-}
-
-export type LabelPdfMode = 'thermal' | 'a4';
-
-/**
- * PDF label: thermal = 1 halaman persis 100×150 mm per label;
- * a4 = 4 label per halaman A4 berskala A4_4UP_SCALE + garis potong.
- */
-export async function renderLabelsPdf(labels: LabelData[], mode: LabelPdfMode): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const fonts = {
-    regular: await doc.embedFont(StandardFonts.Helvetica),
-    bold: await doc.embedFont(StandardFonts.HelveticaBold),
-  };
-  if (mode === 'thermal') {
-    for (const l of labels) {
-      const page = doc.addPage([LABEL_MM.w * MM, LABEL_MM.h * MM]);
-      drawLabel(page, l, 0, LABEL_MM.h * MM, 1, fonts);
-    }
-  } else {
-    const pageW = A4_MM.w * MM;
-    const pageH = A4_MM.h * MM;
-    const margin = 5 * MM;
-    const cellW = (pageW - margin * 2) / 2;
-    const cellH = (pageH - margin * 2) / 2;
-    for (let i = 0; i < labels.length; i += 4) {
-      const page = doc.addPage([pageW, pageH]);
-      labels.slice(i, i + 4).forEach((l, j) => {
-        const col = j % 2;
-        const row = Math.floor(j / 2);
-        const cellX = margin + col * cellW;
-        const cellTop = pageH - margin - row * cellH;
-        // Garis potong putus-putus mengelilingi sel.
-        page.drawRectangle({
-          x: cellX, y: cellTop - cellH, width: cellW, height: cellH,
-          borderColor: rgb(0.6, 0.6, 0.6), borderWidth: 0.5, borderDashArray: [4, 4],
-        });
-        const lw = LABEL_MM.w * MM * A4_4UP_SCALE;
-        const lh = LABEL_MM.h * MM * A4_4UP_SCALE;
-        drawLabel(page, l, cellX + (cellW - lw) / 2, cellTop - (cellH - lh) / 2, A4_4UP_SCALE, fonts);
-      });
-    }
-  }
-  return doc.save();
-}

@@ -79,10 +79,11 @@ test('registry: union tidak pernah kehilangan keywords maupun tags', () => {
   }
 });
 
-test('wiring tags: skema + palet SiteNav + indeks wasm satu definisi', () => {
+test('wiring tags: skema + katalog eksternal + indeks wasm satu definisi', () => {
   const config = readFileSync(join(root, 'src/content.config.ts'), 'utf8');
   assert.match(config, /tags:\s*z\.array\(z\.string\(\)\)\.default\(\[\]\)/);
-  const nav = readFileSync(join(root, 'src/components/ui/SiteNav.astro'), 'utf8');
+  // Gelombang 2: katalog eksternal dibangun di src/lib/catalog.ts.
+  const nav = readFileSync(join(root, 'src/lib/catalog.ts'), 'utf8');
   assert.match(nav, /searchTerms\(t\.data\.keywords, t\.data\.tags\)/);
   const idx = readFileSync(join(root, 'scripts/build-search-index.mjs'), 'utf8');
   assert.match(idx, /searchTerms\(d\.keywords, d\.tags\)/);
@@ -107,11 +108,11 @@ function paletteSearch(query, limit = 8) {
 }
 
 test('palet: kueri tag-only "rasio aspek" ketemu (sebelum fix 0 hasil)', () => {
-  // aspect-ratio-calculator adalah 1 dari 62 entri tag-only:
-  // tags-nya dulu terbuang skema sehingga palet tidak melihatnya.
+  // aspect-ratio-calculator dulu 1 dari 62 entri tag-only yang tags-nya
+  // terbuang skema; gelombang 3 melengkapi keywords-nya, tetapi kueri
+  // dari tags tetap harus menemukan tool yang sama di posisi 0.
   const t = registry.find((x) => x.slug === 'aspect-ratio-calculator');
   assert.ok(t.tags?.includes('rasio aspek'));
-  assert.ok(!t.keywords?.length);
   const hits = paletteSearch('rasio aspek');
   assert.equal(hits[0]?.slug, 'aspect-ratio-calculator');
 });

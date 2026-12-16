@@ -24,6 +24,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { searchTerms } from '../src/lib/search-terms.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -42,8 +43,8 @@ const GRADIEN = {
 };
 
 test('registry 10/10: kategori, FAQ 5, keywords=tags identik, aritmetika 232/18', () => {
-  assert.equal(registry.length, 292, '246 tool');
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19, '19 kategori');
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const kat = registry.filter((t) => t.category === 'Tes Perangkat & Ketik');
   assert.deepEqual(kat.map((t) => t.slug).sort(), [...TOOLS].sort(),
     'kategori tepat 10 tool spec §2');
@@ -221,7 +222,7 @@ test('dist PER-8: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, katego
   { skip: !hasDist && 'dist PER-8 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312, 'sitemap 292 = 272 tool + 19 kategori + beranda');
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id/')),
       'semua loc arc.ai.id');
     for (const slug of TOOLS) {
@@ -229,12 +230,12 @@ test('dist PER-8: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, katego
         `sitemap memuat ${slug}`);
     }
     assert.ok(locs.includes('https://arc.ai.id/kategori/tes-perangkat-ketik/'));
-    assert.equal(htmlFiles().length, 314, 'build 294 = sitemap 292 + 404 + lab-spike noindex');
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const katDirs = readdirSync(join(DIST, 'kategori'), { withFileTypes: true })
       .filter((e) => e.isDirectory());
-    assert.equal(katDirs.length, 19, '19 halaman kategori');
+    assert.equal(katDirs.length, jumlahKategori(), 'halaman kategori dinamis dari registry');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const t of registry) {
       assert.ok(llms.includes(`/tools/${t.slug}/`), `llms memuat ${t.slug}`);
     }

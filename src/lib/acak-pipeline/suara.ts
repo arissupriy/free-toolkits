@@ -154,7 +154,7 @@ const CSS_ID = 'acak-saklar-css';
 const CSS = `
 .acak-saklar{display:flex;flex-wrap:wrap;gap:.55rem}
 .acak-saklar button{min-height:44px;padding:.5rem 1rem;border-radius:999px;border:1.5px solid var(--acak-garis,#d8d2e8);background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
-.acak-saklar button[aria-pressed="true"]{border-color:transparent;color:#fff;background:linear-gradient(135deg,#db2777,#f59e0b)}
+.acak-saklar button[aria-pressed="true"]{border-color:transparent;color:#fff;background:linear-gradient(135deg,#db2777,#a36907)}
 .acak-saklar button:focus-visible{outline:3px solid #db2777;outline-offset:2px}
 @media (prefers-color-scheme:dark){.acak-saklar{--acak-garis:#4b4365}}
 `;

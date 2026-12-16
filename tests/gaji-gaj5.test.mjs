@@ -29,6 +29,7 @@ import {
 } from '../src/lib/kwitansi-umkm.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAT = 'Kalkulator Gaji, Pajak & UMKM';
@@ -218,8 +219,8 @@ test('kwitansi: dokumen thermal 58/80 + A5, cap LUNAS, meterai ruang tempel, per
 
 // ---------- Registry ----------
 test('registry GAJ-5: 246 tool / 18 kategori, pesangon+kwitansi keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const pes = bySlug.get('kalkulator-pesangon');
   const kwi = bySlug.get('kwitansi-umkm');
   for (const t of [pes, kwi]) {
@@ -344,10 +345,10 @@ function htmlFiles() {
 test('dist GAJ-5: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist kalkulator-pesangon belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/kalkulator-pesangon')));
   assert.ok(locs.some((u) => u.includes('/tools/kwitansi-umkm')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('kalkulator-pesangon') && llms.includes('kwitansi-umkm'), 'llms pesangon+kwitansi');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

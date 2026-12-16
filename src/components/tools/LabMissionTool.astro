@@ -7,6 +7,11 @@
 // dan penilaian tetap milik engine kita.
 interface Props { slug: string }
 const { slug } = Astro.props;
+// Gelombang 2: hanya definisi misi halaman ini yang ditanam sebagai JSON
+// (~3 KiB), bukan chunk berisi seluruh 59 misi. Impor misi.ts di sini
+// hanya berjalan saat build (frontmatter), tidak masuk bundle klien.
+import { MISI_BY_SLUG } from '../../lib/lab/misi.ts';
+const misiJson = JSON.stringify(MISI_BY_SLUG[slug]).replace(/</g, '\\u003c');
 ---
 <div class="lab" data-lab-slug={slug}>
   <div class="lab-bar">
@@ -17,7 +22,7 @@ const { slug } = Astro.props;
       <p class="lab-chip" data-lab="chip" aria-label="Konteks misi"></p>
     </div>
     <div class="lab-bar-aksi">
-      <span class="lab-status" data-lab="status" role="status">memuat mesin dunia…</span>
+      <span class="lab-status" data-lab="status" role="status">Mesin dunia dimuat saat aksi pertamamu</span>
       <div class="lab-bar-tombol">
         <button type="button" class="lab-btn" data-lab="mode">Mode: Terpandu</button>
         <button type="button" class="lab-btn" data-lab="reset">Ulangi dari awal</button>
@@ -116,7 +121,8 @@ const { slug } = Astro.props;
           <button type="button" data-url="http://wirasekara.local/ulasan">Ulasan</button>
           <button type="button" data-url="http://wirasekara.local/pesanan?id=1001">Pesanan saya</button>
         </div>
-        <iframe data-lab="frame" title="Jendela toko virtual TokoWirasekara" sandbox="allow-scripts"></iframe>
+        <iframe data-lab="frame" title="Jendela toko virtual TokoWirasekara" sandbox="allow-scripts"
+          srcdoc="<!doctype html><html lang='id'><body style='margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#cbd5e1;display:grid;place-items:center;min-height:100vh;text-align:center;padding:24px;box-sizing:border-box'><div><p style='font-size:28px;margin:0 0 8px'>🏪</p><p style='margin:0;font-weight:600;color:#f1f5f9'>TokoWirasekara (fiktif)</p><p style='margin:6px 0 0;font-size:14px'>Toko virtual dimuat saat kamu menekan tombol oranye di atas — mesin dunia + SQLite tidak diunduh sebelum itu.</p></div></body></html>"></iframe>
         <p class="lab-dialog" data-lab="dialog" role="status" hidden></p>
       </section>
 
@@ -142,19 +148,18 @@ const { slug } = Astro.props;
   </div>
 </div>
 
+<script is:inline type="application/json" id="lab-misi" set:html={misiJson}></script>
+
 <script>
-  import { Terminal } from '@xterm/xterm';
-  import { FitAddon } from '@xterm/addon-fit';
-  import '@xterm/xterm/css/xterm.css';
+  // xterm.js dimuat dinamis saat tab Terminal pertama dibuka (gelombang 2).
   import { verifyFlag } from '../../lib/lab/mission.ts';
-  import { MISI_BY_SLUG } from '../../lib/lab/misi.ts';
   import { loadProgress, saveProgress, recordMission, exportCode, importCode } from '../../lib/lab/progress.ts';
-  import { complete } from '../../lib/lab/terminal.ts';
+  import { complete } from '../../lib/lab/complete.ts';
   import { ANSI } from '../../lib/lab/ansi.ts';
 
   const root = document.querySelector('.lab');
   const slug = root.dataset.labSlug;
-  const misi = MISI_BY_SLUG[slug];
+  const misi = JSON.parse(document.getElementById('lab-misi').textContent);
   const $ = (n) => root.querySelector(`[data-lab="${n}"]`);
   const FASE_LABEL = { recon: 'Recon · kenali target', hipotesis: 'Hipotesis · rumuskan dugaan',
     uji: 'Uji · probe kecil', eksploitasi: 'Eksploitasi · buktikan serangan',
@@ -169,10 +174,38 @@ const { slug } = Astro.props;
     misi.rujukan.cve, misi.rujukan.top10, misi.rujukan.wstg, misi.rujukan.cwe]
     .filter(Boolean).map((c) => `<span>${c}</span>`).join('');
 
-  const worker = new Worker(new URL('../../workers/lab-worker.ts', import.meta.url));
+  // Gelombang 2: Worker + SQLite WASM (888 KiB) TIDAK dimuat saat halaman
+  // dibuka — boot ditunda sampai aksi pertama siswa (navigasi, perintah
+  // terminal, kirim repeater, reset, atau target ditambal).
+  let worker = null;
   let seq = 0; const pending = new Map();
-  const call = (msg) => new Promise((res) => { const id = ++seq; pending.set(id, res); worker.postMessage({ id, ...msg }); });
-  worker.onmessage = (e) => { const { id, ...rest } = e.data; pending.get(id)?.(rest); pending.delete(id); };
+  const kirim = (msg) => new Promise((res) => { const id = ++seq; pending.set(id, res); worker.postMessage({ id, ...msg }); });
+  let bootPromise = null;
+  function bootDunia(cfg) {
+    if (!bootPromise) {
+      status.textContent = 'Memuat mesin dunia…';
+      worker = new Worker(new URL('../../workers/lab-worker.ts', import.meta.url));
+      worker.onmessage = (e) => { const { id, ...rest } = e.data; pending.get(id)?.(rest); pending.delete(id); };
+      bootPromise = kirim({ type: 'boot', cfg }).then((boot) => {
+        status.textContent = boot.ok
+          ? `Mesin dunia siap (${boot.bootMs} ms) — mulai dari tombol oranye di atas.`
+          : 'Galat memuat mesin dunia: ' + boot.error;
+        renderAssessment(boot.assessment);
+        return boot;
+      });
+    }
+    return bootPromise;
+  }
+  async function call(msg) {
+    if (!worker) {
+      // Aksi pertama berupa reset/ditambal = boot langsung dengan cfg-nya.
+      if (msg.type === 'reset') return bootDunia(msg.cfg);
+      await bootDunia();
+    } else if (bootPromise) {
+      await bootPromise; // jangan kirim request sebelum dunia siap
+    }
+    return kirim(msg);
+  }
 
   const frame = $('frame'), status = $('status');
   const cookies = {};
@@ -303,27 +336,36 @@ const { slug } = Astro.props;
   });
 
   // --- Terminal xterm.js: shell virtual kita, emulasi terminal sungguhan ---
-  const term = new Terminal({
+  // Dimuat dinamis saat tab Terminal/aksi perintah pertama (gelombang 2).
+  let term = null, fit = null, termPromise = null;
+  function initTerm() {
+    if (!termPromise) termPromise = (async () => {
+      const [{ Terminal }, { FitAddon }] = await Promise.all([
+        import('@xterm/xterm'), import('@xterm/addon-fit'),
+        import('@xterm/xterm/css/xterm.css'),
+      ]);
+      term = new Terminal({
     cursorBlink: true, fontSize: 13.5, lineHeight: 1.35,
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
     scrollback: 2000, convertEol: true,
     theme: { background: '#0a0e13', foreground: '#d7e0ea', cursor: '#f59e0b',
       selectionBackground: '#334155', black: '#1e293b', red: '#f87171',
       green: '#4ade80', yellow: '#facc15', blue: '#60a5fa', magenta: '#e879f9',
-      cyan: '#22d3ee', white: '#e2e8f0', brightRed: '#fca5a5',
-      brightGreen: '#86efac', brightYellow: '#fde68a', brightCyan: '#67e8f9' },
-  });
-  const fit = new FitAddon(); term.loadAddon(fit);
-  term.open($('term')); fit.fit();
-  new ResizeObserver(() => { try { fit.fit(); } catch {} }).observe($('term'));
+        cyan: '#22d3ee', white: '#e2e8f0', brightRed: '#fca5a5',
+        brightGreen: '#86efac', brightYellow: '#fde68a', brightCyan: '#67e8f9' },
+      });
+      fit = new FitAddon(); term.loadAddon(fit);
+      term.open($('term')); fit.fit();
+      new ResizeObserver(() => { try { fit.fit(); } catch {} }).observe($('term'));
+      pasangTerminal();
+      return term;
+    })();
+    return termPromise;
+  }
 
   const PROMPT = `${ANSI.bold}${ANSI.brightCyan}siswa@lab${ANSI.reset}:${ANSI.blue}~${ANSI.reset}$ `;
   let baris = '', riwayat = [], riwayatIdx = -1, sibuk = false;
-  const cetakPrompt = () => term.write(PROMPT);
-  term.writeln(`${ANSI.bold}${ANSI.brightYellow}Terminal Lab Pentest Virtual${ANSI.reset} ${ANSI.dim}— target wirasekara.local (fiktif, terisolasi)${ANSI.reset}`);
-  term.writeln(`${ANSI.dim}Ketik ${ANSI.reset}${ANSI.bold}help${ANSI.reset}${ANSI.dim} untuk perintah. Panah atas = riwayat, Tab = lengkapi.${ANSI.reset}`);
-  cetakPrompt();
-
+  const cetakPrompt = () => term?.write(PROMPT);
   async function jalankanPerintah(line) {
     tandaiAksi();
     if (line.trim()) riwayat.push(line);
@@ -338,6 +380,11 @@ const { slug } = Astro.props;
     renderAssessment(r.assessment);
     cetakPrompt();
   }
+  function pasangTerminal() {
+  term.writeln(`${ANSI.bold}${ANSI.brightYellow}Terminal Lab Pentest Virtual${ANSI.reset} ${ANSI.dim}— target wirasekara.local (fiktif, terisolasi)${ANSI.reset}`);
+  term.writeln(`${ANSI.dim}Ketik ${ANSI.reset}${ANSI.bold}help${ANSI.reset}${ANSI.dim} untuk perintah. Panah atas = riwayat, Tab = lengkapi.${ANSI.reset}`);
+  cetakPrompt();
+
   term.onData(async (data) => {
     if (sibuk) return;
     if (data === '\r') {
@@ -374,8 +421,10 @@ const { slug } = Astro.props;
   $('quick').addEventListener('click', async (e) => {
     const cmd = e.target.closest('[data-cmd]')?.dataset.cmd;
     if (!cmd || sibuk) return;
+    await initTerm();
     term.writeln(cmd); sibuk = true; await jalankanPerintah(cmd); sibuk = false; term.focus();
   });
+  }
 
   // --- Repeater ---
   const PRESET = {
@@ -459,15 +508,16 @@ const { slug } = Astro.props;
       b.setAttribute('aria-selected', String(b.dataset.tab === nama)));
     root.querySelectorAll('.lab-panel').forEach((s) =>
       s.classList.toggle('active', s.dataset.panel === nama));
-    if (nama === 'term') { fit.fit(); term.focus(); }
+    if (nama === 'term') { initTerm().then(() => { fit.fit(); term.focus(); }); }
   }
   root.querySelectorAll('.lab-tabs [data-tab]').forEach((b) =>
     b.addEventListener('click', () => bukaTab(b.dataset.tab)));
 
-  $('aksi-pertama').addEventListener('click', () => {
+  $('aksi-pertama').addEventListener('click', async () => {
     bukaTab(misi.aksiPertama.tab);
     if (misi.aksiPertama.url) navigate(misi.aksiPertama.url);
     if (misi.aksiPertama.perintah) {
+      await initTerm();
       term.writeln(misi.aksiPertama.perintah);
       jalankanPerintah(misi.aksiPertama.perintah);
     }
@@ -530,12 +580,9 @@ const { slug } = Astro.props;
     catch (err) { status.textContent = 'Impor gagal: ' + err.message; }
   });
 
-  const boot = await call({ type: 'boot' });
-  status.textContent = boot.ok
-    ? `Mesin dunia siap (${boot.bootMs} ms) — mulai dari tombol oranye di atas.`
-    : 'Galat memuat mesin dunia: ' + boot.error;
-  renderAssessment(boot.assessment);
-  navigate('http://wirasekara.local/', false); // muat awal bukan interaksi siswa
+  // Render awal murni dari definisi misi; mesin dunia + SQLite baru
+  // di-boot pada aksi pertama (lihat bootDunia).
+  renderAssessment({ skorJalur: 0, kebisingan: 0, kewaspadaan: 0, flagsTerbuka: [] });
 </script>
 
 <style is:global>

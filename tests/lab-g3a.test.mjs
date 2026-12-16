@@ -10,6 +10,7 @@ import { VirtualWorld, SEED_SQL } from '../src/lib/lab/world.ts';
 import { runCommand } from '../src/lib/lab/terminal.ts';
 import { validateMission, verifyFlag } from '../src/lib/lab/mission.ts';
 import { SEMUA_MISI } from '../src/lib/lab/misi.ts';
+import { jumlahToolKategori } from './helpers/aritmetika.mjs';
 
 const sqlite3 = await sqlite3InitModule();
 const newWorld = (cfg) => { const db = officialAdapter(sqlite3); db.exec(SEED_SQL); return new VirtualWorld(db, cfg); };
@@ -20,7 +21,7 @@ const loginSari = (w) => post(w, B + '/login', 'email=sari@mail.local&sandi=kopi
 
 test('validator: semua misi lolos; G3a terdaftar', () => {
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
-  assert.equal(SEMUA_MISI.length, 59);
+  assert.equal(SEMUA_MISI.length, jumlahToolKategori('Lab Keamanan'), 'misi lab = tool kategori Lab Keamanan (dinamis)');
 });
 
 test('second-order: simpan aman, laporan meledak jalur OR', async () => {

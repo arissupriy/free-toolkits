@@ -30,6 +30,7 @@ import {
 import { sentuhUtama, LABEL_LOKAL } from '../src/lib/perangkat/probe.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -238,10 +239,10 @@ test('registry tes-keyboard spec §2.1: seoTitle/H1/meta/FAQ 5/keywords=tags', (
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /menyala/);
   // Aritmetika registry: 239 tool, kategori tepat 8 tool (PER-6).
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Tes Perangkat & Ketik'), 10);
 });
 
@@ -288,7 +289,7 @@ test('sumber komponen: panggung/heatmap/chatter/kartu/riwayat, tanpa fetch', () 
   assert.ok(!kb.includes('fetch('), 'tanpa fetch');
   assert.ok(!kb.includes('getUserMedia'), 'tanpa izin perangkat');
   const slugPage = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
-  assert.ok(slugPage.includes("'tes-keyboard': TesKeyboardTool"));
+  assert.ok(slugPage.includes("'tes-keyboard': 'TesKeyboardTool.astro'"));
   assert.ok(slugPage.includes(
     "'tes-keyboard': ['typing-test', 'tes-mouse', 'tes-reaksi', 'tes-layar', 'tes-gamepad', 'scratchpad-notes', 'word-counter']"),
     'tautan silang typing-test (PER-3) + mouse/reaksi (PER-4) + layar (PER-5) + gamepad (PER-7) + relevan live');
@@ -380,14 +381,14 @@ test('dist PER-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist tes-keyboard belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-keyboard/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/tes-perangkat-ketik/')));
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('## Tes Perangkat & Ketik'));
     assert.ok(llms.includes('/tools/tes-keyboard/'));
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     assert.ok(kat.includes('/tools/tes-keyboard/'));

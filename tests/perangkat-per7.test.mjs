@@ -33,6 +33,7 @@ import {
 } from '../src/lib/perangkat/gamepad.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -199,10 +200,10 @@ test('registry tes-gamepad spec §2.10 + aritmetika 232/18 kategori 10', () => {
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /tes gamepad/);
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Tes Perangkat & Ketik'), 10,
     'kategori lengkap 10 tool');
 });
@@ -270,8 +271,8 @@ test('sumber komponen: batas §1.C, probe, gestur, tautan dua arah', () => {
       .includes('/tools/tes-speaker/'), `${f} menaut tes-speaker`);
   }
   const slugPage = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
-  assert.ok(slugPage.includes("'tes-speaker': TesSpeakerTool"));
-  assert.ok(slugPage.includes("'tes-gamepad': TesGamepadTool"));
+  assert.ok(slugPage.includes("'tes-speaker': 'TesSpeakerTool.astro'"));
+  assert.ok(slugPage.includes("'tes-gamepad': 'TesGamepadTool.astro'"));
   assert.match(slugPage,
     /'tes-speaker': \[[^\]]*'tone-noise-generator'[^\]]*'tes-mic'/);
   assert.match(slugPage,
@@ -368,14 +369,14 @@ test('dist PER-7: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist tes-speaker/tes-gamepad belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-speaker/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-gamepad/')));
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/tes-speaker/'));
     assert.ok(llms.includes('/tools/tes-gamepad/'));
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     for (const slug of ['tes-keyboard', 'typing-test', 'tes-reaksi',

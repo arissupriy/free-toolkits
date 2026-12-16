@@ -32,7 +32,6 @@ export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
   'Lab Keamanan': ['#7c2d12', '#b91c1c'], // orange-900 -> red-700 (arena lab ofensif, beda dari AppSec defensif)
   // Nama kategori yang hidup di registri repo saat ini -> padanan terdekat di tabel konsep.
   'Text & Data': ['#3b82f6', '#4f46e5'], // = Developer & Data
-  'Hash & Crypto': ['#10b981', '#0d9488'], // = Kriptografi
 };
 
 /** Gradien brand (logo mockup: blue-600 -> indigo-600 -> violet-600) untuk kategori tak dikenal. */
@@ -378,10 +377,6 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
   'Text & Data': [
     'Tool gratis untuk memformat dan memvalidasi JSON langsung di browser. Tempel JSON mentah dan dapatkan hasil yang rapi dengan indentasi konsisten, sekaligus pemeriksaan struktur yang menunjukkan letak kesalahan bila JSON tidak valid.',
     'Pemformatan memakai Go encoding/json/v2 dan berjalan sepenuhnya di perangkatmu — teks yang kamu tempel tidak pernah dikirim ke server.',
-  ],
-  'Hash & Crypto': [
-    'Tool gratis untuk menghitung hash SHA-256 dari file apa pun langsung di browser. Pilih file dan hash-nya dihitung secara lokal dengan WebAssembly TinyGo — berguna untuk memeriksa integritas unduhan atau membandingkan dua file.',
-    'File tidak pernah diunggah: hash dihitung di perangkatmu dan hasilnya bisa langsung disalin.',
   ],
   'Developer, Kode & Format Data': [
     '{n} tool gratis untuk bekerja dengan JSON, YAML, TOML, SQL, regex, JWT, Markdown, dan teks kode langsung di browser: ubah berkas Excel XLSX multi-sheet menjadi JSON/CSV dengan pemetaan kolom dan sebaliknya; buka database SQLite .db hanya-baca, jelajahi skemanya, dan jalankan query SELECT; gambar diagram Mermaid (flowchart/sequence/gantt) dan graf Graphviz bahasa DOT dari teks lalu ekspor SVG/PNG; format, validasi, dan minify JSON dengan mode ketat yang menolak kunci ganda; konversi JSON↔YAML dan JSON↔TOML; validasi JSON Schema dan dokumen OpenAPI; uji kueri JSONPath RFC 9535; ubah JSON menjadi struct Go atau interface, type, dan skema Zod TypeScript; encode/decode HTML entities; format SQL 19 dialek; rapikan HTML, CSS, JS, dan TS dengan Prettier; uji regex dua mesin (ECMAScript dan RE2); decode dan verifikasi JWT; bandingkan teks, uraikan cron, dan konversi cURL; serta tulis Markdown dengan pratinjau HTML langsung.',

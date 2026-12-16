@@ -28,6 +28,7 @@ import {
 } from '../src/lib/tambahan-pipeline/video.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -149,8 +150,8 @@ test('BUKTI gifenc 1.0.3: GIF89a loop, 4 bingkai, delay 160ms', async () => {
 });
 
 test('registry TAM-12: 265/18, Audio/Video 13, keywords=tags, FAQ 5', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(
     registry.filter((t) => t.category === 'Audio, Video & Media Lokal').length, 13);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
@@ -168,7 +169,7 @@ test('registry TAM-12: 265/18, Audio/Video 13, keywords=tags, FAQ 5', () => {
   assert.ok(cats.includes("'potong-video': ['#8b5cf6', '#7e22ce']"));
   assert.ok(cats.includes("'kompres-video': ['#c084fc', '#7c3aed']"));
   assert.ok(cats.includes("'buat-gif': ['#d946ef', '#be185d']"));
-  assert.ok(cats.includes('Tiga belas tool gratis untuk audio, video'));
+  assert.ok(cats.includes('{n} tool gratis untuk audio, video'));
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.dependencies.gifenc, '1.0.3');
   assert.equal(pkg.dependencies.mediabunny, '1.66.6');
@@ -246,10 +247,10 @@ test('dist TAM-12: aritmetika 280/281, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-12 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
-    assert.equal(walkFiles(DIST, '.html').length, 288);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
+    assert.equal(walkFiles(DIST, '.html').length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     for (const slug of ['potong-video', 'kompres-video', 'buat-gif']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

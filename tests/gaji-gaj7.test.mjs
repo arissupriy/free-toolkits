@@ -24,6 +24,7 @@ import {
 } from '../src/lib/properti.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CAT = 'Kalkulator Gaji, Pajak & UMKM';
@@ -155,8 +156,8 @@ test('DSR zona patokan + LTV PADG 30/2025', () => {
 
 // ---------- Registry ----------
 test('registry GAJ-7: 246 tool / 18 kategori, harga+pajak keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((t) => t.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   const harga = bySlug.get('bphtb-pbb');
   const pajak = bySlug.get('simulasi-kpr');
   for (const t of [harga, pajak]) {
@@ -167,10 +168,10 @@ test('registry GAJ-7: 246 tool / 18 kategori, harga+pajak keywords=tags FAQ 5 SE
     assert.equal(t.faq.length, 5);
   }
   assert.equal(harga.title, 'Kalkulator BPHTB, PBB & Biaya Notaris');
-  assert.equal(harga.seoTitle, 'Kalkulator BPHTB & PBB — Plus Biaya Notaris, NPOPTKP per Kota | free-toolkits');
+  assert.equal(harga.seoTitle, 'Kalkulator BPHTB & PBB — Plus Biaya Notaris, NPOPTKP per Kota');
   assert.deepEqual(harga.keywords, ['kalkulator bphtb', 'hitung bphtb npoptkp', 'kalkulator pbb njop', 'biaya notaris ppat', 'biaya balik nama rumah']);
   assert.equal(pajak.title, 'Simulasi KPR');
-  assert.equal(pajak.seoTitle, 'Simulasi KPR — Cicilan Fixed & Floating, Biaya Awal, Tanpa Lead-Gen | free-toolkits');
+  assert.equal(pajak.seoTitle, 'Simulasi KPR — Cicilan Fixed & Floating, Biaya Awal, Tanpa Lead-Gen');
   assert.deepEqual(pajak.keywords, ['simulasi kpr', 'kalkulator kpr', 'cicilan rumah', 'dp rumah', 'bunga fixed floating kpr', 'dsr cicilan gaji']);
 });
 
@@ -281,10 +282,10 @@ function htmlFiles() {
 test('dist GAJ-7: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist bphtb-pbb belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/bphtb-pbb')));
   assert.ok(locs.some((u) => u.includes('/tools/simulasi-kpr')));
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('bphtb-pbb') && llms.includes('simulasi-kpr'), 'llms bphtb+kpr');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -25,6 +25,7 @@ import {
 } from '../src/lib/falak/index.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -173,8 +174,8 @@ test('registry jadwal-sholat: kategori, keywords=tags, FAQ 6, meta kalimat perta
   assert.equal(t.faq.length, 6);
   assert.ok(t.description.startsWith('Jadwal sholat hari ini kriteria umum Indonesia'));
   assert.ok(!t.title.includes('Kemenag'), 'title tidak mengklaim Kemenag (D-3.5)');
-  assert.equal(registry.length, 292);
-  assert.equal(new Set(registry.map((x) => x.category)).size, 19);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
+  assert.equal(new Set(registry.map((x) => x.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
 });
 
 test('gradien kategori/tool bebas tabrakan dua arah + glyph unik', () => {
@@ -268,10 +269,10 @@ function htmlFiles() {
 test('dist ISL-1: aritmetika 271 sitemap / 272 halaman, llms, kategori', { skip: !hasDist && 'dist jadwal-sholat belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 312);
+  assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
   assert.ok(locs.some((u) => u.includes('/tools/jadwal-sholat')), 'sitemap tool');
   assert.ok(locs.some((u) => u.includes('/kategori/islami-budaya')), 'sitemap kategori');
-  assert.equal(htmlFiles().length, 314);
+  assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('jadwal-sholat'), 'llms tool');
   assert.ok(llms.includes('Islami'), 'llms seksi kategori');

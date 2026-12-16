@@ -35,6 +35,7 @@ import {
 } from '../src/lib/acak-pipeline/acak.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -291,10 +292,10 @@ test('registry acak-nama spec §2.2 + aritmetika 228/18 kategori lahir 2', () =>
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /[Aa]cak nama/);
-  assert.equal(registry.length, 292);
+  assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  assert.equal(cats.size, 19);
+  assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(cats.get('Acak, Permainan & Kreator Sosial'), 10,
     'kategori lahir ACAK-2, 10 tool sesudah ACAK-6');
 });
@@ -360,8 +361,8 @@ test('sumber komponen: hasilDulu, batas §4.A, disclaimer, :global, tanpa Math.r
     assert.ok(!/Math\.random\s*[(,)]/.test(isi), `${f} tanpa Math.random`);
   }
   const slugPage = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
-  assert.ok(slugPage.includes("'spin-wheel': SpinWheelTool"));
-  assert.ok(slugPage.includes("'acak-nama': AcakNamaTool"));
+  assert.ok(slugPage.includes("'spin-wheel': 'SpinWheelTool.astro'"));
+  assert.ok(slugPage.includes("'acak-nama': 'AcakNamaTool.astro'"));
   assert.match(slugPage,
     /'spin-wheel': \[[^\]]*'acak-nama'[^\]]*'random-picker'/);
   assert.match(slugPage,
@@ -457,16 +458,16 @@ test('dist ACAK-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist spin-wheel/acak-nama belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 312);
+    assert.equal(locs.length, sitemapDiharapkan(), 'sitemap = tool + kategori + beranda (dinamis)');
     assert.ok(locs.some((u) => u.endsWith('/tools/spin-wheel/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/acak-nama/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/acak-permainan-kreator/')),
       'halaman kategori lahir slug override');
-    assert.equal(htmlFiles().length, 314);
+    assert.equal(htmlFiles().length, htmlDiharapkan(), 'build = sitemap + 404 (dinamis)');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/spin-wheel/'));
     assert.ok(llms.includes('/tools/acak-nama/'));
-    assert.match(llms, /292 alat/);
+    assert.match(llms, regexJumlahAlat());
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama']) {
