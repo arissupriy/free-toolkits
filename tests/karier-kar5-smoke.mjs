@@ -256,7 +256,7 @@ await sleep(500);
 const pppk = await evalJs(`document.querySelector('[data-ribbon]').textContent.replace(/\\s+/g,' ')`);
 check('PPPK pita daftar awal generik', /belum dataset resmi/.test(pppk), pppk.slice(0, 110));
 
-// Chip SNPMB: sumber resmi (pita kedaluwarsa sesudah 14 Des 2026).
+// Chip SNPMB: sumber resmi (jadwal 2027 resmi, ketentuan belum tayang, validUntil 12 Jan 2027).
 await evalJs(`document.querySelector('[data-sel="snpmb"]').click()`);
 await sleep(500);
 const snpmb = await evalJs(`(() => ({

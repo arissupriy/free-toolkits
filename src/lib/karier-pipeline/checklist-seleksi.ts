@@ -3,9 +3,13 @@
 // - CPNS 2026: siaran resmi KemenPANRB + BKN 25 Nov 2026
 //   (menpan.go.id, bkn.go.id) — penyederhanaan dokumen terverifikasi;
 //   rincian per instansi TIDAK dibekukan (berbeda per instansi).
-// - UTBK-SNBT 2026: Informasi Umum resmi snpmb.id — musimnya sudah
-//   lewat saat freeze (SNPMB 2027 diluncurkan 14 Des 2026), jadi
-//   pita kedaluwarsa memang tampil; bukan berpura-pura mutakhir.
+// - UTBK-SNBT 2027 (refresh 16 Des 2026): Jadwal Penting resmi
+//   snpmb.id sudah jadwal 2027, tetapi Informasi Umum UTBK-SNBT
+//   masih ketentuan 2026 saat dicek — syarat/dokumen/biaya 2027
+//   belum tayang resmi. Butir dokumen dipertahankan dari ketentuan
+//   2026 dengan label jujur + validUntil pendek (12 Jan 2027,
+//   sebelum registrasi akun siswa dibuka 13 Jan 2027) supaya pita
+//   kedaluwarsa memaksa cek ulang; bukan berpura-pura mutakhir.
 // - SKCK WNI: skck.polri.go.id (+ bukti JKN dari standar pelayanan
 //   Polres berdomain polri.go.id, Perpol 6/2023).
 // - PPPK & LPDP: TIDAK ada satu dataset nasional resmi yang
@@ -90,21 +94,21 @@ export const SELECTIONS: Selection[] = [
   {
     id: 'snpmb',
     label: 'SNPMB / UTBK-SNBT',
-    season: 'UTBK-SNBT 2026 (musim sudah lewat saat daftar ini dibekukan)',
+    season: 'UTBK-SNBT 2027 (pendaftaran 29 Mar–5 Apr 2027, UTBK 20–29 Apr 2027)',
     verified: true,
-    sourceLabel: 'Informasi Umum UTBK-SNBT resmi SNPMB (snpmb.id)',
-    sourceUrl: 'https://snpmb.id/utbk-snbt/informasi-umum',
-    checkedDate: '2026-12-13',
-    validUntil: '2026-12-14',
-    note: 'Dibekukan dari ketentuan UTBK-SNBT 2026. Informasi SNPMB 2027 diluncurkan mulai 14 Des 2026 — untuk musim berikutnya wajib cek pengumuman terbaru di snpmb.id, syarat bisa berubah.',
+    sourceLabel: 'Jadwal Penting + Informasi Umum resmi SNPMB (snpmb.id), dicek 16 Des 2026',
+    sourceUrl: 'https://www.snpmb.id/jadwal-penting',
+    checkedDate: '2026-12-16',
+    validUntil: '2027-01-12',
+    note: 'Jadwal resmi 2027 sudah tayang di snpmb.id: registrasi akun siswa 13 Jan–5 Apr 2027, pendaftaran 29 Mar–5 Apr 2027, pembayaran 29 Mar–6 Apr 2027, unduh kartu 11–14 Apr 2027, UTBK 20–29 Apr 2027, pengumuman SNBT 1 Jun 2027 (semua tahap mulai/berakhir 15.00 WIB). Namun halaman Informasi Umum UTBK-SNBT masih ketentuan 2026 saat dicek 16 Des 2026 — syarat peserta, dokumen, dan nominal biaya 2027 BELUM diumumkan resmi. Butir di bawah dari ketentuan 2026 sebagai persiapan awal; wajib cek ulang di snpmb.id sebelum registrasi akun dibuka 13 Jan 2027.',
     items: [
-      { id: 'snpmb-akun', title: 'Akun SNPMB Siswa', detail: 'Registrasi akun dilakukan di Portal SNPMB; peserta wajib WNI dan memiliki NIK.' },
+      { id: 'snpmb-akun', title: 'Akun SNPMB Siswa', detail: 'Registrasi akun siswa UTBK-SNBT 2027 dibuka 13 Jan–5 Apr 2027 di Portal SNPMB (jadwal resmi). Ketentuan 2026: peserta wajib WNI dan memiliki NIK — syarat 2027 belum diumumkan resmi.' },
       { id: 'snpmb-foto', title: 'Pas foto berwarna terbaru', detail: 'Diunggah saat melengkapi biodata pendaftaran UTBK-SNBT. Ketentuan teknis foto mengikuti panduan pendaftaran musim berjalan.', action: act.pasFoto },
       { id: 'snpmb-suket', title: 'Surat keterangan siswa kelas 12 (bila belum punya ijazah)', detail: 'Sekurang-kurangnya memuat identitas (nama, kelas, NISN, NPSN), pas foto terbaru berwarna, tanda tangan Kepala Sekolah/Madrasah, dan stempel sekolah di atas foto.', conditional: true },
       { id: 'snpmb-portofolio', title: 'Portofolio (prodi seni dan/atau olahraga)', detail: 'Wajib diunggah bagi peserta yang memilih program studi bidang seni dan/atau olahraga.', conditional: true, action: act.gabung },
       { id: 'snpmb-tunanetra', title: 'Surat Pernyataan Tuna Netra (bila relevan)', detail: 'Bagi peserta berkebutuhan khusus tunanetra, diunduh dan diunggah kembali sesuai alur pendaftaran.', conditional: true },
       { id: 'snpmb-penyetaraan', title: 'Ijazah penyetaraan (lulusan luar negeri)', detail: 'Lulusan SMA sederajat dari luar negeri harus memiliki ijazah yang sudah disetarakan.', conditional: true },
-      { id: 'snpmb-biaya', title: 'Biaya UTBK', detail: 'Biaya UTBK 2026 sebesar Rp200.000 dibayar sebagai syarat pendaftaran (ketentuan musim berjalan bisa berubah).' },
+      { id: 'snpmb-biaya', title: 'Biaya UTBK', detail: 'Pembayaran biaya UTBK 2027 pada 29 Mar–6 Apr 2027 (jadwal resmi); nominal 2027 belum diumumkan resmi — biaya 2026 sebesar Rp200.000, jangan asumsikan tetap sama.' },
     ],
   },
   {

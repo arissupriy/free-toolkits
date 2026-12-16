@@ -20,7 +20,7 @@ const loginSari = (w) => post(w, B + '/login', 'email=sari@mail.local&sandi=kopi
 
 test('validator: semua misi lolos; G3a terdaftar', () => {
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
-  assert.equal(SEMUA_MISI.length, 41);
+  assert.equal(SEMUA_MISI.length, 59);
 });
 
 test('second-order: simpan aman, laporan meledak jalur OR', async () => {

@@ -19,7 +19,7 @@ const post = (w, url, body, cookies, headers) => w.handle({ method: 'POST', url,
 const B = 'http://wirasekara.local';
 
 test('validator: 29 misi lolos; dua Kasus CVE berlabel CVE + KEV', () => {
-  assert.equal(SEMUA_MISI.length, 41);
+  assert.equal(SEMUA_MISI.length, 59);
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
   const cve = SEMUA_MISI.filter((m) => m.topik === 'Kasus CVE');
   assert.equal(cve.length, 2);
