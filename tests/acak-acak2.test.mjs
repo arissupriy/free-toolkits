@@ -291,7 +291,7 @@ test('registry acak-nama spec §2.2 + aritmetika 228/18 kategori lahir 2', () =>
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /[Aa]cak nama/);
-  assert.equal(registry.length, 272);
+  assert.equal(registry.length, 281);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 19);
@@ -457,16 +457,16 @@ test('dist ACAK-2: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu
   { skip: !hasDist && 'dist spin-wheel/acak-nama belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 292);
+    assert.equal(locs.length, 301);
     assert.ok(locs.some((u) => u.endsWith('/tools/spin-wheel/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/acak-nama/')));
     assert.ok(locs.some((u) => u.endsWith('/kategori/acak-permainan-kreator/')),
       'halaman kategori lahir slug override');
-    assert.equal(htmlFiles().length, 294);
+    assert.equal(htmlFiles().length, 303);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/spin-wheel/'));
     assert.ok(llms.includes('/tools/acak-nama/'));
-    assert.match(llms, /272 alat/);
+    assert.match(llms, /281 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/acak-permainan-kreator/index.html'), 'utf8');
     for (const slug of ['spin-wheel', 'acak-nama']) {

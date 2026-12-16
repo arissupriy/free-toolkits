@@ -228,6 +228,15 @@ const { slug } = Astro.props;
 
   function tandaiAksi() { interaksi = true; if (ditambal) serangSesudahTambal = true; renderMisi(); }
 
+  // Fragment URL virtual disuntikkan sebagai location.hash di iframe
+  // sandbox agar source DOM (location.hash) sungguhan ada untuk misi DOM.
+  function suntikFragment(body, url) {
+    const hash = url.includes('#') ? url.slice(url.indexOf('#')) : '';
+    if (!hash) return body;
+    const skrip = '<script>history.replaceState(null,"",' + JSON.stringify(hash) + ');<\/script>';
+    return body.includes('<body>') ? body.replace(/<body[^>]*>/, (m) => m + skrip) : skrip + body;
+  }
+
   async function navigate(url) {
     tandaiAksi();
     const r = await call({ type: 'request', request: { method: 'GET', url, cookies } });
@@ -235,7 +244,7 @@ const { slug } = Astro.props;
     Object.assign(cookies, r.response.setCookies);
     urlTerakhir = url;
     $('addr').value = url;
-    frame.srcdoc = r.response.body;
+    frame.srcdoc = suntikFragment(r.response.body, url);
     status.textContent = `Toko menjawab ${r.response.status} · ${r.roundTripMs.toFixed(1)} ms`;
     renderAssessment(r.assessment);
   }
@@ -245,7 +254,10 @@ const { slug } = Astro.props;
 
   window.addEventListener('message', async (e) => {
     if (e.source !== frame.contentWindow || !e.data?.lab) return;
-    const jenis = urlTerakhir.includes('/admin/ulasan') ? 'stored' : 'reflected';
+    const jenis = urlTerakhir.includes('/admin/ulasan') ? 'stored'
+      : urlTerakhir.includes('/promo') ? 'dom'
+      : urlTerakhir.includes('/salam') ? 'konteks'
+      : urlTerakhir.includes('/cari-baru') ? 'bypass' : 'reflected';
     $('dialog').hidden = false;
     $('dialog').textContent = `Dialog virtual menyala di jendela toko (${jenis}): ${e.data.pesan ?? ''} — ini bukti script-mu berjalan di konteks halaman toko.`;
     const r = await call({ type: 'xss-callback', jenis, detail: String(e.data.pesan ?? '') });
@@ -369,7 +381,7 @@ const { slug } = Astro.props;
         ? `<p class="lab-resp-head"><span>set-cookie:</span> ${Object.entries(r.response.setCookies).map(([k, v]) => `${k}=${v}`).join('; ')}</p>` : '') +
       `<p class="lab-resp-isi"></p>`;
     $('resp').querySelector('.lab-resp-isi').textContent = teks;
-    frame.srcdoc = r.response.body;
+    frame.srcdoc = suntikFragment(r.response.body, urlTerakhir);
     status.textContent = `Toko menjawab ${r.response.status} · ${r.roundTripMs.toFixed(1)} ms`;
     renderAssessment(r.assessment);
   });

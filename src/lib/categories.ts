@@ -321,6 +321,15 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'lab-xss-stored': ['#500724', '#db2777'], // LAB G1 misi (bebas tabrakan dua arah)
   'lab-idor-horizontal': ['#134e4a', '#0891b2'], // LAB G1 misi (bebas tabrakan dua arah)
   'lab-berkas-terekspos': ['#3b0764', '#9333ea'], // LAB G1 misi (bebas tabrakan dua arah)
+  'lab-sqli-blind-boolean': ['#450a0a', '#b91c1c'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-sqli-blind-time': ['#451a03', '#ea580c'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-xss-dom': ['#422006', '#ca8a04'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-xss-konteks': ['#500724', '#be185d'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-xss-bypass-filter': ['#3b0764', '#a21caf'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-idor-vertikal': ['#042f2e', '#0d9488'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-mass-assignment': ['#082f49', '#0284c7'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-enumerasi-massal': ['#052e16', '#16a34a'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-auth-enumerasi-lemah': ['#1e1b4b', '#6d28d9'], // LAB G2a misi (bebas tabrakan dua arah)
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */

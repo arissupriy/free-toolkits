@@ -173,7 +173,7 @@ test('registry jadwal-sholat: kategori, keywords=tags, FAQ 6, meta kalimat perta
   assert.equal(t.faq.length, 6);
   assert.ok(t.description.startsWith('Jadwal sholat hari ini kriteria umum Indonesia'));
   assert.ok(!t.title.includes('Kemenag'), 'title tidak mengklaim Kemenag (D-3.5)');
-  assert.equal(registry.length, 272);
+  assert.equal(registry.length, 281);
   assert.equal(new Set(registry.map((x) => x.category)).size, 19);
 });
 
@@ -268,10 +268,10 @@ function htmlFiles() {
 test('dist ISL-1: aritmetika 271 sitemap / 272 halaman, llms, kategori', { skip: !hasDist && 'dist jadwal-sholat belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 292);
+  assert.equal(locs.length, 301);
   assert.ok(locs.some((u) => u.includes('/tools/jadwal-sholat')), 'sitemap tool');
   assert.ok(locs.some((u) => u.includes('/kategori/islami-budaya')), 'sitemap kategori');
-  assert.equal(htmlFiles().length, 294);
+  assert.equal(htmlFiles().length, 303);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('jadwal-sholat'), 'llms tool');
   assert.ok(llms.includes('Islami'), 'llms seksi kategori');

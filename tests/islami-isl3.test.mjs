@@ -151,7 +151,7 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-3: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 272);
+  assert.equal(registry.length, 281);
   assert.equal(new Set(registry.map((x) => x.category)).size, 19);
   const t = bySlug.get('tasbih-digital');
   assert.equal(t.category, 'Islami & Budaya');
@@ -273,9 +273,9 @@ function htmlFiles() {
 test('dist ISL-3: aritmetika 271 sitemap / 272 halaman, llms, kategori 6 kartu', { skip: !hasDist && 'dist ISL-3 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 292);
+  assert.equal(locs.length, 301);
   assert.ok(locs.some((u) => u.includes('/tools/tasbih-digital')), 'sitemap tasbih');
-  assert.equal(htmlFiles().length, 294);
+  assert.equal(htmlFiles().length, 303);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('tasbih-digital'), 'llms tasbih');
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

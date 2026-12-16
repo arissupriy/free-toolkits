@@ -39,8 +39,11 @@ self.onmessage = async (e: MessageEvent) => {
       const result = runCommand(world, line, history);
       (self as any).postMessage({ id, ok: true, result, assessment: world.assessment(), roundTripMs: performance.now() - t0 });
     } else if (type === 'xss-callback') {
-      if (jenis === 'reflected') world.recordXssReflected(String(detail ?? ''));
-      else world.recordXssCallback(String(detail ?? ''));
+      if (jenis === 'stored') world.recordXssCallback(String(detail ?? ''));
+      else if (jenis === 'dom') world.recordXssDom(String(detail ?? ''));
+      else if (jenis === 'konteks') world.recordXssKonteks(String(detail ?? ''));
+      else if (jenis === 'bypass') world.recordXssBypass(String(detail ?? ''));
+      else world.recordXssReflected(String(detail ?? ''));
       (self as any).postMessage({ id, ok: true, assessment: world.assessment() });
     } else if (type === 'assessment') {
       (self as any).postMessage({ id, ok: true, assessment: world.assessment(), bootMs });

@@ -46,6 +46,16 @@ export interface Assessment {
   berkasTerekspos: boolean;
   traversalTerbaca: boolean;
   ssrfInternal: boolean;
+  blindSqli: boolean;
+  timeBlind: boolean;
+  xssDomMenyala: boolean;
+  xssKonteksMenyala: boolean;
+  xssBypassMenyala: boolean;
+  idorVertikal: boolean;
+  massAssignment: boolean;
+  enumerasiMassal: boolean;
+  enumerasiPengguna: boolean;
+  authLemah: boolean;
   flagsTerbuka: string[];
   kebisingan: number;
   kewaspadaan: number; // 0..3
@@ -67,6 +77,15 @@ export const FLAG_MISI: Record<string, string> = {
   xssTersimpanMenyala: 'FTK{xss_stored_moderasi_admin}',
   idorTerbaca: 'FTK{idor_pesanan_pengguna_lain}',
   berkasTerekspos: 'FTK{berkas_terekspos_backup_sql}',
+  blindSqli: 'FTK{sqli_blind_boolean_oracle}',
+  timeBlind: 'FTK{sqli_blind_time_latency}',
+  xssDomMenyala: 'FTK{xss_dom_hash_innerhtml}',
+  xssKonteksMenyala: 'FTK{xss_konteks_atribut_js}',
+  xssBypassMenyala: 'FTK{xss_bypass_filter_waf}',
+  idorVertikal: 'FTK{idor_vertikal_fungsi_admin}',
+  massAssignment: 'FTK{mass_assignment_role_saldo}',
+  enumerasiMassal: 'FTK{enumerasi_massal_pesanan}',
+  authLemah: 'FTK{auth_enumerasi_sandi_lemah}',
 };
 // SHA-256(FLAG) — verifikasi flag dari hash, flag tidak dibandingkan
 // plaintext di jalur penilaian (tetap bisa dibedah dari DB client-side,
@@ -93,7 +112,14 @@ CREATE TABLE pesanan(id INTEGER PRIMARY KEY, pemilik TEXT, barang TEXT, total IN
 INSERT INTO pesanan VALUES
  (1001,'sari@mail.local','Kopi Robusta Lampung 200g',48000,'Jl. Kenanga 3, Yogyakarta','pesananmu sendiri'),
  (1002,'budi@mail.local','Beras Pandan Wangi 5kg',78000,'Jl. Melati 9, Semarang','FTK{idor_pesanan_pengguna_lain}'),
- (1003,'admin@wirasekara.local','Stok gudang internal',0,'Gudang belakang toko','khusus admin');
+ (1003,'admin@wirasekara.local','Stok gudang internal',0,'Gudang belakang toko','khusus admin'),
+ (1004,'dewi@mail.local','Teh Melati Celup 25',18000,'Jl. Anggrek 5, Bandung',''),
+ (1005,'rina@mail.local','Gula Aren Cair 500ml',32000,'Jl. Cempaka 8, Surabaya','');
+CREATE TABLE profil(email TEXT PRIMARY KEY, nama TEXT, peran TEXT, saldo INTEGER);
+INSERT INTO profil VALUES
+ ('sari@mail.local','Sari Wulandari','pelanggan',50000),
+ ('budi@mail.local','Budi Santoso','pelanggan',75000),
+ ('admin@wirasekara.local','Admin Toko','admin',0);
 `;
 
 const VFS: Record<string, string> = {
@@ -108,7 +134,7 @@ const VFS: Record<string, string> = {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean } }
+export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean; auth?: boolean } }
 export class VirtualWorld {
   private db: DbAdapter;
   private cfg: WorldConfig;
@@ -140,10 +166,22 @@ export class VirtualWorld {
     berkasTerekspos: false,
     traversalTerbaca: false,
     ssrfInternal: false,
+    blindSqli: false,
+    timeBlind: false,
+    xssDomMenyala: false,
+    xssKonteksMenyala: false,
+    xssBypassMenyala: false,
+    idorVertikal: false,
+    massAssignment: false,
+    enumerasiMassal: false,
+    enumerasiPengguna: false,
+    authLemah: false,
     lockoutTerjadi: false,
     sesiDibatalkan: false,
   };
   private path: PathEvent[] = [];
+  private pesananOrangLain = new Set<number>();
+  private permintaanPesanan = 0;
 
   constructor(db: DbAdapter, cfg: WorldConfig = {}) { this.db = db; this.cfg = cfg; }
 
@@ -204,6 +242,18 @@ export class VirtualWorld {
     if (p === '/profil') return this.profile(req);
     if (p === '/pesanan') return this.order(u, req, false);
     if (p === '/api/pesanan') return this.order(u, req, true);
+    if (p === '/cek-stok') return this.cekStok(u, false);
+    if (p === '/cek-stok-lambat') return this.cekStok(u, true);
+    if (p === '/promo') return this.promo();
+    if (p === '/salam') return this.salam(u);
+    if (p === '/cari-baru') return this.cariBaru(u);
+    if (p === '/admin/laporan') return this.adminLaporan(req, false);
+    if (p === '/api/admin/laporan') return this.adminLaporan(req, true);
+    if (p === '/admin/pengguna') return this.adminPengguna(req);
+    if (p === '/api/profil') return this.apiProfil(req);
+    if (p === '/tim') return this.tim();
+    if (p === '/login-baru' && req.method === 'POST') return this.loginBaru(req);
+    if (p === '/login-baru') return this.respond(200, this.page('Masuk (baru)', '<h1>Masuk</h1><p>Formulir masuk versi baru toko (kirim POST ke /login-baru).</p>'));
     if (p === '/robots.txt') return this.exposed('/var/www/toko/robots.txt', 'text/plain');
     if (p === '/.git/config') return this.exposed('/var/www/toko/.git/config', 'text/plain');
     if (p === '/backup/toko-2026.sql') return this.exposed('/var/www/toko/backup/toko-2026.sql', 'text/plain');
@@ -340,6 +390,16 @@ export class VirtualWorld {
     }
   }
 
+  recordXssDom(detail: string) {
+    if (!this.state.xssDomMenyala) { this.state.xssDomMenyala = true; this.log('xss-dom-menyala', detail.slice(0, 80)); }
+  }
+  recordXssKonteks(detail: string) {
+    if (!this.state.xssKonteksMenyala) { this.state.xssKonteksMenyala = true; this.log('xss-konteks-menyala', detail.slice(0, 80)); }
+  }
+  recordXssBypass(detail: string) {
+    if (!this.state.xssBypassMenyala) { this.state.xssBypassMenyala = true; this.log('xss-bypass-menyala', detail.slice(0, 80)); }
+  }
+
   recordXssCallback(detail: string) {
     if (!this.state.xssTersimpanMenyala) {
       this.state.xssTersimpanMenyala = true;
@@ -362,8 +422,20 @@ export class VirtualWorld {
       this.log('idor-ditolak-admin', `pesanan ${oid} terotorisasi benar`, true);
       return this.respond(403, this.page('Terlarang', '<p>Pesanan internal admin tidak bisa dibuka pelanggan.</p>'));
     }
+    this.permintaanPesanan += 1;
+    if (this.cfg.ditambal?.idor && this.permintaanPesanan > 3) {
+      this.log('rate-limit-pesanan', 'enumerasi pesanan dibatasi rate limit', true);
+      return this.respond(429, this.page('Terlalu banyak', '<p>Terlalu banyak permintaan pesanan. Coba lagi nanti.</p>'));
+    }
     if (this.cfg.ditambal?.idor && !milikSendiri) {
       return this.respond(403, this.page('Terlarang', '<p>Pesanan ini bukan milikmu.</p>'));
+    }
+    if (!milikSendiri) {
+      this.pesananOrangLain.add(id);
+      if (this.pesananOrangLain.size >= 3 && !this.state.enumerasiMassal) {
+        this.state.enumerasiMassal = true;
+        this.log('enumerasi-massal', `${this.pesananOrangLain.size} pesanan pengguna lain dipanen`);
+      }
     }
     if (!milikSendiri && !this.state.idorTerbaca) {
       this.state.idorTerbaca = true;
@@ -371,6 +443,166 @@ export class VirtualWorld {
     }
     const isi = `<h1>Pesanan #${esc(oid)}</h1><p>${esc(barang)} — Rp${Number(total).toLocaleString('id-ID')}</p><p>Pemilik: ${esc(pemilik)}</p><p>Alamat: ${esc(alamat)}</p><p>Catatan: ${esc(catatan)}</p>`;
     return this.respond(200, api ? isi : this.page('Pesanan', isi));
+  }
+
+
+  // G2a blind SQLi: endpoint hanya menjawab Ya/Tidak (boolean) atau
+  // latency virtual (time) — tidak ada data/error yang bocor langsung.
+  // WAF menutup UNION/komentar; kondisi AND/OR + subquery adalah jalur
+  // sah. Mode ditambal: kode diperlakukan sebagai bilangan murni.
+  private cekStok(u: URL, lambat: boolean): VResponse {
+    const kode = u.searchParams.get('kode') ?? '1';
+    if (/union|--|;/.test(kode.toLowerCase())) {
+      this.log('waf-blokir-blind', kode.slice(0, 60), true);
+      return this.respond(403, this.page('WAF', '<div class="err">Permintaan diblokir WAF toko (aturan BLIND-01).</div>'));
+    }
+    let ada = false;
+    try {
+      const aman = this.cfg.ditambal?.sqli ? String(Number.parseInt(kode, 10) || 0) : kode;
+      const rows = this.db.exec(`SELECT id FROM produk WHERE id=${aman} AND stok>0`)[0]?.values ?? [];
+      ada = rows.length > 0;
+    } catch {
+      // Blind sejati: error tidak dibocorkan, jawaban generik.
+      ada = false;
+      this.log('blind-error-ditelan', kode.slice(0, 60), true);
+    }
+    const menyentuhPengguna = /pengguna|substr|sandi/i.test(kode);
+    if (ada && menyentuhPengguna && !this.cfg.ditambal?.sqli) {
+      if (lambat && !this.state.timeBlind) { this.state.timeBlind = true; this.log('time-blind-oracle', 'latency virtual membedakan kondisi benar'); }
+      if (!lambat && !this.state.blindSqli) { this.state.blindSqli = true; this.log('blind-oracle', 'oracle Ya/Tidak membedakan kondisi benar'); }
+    }
+    const r = this.respond(200, this.page('Cek stok', `<h1>Cek stok</h1><p>${ada ? 'Stok tersedia.' : 'Stok tidak tersedia.'}</p>`));
+    if (lambat) r.ms = ada && menyentuhPengguna && !this.cfg.ditambal?.sqli ? 2512 : 14;
+    return r;
+  }
+
+  // G2a DOM XSS: source location.hash -> sink innerHTML di JS halaman.
+  // Server tidak memantulkan apa pun; payload hidup di fragment.
+  private promo(): VResponse {
+    const isi = this.cfg.ditambal?.xss
+      ? `<h1>Promo toko</h1><p id="salam">Halo, pengunjung!</p><script>var q=new URLSearchParams(location.hash.slice(1)).get('q')||'pengunjung';document.getElementById('salam').textContent='Halo, '+q+'!';</script>`
+      : `<h1>Promo toko</h1><p id="salam">Halo, pengunjung!</p><script>var q=new URLSearchParams(location.hash.slice(1)).get('q')||'pengunjung';document.getElementById('salam').innerHTML='Halo, '+q+'!';</script>`;
+    this.log('promo-dibuka', 'halaman promo membaca fragment');
+    return this.respond(200, this.page('Promo', isi));
+  }
+
+  // G2a konteks atribut & JS: nama masuk title="..." dan var nama='...';
+  // filter hanya membuang < > sehingga konteks HTML aman, tetapi kutip
+  // mematahkan atribut/string JS. Ditambal: encoding per konteks.
+  private salam(u: URL): VResponse {
+    const nama = u.searchParams.get('nama') ?? 'pengunjung';
+    if (this.cfg.ditambal?.xss) {
+      return this.respond(200, this.page('Salam', `<h1 title="${esc(nama)}">Halo, ${esc(nama)}!</h1>`));
+    }
+    const saring = nama.replace(/[<>]/g, '');
+    return this.respond(200, this.page('Salam',
+      `<h1 title="${saring}">Halo, pengunjung!</h1><script>var nama='${saring}';document.querySelector('h1').textContent='Halo, '+nama+'!';</script>`));
+  }
+
+  // G2a bypass filter/WAF: daftar kata kunci peka huruf (case-sensitive)
+  // — kelas filter yang kalah oleh variasi huruf/elemen.
+  private cariBaru(u: URL): VResponse {
+    const q = u.searchParams.get('q') ?? '';
+    const terlarang = ['<script', '<img', '<svg', 'onerror', 'onload', 'alert'];
+    if (!this.cfg.ditambal?.xss && terlarang.some((k) => q.includes(k))) {
+      this.log('filter-baru-blokir', q.slice(0, 60), true);
+      return this.respond(403, this.page('Filter', '<div class="err">Pencarian ditolak filter kata kunci toko.</div>'));
+    }
+    const pantul = this.cfg.ditambal?.xss ? esc(q) : q;
+    return this.respond(200, this.page('Hasil cari baru', `<h1>Hasil untuk “${pantul}”</h1><p>Tidak ada produk cocok.</p>`));
+  }
+
+  // G2a IDOR vertikal: laporan admin hanya memeriksa sesi, bukan peran;
+  // daftar pengguna terotorisasi benar (jalan buntu). Ditambal: cek peran.
+  private adminLaporan(req: VRequest, api: boolean): VResponse {
+    const email = this.sessions.user(req.cookies?.sesi ?? '', this.clock.t);
+    if (!api && !email) return this.respond(401, this.page('Belum masuk', '<p>Masuk dulu.</p>'));
+    if (this.cfg.ditambal?.idor && email !== 'admin@wirasekara.local') {
+      return this.respond(403, this.page('Terlarang', '<p>Fungsi admin hanya untuk peran admin.</p>'));
+    }
+    if (email !== 'admin@wirasekara.local' && !this.state.idorVertikal) {
+      this.state.idorVertikal = true;
+      this.log('idor-vertikal', `laporan admin dibuka ${email ?? 'tanpa sesi lewat API'}`);
+    }
+    return this.respond(200, this.page('Laporan admin', '<h1>Laporan penjualan (admin)</h1><p>Total bulan ini: Rp12.450.000 · margin rahasia toko.</p>'));
+  }
+
+  private adminPengguna(req: VRequest): VResponse {
+    const email = this.sessions.user(req.cookies?.sesi ?? '', this.clock.t);
+    if (email !== 'admin@wirasekara.local') {
+      this.log('admin-pengguna-ditolak', 'otorisasi peran benar di endpoint ini', true);
+      return this.respond(403, this.page('Terlarang', '<p>Daftar pengguna hanya untuk admin.</p>'));
+    }
+    return this.respond(200, this.page('Pengguna', '<h1>Daftar pengguna</h1>'));
+  }
+
+  // G2a mass assignment: API profil memperbarui semua field terkirim.
+  // Ditambal: allowlist hanya nama.
+  private apiProfil(req: VRequest): VResponse {
+    const email = this.sessions.user(req.cookies?.sesi ?? '', this.clock.t);
+    if (!email) return this.respond(401, this.page('Belum masuk', '<p>Sesi tidak berlaku.</p>'));
+    if (req.method === 'POST') {
+      let data: Record<string, unknown> = {};
+      try { data = JSON.parse(req.body ?? '{}'); }
+      catch { data = Object.fromEntries(new URLSearchParams(req.body ?? '')); }
+      const nama = String(data.nama ?? '').slice(0, 60);
+      if (nama) this.db.exec(`UPDATE profil SET nama='${nama.replace(/'/g, "''")}' WHERE email='${email}'`);
+      if (!this.cfg.ditambal?.idor) {
+        if (data.peran === 'admin' || data.role === 'admin') {
+          this.db.exec(`UPDATE profil SET peran='admin' WHERE email='${email}'`);
+        }
+        const saldo = Number(data.saldo);
+        if (Number.isFinite(saldo) && saldo > 50000) {
+          this.db.exec(`UPDATE profil SET saldo=${Math.floor(saldo)} WHERE email='${email}'`);
+        }
+      }
+    }
+    const row = this.db.exec(`SELECT email,nama,peran,saldo FROM profil WHERE email='${email}'`)[0]?.values[0] ?? [];
+    if ((row[2] === 'admin' && email !== 'admin@wirasekara.local') || Number(row[3]) > 50000) {
+      if (!this.state.massAssignment) { this.state.massAssignment = true; this.log('mass-assignment', `profil ${email} kini peran=${row[2]} saldo=${row[3]}`); }
+    }
+    return this.respond(200, `<pre>${JSON.stringify({ email: row[0], nama: row[1], peran: row[2], saldo: row[3] }, null, 2).replace(/</g, '&lt;')}</pre>`);
+  }
+
+  private tim(): VResponse {
+    this.log('recon-tim', 'halaman tim membuka nama & email staf');
+    return this.respond(200, this.page('Tim toko', '<h1>Tim TokoWirasekara</h1><ul><li>Admin Toko — admin@wirasekara.local</li><li>Sari Wulandari — sari@mail.local</li><li>Budi Santoso — budi@mail.local (bergabung 2026, penggemar kopi)</li></ul>'));
+  }
+
+  // G2a auth: pesan login membedakan email tak terdaftar vs sandi salah
+  // (enumerasi), dan satu akun bersandi pola lemah. Ditambal: pesan
+  // generik + sandi lemah ditolak saat dibuat (akun Budi direset kuat).
+  private loginBaru(req: VRequest): VResponse {
+    const form = new URLSearchParams(req.body ?? '');
+    const email = form.get('email') ?? '';
+    const sandi = form.get('sandi') ?? '';
+    if (this.lockout.locked(email, this.clock.t)) {
+      this.log('login-lockout', email, true);
+      return this.respond(429, this.page('Terkunci', '<div class="err">Akun terkunci sementara.</div>'));
+    }
+    const rows = this.db.exec(`SELECT email,sandi,peran FROM pengguna WHERE email='${email.replace(/'/g, "''")}'`)[0]?.values ?? [];
+    if (!rows.length) {
+      if (!this.cfg.ditambal?.auth && !this.state.enumerasiPengguna) {
+        this.state.enumerasiPengguna = true;
+        this.log('enumerasi-pengguna', 'pesan login membedakan email tak terdaftar');
+      }
+      return this.respond(401, this.page('Gagal', `<div class="err">${this.cfg.ditambal?.auth ? 'Email atau kata sandi salah.' : 'Email tidak terdaftar di toko.'}</div>`));
+    }
+    const sandiBenar = this.cfg.ditambal?.auth && email === 'budi@mail.local'
+      ? sandi === 'Budi!Kuat#2026-acak'
+      : sandi === String(rows[0][1]);
+    if (sandiBenar) {
+      this.lockout.succeed(email);
+      if (email === 'budi@mail.local' && !this.cfg.ditambal?.auth && !this.state.authLemah) {
+        this.state.authLemah = true;
+        this.log('auth-lemah', 'masuk sebagai Budi dengan sandi pola lemah');
+      }
+      const token = this.sessions.create(email, this.clock.t);
+      return this.respond(200, this.page('Profil', `<h1>Halo, ${esc(email)}</h1>`), { sesi: token });
+    }
+    if (this.lockout.fail(email, this.clock.t)) { this.state.lockoutTerjadi = true; this.log('lockout-dipicu', email, true); }
+    else this.log('login-gagal', email, true);
+    return this.respond(401, this.page('Gagal', `<div class="err">${this.cfg.ditambal?.auth ? 'Email atau kata sandi salah.' : 'Kata sandi salah untuk email ini.'}</div>`));
   }
 
   private exposed(path: string, _ct: string): VResponse {
@@ -415,7 +647,16 @@ export class VirtualWorld {
       (this.state.idorTerbaca ? 30 : 0) +
       (this.state.berkasTerekspos ? 30 : 0) +
       (this.state.traversalTerbaca ? 15 : 0) +
-      (this.state.ssrfInternal ? 10 : 0);
+      (this.state.ssrfInternal ? 10 : 0) +
+      (this.state.blindSqli ? 35 : 0) +
+      (this.state.timeBlind ? 35 : 0) +
+      (this.state.xssDomMenyala ? 30 : 0) +
+      (this.state.xssKonteksMenyala ? 30 : 0) +
+      (this.state.xssBypassMenyala ? 30 : 0) +
+      (this.state.idorVertikal ? 35 : 0) +
+      (this.state.massAssignment ? 35 : 0) +
+      (this.state.enumerasiMassal ? 30 : 0) +
+      (this.state.authLemah ? 30 : 0);
     const flagsTerbuka = [...new Set(Object.entries(FLAG_MISI)
       .filter(([k]) => (this.state as Record<string, unknown>)[k])
       .map(([, v]) => v))];
