@@ -103,8 +103,8 @@ function sitemapEntries() {
 }
 const gitDate = (rel) => execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' }).trim();
 
-test('sitemap: jumlah URL tetap 1 beranda + kategori + semua tool', () => {
-  assert.equal(sitemapEntries().length, 1 + categories.length + slugs.length);
+test('sitemap: jumlah URL tetap 1 beranda + kategori + semua tool + 5 halaman informasi', () => {
+  assert.equal(sitemapEntries().length, 1 + categories.length + slugs.length + 5);
 });
 
 test('sitemap: lastmod tool = tanggal commit git berkas JSON-nya (3 sampel lintas era)', () => {

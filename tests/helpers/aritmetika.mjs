@@ -2,7 +2,7 @@
 // gelombang 1): total tool/kategori/sitemap/build TIDAK pernah hardcoded
 // di tes — selalu diturunkan dari registry src/content/tools + dist.
 // Hubungan yang diasersikan tes:
-//   sitemap = tool + kategori + beranda
+//   sitemap = tool + kategori + beranda + 5 halaman informasi
 //   html build = sitemap + 404
 //   llms.txt menyebut "<jumlah tool> alat"
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -32,8 +32,11 @@ export const jumlahToolKategori = (kategori) =>
       JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')).category === kategori,
   ).length;
 
-/** Jumlah <loc> yang diharapkan di sitemap: tool + kategori + beranda. */
-export const sitemapDiharapkan = () => jumlahTool() + jumlahKategori() + 1;
+/** Halaman informasi statis: tentang/kontak/faq/privasi/syarat (2026-12-16). */
+export const HALAMAN_INFORMASI = 5;
+
+/** Jumlah <loc> sitemap: tool + kategori + beranda + halaman informasi. */
+export const sitemapDiharapkan = () => jumlahTool() + jumlahKategori() + 1 + HALAMAN_INFORMASI;
 
 /** Jumlah berkas HTML build yang diharapkan: sitemap + halaman 404. */
 export const htmlDiharapkan = () => sitemapDiharapkan() + 1;

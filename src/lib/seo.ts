@@ -1,6 +1,6 @@
 // Pembangun JSON-LD (schema.org) — semua URL dari SITE, semua teks jujur.
 // Tidak ada SearchAction: pencarian situs bersifat client-side.
-import { BRAND, SITE, canonicalUrl } from './site.ts';
+import { BRAND, MAKER, SITE, canonicalUrl } from './site.ts';
 
 export interface Crumb { name: string; path: string }
 
@@ -26,6 +26,7 @@ export function websiteJsonLd(description?: string) {
       ...(description ? { description } : {}),
       url: SITE,
       inLanguage: 'id',
+      author: { '@type': 'Person', name: MAKER.name, sameAs: [MAKER.github, MAKER.linkedin] },
     },
     {
       '@context': 'https://schema.org',
@@ -96,4 +97,33 @@ export function faqJsonLd(faq: FaqItem[] | undefined) {
       acceptedAnswer: { '@type': 'Answer', text: item.a },
     })),
   };
+}
+
+export function personJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Person',
+    name: MAKER.name,
+    url: canonicalUrl('/tentang/'),
+    sameAs: [MAKER.github, MAKER.linkedin, MAKER.twitter],
+  };
+}
+
+export function infoPageJsonLd(opts: { name: string; description: string; path: string; type?: string }) {
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@type': opts.type ?? 'WebPage',
+      name: opts.name,
+      description: opts.description,
+      url: canonicalUrl(opts.path),
+      inLanguage: 'id',
+      isPartOf: { '@type': 'WebSite', name: BRAND, url: SITE },
+      author: { '@type': 'Person', name: MAKER.name, sameAs: [MAKER.github, MAKER.linkedin] },
+    },
+    breadcrumbJsonLd([
+      { name: 'Beranda', path: '/' },
+      { name: opts.name, path: opts.path },
+    ]),
+  ];
 }

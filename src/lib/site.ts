@@ -5,6 +5,17 @@
 export const BRAND = 'free-toolkits';
 export const SITE = 'https://arc.ai.id';
 
+// Pembuat situs (perintah Aris 2026-12-16; tautan terverifikasi dari profil
+// publik GitHub/LinkedIn pada tanggal yang sama — jangan tambah kontak yang
+// tidak tercantum publik).
+export const MAKER = {
+  name: 'Aris Supriyanto',
+  github: 'https://github.com/arissupriy',
+  linkedin: 'https://www.linkedin.com/in/arissupriy',
+  // Tercantum publik di profil GitHub @arissupriy.
+  twitter: 'https://twitter.com/anak13tahun',
+} as const;
+
 /**
  * Slug tool yang CSP-nya dilonggarkan khusus per-halaman (#171).
  * ClientRouter tidak membuat dokumen baru, jadi CSP halaman asal yang ketat
