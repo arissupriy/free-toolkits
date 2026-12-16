@@ -23,7 +23,7 @@ async function boot(cfg) {
 }
 
 self.onmessage = async (e: MessageEvent) => {
-  const { id, type, request, line, detail, cfg, jenis } = e.data ?? {};
+  const { id, type, request, line, detail, cfg, jenis, jumlah } = e.data ?? {};
   const t0 = performance.now();
   try {
     if (type === 'boot' || type === 'reset' || !world) {
@@ -34,6 +34,9 @@ self.onmessage = async (e: MessageEvent) => {
     if (type === 'request') {
       const response = world.handle(request);
       (self as any).postMessage({ id, ok: true, response, assessment: world.assessment(), roundTripMs: performance.now() - t0 });
+    } else if (type === 'parallel') {
+      const responses = world.handleParallel(request, Number(jumlah ?? 5));
+      (self as any).postMessage({ id, ok: true, responses, assessment: world.assessment(), roundTripMs: performance.now() - t0 });
     } else if (type === 'command') {
       history.push(line);
       const result = runCommand(world, line, history);
@@ -43,6 +46,7 @@ self.onmessage = async (e: MessageEvent) => {
       else if (jenis === 'dom') world.recordXssDom(String(detail ?? ''));
       else if (jenis === 'konteks') world.recordXssKonteks(String(detail ?? ''));
       else if (jenis === 'bypass') world.recordXssBypass(String(detail ?? ''));
+      else if (jenis === 'mxss') world.recordMxss(String(detail ?? ''));
       else world.recordXssReflected(String(detail ?? ''));
       (self as any).postMessage({ id, ok: true, assessment: world.assessment() });
     } else if (type === 'assessment') {

@@ -17,12 +17,13 @@ export function breadcrumbJsonLd(items: Crumb[]) {
   };
 }
 
-export function websiteJsonLd() {
+export function websiteJsonLd(description?: string) {
   return [
     {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: BRAND,
+      ...(description ? { description } : {}),
       url: SITE,
       inLanguage: 'id',
     },
@@ -30,6 +31,7 @@ export function websiteJsonLd() {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
       name: BRAND,
+      ...(description ? { description } : {}),
       url: SITE,
       applicationCategory: 'UtilitiesApplication',
       operatingSystem: 'Web browser',

@@ -42,6 +42,11 @@ export function metaDescription(text: string): string {
   const suffixes = DESCRIPTION_SUFFIXES;
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length > 160) {
+    // Utamakan batas kalimat utuh <=160 (cuplikan tidak berakhir "…"
+    // di tengah klausa); jatuh ke potong kata bila tidak ada.
+    const head = clean.slice(0, 160);
+    const sentenceEnd = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    if (sentenceEnd >= 100) return head.slice(0, sentenceEnd + 1);
     const cut = clean.slice(0, 157);
     return cut.slice(0, cut.lastIndexOf(' ') > 100 ? cut.lastIndexOf(' ') : 157).trimEnd() + '…';
   }

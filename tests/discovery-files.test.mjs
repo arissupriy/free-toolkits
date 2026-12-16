@@ -124,9 +124,16 @@ test('sitemap: tool lama TIDAK memakai tanggal build (lastmod jujur per halaman)
   assert.notEqual(entries.get(`${site}/tools/merge-pdf/`), buildDate);
 });
 
-test('sitemap: lastmod beranda = commit terakhir src/pages/index.astro', () => {
+test('sitemap: lastmod beranda = commit terakhir index.astro ATAU JSON tool mana pun', () => {
+  // Beranda menampilkan katalog penuh: tool baru mengubah beranda walau
+  // index.astro tidak disentuh (cuplikan basi 2026-12-16). lastmod =
+  // yang terbaru di antara keduanya, tidak pernah lebih tua dari itu.
   const entries = new Map(sitemapEntries().map((e) => [e.loc, e.lastmod]));
-  assert.equal(entries.get(`${site}/`), gitDate('src/pages/index.astro'));
+  const home = entries.get(`${site}/`);
+  assert.ok(home >= gitDate('src/pages/index.astro'), `beranda ${home} < index.astro`);
+  const newestTool = [...entries.entries()]
+    .filter(([loc]) => loc.includes('/tools/')).map(([, d]) => d).sort().at(-1);
+  assert.ok(home >= newestTool, `beranda ${home} < tool terbaru ${newestTool}`);
 });
 
 // ---------- llms.txt ----------

@@ -39,6 +39,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
         `${ANSI.dim}Contoh:${ANSI.reset} curl "http://wirasekara.local/cari?q=kopi"`,
         '        curl -H "Cookie: kategori=sembako" http://wirasekara.local/cari?q=',
         '        ffuf-lite http://wirasekara.local/FUZZ',
+        '        curl --paralel 5 -d "kode=HEMAT50" -H "Cookie: sesi=…" http://wirasekara.local/voucher/tukar',
         `${ANSI.dim}Semua perintah hanya berbicara ke dunia virtual wirasekara.local.${ANSI.reset}`,
       ] };
     case 'clear':
@@ -93,6 +94,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
       const cookies: Record<string, string> = {};
       let body: string | undefined;
       let method = 'GET';
+      let paralel = 1;
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === '-H') {
@@ -111,6 +113,8 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
         } else if (a === '-d') {
           body = rest[++i] ?? '';
           method = 'POST';
+        } else if (a === '--paralel') {
+          paralel = Number(rest[++i] ?? 1) || 1;
         } else if (a === '-X') {
           method = (rest[++i] ?? 'GET').toUpperCase();
         } else if (!a.startsWith('-')) url = a;
@@ -118,6 +122,15 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
       if (!url) return { lines: [`${ANSI.red}curl: URL wajib, mis. curl http://wirasekara.local/${ANSI.reset}`] };
       if (!/^https?:\/\//.test(url)) url = 'http://' + url;
       const request: VRequest = { method, url, headers, body, cookies };
+      if (paralel > 1) {
+        // Model konkurensi virtual deterministik (misi race): semua
+        // fase cek dulu, baru semua fase tindak — dinyatakan terbuka.
+        const responses = world.handleParallel(request, paralel);
+        return { request, lines: [
+          `${ANSI.yellow}curl --paralel ${paralel}: model konkurensi virtual (cek semua, lalu tindak semua)${ANSI.reset}`,
+          ...responses.map((r, i) => `#${i + 1} ${warnaStatus(r.status)}HTTP/1.1 ${r.status}${ANSI.reset} ${r.body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)}`),
+        ] };
+      }
       const res = world.handle(request);
       const text = res.body.replace(/<(script|style)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       return {
@@ -134,7 +147,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
     case 'ffuf-lite': {
       const template = rest[0] ?? '';
       if (!template.includes('FUZZ')) return { lines: [`${ANSI.red}ffuf-lite: URL harus memuat FUZZ, mis. ffuf-lite http://wirasekara.local/FUZZ${ANSI.reset}`] };
-      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup', 'lupa-sandi', 'unggah-avatar', 'token-demo', 'checkout', 'chat-bantuan', 'api/pengguna', 'halaman-penyerang', 'panel-laporan', 'status-pengiriman', 'gudang/agen'];
+      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup', 'lupa-sandi', 'unggah-avatar', 'token-demo', 'checkout', 'chat-bantuan', 'api/pengguna', 'halaman-penyerang', 'panel-laporan', 'status-pengiriman', 'gudang/agen', 'profil-nama', 'lapor-bug', 'komentar', 'api/produk-cari', 'masuk-otp', 'cek-url', 'token-rs256', 'pengaturan-akun', 'voucher', 'salam-template', 'preferensi', 'akun/profil'];
       const lines = [`${ANSI.yellow}ffuf-lite: ${wordlist.length} kata — fuzzing bising menaikkan kewaspadaan target${ANSI.reset}`];
       for (const w of wordlist) {
         const res = world.handle({ method: 'GET', url: template.replace('FUZZ', w) });

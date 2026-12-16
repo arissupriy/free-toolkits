@@ -4,8 +4,12 @@
 // Daftar halaman diturunkan dari registry tool (src/content/tools/*.json):
 // beranda + 1 halaman per kategori + 1 halaman per tool. 404 dikecualikan.
 // lastmod sitemap = tanggal commit git terakhir berkas pendefinisi halaman
-// (tool: JSON-nya; kategori: commit terakhir di antara templat kategori dan
-// JSON anggotanya; beranda: src/pages/index.astro). Bila git tidak tersedia
+// (tool: JSON-nya; kategori: commit terakhir di antara templat kategori,
+// intro kategori, dan JSON anggotanya; beranda: commit terakhir di antara
+// index.astro dan SELURUH JSON tool — beranda menampilkan katalog penuh,
+// jadi tool baru mengubah beranda walau index.astro tidak disentuh;
+// lastmod basi membuat Google lambat mengindeks ulang cuplikan).
+// Bila git tidak tersedia
 // atau berkas belum ter-commit, URL itu saja yang jatuh ke tanggal build.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -154,11 +158,12 @@ function main() {
     .sort((a, b) => (a.slug < b.slug ? -1 : 1));
   const catDate = (c) => [
     fileDate('src/pages/kategori/[slug].astro'),
+    fileDate('src/lib/categories.ts'),
     ...c.tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)),
   ].sort().at(-1);
 
   const pages = [
-    { path: '/', lastmod: fileDate('src/pages/index.astro'), changefreq: 'daily', priority: '1.0' },
+    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '1.0' },
     ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8' })),
     ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: '0.7' })),
   ];

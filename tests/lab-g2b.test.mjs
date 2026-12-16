@@ -17,7 +17,7 @@ const loginSari = (w) => ({ sesi: post(w, 'http://wirasekara.local/login', 'emai
 const B = 'http://wirasekara.local';
 
 test('validator: 29 misi lolos format bercabang 7 fase', () => {
-  assert.equal(SEMUA_MISI.length, 29);
+  assert.equal(SEMUA_MISI.length, 41);
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
 });
 

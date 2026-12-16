@@ -132,6 +132,7 @@ const { slug } = Astro.props;
         <textarea data-lab="raw" aria-label="Request HTTP mentah" spellcheck="false"></textarea>
         <div class="lab-row">
           <button type="button" class="lab-btn lab-btn-utama" data-lab="send">Kirim ke toko virtual</button>
+          <button type="button" class="lab-btn" data-lab="send-paralel" title="Model konkurensi virtual deterministik: semua fase cek dulu, baru semua fase tindak">Kirim paralel ×5</button>
         </div>
         <div class="lab-resp" data-lab="resp" aria-live="polite">
           <p class="lab-kosong">Belum ada respons. Kirim request pertamamu — status, header, dan isi jawaban toko akan tampil di sini.</p>
@@ -293,7 +294,8 @@ const { slug } = Astro.props;
     const jenis = urlTerakhir.includes('/admin/ulasan') ? 'stored'
       : urlTerakhir.includes('/promo') ? 'dom'
       : urlTerakhir.includes('/salam') ? 'konteks'
-      : urlTerakhir.includes('/cari-baru') ? 'bypass' : 'reflected';
+      : urlTerakhir.includes('/cari-baru') ? 'bypass'
+      : urlTerakhir.includes('/komentar-produk') ? 'mxss' : 'reflected';
     $('dialog').hidden = false;
     $('dialog').textContent = `Dialog virtual menyala di jendela toko (${jenis}): ${e.data.pesan ?? ''} — ini bukti script-mu berjalan di konteks halaman toko.`;
     const r = await call({ type: 'xss-callback', jenis, detail: String(e.data.pesan ?? '') });
@@ -389,6 +391,35 @@ const { slug } = Astro.props;
     const k = e.target.closest('[data-preset]')?.dataset.preset;
     if (k) $('raw').value = PRESET[k];
   });
+  async function kirimRepeater(paralel) {
+    tandaiAksi();
+    const raw = $('raw').value;
+    const [head, body] = raw.split(/\n\s*\n/);
+    const lines = head.split('\n');
+    const [method, path] = lines[0].split(/\s+/);
+    const headers = {}; const ck = { ...cookies };
+    for (const l of lines.slice(1)) {
+      const i = l.indexOf(':'); if (i < 0) continue;
+      const k = l.slice(0, i).trim().toLowerCase(), v = l.slice(i + 1).trim();
+      if (k === 'cookie') for (const pair of v.split(';')) {
+        const [a, ...b] = pair.trim().split('=');
+        if (a && b.join('=')) ck[a] = b.join('=');
+      } else headers[k] = v;
+    }
+    const request = { method, url: 'http://wirasekara.local' + path, headers, body, cookies: ck };
+    if (paralel) {
+      const r = await call({ type: 'parallel', request, jumlah: 5 });
+      const ringkas = r.responses.map((x, i) => `#${i + 1} HTTP ${x.status}`).join(' · ');
+      $('resp').innerHTML = `<p class="lab-resp-status st2">Paralel ×5 (model konkurensi virtual: cek semua, lalu tindak semua)</p><p class="lab-resp-isi"></p>`;
+      $('resp').querySelector('.lab-resp-isi').textContent = ringkas + ' — ' +
+        r.responses[r.responses.length - 1].body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+      status.textContent = `Batch paralel selesai · ${r.roundTripMs.toFixed(1)} ms`;
+      renderAssessment(r.assessment);
+      return;
+    }
+    return { request, path };
+  }
+  $('send-paralel').addEventListener('click', () => kirimRepeater(true));
   $('send').addEventListener('click', async () => {
     tandaiAksi();
     const raw = $('raw').value;
