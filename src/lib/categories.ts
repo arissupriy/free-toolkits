@@ -330,6 +330,17 @@ export const TOOL_GRADIENTS: Record<string, [string, string]> = {
   'lab-mass-assignment': ['#082f49', '#0284c7'], // LAB G2a misi (bebas tabrakan dua arah)
   'lab-enumerasi-massal': ['#052e16', '#16a34a'], // LAB G2a misi (bebas tabrakan dua arah)
   'lab-auth-enumerasi-lemah': ['#1e1b4b', '#6d28d9'], // LAB G2a misi (bebas tabrakan dua arah)
+  'lab-reset-password-bocor': ['#2e1065', '#7c3aed'], // LAB G2b misi
+  'lab-csrf-klasik': ['#500724', '#e11d48'], // LAB G2b misi
+  'lab-upload-tanpa-validasi': ['#082f49', '#0ea5e9'], // LAB G2b misi
+  'lab-path-traversal': ['#1c1917', '#d97706'], // LAB G2b misi
+  'lab-ssrf-internal': ['#042f2e', '#14b8a6'], // LAB G2b misi
+  'lab-metadata-cloud': ['#0c1a2e', '#38bdf8'], // LAB G2b misi
+  'lab-jwt-dasar': ['#3b0764', '#a855f7'], // LAB G2b misi
+  'lab-logika-harga': ['#052e16', '#22c55e'], // LAB G2b misi
+  'lab-header-error-bocor': ['#451a03', '#f59e0b'], // LAB G2b misi
+  'lab-data-berlebih': ['#111827', '#64748b'], // LAB G2b misi
+  'lab-prompt-injection': ['#1e1b4b', '#818cf8'], // LAB G2b misi
 };
 
 /** Gradien sebuah tool: peta per-tool dulu, lalu fallback gradien kategori. */

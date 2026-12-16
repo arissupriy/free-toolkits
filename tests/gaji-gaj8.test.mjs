@@ -229,7 +229,7 @@ const SEO = {
 };
 
 test('registry GAJ-8: 246 tool / 18 kategori, keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 281);
+  assert.equal(registry.length, 292);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   for (const [slug, seo] of Object.entries(SEO)) {
     const t = bySlug.get(slug);
@@ -342,9 +342,9 @@ function htmlFiles() {
 test('dist GAJ-8: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist pajak-kendaraan belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 301);
+  assert.equal(locs.length, 312);
   for (const slug of Object.keys(SEO)) assert.ok(locs.some((u) => u.includes(`/tools/${slug}`)), slug);
-  assert.equal(htmlFiles().length, 303);
+  assert.equal(htmlFiles().length, 314);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   for (const slug of Object.keys(SEO)) assert.ok(llms.includes(slug), `llms ${slug}`);
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

@@ -192,7 +192,7 @@ test('registry tes-refresh-rate spec §2.6: seoTitle/H1/meta/FAQ 5/keywords=tags
   const meta = metaDescription(t.description);
   assert.ok(meta.length >= 140 && meta.length <= 160, `meta ${meta.length}`);
   assert.match(meta, /refresh rate/);
-  assert.equal(registry.length, 281);
+  assert.equal(registry.length, 292);
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, 19);
@@ -345,14 +345,14 @@ test('dist PER-5: aritmetika 271 sitemap / 272 halaman, llms, kategori 10 kartu'
   { skip: !hasDist && 'dist tes-layar/tes-refresh-rate belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 301);
+    assert.equal(locs.length, 312);
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-layar/')));
     assert.ok(locs.some((u) => u.endsWith('/tools/tes-refresh-rate/')));
-    assert.equal(htmlFiles().length, 303);
+    assert.equal(htmlFiles().length, 314);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
     assert.ok(llms.includes('/tools/tes-layar/'));
     assert.ok(llms.includes('/tools/tes-refresh-rate/'));
-    assert.match(llms, /281 alat/);
+    assert.match(llms, /292 alat/);
     const kat = readFileSync(
       join(DIST, 'kategori/tes-perangkat-ketik/index.html'), 'utf8');
     for (const slug of ['tes-keyboard', 'typing-test', 'tes-reaksi',

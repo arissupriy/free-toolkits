@@ -243,7 +243,7 @@ const registry = readdirSync(join(root, 'src/content/tools'))
 const bySlug = new Map(registry.map((t) => [t.slug, t]));
 
 test('registry ISL-4: 218/17, keywords=tags, FAQ spec, meta kalimat pertama', () => {
-  assert.equal(registry.length, 281);
+  assert.equal(registry.length, 292);
   assert.equal(new Set(registry.map((x) => x.category)).size, 19);
   const k = bySlug.get('konverter-hijriah');
   assert.equal(k.category, 'Islami & Budaya');
@@ -399,10 +399,10 @@ function htmlFiles() {
 test('dist ISL-4: aritmetika 271 sitemap / 272 halaman, llms, kategori 6 kartu', { skip: !hasDist && 'dist ISL-4 belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 301);
+  assert.equal(locs.length, 312);
   assert.ok(locs.some((u) => u.includes('/tools/konverter-hijriah')));
   assert.ok(locs.some((u) => u.includes('/tools/kalender-puasa')));
-  assert.equal(htmlFiles().length, 303);
+  assert.equal(htmlFiles().length, 314);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('konverter-hijriah') && llms.includes('kalender-puasa'));
   const cat = readFileSync(join(DIST, 'kategori/islami-budaya/index.html'), 'utf8');

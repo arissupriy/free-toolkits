@@ -3,9 +3,10 @@
 // merender baris, riwayat ketuk, dan tombol perintah cepat.
 // Perintah berbicara ke VirtualWorld, tidak pernah ke jaringan asli.
 import type { VirtualWorld, VRequest } from './world.ts';
+import { jwtBuat } from './world.ts';
 import { ANSI, warnaStatus } from './ansi.ts';
 
-export const COMMANDS = ['help', 'curl', 'ffuf-lite', 'base64', 'jwt', 'dig', 'grep', 'history', 'clear'] as const;
+export const COMMANDS = ['help', 'curl', 'ffuf-lite', 'base64', 'jwt', 'jwt-sign', 'dig', 'grep', 'history', 'clear'] as const;
 
 export function complete(input: string): string[] {
   const first = input.split(/\s+/)[0] ?? '';
@@ -34,7 +35,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
   switch (cmd) {
     case 'help':
       return { lines: [
-        `${ANSI.bold}${ANSI.brightCyan}Perintah virtual${ANSI.reset}: curl, ffuf-lite, base64, jwt, dig, grep, history, clear`,
+        `${ANSI.bold}${ANSI.brightCyan}Perintah virtual${ANSI.reset}: curl, ffuf-lite, base64, jwt, jwt-sign, dig, grep, history, clear`,
         `${ANSI.dim}Contoh:${ANSI.reset} curl "http://wirasekara.local/cari?q=kopi"`,
         '        curl -H "Cookie: kategori=sembako" http://wirasekara.local/cari?q=',
         '        ffuf-lite http://wirasekara.local/FUZZ',
@@ -62,6 +63,16 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
         return { lines: ['header:', dec(parts[0]), 'payload:', dec(parts[1])] };
       } catch {
         return { lines: [`${ANSI.red}jwt: gagal decode${ANSI.reset}`] };
+      }
+    }
+    case 'jwt-sign': {
+      // jwt-sign <secret|none> '{"sub":"...","peran":"admin"}'
+      const secret = rest[0] ?? '';
+      try {
+        const payload = JSON.parse(rest.slice(1).join(' '));
+        return { lines: [jwtBuat(payload, secret, secret === 'none' ? 'none' : 'HS256')] };
+      } catch {
+        return { lines: [`${ANSI.red}jwt-sign: pakai jwt-sign <secret|none> '{"sub":"x","peran":"admin"}'${ANSI.reset}`] };
       }
     }
     case 'dig': {
@@ -123,7 +134,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
     case 'ffuf-lite': {
       const template = rest[0] ?? '';
       if (!template.includes('FUZZ')) return { lines: [`${ANSI.red}ffuf-lite: URL harus memuat FUZZ, mis. ffuf-lite http://wirasekara.local/FUZZ${ANSI.reset}`] };
-      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup'];
+      const wordlist = ['admin/ulasan', 'login', 'ulasan', 'berkas', 'ambil', 'profil', 'cari', 'pesanan?id=1001', 'api/pesanan?id=1001', '.env', 'robots.txt', '.git/config', 'backup/toko-2026.sql', 'backup', 'lupa-sandi', 'unggah-avatar', 'token-demo', 'checkout', 'chat-bantuan', 'api/pengguna', 'halaman-penyerang'];
       const lines = [`${ANSI.yellow}ffuf-lite: ${wordlist.length} kata — fuzzing bising menaikkan kewaspadaan target${ANSI.reset}`];
       for (const w of wordlist) {
         const res = world.handle({ method: 'GET', url: template.replace('FUZZ', w) });

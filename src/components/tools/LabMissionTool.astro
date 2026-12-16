@@ -14,6 +14,7 @@ const { slug } = Astro.props;
       <span class="lab-kicker">Lab Pentest Virtual · TokoWirasekara (fiktif)</span>
       <strong class="lab-judul" data-lab="judul">Memuat misi…</strong>
       <p class="lab-tujuan"><span>Tujuanmu:</span> <span data-lab="tujuan">—</span></p>
+      <p class="lab-chip" data-lab="chip" aria-label="Konteks misi"></p>
     </div>
     <div class="lab-bar-aksi">
       <span class="lab-status" data-lab="status" role="status">memuat mesin dunia…</span>
@@ -29,13 +30,27 @@ const { slug } = Astro.props;
       <span class="lab-fase" data-lab="fase">Langkah 1 dari 7</span>
       <strong data-lab="langkah-judul">—</strong>
       <p data-lab="langkah-tujuan">—</p>
-      <p class="lab-hint" data-lab="hint" role="status" hidden></p>
+      <div class="lab-progress" aria-hidden="true"><i data-lab="progress-bar"></i></div>
+      <ol class="lab-hint" data-lab="hint" role="status" hidden></ol>
     </div>
     <div class="lab-sekarang-aksi">
       <button type="button" class="lab-btn lab-btn-utama" data-lab="aksi-pertama">Mulai</button>
-      <button type="button" class="lab-btn" data-lab="hint-btn">Minta petunjuk</button>
+      <button type="button" class="lab-btn" data-lab="hint-btn">Petunjuk (0/3)</button>
     </div>
   </div>
+
+  <p class="lab-banner" data-lab="banner" role="status" hidden></p>
+
+  <details class="lab-panduan">
+    <summary>Bingung mulai dari mana? Panduan permukaan &amp; perintah</summary>
+    <ul>
+      <li><strong>1 · Toko virtual</strong> — lihat dan klik toko seperti pengunjung; alamat di atasnya bisa kamu ubah (parameter, ID, fragment).</li>
+      <li><strong>2 · Terminal</strong> — perintah <code>curl</code> untuk meminta halaman + melihat header/status, <code>ffuf-lite</code> untuk memetakan halaman (bising!), <code>dig</code> DNS virtual, <code>base64</code> dan <code>jwt</code> untuk membedah token, <code>help</code> untuk daftar lengkap.</li>
+      <li><strong>3 · Ubah request</strong> — sunting request mentah: cookie, header, dan isi formulir yang tidak bisa diubah dari tampilan toko.</li>
+      <li>Bukti yang tercapai muncul seketika di banner hijau dan panel <em>Bukti &amp; penilaian</em>; flag terbuka di sana saat dampak terbukti.</li>
+      <li>Probe yang diblokir menaikkan <em>kewaspadaan toko</em> — senyap lebih baik daripada cepat. <em>Ulangi dari awal</em> selalu mengembalikan dunia persis semula.</li>
+    </ul>
+  </details>
 
   <div class="lab-grid">
     <aside class="lab-rail" aria-label="Kemajuan misi">
@@ -148,6 +163,10 @@ const { slug } = Astro.props;
   $('judul').textContent = misi.judul;
   $('tujuan').textContent = misi.tujuanAkhir;
   $('aksi-pertama').textContent = misi.aksiPertama.label;
+  const LEVEL = { pemula: 'Pemula', menengah: 'Menengah', lanjut: 'Lanjut' };
+  $('chip').innerHTML = [LEVEL[misi.level] ?? misi.level, misi.topik,
+    misi.rujukan.top10, misi.rujukan.wstg, misi.rujukan.cwe]
+    .filter(Boolean).map((c) => `<span>${c}</span>`).join('');
 
   const worker = new Worker(new URL('../../workers/lab-worker.ts', import.meta.url));
   let seq = 0; const pending = new Map();
@@ -156,7 +175,7 @@ const { slug } = Astro.props;
 
   const frame = $('frame'), status = $('status');
   const cookies = {};
-  let mode = 'terpandu', hintLevel = 0, ditambal = false, serangSesudahTambal = false;
+  let mode = 'terpandu', hintLevel = 0, hintLangkah = -1, ditambal = false, serangSesudahTambal = false;
   let lastAssess = null, langkahSelesai = new Set(), selesaiTercatat = false;
   let urlTerakhir = 'http://wirasekara.local/';
   let interaksi = false;
@@ -170,11 +189,18 @@ const { slug } = Astro.props;
   };
   const langkahKini = () => misi.langkah.findIndex((l) => !buktiTerpenuhi(l.buktiState));
 
+  let buktiSebelumnya = null;
   function renderMisi() {
     const kini = langkahKini();
+    if (kini !== hintLangkah && hintLevel > 0) {
+      hintLevel = 0; $('hint').hidden = true; $('hint').innerHTML = '';
+      $('hint-btn').textContent = 'Petunjuk (0/3)';
+    }
+    const tuntas = kini === -1 ? misi.langkah.length : kini;
+    $('progress-bar').style.width = Math.round((tuntas / misi.langkah.length) * 100) + '%';
     misi.langkah.forEach((l, i) => { if (buktiTerpenuhi(l.buktiState)) langkahSelesai.add(l.id); });
     $('langkah').innerHTML = misi.langkah.map((l, i) => {
-      const done = buktiTerpenuhi(l.buktiState) && i !== kini;
+      const done = kini === -1 || i < kini; // langkah depan tidak ditandai selesai dini
       const cls = i === kini ? 'kini' : done ? 'selesai' : 'nanti';
       const tanda = i === kini ? '▶' : done ? '✓' : '○';
       return `<li class="${cls}"><span class="tanda">${tanda}</span><span><strong>${l.judul}</strong><small>${FASE_LABEL[l.fase]}</small></span></li>`;
@@ -189,6 +215,8 @@ const { slug } = Astro.props;
       $('langkah-judul').textContent = 'Kasus tuntas — dampak terbukti, perbaikan terbukti.';
       $('langkah-tujuan').textContent = 'Periksa flag-mu di panel penilaian, atau ulangi dengan jalur yang lebih senyap untuk skor lebih baik.';
       $('hint-btn').hidden = true;
+      const b = $('banner'); b.hidden = false; b.className = 'lab-banner tuntas';
+      b.textContent = 'Kasus tuntas — dampak terbukti dan perbaikan terbukti. Flag dan skor jalurmu ada di panel Bukti & penilaian.';
       catatSelesai();
     } else {
       const l = misi.langkah[kini];
@@ -208,6 +236,14 @@ const { slug } = Astro.props;
     $('bising').textContent = a.kebisingan;
     $('waspada').textContent = '●'.repeat(a.kewaspadaan) + '○'.repeat(3 - a.kewaspadaan);
     $('waspada').className = a.kewaspadaan >= 2 ? 'bahaya' : a.kewaspadaan === 1 ? 'waspada' : '';
+    const buktiKini = Object.keys(misi.dampakLabel).filter((k) => a[k]);
+    if (buktiSebelumnya && buktiKini.length > buktiSebelumnya.length) {
+      const baru = buktiKini.filter((k) => !buktiSebelumnya.includes(k));
+      const b = $('banner'); b.hidden = false; b.className = 'lab-banner';
+      b.textContent = 'Bukti tercapai: ' + baru.map((k) => misi.dampakLabel[k]).join(' · ') +
+        '. Lanjut ke langkah berikutnya di kartu atas.';
+    }
+    buktiSebelumnya = buktiKini;
     const flags = a.flagsTerbuka ?? [];
     if (flags.length) {
       $('flag-terbuka').hidden = false;
@@ -237,8 +273,8 @@ const { slug } = Astro.props;
     return body.includes('<body>') ? body.replace(/<body[^>]*>/, (m) => m + skrip) : skrip + body;
   }
 
-  async function navigate(url) {
-    tandaiAksi();
+  async function navigate(url, hitungInteraksi = true) {
+    if (hitungInteraksi) tandaiAksi();
     const r = await call({ type: 'request', request: { method: 'GET', url, cookies } });
     if (!r.ok) { status.textContent = 'galat: ' + r.error; return; }
     Object.assign(cookies, r.response.setCookies);
@@ -408,11 +444,13 @@ const { slug } = Astro.props;
   });
   $('hint-btn').addEventListener('click', () => {
     const kini = langkahKini(); if (kini === -1) return;
+    if (hintLangkah !== kini) { hintLangkah = kini; hintLevel = 0; $('hint').innerHTML = ''; }
+    if (hintLevel >= 3) return;
     const l = misi.langkah[kini];
-    const tingkat = Math.min(hintLevel, 2);
     $('hint').hidden = false;
-    $('hint').textContent = `Petunjuk ${tingkat + 1}/3: ${l.hint[tingkat]}`;
+    $('hint').innerHTML += `<li>Petunjuk ${hintLevel + 1}/3: ${l.hint[hintLevel]}</li>`;
     hintLevel += 1;
+    $('hint-btn').textContent = `Petunjuk (${hintLevel}/3)`;
   });
   $('mode').addEventListener('click', () => {
     mode = mode === 'terpandu' ? 'bebas' : 'terpandu';
@@ -424,11 +462,14 @@ const { slug } = Astro.props;
     ditambal = false; serangSesudahTambal = false; hintLevel = 0;
     langkahSelesai = new Set(); selesaiTercatat = false;
     $('patched').textContent = 'Nyalakan target ditambal';
-    $('hint').hidden = true; $('dialog').hidden = true;
+    $('hint').hidden = true; $('hint').innerHTML = ''; hintLangkah = -1;
+    $('hint-btn').textContent = 'Petunjuk (0/3)';
+    $('banner').hidden = true; buktiSebelumnya = null;
+    $('dialog').hidden = true;
     const r = await call({ type: 'reset' });
     status.textContent = `Dunia diulang persis seperti semula · siap ${r.bootMs} ms`;
     renderAssessment(r.assessment);
-    navigate('http://wirasekara.local/');
+    navigate('http://wirasekara.local/', false);
   });
   $('patched').addEventListener('click', async () => {
     ditambal = !ditambal; serangSesudahTambal = false;
@@ -441,7 +482,7 @@ const { slug } = Astro.props;
       ? 'Target ditambal menyala — ulangi serangan yang sama, harus gagal.'
       : 'Target rentan menyala lagi.';
     renderAssessment(r.assessment);
-    navigate('http://wirasekara.local/');
+    navigate('http://wirasekara.local/', false);
   });
   $('flag-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -463,7 +504,7 @@ const { slug } = Astro.props;
     ? `Mesin dunia siap (${boot.bootMs} ms) — mulai dari tombol oranye di atas.`
     : 'Galat memuat mesin dunia: ' + boot.error;
   renderAssessment(boot.assessment);
-  navigate('http://wirasekara.local/');
+  navigate('http://wirasekara.local/', false); // muat awal bukan interaksi siswa
 </script>
 
 <style is:global>
@@ -490,6 +531,26 @@ const { slug } = Astro.props;
   .lab-btn-utama { background:var(--amber); border-color:var(--amber); color:#1a1205; }
   .lab-btn-utama:hover { background:var(--amber2); }
   .lab-btn-tambal { width:100%; }
+  .lab-chip { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 0; }
+  .lab-chip span { font-size:12px; font-weight:700; color:#c9d8e8; background:#1a2434;
+    border:1px solid var(--line); border-radius:99px; padding:4px 10px; }
+  .lab-chip span:first-child { color:#1a1205; background:var(--amber); border-color:var(--amber); }
+  .lab-progress { height:8px; border-radius:99px; background:#0b1220; border:1px solid #2b3d5c;
+    margin:12px 0 0; overflow:hidden; max-width:64ch; }
+  .lab-progress i { display:block; height:100%; width:0; background:var(--hijau);
+    border-radius:99px; transition:width .45s ease; }
+  .lab-banner { background:#052e16; border:1px solid #166534; color:#bbf7d0;
+    border-radius:12px; padding:13px 16px; font-size:14.5px; line-height:1.55; margin:0 0 16px; }
+  .lab-banner.tuntas { font-size:16px; font-weight:700; border-color:var(--hijau); }
+  .lab-panduan { background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:6px 16px; margin:0 0 16px; }
+  .lab-panduan summary { cursor:pointer; min-height:44px; display:flex; align-items:center;
+    font-weight:700; font-size:14.5px; color:var(--amber2); }
+  .lab-panduan ul { margin:4px 0 12px; padding-left:20px; color:#c9d8e8;
+    font-size:13.5px; line-height:1.65; }
+  .lab-panduan code { color:var(--amber2); }
+  ol.lab-hint { margin:10px 0 0; padding:10px 12px 10px 32px; }
+  ol.lab-hint li { margin:4px 0; }
   .lab-sekarang { display:flex; justify-content:space-between; gap:18px; flex-wrap:wrap;
     background:linear-gradient(180deg,#17233a,#121c2e); border:1px solid #2b3d5c;
     border-radius:14px; padding:16px 18px; margin:16px 0; }

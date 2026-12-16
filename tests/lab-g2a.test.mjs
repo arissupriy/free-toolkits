@@ -14,8 +14,8 @@ const get = (w, url, cookies) => w.handle({ method: 'GET', url, cookies });
 const post = (w, url, body, cookies) => w.handle({ method: 'POST', url, body, cookies });
 const loginSari = (w) => ({ sesi: post(w, 'http://wirasekara.local/login', 'email=sari%40mail.local&sandi=kopi123').setCookies.sesi });
 
-test('validator: 16 misi (etika + G1 + G2a) lolos format bercabang 7 fase', () => {
-  assert.equal(SEMUA_MISI.length, 16);
+test('validator: 27 misi (etika + G1 + G2a + G2b) lolos format bercabang 7 fase', () => {
+  assert.equal(SEMUA_MISI.length, 27);
   for (const m of SEMUA_MISI) assert.deepEqual(validateMission(m), [], m.slug);
 });
 

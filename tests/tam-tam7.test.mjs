@@ -203,7 +203,7 @@ test('EPUB DRM/font/MOBI + sanitasi bab terskrip', () => {
 });
 
 test('registry TAM-7: 252/18, keywords=tags, FAQ 5, meta, gradien/glyph', () => {
-  assert.equal(registry.length, 281);
+  assert.equal(registry.length, 292);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
@@ -295,10 +295,10 @@ test('dist TAM-7: aritmetika 271/272, llms, FAQ=schema, silang',
   { skip: !hasDist && 'dist TAM-7 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 301);
+    assert.equal(locs.length, 312);
     assert.equal(walkFiles(DIST, '.html').length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /281 alat/);
+    assert.match(llms, /292 alat/);
     for (const slug of Object.keys(HARAP)) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);

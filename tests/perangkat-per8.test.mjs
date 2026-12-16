@@ -42,7 +42,7 @@ const GRADIEN = {
 };
 
 test('registry 10/10: kategori, FAQ 5, keywords=tags identik, aritmetika 232/18', () => {
-  assert.equal(registry.length, 281, '246 tool');
+  assert.equal(registry.length, 292, '246 tool');
   assert.equal(new Set(registry.map((t) => t.category)).size, 19, '19 kategori');
   const kat = registry.filter((t) => t.category === 'Tes Perangkat & Ketik');
   assert.deepEqual(kat.map((t) => t.slug).sort(), [...TOOLS].sort(),
@@ -221,7 +221,7 @@ test('dist PER-8: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, katego
   { skip: !hasDist && 'dist PER-8 belum dibangun' }, () => {
     const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 301, 'sitemap 292 = 272 tool + 19 kategori + beranda');
+    assert.equal(locs.length, 312, 'sitemap 292 = 272 tool + 19 kategori + beranda');
     assert.ok(locs.every((u) => u.startsWith('https://arc.ai.id/')),
       'semua loc arc.ai.id');
     for (const slug of TOOLS) {
@@ -229,12 +229,12 @@ test('dist PER-8: aritmetika 252/18/271/272, sitemap arc.ai.id, llms 232, katego
         `sitemap memuat ${slug}`);
     }
     assert.ok(locs.includes('https://arc.ai.id/kategori/tes-perangkat-ketik/'));
-    assert.equal(htmlFiles().length, 303, 'build 294 = sitemap 292 + 404 + lab-spike noindex');
+    assert.equal(htmlFiles().length, 314, 'build 294 = sitemap 292 + 404 + lab-spike noindex');
     const katDirs = readdirSync(join(DIST, 'kategori'), { withFileTypes: true })
       .filter((e) => e.isDirectory());
     assert.equal(katDirs.length, 19, '19 halaman kategori');
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /281 alat/);
+    assert.match(llms, /292 alat/);
     for (const t of registry) {
       assert.ok(llms.includes(`/tools/${t.slug}/`), `llms memuat ${t.slug}`);
     }

@@ -170,7 +170,7 @@ test('pengali kustom menandai hasil + integer rupiah', () => {
 
 // ---------- Registry ----------
 test('registry GAJ-4: 246 tool / 18 kategori, thr+lembur keywords=tags FAQ 5 SEO spec', () => {
-  assert.equal(registry.length, 281);
+  assert.equal(registry.length, 292);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   const thr = bySlug.get('kalkulator-thr');
   const lembur = bySlug.get('kalkulator-lembur');
@@ -296,10 +296,10 @@ function htmlFiles() {
 test('dist GAJ-4: aritmetika 271 sitemap / 272 halaman, llms.txt', { skip: !hasDist && 'dist kalkulator-thr belum dibangun' }, () => {
   const sitemap = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  assert.equal(locs.length, 301);
+  assert.equal(locs.length, 312);
   assert.ok(locs.some((u) => u.includes('/tools/kalkulator-thr')));
   assert.ok(locs.some((u) => u.includes('/tools/kalkulator-lembur')));
-  assert.equal(htmlFiles().length, 303);
+  assert.equal(htmlFiles().length, 314);
   const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   assert.ok(llms.includes('kalkulator-thr') && llms.includes('kalkulator-lembur'), 'llms thr+lembur');
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');

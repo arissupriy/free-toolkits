@@ -361,7 +361,7 @@ test('PDF scan: 0 tabel, 0 field (diarahkan OCR, anotasi tetap bisa)', async () 
 });
 
 test('registry TAM-11: 258/18, Dokumen 24, keywords=tags, FAQ 5, gradien/glyph', () => {
-  assert.equal(registry.length, 281);
+  assert.equal(registry.length, 292);
   assert.equal(new Set(registry.map((t) => t.category)).size, 19);
   assert.equal(registry.filter((t) => t.category === 'Dokumen & PDF').length, 24);
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
@@ -454,10 +454,10 @@ test('dist TAM-11: aritmetika 277/278, llms, FAQ=schema, silang dua arah',
   { skip: !hasDist && 'dist TAM-11 belum dibangun' }, () => {
     const locs = [...readFileSync(join(DIST, 'sitemap.xml'), 'utf8')
       .matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.equal(locs.length, 301);
+    assert.equal(locs.length, 312);
     assert.equal(walkFiles(DIST, '.html').length, 288);
     const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
-    assert.match(llms, /281 alat/);
+    assert.match(llms, /292 alat/);
     for (const slug of ['pdf-ke-excel', 'edit-pdf']) {
       assert.ok(locs.some((u) => u.endsWith(`/tools/${slug}/`)), slug);
       assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
