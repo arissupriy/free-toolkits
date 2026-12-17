@@ -1,0 +1,360 @@
+---
+// EditorChrome — shell aplikasi editor bersama (aturan Aris 2026-12-17,
+// riset docs/riset-ui-editor-20261217.md). Dipakai studio berkanvas/grid:
+// top bar (nama, zoom, shortcut, fullscreen), status bar, dock panel
+// mobile (sheet), keyboard shortcut generik, dan CSS layout editor
+// (rail | stage | inspector) yang breakout dari lebar bacaan halaman tool.
+//
+// Kontrak DOM untuk pemakai:
+// - root studio: class "ed-root" + data-editor-root; opsional
+//   data-editor-undo / -redo / -export = selektor tombol yang diklik
+//   shortcut Ctrl+Z / Ctrl+Shift+Z|Ctrl+Y / Ctrl+S.
+// - <EditorChrome title="…" /> sebagai anak pertama root.
+// - wadah layout: class "ed-layout" (+ "ed-layout--tanpa-rail" bila perlu)
+//   berisi region data-editor-region="rail|stage|inspector".
+// - panel inspector: data-editor-panel="Label" -> jadi tombol dock mobile
+//   yang membuka panel sebagai sheet; di desktop panel tampil biasa.
+// - elemen yang ikut zoom stage: class "ed-zoomable".
+// - tombol alat ber-shortcut satu huruf: data-editor-key="t".
+interface Props { title: string; }
+const { title } = Astro.props;
+---
+<div class="ed-topbar">
+  <span class="ed-title"><span class="ed-dot" aria-hidden="true"></span>{title}</span>
+  <span class="ed-topbar-spacer"></span>
+  <div class="ed-zoom" role="group" aria-label="Zoom stage">
+    <button type="button" class="ed-tbtn" data-ed-zoom-out aria-label="Perkecil tampilan stage">−</button>
+    <button type="button" class="ed-tbtn ed-zoom-label" data-ed-zoom-fit aria-label="Pas ke layar (zoom 100%)">100%</button>
+    <button type="button" class="ed-tbtn" data-ed-zoom-in aria-label="Perbesar tampilan stage">+</button>
+  </div>
+  <button type="button" class="ed-tbtn" data-ed-help aria-haspopup="dialog" aria-label="Daftar shortcut keyboard">?</button>
+  <button type="button" class="ed-tbtn ed-fs" data-ed-fullscreen aria-pressed="false">
+    <span aria-hidden="true">⛶</span> <span data-ed-fs-label>Layar penuh</span>
+  </button>
+  <dialog class="ed-help" data-ed-help-dialog aria-label="Shortcut keyboard editor">
+    <h3>Shortcut keyboard</h3>
+    <ul data-ed-help-list></ul>
+    <form method="dialog"><button type="submit" class="ed-tbtn">Tutup</button></form>
+  </dialog>
+</div>
+
+<style is:global>
+  /* ===== Shell editor: breakout dari lebar bacaan, terasa aplikasi ===== */
+  .ed-root {
+    --ed-zoom: 1;
+    position: relative;
+    /* Penuhi panel workspace (batalkan padding section induk p-4/sm:p-7)
+       tanpa breakout viewport — sidebar membuat breakout meluber. */
+    width: calc(100% + 3.5rem);
+    margin: -1.75rem;
+    border: 1px solid var(--line, #d2d2d7);
+    border-radius: 20px;
+    background: var(--mist, #f5f5f7);
+    color: var(--ink, #1d1d1f);
+    text-align: left;
+  }
+  :global(.dark) .ed-root { background: #17171a; border-color: #333338; color: #f5f5f7; }
+  .ed-root:fullscreen, .ed-root.ed-expanded {
+    width: 100vw; height: 100dvh; margin: 0;
+    border: 0; border-radius: 0; display: flex; flex-direction: column;
+    background: var(--mist, #f5f5f7);
+  }
+  .ed-root.ed-expanded { position: fixed; inset: 0; z-index: 90; }
+  .ed-root:fullscreen .ed-layout, .ed-root.ed-expanded .ed-layout { flex: 1; min-height: 0; }
+  .ed-root:fullscreen [data-editor-region], .ed-root.ed-expanded [data-editor-region] { max-height: none; }
+
+  .ed-topbar {
+    display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+    padding: .45rem .7rem; min-height: 52px;
+    background: rgba(255,255,255,.86); border-bottom: 1px solid var(--line, #d2d2d7);
+    position: sticky; top: 0; z-index: 30; backdrop-filter: blur(12px); border-radius: 20px 20px 0 0;
+  }
+  :global(.dark) .ed-topbar { background: rgba(28,28,31,.9); border-bottom-color: #333338; }
+  .ed-title { font-weight: 650; font-size: .95rem; display: inline-flex; align-items: center; gap: .5rem; }
+  .ed-dot { width: 10px; height: 10px; border-radius: 3px; background: var(--btn, #0071e3); display: inline-block; }
+  .ed-topbar-spacer { flex: 1; }
+  .ed-zoom { display: inline-flex; align-items: center; gap: 2px; }
+  .ed-tbtn {
+    min-height: 40px; min-width: 40px; padding: .35rem .7rem; border-radius: 999px;
+    border: 1px solid var(--line, #d2d2d7); background: #fff; color: inherit;
+    font: inherit; font-size: .88rem; font-weight: 550; cursor: pointer;
+  }
+  :global(.dark) .ed-tbtn { background: #26262b; border-color: #3a3a41; }
+  .ed-tbtn:hover { border-color: var(--btn, #0071e3); }
+  .ed-zoom-label { min-width: 58px; font-variant-numeric: tabular-nums; }
+  .ed-fs { background: var(--btn, #0071e3); border-color: var(--btn, #0071e3); color: #fff; }
+  .ed-help { border: 1px solid var(--line, #d2d2d7); border-radius: 16px; padding: 1.1rem 1.3rem; max-width: min(92vw, 420px); }
+  .ed-help h3 { margin: 0 0 .6rem; }
+  .ed-help ul { margin: 0 0 1rem; padding-left: 1.1rem; line-height: 1.9; font-size: .92rem; }
+  .ed-help kbd { font-family: ui-monospace, monospace; background: var(--mist, #f5f5f7); border: 1px solid var(--line, #d2d2d7); border-bottom-width: 2px; border-radius: 6px; padding: 0 .35rem; }
+
+  /* ===== Layout rail | stage | inspector ===== */
+  .ed-layout {
+    display: grid; gap: 0;
+    grid-template-columns: 92px minmax(0, 1fr) 330px;
+    grid-template-areas: "rail stage inspector";
+    align-items: stretch;
+  }
+  .ed-layout--rail-lebar { grid-template-columns: 124px minmax(0, 1fr) 308px; }
+  .ed-layout--tanpa-rail { grid-template-columns: minmax(0, 1fr) 330px; grid-template-areas: "stage inspector"; }
+  [data-editor-region="rail"] {
+    grid-area: rail; padding: .7rem .45rem; display: flex; flex-direction: column; gap: .45rem;
+    border-right: 1px solid var(--line, #d2d2d7); background: rgba(255,255,255,.55);
+    max-height: min(82vh, 980px); overflow-y: auto; overscroll-behavior: contain;
+  }
+  :global(.dark) [data-editor-region="rail"] { background: rgba(255,255,255,.03); border-right-color: #333338; }
+  [data-editor-region="stage"] {
+    grid-area: stage; padding: .8rem; min-width: 0;
+    display: flex; flex-direction: column; gap: .6rem;
+    max-height: min(82vh, 980px); overflow: auto; overscroll-behavior: contain;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(120,120,130,.16) 1px, transparent 0) 0 0/22px 22px,
+      var(--mist, #f5f5f7);
+  }
+  :global(.dark) [data-editor-region="stage"] { background-color: #101013; }
+  [data-editor-region="inspector"] {
+    grid-area: inspector; padding: .8rem; display: flex; flex-direction: column; gap: 1rem;
+    border-left: 1px solid var(--line, #d2d2d7); background: #fff;
+    max-height: min(82vh, 980px); overflow-y: auto; overscroll-behavior: contain;
+  }
+  :global(.dark) [data-editor-region="inspector"] { background: #1d1d21; border-left-color: #333338; }
+  .ed-rail-label { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint, #6e6e73); text-align: center; margin: .2rem 0 0; }
+  .ed-rail-btn {
+    display: flex; flex-direction: column; align-items: center; gap: .15rem;
+    min-height: 56px; padding: .45rem .2rem; border-radius: 14px; cursor: pointer;
+    border: 1px solid transparent; background: transparent; color: inherit;
+    font: inherit; font-size: .74rem; font-weight: 600; line-height: 1.15; text-align: center;
+  }
+  .ed-rail-btn .ed-rail-ico { font-size: 1.15rem; line-height: 1; }
+  .ed-rail-btn:hover { background: rgba(0,113,227,.08); }
+  .ed-rail-btn[aria-pressed="true"] { background: rgba(0,113,227,.14); border-color: var(--btn, #0071e3); color: var(--accent, #0066cc); }
+  :global(.dark) .ed-rail-btn[aria-pressed="true"] { color: #7cc0ff; }
+  .ed-optionsbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: .45rem;
+    background: rgba(255,255,255,.88); border: 1px solid var(--line, #d2d2d7);
+    border-radius: 14px; padding: .45rem .55rem; position: sticky; top: 0; z-index: 5;
+  }
+  :global(.dark) .ed-optionsbar { background: rgba(32,32,37,.92); border-color: #3a3a41; }
+  .ed-zoomable { transform: scale(var(--ed-zoom)); transform-origin: top center; }
+  .ed-statusbar {
+    display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center;
+    padding: .4rem .8rem; font-size: .8rem; color: var(--faint, #6e6e73);
+    border-top: 1px solid var(--line, #d2d2d7); background: rgba(255,255,255,.7); border-radius: 0 0 20px 20px;
+  }
+  :global(.dark) .ed-statusbar { background: rgba(255,255,255,.03); border-top-color: #333338; color: #a1a1a6; }
+  .ed-statusbar .ed-status-main { color: inherit; font-weight: 550; }
+  .ed-dock { display: none; }
+
+  /* ===== Mobile: stage dominan, rail horizontal, panel jadi sheet ===== */
+  @media (max-width: 900px) {
+    .ed-root { width: calc(100% + 2rem); margin: -1rem; border-radius: 16px; }
+    .ed-layout, .ed-layout--tanpa-rail {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "rail" "stage";
+    }
+    [data-editor-region="rail"] {
+      flex-direction: row; overflow-x: auto; overflow-y: hidden; max-height: none;
+      border-right: 0; border-bottom: 1px solid var(--line, #d2d2d7); padding: .5rem;
+      scrollbar-width: none;
+    }
+    .ed-rail-label { display: none; }
+    .ed-rail-btn { min-width: 64px; min-height: 56px; flex: 0 0 auto; }
+    [data-editor-region="stage"] { max-height: none; overflow: visible; padding: .6rem .6rem 5.2rem; }
+    .ed-root:fullscreen [data-editor-region="stage"], .ed-root.ed-expanded [data-editor-region="stage"] { overflow: auto; }
+    [data-editor-region="inspector"] {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 95;
+      max-height: 74dvh; bottom: 68px; border-left: 0; border-top: 1px solid var(--line, #d2d2d7);
+      border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.22);
+      transform: translateY(105%); transition: transform .22s ease; visibility: hidden;
+      padding-bottom: calc(.8rem + env(safe-area-inset-bottom));
+    }
+    [data-editor-region="inspector"].ed-sheet-open { transform: none; visibility: visible; }
+    .ed-dock {
+      display: flex; gap: .35rem; position: sticky; bottom: 68px; z-index: 96;
+      padding: .45rem .5rem calc(.45rem + env(safe-area-inset-bottom));
+      background: rgba(255,255,255,.94); border-top: 1px solid var(--line, #d2d2d7);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    :global(.dark) .ed-dock { background: rgba(24,24,28,.96); border-top-color: #333338; }
+    .ed-dock button {
+      flex: 1 0 auto; min-height: 52px; min-width: 76px; padding: .4rem .7rem;
+      border-radius: 999px; border: 1px solid var(--line, #d2d2d7);
+      background: var(--mist, #f5f5f7); color: inherit; font: inherit;
+      font-size: .86rem; font-weight: 650; cursor: pointer;
+    }
+    :global(.dark) .ed-dock button { background: #26262b; border-color: #3a3a41; }
+    .ed-dock button[aria-pressed="true"] { background: var(--btn, #0071e3); border-color: var(--btn, #0071e3); color: #fff; }
+    .ed-statusbar { display: none; }
+    .ed-title { font-size: .88rem; white-space: nowrap; }
+    .ed-topbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .ed-tbtn { min-height: 44px; flex: 0 0 auto; }
+    .ed-title { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+    [data-ed-fs-label] { display: none; }
+    .ed-fs { min-width: 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-editor-region="inspector"] { transition: none; }
+  }
+</style>
+
+<script>
+  // Inisialisasi shell untuk setiap studio editor di halaman ini.
+  document.querySelectorAll<HTMLElement>('[data-editor-root]').forEach((root) => {
+    if (root.dataset.edBound) return;
+    root.dataset.edBound = '1';
+    const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
+    const qa = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    // --- Status bar + dock mobile dibuat dari panel yang ada ---
+    const statusbar = document.createElement('div');
+    statusbar.className = 'ed-statusbar';
+    statusbar.innerHTML = '<span class="ed-status-main" data-ed-status-main>100% lokal · zero-upload</span>'
+      + '<span data-ed-status-zoom>Zoom 100%</span>'
+      + '<span>Shortcut: <kbd>Ctrl/⌘+Shift+F</kbd> layar penuh · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>0</kbd> pas · <kbd>?</kbd> daftar</span>';
+    root.appendChild(statusbar);
+
+    const inspector = q<HTMLElement>('[data-editor-region="inspector"]');
+    const panels = qa<HTMLElement>('[data-editor-panel]');
+    if (inspector && panels.length) {
+      const dock = document.createElement('nav');
+      dock.className = 'ed-dock';
+      dock.setAttribute('aria-label', 'Panel editor');
+      const buttons: HTMLButtonElement[] = [];
+      panels.forEach((panel, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = panel.dataset.editorPanel || `Panel ${i + 1}`;
+        btn.setAttribute('aria-pressed', 'false');
+        btn.addEventListener('click', () => {
+          const open = inspector.classList.contains('ed-sheet-open')
+            && inspector.dataset.edActivePanel === String(i);
+          inspector.classList.toggle('ed-sheet-open', !open);
+          inspector.dataset.edActivePanel = String(i);
+          panels.forEach((p, j) => { p.hidden = !open && j !== i ? true : p.dataset.edWasHidden === '1'; });
+          buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(!open && j === i)));
+          if (!open) panel.scrollIntoView({ block: 'start' });
+        });
+        buttons.push(btn);
+        dock.appendChild(btn);
+      });
+      root.appendChild(dock);
+      root.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && inspector.classList.contains('ed-sheet-open')) {
+          inspector.classList.remove('ed-sheet-open');
+          buttons.forEach((b) => b.setAttribute('aria-pressed', 'false'));
+          panels.forEach((p) => { p.hidden = p.dataset.edWasHidden === '1'; });
+        }
+      });
+    }
+    // Panel yang awalnya hidden (mis. workspace CSV) dicatat agar sheet
+    // tidak memunculkannya sebelum waktunya.
+    panels.forEach((p) => { p.dataset.edWasHidden = p.hidden ? '1' : '0'; });
+
+    // --- Zoom stage ---
+    let zoom = 1;
+    const zoomLabel = q<HTMLElement>('[data-ed-zoom-fit]');
+    const statusZoom = q<HTMLElement>('[data-ed-status-zoom]');
+    const setZoom = (z: number) => {
+      zoom = Math.min(3, Math.max(0.4, Math.round(z * 20) / 20));
+      root.style.setProperty('--ed-zoom', String(zoom));
+      const pct = `${Math.round(zoom * 100)}%`;
+      if (zoomLabel) zoomLabel.textContent = pct;
+      if (statusZoom) statusZoom.textContent = `Zoom ${pct}`;
+      root.dispatchEvent(new CustomEvent('editor-zoom', { detail: { zoom } }));
+    };
+    q('[data-ed-zoom-in]')?.addEventListener('click', () => setZoom(zoom + 0.1));
+    q('[data-ed-zoom-out]')?.addEventListener('click', () => setZoom(zoom - 0.1));
+    q('[data-ed-zoom-fit]')?.addEventListener('click', () => setZoom(1));
+
+    // --- Fullscreen + fallback expanded ---
+    const fsBtn = q<HTMLButtonElement>('[data-ed-fullscreen]');
+    const fsLabel = q<HTMLElement>('[data-ed-fs-label]');
+    const syncFs = () => {
+      const active = document.fullscreenElement === root || root.classList.contains('ed-expanded');
+      fsBtn?.setAttribute('aria-pressed', String(active));
+      if (fsLabel) fsLabel.textContent = active ? 'Keluar layar penuh' : 'Layar penuh';
+      document.body.style.overflow = root.classList.contains('ed-expanded') ? 'hidden' : '';
+      window.dispatchEvent(new Event('resize'));
+    };
+    // Fallback expanded: root dipindah ke <body> agar ancestor
+    // ber-transform/overflow (panel workspace, animasi reveal) tidak
+    // memerangkap position:fixed; dikembalikan persis saat keluar.
+    const placeholder = document.createComment('editor-root');
+    const enterExpanded = () => {
+      root.parentNode?.insertBefore(placeholder, root);
+      document.body.appendChild(root);
+      root.classList.add('ed-expanded');
+    };
+    const exitExpanded = () => {
+      root.classList.remove('ed-expanded');
+      placeholder.parentNode?.insertBefore(root, placeholder);
+      placeholder.remove();
+    };
+    const toggleFs = async () => {
+      if (document.fullscreenElement === root) { await document.exitFullscreen().catch(() => {}); return; }
+      if (root.classList.contains('ed-expanded')) { exitExpanded(); syncFs(); return; }
+      try {
+        if (typeof root.requestFullscreen !== 'function') throw new Error('tanpa Fullscreen API');
+        await root.requestFullscreen();
+        if (document.fullscreenElement !== root) throw new Error('fullscreen ditolak');
+      } catch {
+        enterExpanded(); // iPhone Safari & penolakan izin
+      }
+      syncFs();
+    };
+    fsBtn?.addEventListener('click', toggleFs);
+    document.addEventListener('fullscreenchange', syncFs);
+
+    // --- Shortcut keyboard ---
+    const clickSel = (sel?: string) => {
+      if (!sel) return false;
+      const el = root.querySelector<HTMLElement>(sel);
+      if (el && !(el as HTMLButtonElement).disabled) { el.click(); return true; }
+      return false;
+    };
+    const toolKeys = qa<HTMLElement>('[data-editor-key]');
+    const helpList = q<HTMLElement>('[data-ed-help-list]');
+    if (helpList) {
+      const rows: Array<[string, string]> = [
+        ['Ctrl/⌘+Shift+F', 'Layar penuh / keluar'],
+        ['+ / − / 0', 'Zoom stage / pas ke layar'],
+        ['Ctrl/⌘+Z', 'Urungkan (undo)'],
+        ['Ctrl/⌘+Shift+Z', 'Ulangi (redo)'],
+        ['Ctrl/⌘+S', 'Ekspor / unduh hasil'],
+        ['Esc', 'Tutup panel / keluar layar penuh'],
+        ...toolKeys.map((el) => [el.dataset.editorKey!.toUpperCase(),
+          el.getAttribute('aria-label') || el.textContent?.trim() || 'Alat'] as [string, string]),
+      ];
+      helpList.innerHTML = rows.map(([k, v]) => `<li><kbd>${k}</kbd> ${v}</li>`).join('');
+    }
+    q('[data-ed-help]')?.addEventListener('click', () => {
+      q<HTMLDialogElement>('[data-ed-help-dialog]')?.showModal();
+    });
+    root.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable;
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFs(); return; }
+      if (typing) return;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        clickSel(e.shiftKey ? root.dataset.editorRedo : root.dataset.editorUndo);
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault(); clickSel(root.dataset.editorRedo);
+      } else if (mod && e.key.toLowerCase() === 's') {
+        if (clickSel(root.dataset.editorExport)) e.preventDefault();
+      } else if (!mod && (e.key === '+' || e.key === '=')) setZoom(zoom + 0.1);
+      else if (!mod && e.key === '-') setZoom(zoom - 0.1);
+      else if (!mod && e.key === '0') setZoom(1);
+      else if (!mod && e.key === '?') q<HTMLDialogElement>('[data-ed-help-dialog]')?.showModal();
+      else if (!mod && e.key === 'Escape' && root.classList.contains('ed-expanded')) {
+        exitExpanded(); syncFs();
+      } else if (!mod && e.key.length === 1) {
+        const el = toolKeys.find((t) => t.dataset.editorKey === e.key.toLowerCase());
+        if (el) { e.preventDefault(); el.click(); }
+      }
+    });
+    // Shortcut juga jalan saat fokus di body sesudah klik kanvas.
+    root.tabIndex = root.tabIndex < 0 ? -1 : root.tabIndex;
+  });
+</script>

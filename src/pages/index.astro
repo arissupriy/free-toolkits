@@ -83,8 +83,24 @@ const topTools = TOP_SLUGS
       <h1 class="sr-only">free-toolkits — Alat web 100% client-side, gratis dan tanpa unggah</h1>
       {/* Rak pribadi: di-render skrip dari localStorage (free.pinned + free.recent). */}
       <section id="disematkan" class="scroll-mt-36 pt-7" hidden>
-        <h2 class="text-xl font-semibold tracking-tight">Disematkan &amp; Baru Dipakai</h2>
+        <div class="flex items-end justify-between gap-3">
+          <h2 class="text-xl font-semibold tracking-tight">Disematkan &amp; Baru Dipakai</h2>
+          <button type="button" id="clear-personal" class="shelf-more">Hapus riwayat</button>
+        </div>
         <div id="personal-shelf" class="shelf mt-4"></div>
+      </section>
+
+      {/* Universal drop: jatuhkan berkas, kami sarankan tool-nya.
+          Deteksi lokal dari magic bytes; berkas tidak disimpan/diunggah. */}
+      <section class="pt-7" aria-label="Jatuhkan berkas untuk saran tool">
+        <div id="universal-drop" class="udrop" tabindex="0" role="button"
+          aria-label="Jatuhkan berkas apa pun untuk melihat tool yang cocok, atau ketuk untuk memilih berkas">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <p class="udrop-title">Punya berkas? Jatuhkan di sini</p>
+          <p class="udrop-sub">Gambar, PDF, CSV, video, apa pun — kami deteksi jenisnya di perangkatmu dan sarankan tool yang cocok. Berkas tidak diunggah dan tidak disimpan.</p>
+          <input id="universal-drop-input" type="file" class="sr-only" aria-label="Pilih berkas untuk dideteksi" />
+        </div>
+        <div id="universal-drop-result" aria-live="polite"></div>
       </section>
 
       {/* Spotlight unggulan */}
@@ -204,10 +220,35 @@ const topTools = TOP_SLUGS
         transition: border-color 0.16s;
       }
       .shelf-more:hover { border-color: var(--accent-brand); }
+      .udrop {
+        display: grid; justify-items: center; gap: 0.35rem; text-align: center; cursor: pointer;
+        border: 2px dashed var(--border-hairline); border-radius: 1.5rem; padding: 1.6rem 1.25rem;
+        background: var(--bg-surface); color: var(--text-muted);
+        transition: border-color 0.16s, background 0.16s, transform 0.16s;
+      }
+      .udrop:hover, .udrop:focus-visible { border-color: var(--accent-brand); outline: none; }
+      .udrop.dragging { border-color: var(--accent-brand); background: var(--bg-elevated); transform: scale(1.01); }
+      .udrop-title { margin: 0; font-size: 1.05rem; font-weight: 650; color: var(--text-ink); }
+      .udrop-sub { margin: 0; max-width: 34rem; font-size: 0.875rem; line-height: 1.55; }
+      :global(.udrop-result-card) {
+        margin-top: 1rem; border: 1px solid var(--border-hairline); border-radius: 1.25rem;
+        background: var(--bg-surface); padding: 1rem 1.1rem;
+      }
+      :global(.udrop-result-title) { margin: 0; font-weight: 650; color: var(--text-ink); }
+      :global(.udrop-result-note) { margin: 0.35rem 0 0; font-size: 0.85rem; color: var(--text-muted); line-height: 1.55; }
+      :global(.udrop-chips) { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+      :global(.udrop-chip) {
+        display: inline-flex; align-items: center; min-height: 44px; border-radius: 999px;
+        border: 1px solid var(--border-hairline); padding: 0.45rem 0.95rem; font-size: 0.875rem;
+        font-weight: 550; color: var(--text-ink); background: var(--bg-elevated); text-decoration: none;
+      }
+      :global(.udrop-chip:hover) { border-color: var(--accent-brand); }
+      :global(.udrop-chip small) { color: var(--text-muted); font-weight: 450; margin-left: 0.45rem; }
     </style>
     <script>
       import { linkReloadAttr } from '../lib/site';
       import { loadCatalog } from '../lib/catalog-client';
+      import { detectDrop } from '../lib/universal-drop';
       // Rak pribadi + kontrol rak kategori. Beranda ini sengaja TIDAK memuat .wasm / wasm_exec.js.
       type Idx = { slug: string; title: string; category: string; engine: string; grad: [string, string]; glyph: string };
       function esc(s: string): string {
@@ -244,8 +285,52 @@ const topTools = TOP_SLUGS
           </a>`;
         }).join('');
       }
+      async function handleDropFile(file: File) {
+        const result = document.getElementById('universal-drop-result');
+        if (!result) return;
+        const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+        const detected = detectDrop(file.name, head, file.type);
+        const idx = (await loadCatalog()) as Idx[];
+        const bySlug = new Map(idx.map((e) => [e.slug, e]));
+        const chips = detected.suggestions
+          .filter((s) => bySlug.has(s.slug))
+          .map((s) => `<a class="udrop-chip" href="/tools/${s.slug}/"${linkReloadAttr(s.slug)}>${esc(bySlug.get(s.slug)!.title)}<small>${esc(s.alasan)}</small></a>`)
+          .join('');
+        const size = file.size >= 1048576 ? `${(file.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+        result.innerHTML = `<div class="udrop-result-card">
+          <p class="udrop-result-title">${esc(file.name)} · ${size} — terdeteksi sebagai ${esc(detected.label)}</p>
+          <p class="udrop-result-note">Tool yang cocok untuk berkas ini. Berkasmu tidak kami simpan atau bawa — jatuhkan lagi di halaman tool-nya.</p>
+          <div class="udrop-chips">${chips}</div>
+        </div>`;
+        result.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+      function initUniversalDrop() {
+        const zone = document.getElementById('universal-drop');
+        const input = document.getElementById('universal-drop-input') as HTMLInputElement | null;
+        if (!zone || !input || zone.dataset.bound) return;
+        zone.dataset.bound = '1';
+        zone.addEventListener('click', () => input.click());
+        zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+        input.addEventListener('change', () => { if (input.files?.[0]) handleDropFile(input.files[0]); input.value = ''; });
+        for (const ev of ['dragenter', 'dragover']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('dragging'); });
+        for (const ev of ['dragleave', 'drop']) zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('dragging'); });
+        zone.addEventListener('drop', (e) => {
+          const file = (e as DragEvent).dataTransfer?.files?.[0];
+          if (file) handleDropFile(file);
+        });
+        const clear = document.getElementById('clear-personal');
+        if (clear && !clear.dataset.bound) {
+          clear.dataset.bound = '1';
+          clear.addEventListener('click', () => {
+            try { localStorage.removeItem('free.recent'); localStorage.removeItem('free.pinned'); } catch { /* abaikan */ }
+            window.dispatchEvent(new CustomEvent('free:pins-changed'));
+            renderPersonal();
+          });
+        }
+      }
       function initHome() {
         renderPersonal();
+        initUniversalDrop();
         // Gulir ke jangkar hash (chip dari halaman lain / bottom nav).
         if (location.hash) {
           const target = document.querySelector(location.hash);

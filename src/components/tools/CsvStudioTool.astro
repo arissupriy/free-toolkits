@@ -1,0 +1,848 @@
+---
+// CSV Studio — profil, bersihkan, grafik, dan ekspor CSV kecil-menengah
+// sepenuhnya di perangkat (zero-upload). Data dimuat penuh di memori
+// halaman, jadi batas produknya ~20 MB / 200.000 baris; file lebih
+// besar diarahkan ke #91 csv-viewer (streaming Worker, 200 MB).
+// Logika murni di src/lib/csv-studio.ts (diuji tests/csv-studio.test.mjs).
+// Layout editor-grade (shell EditorChrome): layar mulai (dropzone +
+// contoh/tempel) menyusut jadi bar sumber data begitu data termuat,
+// lalu workspace rail aksi bersih | stage tabel | inspector
+// Profil/Grafik/Ekspor (panel jadi sheet + dock di mobile).
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<section class="csvs ed-root" data-csv-studio data-editor-root data-editor-undo="[data-undo]" data-editor-export="[data-export]">
+  <EditorChrome title="CSV Studio" />
+
+  <!-- Layar mulai: stage sebelum data termuat. Sesudah data termuat
+       (workspace tampil) blok ini menyusut jadi bar sumber data ringkas
+       lewat :has() di CSS, supaya ganti file/tempel/format angka tetap
+       bisa tanpa JS tambahan. -->
+  <div class="csvs-start">
+    <div class="csvs-start-inner">
+      <div class="csvs-start-head">
+        <h3 class="csvs-start-title">Muat data CSV</h3>
+        <p class="csvs-start-sub">Profil kolom, bersihkan, grafik, lalu ekspor — 100% di perangkat, zero-upload.</p>
+      </div>
+
+      <UniversalDropzone id="csv-studio-input" accept=".csv,.tsv,.txt,text/csv" multiple={false} label="Jatuhkan file CSV di sini, klik untuk memilih, atau tempel (Ctrl+V)" />
+
+      <div class="csvs-topbar">
+        <button type="button" class="csvs-btn csvs-btn-primary" data-sample>Coba data contoh penjualan UMKM</button>
+        <button type="button" class="csvs-btn" data-paste-toggle aria-expanded="false">Tempel teks CSV</button>
+        <label class="csvs-toggle">
+          <input type="checkbox" data-id-format checked />
+          <span>Angka format Indonesia (1.234,56)</span>
+        </label>
+      </div>
+
+      <div class="csvs-paste" data-paste-box hidden>
+        <label class="csvs-field">Teks CSV (delimiter koma, titik koma, tab, atau pipa terdeteksi otomatis)
+          <textarea data-paste-text rows="6" spellcheck="false" placeholder={'Produk;Kota;Total\nKopi;Solo;1.020.000'}></textarea>
+        </label>
+        <button type="button" class="csvs-btn csvs-btn-primary" data-paste-run>Proses teks ini</button>
+      </div>
+
+      <p class="csvs-note csvs-start-note">Studio ini memuat data penuh di memori halaman untuk diprofil dan dibersihkan, jadi batasnya <strong>20 MB / 200.000 baris</strong> (UTF-8). File yang lebih besar — hingga 200 MB — buka di <a href="/tools/csv-viewer/">CSV Viewer</a> yang memparse streaming di Worker. Apa pun yang Anda jatuhkan di sini tidak pernah meninggalkan perangkat.</p>
+    </div>
+  </div>
+
+  <p class="csvs-status" role="status" aria-live="polite" data-status>Siap. Jatuhkan file, tempel teks, atau mulai dari data contoh.</p>
+
+  <div class="ed-layout ed-layout--rail-lebar" data-workspace hidden>
+    <!-- Rail: aksi pembersihan vertikal (horizontal di mobile) -->
+    <div data-editor-region="rail" aria-label="Bersihkan data">
+      <p class="ed-rail-label">Bersihkan</p>
+      <button type="button" class="ed-rail-btn" data-clean="trim" title="Rapikan spasi di semua sel">
+        <span class="ed-rail-ico" aria-hidden="true">␠</span><span>Rapikan spasi</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-clean="dedupe" title="Hapus baris duplikat">
+        <span class="ed-rail-ico" aria-hidden="true">⧉</span><span>Hapus duplikat</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-clean="empty-rows" title="Hapus baris kosong">
+        <span class="ed-rail-ico" aria-hidden="true">▤</span><span>Baris kosong</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-clean="empty-cols" title="Hapus kolom kosong">
+        <span class="ed-rail-ico" aria-hidden="true">▥</span><span>Kolom kosong</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-clean="normalize" title="Normalisasi angka ID → polos (1.234,56 → 1234.56)">
+        <span class="ed-rail-ico" aria-hidden="true">123</span><span>Normalisasi angka</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-clean="fill-median" title="Isi sel kosong kolom angka dengan median">
+        <span class="ed-rail-ico" aria-hidden="true">◐</span><span>Isi median</span>
+      </button>
+      <label class="csvs-rail-fill">
+        <span>Nilai pengisi</span>
+        <input type="text" data-fill-value placeholder="Nilai…" aria-label="Nilai pengisi sel kosong" />
+      </label>
+      <button type="button" class="ed-rail-btn" data-clean="fill-value" title="Isi sel kosong dengan nilai pengisi di atas">
+        <span class="ed-rail-ico" aria-hidden="true">✎</span><span>Isi sel kosong</span>
+      </button>
+      <p class="ed-rail-label">Riwayat</p>
+      <button type="button" class="ed-rail-btn" data-undo disabled title="Urungkan pembersihan terakhir (Ctrl/⌘+Z)">
+        <span class="ed-rail-ico" aria-hidden="true">↩</span><span>Urungkan</span>
+      </button>
+    </div>
+
+    <!-- Stage: ringkasan + pratinjau tabel dominan -->
+    <div data-editor-region="stage">
+      <div class="csvs-summary" data-summary></div>
+
+      <div class="ed-optionsbar csvs-options">
+        <span class="csvs-stage-title">Pratinjau data</span>
+        <label class="csvs-field csvs-grow">Filter teks
+          <input type="search" data-filter placeholder="Ketik untuk menyaring…" />
+        </label>
+        <label class="csvs-field">di kolom
+          <select data-filter-col></select>
+        </label>
+      </div>
+      <p class="csvs-count" data-count role="status"></p>
+      <div class="csvs-table-wrap">
+        <table class="csvs-table" data-table></table>
+      </div>
+      <p class="csvs-note">Klik nama kolom untuk mengurutkan (naik → turun → semula). Pratinjau menampilkan 100 baris pertama hasil filter; ekspor selalu memuat seluruh data hasil pembersihan.</p>
+    </div>
+
+    <!-- Inspector: panel Profil / Grafik / Ekspor (sheet di mobile) -->
+    <aside data-editor-region="inspector">
+      <section class="csvs-panel" data-editor-panel="Profil">
+        <h3 class="csvs-h">Profil kolom</h3>
+        <div class="csvs-cards" data-cards></div>
+      </section>
+
+      <section class="csvs-panel" data-editor-panel="Grafik">
+        <h3 class="csvs-h">Grafik</h3>
+        <div class="csvs-chart-controls">
+          <div class="csvs-seg" role="group" aria-label="Jenis grafik">
+            <button type="button" data-chart-mode="histogram" aria-pressed="true">Histogram</button>
+            <button type="button" data-chart-mode="category" aria-pressed="false">Kategori teratas</button>
+            <button type="button" data-chart-mode="aggregate" aria-pressed="false">Agregasi group-by</button>
+          </div>
+          <label class="csvs-field" data-chart-col-wrap>Kolom
+            <select data-chart-col></select>
+          </label>
+          <span class="csvs-agg" data-agg-controls hidden>
+            <label class="csvs-field">Kelompokkan per
+              <select data-agg-group></select>
+            </label>
+            <label class="csvs-field">Hitung
+              <select data-agg-op>
+                <option value="sum">Jumlah (sum)</option>
+                <option value="avg">Rata-rata</option>
+                <option value="count">Banyak baris</option>
+              </select>
+            </label>
+            <label class="csvs-field" data-agg-value-wrap>dari kolom
+              <select data-agg-value></select>
+            </label>
+          </span>
+        </div>
+        <div class="csvs-chart" data-chart></div>
+      </section>
+
+      <section class="csvs-panel" data-editor-panel="Ekspor">
+        <h3 class="csvs-h">Ekspor</h3>
+        <div class="csvs-export">
+          <label class="csvs-field">Delimiter ekspor
+            <select data-export-delim>
+              <option value=",">Koma (,)</option>
+              <option value=";">Titik koma (;)</option>
+              <option value="tab">Tab</option>
+              <option value="|">Pipa (|)</option>
+            </select>
+          </label>
+          <button type="button" class="csvs-btn csvs-btn-primary" data-export>Unduh CSV bersih</button>
+          <button type="button" class="csvs-btn" data-copy-summary>Salin ringkasan</button>
+        </div>
+        <p class="csvs-note">Ekspor menerapkan sanitasi formula-injection: sel berawalan <code>=</code>, <code>+</code>, <code>-</code>, atau <code>@</code> diberi awalan <code>'</code> agar tidak dieksekusi Excel/Sheets; angka sah seperti <code>-5</code> tidak diubah.</p>
+      </section>
+    </aside>
+  </div>
+</section>
+
+<style>
+  .csvs { color: var(--text-ink); }
+  /* Workspace tersembunyi sebelum data termuat: [hidden] harus menang
+     atas display:grid dari .ed-layout shell. */
+  .csvs :global([data-workspace][hidden]) { display: none; }
+  /* Dock panel mobile shell baru relevan sesudah data termuat. */
+  .csvs:has([data-workspace][hidden]) :global(.ed-dock) { display: none; }
+
+  /* ===== Layar mulai (stage sebelum data) ===== */
+  .csvs :global(.csvs-start) {
+    padding: clamp(1.2rem, 4vw, 2.6rem) 1rem;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(120,120,130,.16) 1px, transparent 0) 0 0/22px 22px,
+      var(--mist);
+  }
+  :global(.dark) .csvs :global(.csvs-start) { background-color: #101013; }
+  .csvs :global(.csvs-start-inner) {
+    max-width: 760px; margin: 0 auto; display: grid; gap: 1rem;
+  }
+  .csvs :global(.csvs-start-head) { text-align: center; display: grid; gap: .3rem; }
+  .csvs :global(.csvs-start-title) { margin: 0; font-size: 1.35rem; }
+  .csvs :global(.csvs-start-sub) { margin: 0; color: var(--text-muted); line-height: 1.55; }
+  .csvs :global(.csvs-start-note) { text-align: center; max-width: 62ch; margin-inline: auto; }
+  .csvs :global(.csvs-topbar) { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center; }
+  .csvs :global(.csvs-btn) {
+    min-height: 44px; padding: .5rem 1rem; border-radius: 14px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    font: inherit; font-weight: 600;
+  }
+  .csvs :global(.csvs-btn:hover) { border-color: var(--btn); }
+  .csvs :global(.csvs-btn:disabled) { opacity: .45; cursor: not-allowed; }
+  .csvs :global(.csvs-btn-primary) { background: var(--btn); border-color: var(--btn); color: #fff; min-height: 52px; }
+  .csvs :global(.csvs-toggle) { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; cursor: pointer; }
+  .csvs :global(.csvs-toggle input) { width: 22px; height: 22px; accent-color: var(--btn); flex: none; }
+  .csvs :global(.csvs-paste) { display: grid; gap: .6rem; justify-items: start; }
+  .csvs :global(.csvs-paste[hidden]) { display: none; }
+  .csvs :global(.csvs-paste .csvs-field) { width: 100%; }
+  .csvs :global(.csvs-field) { display: grid; gap: .35rem; font-weight: 600; font-size: .92rem; min-width: 0; }
+  .csvs :global(.csvs-field select),
+  .csvs :global(.csvs-field input),
+  .csvs :global(.csvs-field textarea),
+  .csvs :global(.csvs-rail-fill input) {
+    min-height: 44px; padding: .5rem .75rem; border-radius: 12px; font: inherit; font-weight: 400;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    max-width: 100%; box-sizing: border-box;
+  }
+  .csvs :global(.csvs-field textarea) { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
+  .csvs :global(.csvs-note) { color: var(--text-muted); line-height: 1.6; margin: 0; font-size: .93rem; }
+
+  /* Sesudah data termuat: layar mulai menyusut jadi bar sumber data
+     ringkas (ganti file / tempel / format angka tetap terjangkau),
+     workspace editor mengambil alih panggung. */
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-start) { padding: .6rem .8rem; }
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-start-inner) {
+    max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  }
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-start-head),
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-start-note) { display: none; }
+  .csvs:has([data-workspace]:not([hidden])) :global(.udz) {
+    flex: 1 1 260px; flex-direction: row; justify-content: center;
+    padding: .55rem .9rem; border-radius: 14px; font-size: .88rem;
+  }
+  .csvs:has([data-workspace]:not([hidden])) :global(.udz-icon svg) { width: 20px; height: 20px; display: block; }
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-topbar) { justify-content: flex-start; }
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-btn-primary) { min-height: 44px; }
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-paste) { flex-basis: 100%; }
+
+  /* ===== Strip status (di antara sumber data dan workspace) ===== */
+  .csvs :global(.csvs-status) {
+    margin: 0; padding: .55rem .9rem; line-height: 1.5; font-size: .92rem;
+    border-block: 1px solid var(--line); background: var(--bg-surface); color: var(--text-muted);
+  }
+  :global(.dark) .csvs :global(.csvs-status) { background: #1d1d21; border-block-color: #333338; }
+  .csvs :global(.csvs-status[data-kind='ok']) { color: var(--text-ink); border-block-color: var(--btn); }
+  .csvs :global(.csvs-status[data-kind='err']) { color: var(--text-ink); font-weight: 600; }
+
+  /* ===== Rail aksi bersih ===== */
+  .csvs :global(.ed-rail-btn:disabled) { opacity: .45; cursor: not-allowed; }
+  .csvs :global(.csvs-rail-fill) {
+    display: grid; gap: .3rem; font-size: .72rem; font-weight: 700;
+    letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted);
+    text-align: center; margin-top: .3rem;
+  }
+  .csvs :global(.csvs-rail-fill input) {
+    width: 100%; min-height: 44px; padding: .4rem .5rem; text-align: center; font-size: .88rem;
+  }
+
+  /* ===== Stage: ringkasan + tabel ===== */
+  .csvs :global(.csvs-summary) { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .csvs :global(.csvs-chip) {
+    padding: .45rem .8rem; border-radius: 999px; font-size: .9rem;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-muted);
+  }
+  .csvs :global(.csvs-chip strong) { color: var(--text-ink); }
+  .csvs :global(.csvs-options .csvs-stage-title) { font-weight: 700; padding-inline: .3rem; white-space: nowrap; }
+  .csvs :global(.csvs-options .csvs-field) {
+    display: flex; align-items: center; gap: .5rem; font-size: .88rem; white-space: nowrap;
+  }
+  .csvs :global(.csvs-grow) { flex: 1 1 12rem; }
+  .csvs :global(.csvs-grow input) { flex: 1; min-width: 0; }
+  .csvs :global(.csvs-count) { color: var(--text-muted); margin: 0; font-size: .92rem; }
+  .csvs :global(.csvs-table-wrap) {
+    flex: 1; min-height: 320px; overflow: auto; border: 1px solid var(--line);
+    border-radius: 16px; background: var(--bg-surface); -webkit-overflow-scrolling: touch;
+  }
+  :global(.dark) .csvs :global(.csvs-table-wrap) { background: #141418; border-color: #333338; }
+  /* Zoom stage shell (--ed-zoom) menskalakan teks tabel pratinjau. */
+  .csvs :global(.csvs-table) { border-collapse: collapse; width: 100%; font-size: calc(.92rem * var(--ed-zoom, 1)); }
+  .csvs :global(.csvs-table th),
+  .csvs :global(.csvs-table td) {
+    padding: .55rem .8rem; text-align: left; white-space: nowrap;
+    border-bottom: 1px solid var(--line); max-width: 22rem; overflow: hidden; text-overflow: ellipsis;
+  }
+  .csvs :global(.csvs-table thead th) {
+    position: sticky; top: 0; z-index: 1; background: var(--bg-surface);
+    color: var(--text-ink); padding: 0;
+  }
+  :global(.dark) .csvs :global(.csvs-table thead th) { background: #1d1d21; }
+  .csvs :global(.csvs-th-btn) {
+    min-height: 44px; width: 100%; padding: .55rem .8rem; border: 0; background: none;
+    font: inherit; font-weight: 700; color: var(--text-ink); cursor: pointer; text-align: left; white-space: nowrap;
+  }
+  .csvs :global(.csvs-table tbody tr:nth-child(even)) { background: color-mix(in srgb, var(--text-muted) 7%, transparent); }
+  .csvs :global(.csvs-cell-empty) { color: var(--text-muted); }
+
+  /* ===== Inspector: panel Profil / Grafik / Ekspor ===== */
+  .csvs :global(.csvs-panel) { display: grid; gap: .7rem; align-content: start; }
+  .csvs :global(.csvs-panel + .csvs-panel) { border-top: 1px solid var(--line); padding-top: 1rem; }
+  :global(.dark) .csvs :global(.csvs-panel + .csvs-panel) { border-top-color: #333338; }
+  .csvs :global(.csvs-h) { margin: 0; font-size: 1.02rem; }
+
+  /* Kartu profil (dibuat JS → :global berjangkar root) */
+  .csvs :global(.csvs-cards) { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+  .csvs :global(.csvs-card) {
+    border: 1px solid var(--line); border-radius: 18px; padding: 1rem;
+    background: var(--bg-surface); display: grid; gap: .55rem; align-content: start;
+    animation: csvs-rise .45s ease both;
+  }
+  :global(.dark) .csvs :global(.csvs-card) { background: #141418; border-color: #333338; }
+  @keyframes csvs-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .csvs :global(.csvs-card-head) { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .csvs :global(.csvs-card-name) { font-weight: 700; overflow-wrap: anywhere; }
+  .csvs :global(.csvs-badge) {
+    flex: none; font-size: .78rem; font-weight: 700; padding: .2rem .6rem; border-radius: 999px;
+    background: color-mix(in srgb, var(--btn) 14%, transparent); color: var(--text-ink);
+  }
+  .csvs :global(.csvs-meter) { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); overflow: hidden; }
+  .csvs :global(.csvs-meter-fill) {
+    height: 100%; border-radius: 999px; background: var(--btn); width: 0;
+    transition: width .7s cubic-bezier(.22, 1, .36, 1);
+  }
+  .csvs :global(.csvs-card-meta) { color: var(--text-muted); font-size: .88rem; line-height: 1.55; }
+  .csvs :global(.csvs-top-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .6rem; font-size: .88rem; align-items: center; }
+  .csvs :global(.csvs-top-val) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .csvs :global(.csvs-top-count) { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .csvs :global(.csvs-top-bar) { grid-column: 1 / -1; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--text-muted) 18%, transparent); overflow: hidden; }
+  .csvs :global(.csvs-top-bar > div) { height: 100%; background: var(--btn); width: 0; transition: width .7s cubic-bezier(.22, 1, .36, 1); }
+
+  .csvs :global(.csvs-chart-controls),
+  .csvs :global(.csvs-export) { display: grid; gap: .7rem; align-content: start; }
+  .csvs :global(.csvs-chart-controls .csvs-field select),
+  .csvs :global(.csvs-export .csvs-field select) { width: 100%; }
+  .csvs :global(.csvs-seg) {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+  }
+  .csvs :global(.csvs-seg button) {
+    min-height: 48px; padding: .45rem .3rem; border: 0; cursor: pointer; font: inherit;
+    font-size: .84rem; font-weight: 600; line-height: 1.2;
+    background: var(--bg-surface); color: var(--text-muted);
+  }
+  .csvs :global(.csvs-seg button + button) { border-left: 1px solid var(--line); }
+  .csvs :global(.csvs-seg button[aria-pressed='true']) { background: var(--btn); color: #fff; }
+  .csvs :global(.csvs-agg) { display: grid; gap: .7rem; }
+  .csvs :global(.csvs-agg[hidden]) { display: none; }
+  .csvs :global(.csvs-chart) {
+    border: 1px solid var(--line); border-radius: 18px; background: var(--bg-surface);
+    padding: .8rem; overflow-x: auto; -webkit-overflow-scrolling: touch;
+  }
+  :global(.dark) .csvs :global(.csvs-chart) { background: #141418; border-color: #333338; }
+  /* SVG grafik dirancang lebar (viewBox 680): di inspector sempit ia
+     digeser horizontal agar label tetap terbaca, bukan menyusut. */
+  .csvs :global(.csvs-chart svg) { display: block; width: 100%; min-width: 440px; height: auto; }
+  .csvs :global(.csvs-bar) { fill: var(--btn); transform-box: fill-box; transform-origin: left center; transition: transform .6s cubic-bezier(.22, 1, .36, 1); }
+  .csvs :global(.csvs-bar-label) { fill: var(--text-ink); font-size: 12px; }
+  .csvs :global(.csvs-bar-value) { fill: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .csvs :global(.csvs-chart-empty) { color: var(--text-muted); margin: 0; line-height: 1.6; }
+  .csvs :global(.csvs-export .csvs-btn) { width: 100%; }
+
+  @media (max-width: 900px) {
+    /* Rail horizontal shell: input nilai pengisi ikut sebaris. */
+    .csvs :global(.csvs-rail-fill) { flex: 0 0 118px; text-align: left; margin-top: 0; align-content: center; }
+    .csvs :global(.csvs-table-wrap) { flex: none; min-height: 0; max-height: 68dvh; }
+    .csvs :global(.csvs-options .csvs-stage-title) { flex-basis: 100%; }
+    .csvs :global(.csvs-options .csvs-field) { flex: 1 1 10rem; }
+    .csvs:has([data-workspace]:not([hidden])) :global(.udz) { flex-basis: 100%; }
+    .csvs :global(.csvs-topbar .csvs-btn) { flex: 1 1 12rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .csvs :global(.csvs-card) { animation: none; }
+    .csvs :global(.csvs-meter-fill),
+    .csvs :global(.csvs-top-bar > div),
+    .csvs :global(.csvs-bar) { transition: none; }
+  }
+</style>
+
+<script>
+  import {
+    MAX_BYTES, MAX_ROWS, SAMPLE_CSV, parseCsv, profileColumns, trimCells, dedupeRows,
+    dropEmptyRows, dropEmptyColumns, fillMissingValue, fillMissingMedian, normalizeIdNumbers,
+    sortRows, filterRows, histogram, numericValues, groupAggregate, toCsv, summarize,
+    type CsvTable, type ColumnProfile, type Delimiter, type AggregateOp, type CleanResult,
+  } from '../../lib/csv-studio.ts';
+  import { bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+
+  function initCsvStudio() {
+    const root = document.querySelector<HTMLElement>('[data-csv-studio]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const statusEl = $('[data-status]');
+    const workspace = $('[data-workspace]');
+    const fmt = (n: number) => n.toLocaleString('id-ID');
+    const fmtNum = (n: number) =>
+      n.toLocaleString('id-ID', { maximumFractionDigits: Math.abs(n) < 100 && !Number.isInteger(n) ? 2 : 0 });
+
+    let table: CsvTable | null = null;
+    let profiles: ColumnProfile[] = [];
+    let sourceName = 'data';
+    let sort: { col: number; dir: 1 | -1 } | null = null;
+    let chartMode: 'histogram' | 'category' | 'aggregate' = 'histogram';
+    const undoStack: CsvTable[] = [];
+
+    const idFormat = () => ($('[data-id-format]') as HTMLInputElement).checked;
+    const setStatus = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => {
+      statusEl.textContent = msg;
+      statusEl.dataset.kind = kind;
+    };
+    const delimName = (d: Delimiter) =>
+      d === ',' ? 'koma (,)' : d === ';' ? 'titik koma (;)' : d === '\t' ? 'tab' : 'pipa (|)';
+    const TYPE_LABEL: Record<ColumnProfile['type'], string> = {
+      number: 'Angka', date: 'Tanggal', bool: 'Ya/Tidak', text: 'Teks',
+    };
+
+    function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    // ---------- Muat data ----------
+
+    function load(text: string, name: string) {
+      const parsed = parseCsv(text);
+      if (parsed.headers.length === 0 || parsed.totalRows === 0) {
+        setStatus('Tidak ada baris data yang terbaca. Pastikan teks CSV punya baris header dan minimal satu baris data.', 'err');
+        return;
+      }
+      if (parsed.truncated) {
+        setStatus(
+          `File ini memuat ${fmt(parsed.totalRows)} baris — melebihi batas Studio (${fmt(MAX_ROWS)} baris) agar profil & pembersihan tetap ringan di halaman. Data TIDAK dipotong diam-diam; buka file utuhnya di CSV Viewer (/tools/csv-viewer/) yang memparse streaming hingga 200 MB.`,
+          'err',
+        );
+        return;
+      }
+      table = { headers: parsed.headers, rows: parsed.rows };
+      sourceName = name.replace(/\.[^.]+$/, '') || 'data';
+      sort = null;
+      undoStack.length = 0;
+      ($('[data-filter]') as HTMLInputElement).value = '';
+      workspace.hidden = false;
+      renderAll();
+      setStatus(
+        `Terbaca: ${fmt(table.rows.length)} baris × ${table.headers.length} kolom, delimiter ${delimName(parsed.delimiter)} terdeteksi. Semua proses berjalan di perangkat Anda.`,
+        'ok',
+      );
+    }
+
+    async function onFile(file: File) {
+      if (file.size > MAX_BYTES) {
+        setStatus(
+          `File ${(file.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB melebihi batas Studio (20 MB). Untuk file sebesar itu pakai CSV Viewer (/tools/csv-viewer/) — streaming di Worker, hingga 200 MB.`,
+          'err',
+        );
+        return;
+      }
+      try {
+        load(await file.text(), file.name);
+      } catch {
+        setStatus('File gagal dibaca. Pastikan file teks CSV berencoding UTF-8.', 'err');
+      }
+    }
+
+    bindSingleDropzone(root, 'csv-studio-input', (f) => void onFile(f));
+    $('[data-sample]').addEventListener('click', () => load(SAMPLE_CSV, 'contoh-penjualan-umkm.csv'));
+    const pasteBox = $('[data-paste-box]');
+    $('[data-paste-toggle]').addEventListener('click', (e) => {
+      pasteBox.hidden = !pasteBox.hidden;
+      (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(!pasteBox.hidden));
+      if (!pasteBox.hidden) ($('[data-paste-text]') as HTMLTextAreaElement).focus();
+    });
+    $('[data-paste-run]').addEventListener('click', () => {
+      const text = ($('[data-paste-text]') as HTMLTextAreaElement).value;
+      if (new Blob([text]).size > MAX_BYTES) {
+        setStatus('Teks tempelan melebihi 20 MB — simpan sebagai file dan buka di CSV Viewer (/tools/csv-viewer/).', 'err');
+        return;
+      }
+      load(text, 'tempelan.csv');
+    });
+    document.addEventListener('paste', (e) => {
+      if (!root.isConnected) return;
+      const file = e.clipboardData?.files?.[0];
+      if (file) { void onFile(file); return; }
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea, select')) return;
+      const text = e.clipboardData?.getData('text') ?? '';
+      if (text.includes('\n') && /[,;\t|]/.test(text)) load(text, 'tempelan.csv');
+    });
+    $('[data-id-format]').addEventListener('change', () => { if (table) renderAll(); });
+
+    // ---------- Render ----------
+
+    function renderAll() {
+      if (!table) return;
+      profiles = profileColumns(table.headers, table.rows, { idFormat: idFormat() });
+      renderSummary();
+      renderCards();
+      syncColumnSelects();
+      renderChart();
+      renderTable();
+      ($('[data-undo]') as HTMLButtonElement).disabled = undoStack.length === 0;
+    }
+
+    function renderSummary() {
+      if (!table) return;
+      const missing = profiles.reduce((a, p) => a + p.missing, 0);
+      const dupes = dedupeRows(table).changed;
+      const chips: [string, string][] = [
+        [sourceName, ''],
+        [`${fmt(table.rows.length)} baris`, ` × ${table.headers.length} kolom`],
+        [`${fmt(missing)} sel kosong`, ''],
+        [`${fmt(dupes)} baris duplikat`, ''],
+      ];
+      $('[data-summary]').replaceChildren(
+        ...chips.map(([strong, rest]) => {
+          const chip = el('span', 'csvs-chip');
+          chip.append(el('strong', undefined, strong), document.createTextNode(rest));
+          return chip;
+        }),
+      );
+    }
+
+    function animatedBar(className: string, pct: number) {
+      const track = el('div', className);
+      const fill = el('div', className === 'csvs-meter' ? 'csvs-meter-fill' : undefined);
+      track.append(fill);
+      requestAnimationFrame(() => { fill.style.width = `${Math.max(0, Math.min(100, pct))}%`; });
+      return track;
+    }
+
+    function renderCards() {
+      const cards = profiles.map((p, i) => {
+        const card = el('article', 'csvs-card');
+        card.style.animationDelay = `${Math.min(i, 12) * 40}ms`;
+        const head = el('div', 'csvs-card-head');
+        head.append(el('span', 'csvs-card-name', p.name), el('span', 'csvs-badge', TYPE_LABEL[p.type]));
+        card.append(head);
+        card.append(animatedBar('csvs-meter', 100 - p.missingPct));
+        const meta = [
+          `${fmt(p.unique)} nilai unik`,
+          `${p.missingPct.toFixed(1).replace('.', ',')}% kosong (${fmt(p.missing)} sel)`,
+        ];
+        if (p.numeric) {
+          meta.push(
+            `min ${fmtNum(p.numeric.min)} · maks ${fmtNum(p.numeric.max)}`,
+            `rata-rata ${fmtNum(p.numeric.mean)} · median ${fmtNum(p.numeric.median)} · total ${fmtNum(p.numeric.sum)}`,
+          );
+        }
+        if (p.dateRange) meta.push(`${p.dateRange.min} s.d. ${p.dateRange.max}`);
+        card.append(el('div', 'csvs-card-meta', meta.join(' — ')));
+        if (p.top.length > 0 && p.type !== 'number') {
+          const maxCount = p.top[0].count;
+          for (const t of p.top) {
+            const row = el('div', 'csvs-top-row');
+            const val = el('span', 'csvs-top-val', t.value);
+            val.title = t.value;
+            row.append(val, el('span', 'csvs-top-count', `${fmt(t.count)}× · ${t.pct.toFixed(1).replace('.', ',')}%`));
+            row.append(animatedBar('csvs-top-bar', (t.count / maxCount) * 100));
+            card.append(row);
+          }
+        }
+        return card;
+      });
+      $('[data-cards]').replaceChildren(...cards);
+    }
+
+    function fillSelect(sel: HTMLSelectElement, options: { value: string; label: string }[], keep: string) {
+      sel.replaceChildren(...options.map((o) => {
+        const opt = document.createElement('option');
+        opt.value = o.value;
+        opt.textContent = o.label;
+        return opt;
+      }));
+      if (options.some((o) => o.value === keep)) sel.value = keep;
+    }
+
+    function syncColumnSelects() {
+      if (!table) return;
+      const all = table.headers.map((h, i) => ({ value: String(i), label: h }));
+      const numeric = profiles.filter((p) => p.type === 'number').map((p) => ({ value: String(p.index), label: p.name }));
+      const chartSel = $('[data-chart-col]') as HTMLSelectElement;
+      fillSelect(chartSel, chartMode === 'histogram' && numeric.length ? numeric : all, chartSel.value);
+      const groupSel = $('[data-agg-group]') as HTMLSelectElement;
+      fillSelect(groupSel, all, groupSel.value);
+      const valueSel = $('[data-agg-value]') as HTMLSelectElement;
+      fillSelect(valueSel, numeric.length ? numeric : all, valueSel.value);
+      const filterSel = $('[data-filter-col]') as HTMLSelectElement;
+      fillSelect(filterSel, [{ value: '', label: 'Semua kolom' }, ...all], filterSel.value);
+    }
+
+    // ---------- Grafik SVG ----------
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    function barChart(items: { label: string; value: number; display: string }[], emptyMsg: string) {
+      const box = $('[data-chart]');
+      if (items.length === 0) {
+        box.replaceChildren(el('p', 'csvs-chart-empty', emptyMsg));
+        return;
+      }
+      const W = 680, rowH = 34, labelW = 190, valueW = 110;
+      const H = items.length * rowH + 8;
+      const max = Math.max(...items.map((i) => Math.abs(i.value)), 1);
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', items.map((i) => `${i.label}: ${i.display}`).join('; '));
+      items.forEach((item, i) => {
+        const y = i * rowH + 4;
+        const label = document.createElementNS(SVG_NS, 'text');
+        label.setAttribute('x', String(labelW - 10));
+        label.setAttribute('y', String(y + 17));
+        label.setAttribute('text-anchor', 'end');
+        label.setAttribute('class', 'csvs-bar-label');
+        label.textContent = item.label.length > 26 ? `${item.label.slice(0, 25)}…` : item.label;
+        const title = document.createElementNS(SVG_NS, 'title');
+        title.textContent = `${item.label}: ${item.display}`;
+        label.append(title);
+
+        const rect = document.createElementNS(SVG_NS, 'rect');
+        const w = Math.max(2, (Math.abs(item.value) / max) * (W - labelW - valueW));
+        rect.setAttribute('x', String(labelW));
+        rect.setAttribute('y', String(y + 3));
+        rect.setAttribute('width', String(w));
+        rect.setAttribute('height', '20');
+        rect.setAttribute('rx', '6');
+        rect.setAttribute('class', 'csvs-bar');
+        rect.style.transform = 'scaleX(0)';
+        requestAnimationFrame(() => {
+          rect.style.transitionDelay = `${i * 45}ms`;
+          rect.style.transform = 'scaleX(1)';
+        });
+
+        const value = document.createElementNS(SVG_NS, 'text');
+        value.setAttribute('x', String(labelW + w + 8));
+        value.setAttribute('y', String(y + 17));
+        value.setAttribute('class', 'csvs-bar-value');
+        value.textContent = item.display;
+        svg.append(label, rect, value);
+      });
+      box.replaceChildren(svg);
+    }
+
+    function renderChart() {
+      if (!table) return;
+      const opts = { idFormat: idFormat() };
+      if (chartMode === 'histogram') {
+        const col = Number(($('[data-chart-col]') as HTMLSelectElement).value || 0);
+        const bins = histogram(numericValues(table.rows, col, opts), 10);
+        barChart(
+          bins.map((b) => ({
+            label: `${fmtNum(b.from)} – ${fmtNum(b.to)}`,
+            value: b.count,
+            display: `${fmt(b.count)} baris`,
+          })),
+          `Kolom "${table.headers[col] ?? ''}" tidak punya nilai angka untuk histogram. Pilih kolom angka, atau matikan/nyalakan format angka Indonesia di atas.`,
+        );
+      } else if (chartMode === 'category') {
+        const col = Number(($('[data-chart-col]') as HTMLSelectElement).value || 0);
+        const profile = profiles[col];
+        barChart(
+          (profile?.top ?? []).map((t) => ({ label: t.value, value: t.count, display: `${fmt(t.count)}×` })),
+          'Tidak ada nilai untuk ditampilkan.',
+        );
+      } else {
+        const groupCol = Number(($('[data-agg-group]') as HTMLSelectElement).value || 0);
+        const op = ($('[data-agg-op]') as HTMLSelectElement).value as AggregateOp;
+        const valueCol = Number(($('[data-agg-value]') as HTMLSelectElement).value || 0);
+        const agg = groupAggregate(table.rows, groupCol, op === 'count' ? null : valueCol, op, opts).slice(0, 12);
+        barChart(
+          agg.map((a) => ({ label: a.key, value: a.value, display: fmtNum(a.value) })),
+          'Tidak ada kelompok untuk diagregasi.',
+        );
+      }
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chart-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        chartMode = btn.dataset.chartMode as typeof chartMode;
+        root.querySelectorAll('[data-chart-mode]').forEach((b) =>
+          b.setAttribute('aria-pressed', String(b === btn)));
+        $('[data-chart-col-wrap]').hidden = chartMode === 'aggregate';
+        $('[data-agg-controls]').hidden = chartMode !== 'aggregate';
+        syncColumnSelects();
+        renderChart();
+      });
+    });
+    for (const sel of ['[data-chart-col]', '[data-agg-group]', '[data-agg-value]']) {
+      $(sel).addEventListener('change', renderChart);
+    }
+    $('[data-agg-op]').addEventListener('change', (e) => {
+      $('[data-agg-value-wrap]').hidden = (e.target as HTMLSelectElement).value === 'count';
+      renderChart();
+    });
+
+    // ---------- Tabel pratinjau ----------
+
+    function renderTable() {
+      if (!table) return;
+      const query = ($('[data-filter]') as HTMLInputElement).value;
+      const filterColRaw = ($('[data-filter-col]') as HTMLSelectElement).value;
+      let rows = filterRows(table.rows, query, filterColRaw === '' ? null : Number(filterColRaw));
+      if (sort) rows = sortRows(rows, sort.col, sort.dir, { idFormat: idFormat() });
+      $('[data-count]').textContent =
+        `Menampilkan ${fmt(Math.min(100, rows.length))} dari ${fmt(rows.length)} baris cocok` +
+        (rows.length !== table.rows.length ? ` (total data ${fmt(table.rows.length)} baris)` : '') + '.';
+
+      const tbl = $('[data-table]') as HTMLTableElement;
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      table.headers.forEach((h, i) => {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        const btn = el('button', 'csvs-th-btn', h + (sort?.col === i ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''));
+        btn.type = 'button';
+        btn.setAttribute('aria-label', `Urutkan menurut ${h}`);
+        btn.addEventListener('click', () => {
+          sort = sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 };
+          renderTable();
+        });
+        th.append(btn);
+        headRow.append(th);
+      });
+      thead.append(headRow);
+
+      const tbody = document.createElement('tbody');
+      for (const r of rows.slice(0, 100)) {
+        const tr = document.createElement('tr');
+        for (const c of r) {
+          const td = document.createElement('td');
+          if (c === '') {
+            td.className = 'csvs-cell-empty';
+            td.textContent = '—';
+          } else {
+            td.textContent = c;
+            td.title = c;
+          }
+          tr.append(td);
+        }
+        tbody.append(tr);
+      }
+      tbl.replaceChildren(thead, tbody);
+    }
+
+    let filterTimer: ReturnType<typeof setTimeout> | undefined;
+    $('[data-filter]').addEventListener('input', () => {
+      clearTimeout(filterTimer);
+      filterTimer = setTimeout(renderTable, 180);
+    });
+    $('[data-filter-col]').addEventListener('change', renderTable);
+
+    // ---------- Pembersihan & urungkan ----------
+
+    function applyClean(result: CleanResult, message: string) {
+      if (!table) return;
+      if (result.changed === 0) {
+        setStatus(`${message} — tidak ada yang berubah, data sudah bersih untuk langkah ini.`);
+        return;
+      }
+      undoStack.push(table);
+      table = { headers: result.headers, rows: result.rows };
+      sort = null;
+      renderAll();
+      setStatus(`${message}. Sekarang ${fmt(table.rows.length)} baris × ${table.headers.length} kolom.`, 'ok');
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-clean]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!table) return;
+        switch (btn.dataset.clean) {
+          case 'trim': {
+            const r = trimCells(table);
+            applyClean(r, `Spasi dirapikan pada ${fmt(r.changed)} sel`);
+            break;
+          }
+          case 'dedupe': {
+            const r = dedupeRows(table);
+            applyClean(r, `${fmt(r.changed)} baris duplikat dihapus`);
+            break;
+          }
+          case 'empty-rows': {
+            const r = dropEmptyRows(table);
+            applyClean(r, `${fmt(r.changed)} baris kosong dihapus`);
+            break;
+          }
+          case 'empty-cols': {
+            const r = dropEmptyColumns(table);
+            applyClean(r, `${fmt(r.changed)} kolom kosong dihapus`);
+            break;
+          }
+          case 'normalize': {
+            const r = normalizeIdNumbers(table);
+            applyClean(r, `${fmt(r.changed)} angka format Indonesia dinormalisasi ke polos (1.234,56 → 1234.56)`);
+            break;
+          }
+          case 'fill-median': {
+            const r = fillMissingMedian(table, { idFormat: idFormat() });
+            applyClean(r, `${fmt(r.changed)} sel kosong kolom angka diisi median kolomnya`);
+            break;
+          }
+          case 'fill-value': {
+            const value = ($('[data-fill-value]') as HTMLInputElement).value;
+            if (value === '') {
+              setStatus('Isi dulu nilai pengisinya, lalu klik "Isi sel kosong".', 'err');
+              ($('[data-fill-value]') as HTMLInputElement).focus();
+              return;
+            }
+            const r = fillMissingValue(table, value);
+            applyClean(r, `${fmt(r.changed)} sel kosong diisi "${value}"`);
+            break;
+          }
+        }
+      });
+    });
+
+    $('[data-undo]').addEventListener('click', () => {
+      const prev = undoStack.pop();
+      if (!prev) return;
+      table = prev;
+      sort = null;
+      renderAll();
+      setStatus(`Diurungkan. Kembali ke ${fmt(table.rows.length)} baris × ${table.headers.length} kolom.`, 'ok');
+    });
+
+    // ---------- Ekspor ----------
+
+    $('[data-export]').addEventListener('click', () => {
+      if (!table) return;
+      const raw = ($('[data-export-delim]') as HTMLSelectElement).value;
+      const delimiter = (raw === 'tab' ? '\t' : raw) as Delimiter;
+      const blob = new Blob([toCsv(table, delimiter)], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${sourceName}-bersih.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setStatus(`CSV bersih diunduh: ${fmt(table.rows.length)} baris, delimiter ${delimName(delimiter)}, tersanitasi formula.`, 'ok');
+    });
+
+    $('[data-copy-summary]').addEventListener('click', async () => {
+      if (!table) return;
+      try {
+        await navigator.clipboard.writeText(summarize(table, profiles));
+        setStatus('Ringkasan profil tersalin ke clipboard.', 'ok');
+      } catch {
+        setStatus('Clipboard tidak tersedia di browser ini — ringkasan tidak tersalin.', 'err');
+      }
+    });
+  }
+
+  initCsvStudio();
+  document.addEventListener('astro:page-load', initCsvStudio);
+</script>

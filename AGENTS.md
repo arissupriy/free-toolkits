@@ -67,3 +67,20 @@ persetujuan Aris — commit lokal bukan push.
 - Jangan campur wasm_exec.js Go standar dan TinyGo
 - Hindari encoding/json dan fmt di tool TinyGo (membengkakkan wasm ~5x);
   tool Go standar boleh memakai encoding/json/v2
+
+## Aturan editor-grade (Aris, 2026-12-17)
+
+Tool yang berupa editor/studio (kanvas, layer, anotasi, grid data yang
+diolah) WAJIB terasa seperti aplikasi editor asli, bukan form di main
+content: stage/karya dominan di tengah, rail alat di kiri, inspector
+properties kontekstual di kanan, panel layer/objek bila relevan, top bar
+berisi aksi berkas + undo/redo + zoom + ekspor yang selalu terlihat,
+status bar di bawah, dan opsi **fullscreen workspace** (Fullscreen API +
+fallback expanded sepenuh viewport) karena editor hidup di lebar bacaan
+halaman tool. Mobile: bottom tool bar + panel sebagai sheet, target
+sentuh besar, aksi primer terjangkau jempol, gestur kanvas tetap jalan.
+Sebelum membangun/mengubah permukaan editor, riset exemplar kelasnya
+(Photopea/Figma/Xnapper/OpenRefine — lihat
+docs/riset-ui-editor-20261217.md), adopsi/tolak pola dengan alasan, dan
+buktikan dengan screenshot desktop + mobile + fullscreen sebagai
+pengguna pertama. Shell bersama: src/components/ui/EditorChrome.astro.

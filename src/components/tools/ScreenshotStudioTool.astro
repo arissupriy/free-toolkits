@@ -1,0 +1,800 @@
+---
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import EditorChrome from '../ui/EditorChrome.astro';
+import {
+  GRADIENT_PRESETS, MESH_PRESETS, SOLID_PRESETS, ANNOTATION_COLORS,
+} from '../../lib/screenshot-studio.ts';
+
+// Swatch mesh sebagai CSS radial-gradient (pendekatan blob yang sama dengan canvas).
+const meshCss = (m: (typeof MESH_PRESETS)[number]) =>
+  m.blobs.map((b) => `radial-gradient(circle at ${b.x * 100}% ${b.y * 100}%, ${b.color} 0%, transparent 65%)`).join(',') +
+  `, ${m.base}`;
+// [id, label penuh (aria), label rail, ikon, shortcut satu huruf]
+const tools = [
+  ['arrow', 'Panah', 'Panah', '↗', 'a'],
+  ['rect', 'Kotak sorot', 'Kotak', '▭', 'r'],
+  ['ellipse', 'Elips', 'Elips', '◯', 'e'],
+  ['text', 'Label teks', 'Teks', 'T', 't'],
+  ['redact', 'Sensor (pixelate)', 'Sensor', '▦', 'x'],
+  ['badge', 'Lencana langkah', 'Lencana', '①', 'n'],
+  ['scroll', 'Gulir halaman', 'Gulir', '↕', 'h'],
+] as const;
+---
+<section class="ss ed-root" data-editor-root
+  data-editor-undo="[data-act='undo']" data-editor-redo="[data-act='redo']"
+  data-editor-export="[data-act='download']">
+  <EditorChrome title="Screenshot Studio" />
+  <div class="ed-layout">
+    <div data-editor-region="rail" role="group" aria-label="Alat anotasi">
+      <p class="ed-rail-label">Alat</p>
+      {tools.map(([id, label, short, icon, key]) => (
+        <button type="button" class="ed-rail-btn" data-tool={id} data-editor-key={key}
+          aria-label={label} aria-pressed={id === 'arrow' ? 'true' : 'false'}>
+          <span class="ed-rail-ico" aria-hidden="true">{icon}</span>
+          <span>{short}</span>
+        </button>
+      ))}
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="ed-optionsbar">
+        <p class="hint" data-hint>Seret di atas screenshot untuk menggambar panah. Anotasi menempel pada screenshot — mengubah padding atau bingkai tidak menggesernya.</p>
+        <div class="seg" role="group" aria-label="Skala ekspor">
+          <button type="button" data-scale="1" aria-pressed="true">1×</button>
+          <button type="button" data-scale="2" aria-pressed="false">2×</button>
+        </div>
+        <button type="button" class="primary" data-act="download">Unduh PNG</button>
+        <button type="button" data-act="copy">Salin gambar</button>
+        <span class="info" data-info></span>
+      </div>
+
+      <div class="drop-compact">
+        <UniversalDropzone id="ss-file" accept="image/*" multiple={false}
+          label="Jatuhkan screenshot, klik untuk memilih, atau tempel (Ctrl+V) — contoh di bawah langsung bisa dicoba" />
+      </div>
+
+      <div class="stage ed-zoomable">
+        <canvas class="view" role="img" aria-label="Pratinjau screenshot beranotasi"></canvas>
+        <span class="chip" data-chip>Contoh — ganti dengan screenshot Anda</span>
+      </div>
+
+      <p class="status" role="status" aria-live="polite" data-status></p>
+      <p class="note">Studio ini untuk <strong>menjelaskan</strong> screenshot: panah, sorotan, label, lencana langkah, dan sensor pixelate untuk menyembunyikan data pribadi sebelum dibagikan. Sekadar membingkai tanpa anotasi? Pakai <a href="/tools/screenshot-mockup/">mockup screenshot</a>. Semua diproses di perangkat Anda, tanpa unggah.</p>
+    </div>
+
+    <div data-editor-region="inspector">
+      <fieldset class="panel" data-editor-panel="Latar">
+        <legend>Latar</legend>
+        <div class="seg" role="group" aria-label="Jenis latar">
+          <button type="button" data-bgkind="gradient" aria-pressed="true">Gradien</button>
+          <button type="button" data-bgkind="mesh" aria-pressed="false">Mesh</button>
+          <button type="button" data-bgkind="solid" aria-pressed="false">Solid</button>
+          <button type="button" data-bgkind="transparent" aria-pressed="false">Transparan</button>
+        </div>
+        <div class="swatches" data-row="gradient">
+          {GRADIENT_PRESETS.map((g, i) => (
+            <button type="button" class="sw wide" data-preset={g.id} title={g.label} aria-label={`Gradien ${g.label}`}
+              aria-pressed={i === 0 ? 'true' : 'false'}
+              style={`background:linear-gradient(135deg,${g.stops.join(',')})`}></button>
+          ))}
+        </div>
+        <div class="swatches" data-row="mesh" hidden>
+          {MESH_PRESETS.map((m, i) => (
+            <button type="button" class="sw wide" data-preset={m.id} title={m.label} aria-label={`Mesh ${m.label}`}
+              aria-pressed={i === 0 ? 'true' : 'false'} style={`background:${meshCss(m)}`}></button>
+          ))}
+        </div>
+        <div class="swatches" data-row="solid" hidden>
+          {SOLID_PRESETS.map((s, i) => (
+            <button type="button" class="sw wide" data-preset={s.id} title={s.label} aria-label={`Solid ${s.label}`}
+              aria-pressed={i === 0 ? 'true' : 'false'} style={`background:${s.color}`}></button>
+          ))}
+          <label class="custom-color">Warna sendiri
+            <input type="color" data-solid-custom value="#7c3aed" aria-label="Warna latar solid sendiri" />
+          </label>
+        </div>
+        <p class="mini" data-row="transparent" hidden>Pratinjau menampilkan papan catur; hasil ekspor PNG benar-benar transparan.</p>
+      </fieldset>
+
+      <fieldset class="panel" data-editor-panel="Bingkai">
+        <legend>Bingkai &amp; tampilan</legend>
+        <div class="seg" role="group" aria-label="Jenis bingkai">
+          <button type="button" data-frame="none" aria-pressed="false">Tanpa</button>
+          <button type="button" data-frame="browser" aria-pressed="true">Browser</button>
+          <button type="button" data-frame="phone" aria-pressed="false">HP</button>
+          <button type="button" data-frame="laptop" aria-pressed="false">Laptop</button>
+        </div>
+        <label class="field" data-url-field>Alamat di bilah browser
+          <input type="text" data-url value="https://arc.ai.id/tools" maxlength="90" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="slider">Padding <output data-out="padding">72</output>
+          <input type="range" data-set="padding" min="0" max="180" step="2" value="72" /></label>
+        <label class="slider">Radius sudut <output data-out="radius">16</output>
+          <input type="range" data-set="radius" min="0" max="48" step="1" value="16" /></label>
+        <label class="slider">Bayangan <output data-out="shadow">55</output>
+          <input type="range" data-set="shadow" min="0" max="100" step="1" value="55" /></label>
+      </fieldset>
+
+      <fieldset class="panel" data-editor-panel="Anotasi">
+        <legend>Anotasi</legend>
+        <div class="swatches" role="group" aria-label="Warna anotasi">
+          {ANNOTATION_COLORS.map((c, i) => (
+            <button type="button" class="sw dot" data-color={c.color} title={c.label} aria-label={`Warna ${c.label}`}
+              aria-pressed={i === 0 ? 'true' : 'false'} style={`background:${c.color}`}></button>
+          ))}
+          <label class="custom-color">Sendiri
+            <input type="color" data-color-custom value="#ef4444" aria-label="Warna anotasi sendiri" />
+          </label>
+        </div>
+        <label class="slider">Ketebalan garis <output data-out="stroke">5</output>
+          <input type="range" data-set="stroke" min="2" max="16" step="1" value="5" /></label>
+        <label class="field">Teks label (alat Label teks, lalu ketuk screenshot)
+          <input type="text" data-label-text value="Klik di sini" maxlength="80" autocomplete="off" />
+        </label>
+        <div class="row">
+          <button type="button" data-act="undo">Urungkan</button>
+          <button type="button" data-act="redo">Ulangi</button>
+          <button type="button" data-act="delete-last">Hapus terakhir</button>
+          <button type="button" data-act="clear">Bersihkan</button>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Layout rail | stage | inspector + topbar/status/dock: EditorChrome.
+     Di sini hanya kontrol khas studio ini. */
+  .ss { color: var(--text-ink); }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .seg button, .row button, .ed-optionsbar > button {
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    border-radius: 999px; padding: .45rem 1rem; min-height: 44px; cursor: pointer; font-weight: 550;
+  }
+  .seg button[aria-pressed='true'] {
+    background: var(--btn); border-color: var(--btn); color: #fff;
+  }
+  .row button:disabled, .ed-optionsbar > button:disabled { opacity: .45; cursor: not-allowed; }
+  .ed-optionsbar .hint { flex: 1 1 240px; }
+  .ed-optionsbar .primary {
+    background: var(--btn); border-color: var(--btn); color: #fff; min-height: 48px;
+    padding: .55rem 1.4rem; font-weight: 700; border-radius: 14px;
+  }
+  .info { flex: 1 1 100%; color: var(--text-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  .info:empty { display: none; }
+  .hint, .mini, .note { color: var(--text-muted); line-height: 1.5; margin: 0; font-size: .9rem; }
+  .drop-compact :global(.udz) {
+    flex-direction: row; justify-content: center; gap: .55rem;
+    padding: .6rem .9rem; border-radius: 14px; font-size: .88rem;
+  }
+  .drop-compact :global(.udz-icon) { display: inline-flex; }
+  .drop-compact :global(.udz-icon svg) { width: 20px; height: 20px; }
+  .stage { position: relative; width: min(880px, 100%); margin-inline: auto; }
+  canvas.view {
+    display: block; width: 100%; height: auto; border: 1px solid var(--line);
+    border-radius: 16px; touch-action: none; cursor: crosshair; background: var(--bg-surface);
+  }
+  canvas.view.scrollable { touch-action: pan-y; cursor: default; }
+  .chip {
+    position: absolute; top: .6rem; left: .6rem; background: rgba(15,23,42,.82); color: #fff;
+    border-radius: 999px; padding: .3rem .75rem; font-size: .8rem; font-weight: 600; pointer-events: none;
+  }
+  .panel {
+    border: 1px solid var(--line); border-radius: 16px; background: var(--bg-surface);
+    padding: .9rem; margin: 0; display: grid; gap: .8rem; align-content: start; min-width: 0;
+  }
+  .panel legend { font-weight: 700; padding: 0 .4rem; }
+  .seg { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .seg button { padding: .4rem .85rem; }
+  .swatches { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .swatches[hidden], .mini[hidden], .field[hidden] { display: none; }
+  .sw { border: 2px solid var(--line); cursor: pointer; padding: 0; }
+  .sw.wide { width: 56px; height: 44px; border-radius: 12px; }
+  .sw.dot { width: 44px; height: 44px; border-radius: 50%; }
+  .sw[aria-pressed='true'] { border-color: var(--btn); box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 4px var(--btn); }
+  .custom-color { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; font-size: .88rem; color: var(--text-muted); }
+  .custom-color input[type='color'] { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-surface); padding: 4px; cursor: pointer; }
+  .field { display: grid; gap: .35rem; font-size: .88rem; font-weight: 600; color: var(--text-muted); }
+  .field input {
+    min-height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: .55rem .75rem;
+    background: var(--bg-surface); color: var(--text-ink); font: inherit; min-width: 0;
+  }
+  .slider { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .6rem; font-size: .9rem; font-weight: 600; }
+  .slider output { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+  .slider input[type='range'] { grid-column: 1 / -1; width: 100%; height: 44px; accent-color: var(--btn); }
+  .status { margin: 0; min-height: 1.4em; font-size: .92rem; }
+  .ss button:focus-visible, .ss input:focus-visible { outline: 2px solid var(--btn); outline-offset: 2px; }
+
+  :global(.dark) .ss { color: #f5f5f7; }
+  :global(.dark) .ss .seg button, :global(.dark) .ss .row button,
+  :global(.dark) .ss .ed-optionsbar > button, :global(.dark) .ss .panel,
+  :global(.dark) .ss .field input, :global(.dark) .ss canvas.view,
+  :global(.dark) .ss .custom-color input[type='color'] {
+    background: #26262b; border-color: #3a3a41; color: #f5f5f7;
+  }
+  :global(.dark) .ss .seg button[aria-pressed='true'],
+  :global(.dark) .ss .ed-optionsbar .primary {
+    background: var(--btn); border-color: var(--btn); color: #fff;
+  }
+  :global(.dark) .ss .hint, :global(.dark) .ss .mini, :global(.dark) .ss .note,
+  :global(.dark) .ss .info, :global(.dark) .ss .field,
+  :global(.dark) .ss .custom-color, :global(.dark) .ss .slider output { color: #a1a1a6; }
+  :global(.dark) .ss .sw { border-color: #3a3a41; }
+  :global(.dark) .ss .sw[aria-pressed='true'] {
+    border-color: var(--btn); box-shadow: 0 0 0 2px #1d1d21, 0 0 0 4px var(--btn);
+  }
+  :global(.dark) .drop-compact :global(.udz) { background: #1d1d21; border-color: #3a3a41; color: #a1a1a6; }
+
+  @media (max-width: 640px) {
+    .ed-optionsbar .hint { flex-basis: 100%; }
+    .ed-optionsbar > button { flex: 1 1 auto; }
+  }
+</style>
+
+<script>
+  import {
+    GRADIENT_PRESETS, MESH_PRESETS, SOLID_PRESETS, CONTENT_W,
+    frameLayout, exportSize, toRelative, toAbsolute, normalizeRect,
+    createAnnotation, nextBadgeNumber, arrowHead, pixelateGrid,
+    createHistory, pushHistory, undoHistory, redoHistory,
+    contrastTextOn, sanitizeUrlText, clamp,
+  } from '../../lib/screenshot-studio.ts';
+  import type {
+    Annotation, AnnotationKind, BgKind, FrameKind, History, Layout,
+  } from '../../lib/screenshot-studio.ts';
+
+  type Tool = AnnotationKind | 'scroll';
+  type Source = HTMLImageElement | HTMLCanvasElement;
+  const srcW = (s: Source) => (s instanceof HTMLImageElement ? s.naturalWidth : s.width);
+  const srcH = (s: Source) => (s instanceof HTMLImageElement ? s.naturalHeight : s.height);
+
+  const HINTS: Record<Tool, string> = {
+    arrow: 'Seret dari titik awal ke titik yang ditunjuk untuk menggambar panah.',
+    rect: 'Seret mengelilingi area yang ingin disorot.',
+    ellipse: 'Seret mengelilingi area untuk elips sorotan.',
+    text: 'Isi teks label di panel Anotasi, lalu ketuk posisi label pada screenshot.',
+    redact: 'Seret di atas data pribadi (email, nomor, wajah) untuk mem-pixelate-nya secara permanen pada hasil ekspor.',
+    badge: 'Ketuk screenshot untuk menaruh lencana bernomor urut langkah.',
+    scroll: 'Mode gulir: sentuhan pada pratinjau menggulir halaman, tidak menggambar.',
+  };
+
+  function initStudio() {
+    const root = document.querySelector<HTMLElement>('.ss');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const view = q<HTMLCanvasElement>('.view');
+    const status = q<HTMLElement>('[data-status]');
+    const info = q<HTMLElement>('[data-info]');
+    const hint = q<HTMLElement>('[data-hint]');
+    const chip = q<HTMLElement>('[data-chip]');
+    const say = (msg: string) => { status.textContent = msg; };
+
+    const state = {
+      tool: 'arrow' as Tool,
+      bgKind: 'gradient' as BgKind,
+      gradient: GRADIENT_PRESETS[0],
+      mesh: MESH_PRESETS[0],
+      solid: SOLID_PRESETS[0].color,
+      frame: 'browser' as FrameKind,
+      padding: 72, radius: 16, shadow: 55,
+      color: '#ef4444', stroke: 5, scale: 1,
+      sourceLabel: 'Contoh bawaan',
+      isSample: true,
+    };
+    let shot: Source = makeSample();
+    let history: History = createHistory(demoAnnotations());
+    let draft: Annotation | null = null;
+    let layout: Layout = frameLayout(state.frame, srcW(shot), srcH(shot), state.padding, state.radius);
+
+    // --- Contoh bawaan: UI aplikasi palsu, digambar prosedural -------------
+    function makeSample(): HTMLCanvasElement {
+      const c = document.createElement('canvas');
+      c.width = 1200; c.height = 760;
+      const x = c.getContext('2d')!;
+      const rr = (a: number, b: number, w: number, h: number, r: number) => {
+        x.beginPath(); x.roundRect(a, b, w, h, r);
+      };
+      x.fillStyle = '#f1f5f9'; x.fillRect(0, 0, 1200, 760);
+      x.fillStyle = '#1e1b4b'; x.fillRect(0, 0, 230, 760);
+      x.fillStyle = '#818cf8'; rr(24, 24, 36, 36, 10); x.fill();
+      x.fillStyle = '#e0e7ff'; x.font = '700 22px system-ui'; x.fillText('TokoKu', 72, 50);
+      ['Dasbor', 'Pesanan', 'Produk', 'Pelanggan', 'Laporan', 'Pengaturan'].forEach((t, i) => {
+        if (i === 0) { x.fillStyle = 'rgba(129,140,248,.25)'; rr(16, 92 + i * 52, 198, 42, 10); x.fill(); }
+        x.fillStyle = i === 0 ? '#fff' : '#a5b4fc';
+        x.font = '500 17px system-ui'; x.fillText(t, 36, 119 + i * 52);
+      });
+      x.fillStyle = '#fff'; x.fillRect(230, 0, 970, 64);
+      x.fillStyle = '#f1f5f9'; rr(262, 14, 420, 36, 18); x.fill();
+      x.fillStyle = '#94a3b8'; x.font = '15px system-ui'; x.fillText('Cari pesanan, produk, pelanggan…', 284, 37);
+      x.fillStyle = '#6366f1'; x.beginPath(); x.arc(1140, 32, 18, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#0f172a'; x.font = '700 26px system-ui'; x.fillText('Ringkasan hari ini', 262, 112);
+      const cards: [string, string, string][] = [
+        ['Penjualan', 'Rp4.280.000', '+12%'], ['Pesanan', '148', '+8%'], ['Pengunjung', '2.314', '+21%'],
+      ];
+      cards.forEach(([label, value, delta], i) => {
+        const cx = 262 + i * 308;
+        x.fillStyle = '#fff'; rr(cx, 132, 290, 104, 16); x.fill();
+        x.fillStyle = '#64748b'; x.font = '500 15px system-ui'; x.fillText(label, cx + 20, 164);
+        x.fillStyle = '#0f172a'; x.font = '700 27px system-ui'; x.fillText(value, cx + 20, 202);
+        x.fillStyle = '#16a34a'; x.font = '600 15px system-ui'; x.fillText(delta, cx + 216, 164);
+      });
+      x.fillStyle = '#fff'; rr(262, 260, 590, 300, 16); x.fill();
+      x.fillStyle = '#0f172a'; x.font = '600 17px system-ui'; x.fillText('Penjualan 7 hari', 284, 294);
+      [90, 130, 105, 165, 140, 200, 175].forEach((h, i) => {
+        x.fillStyle = i === 5 ? '#6366f1' : '#c7d2fe';
+        rr(300 + i * 76, 530 - h, 44, h, 8); x.fill();
+      });
+      x.fillStyle = '#fff'; rr(878, 260, 290, 300, 16); x.fill();
+      x.fillStyle = '#f59e0b'; x.beginPath(); x.arc(1023, 330, 34, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#0f172a'; x.font = '700 19px system-ui'; x.textAlign = 'center';
+      x.fillText('Aris Supriyanto', 1023, 392);
+      x.fillStyle = '#64748b'; x.font = '16px system-ui';
+      x.fillText('aris@contoh.id', 1023, 420);
+      x.fillText('••••••••••', 1023, 450);
+      x.textAlign = 'left';
+      x.fillStyle = '#6366f1'; rr(938, 482, 170, 42, 12); x.fill();
+      x.fillStyle = '#fff'; x.font = '600 16px system-ui'; x.textAlign = 'center';
+      x.fillText('Edit profil', 1023, 509); x.textAlign = 'left';
+      x.fillStyle = '#fff'; rr(262, 586, 906, 140, 16); x.fill();
+      ['#INV-1048 · Kopi arabika 1 kg · Lunas', '#INV-1047 · Gula aren 5 kg · Dikirim', '#INV-1046 · Teh melati · Selesai']
+        .forEach((t, i) => {
+          x.fillStyle = '#334155'; x.font = '500 16px system-ui';
+          x.fillText(t, 284, 626 + i * 38);
+        });
+      return c;
+    }
+
+    function demoAnnotations(): Annotation[] {
+      const mk = (kind: AnnotationKind, x: number, y: number, x2: number, y2: number,
+        extra: Partial<Annotation> = {}) =>
+        createAnnotation(kind, { x, y }, { x: x2, y: y2 },
+          { color: '#ef4444', stroke: 5, text: extra.text, n: extra.n })!;
+      return [
+        mk('badge', 0.60, 0.055, 0, 0, { n: 1 }),
+        mk('rect', 0.205, 0.155, 0.985, 0.325),
+        mk('arrow', 0.56, 0.80, 0.435, 0.545),
+        mk('redact', 0.745, 0.535, 0.96, 0.605),
+      ];
+    }
+
+    // --- Menggambar ---------------------------------------------------------
+    function rrPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
+    }
+
+    function drawBackground(ctx: CanvasRenderingContext2D, l: Layout, preview: boolean) {
+      const { canvasW: W, canvasH: H } = l;
+      if (state.bgKind === 'transparent') {
+        if (!preview) return; // ekspor: benar-benar transparan
+        const s = 24;
+        for (let yy = 0; yy < H / s; yy++) for (let xx = 0; xx < W / s; xx++) {
+          ctx.fillStyle = (xx + yy) % 2 ? '#cbd5e1' : '#f8fafc';
+          ctx.fillRect(xx * s, yy * s, s, s);
+        }
+        return;
+      }
+      if (state.bgKind === 'solid') { ctx.fillStyle = state.solid; ctx.fillRect(0, 0, W, H); return; }
+      if (state.bgKind === 'mesh') {
+        ctx.fillStyle = state.mesh.base; ctx.fillRect(0, 0, W, H);
+        for (const b of state.mesh.blobs) {
+          const r = b.r * Math.max(W, H);
+          const g = ctx.createRadialGradient(b.x * W, b.y * H, 0, b.x * W, b.y * H, r);
+          g.addColorStop(0, b.color); g.addColorStop(1, 'transparent');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        }
+        return;
+      }
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      state.gradient.stops.forEach((stop, i) =>
+        g.addColorStop(i / (state.gradient.stops.length - 1), stop));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+
+    function drawFrameAndShot(ctx: CanvasRenderingContext2D, l: Layout) {
+      const f = l.frame, s = l.shot;
+      // Bayangan dari bentuk bingkai.
+      if (state.shadow > 0) {
+        ctx.save();
+        ctx.shadowColor = `rgba(2,6,23,${0.12 + state.shadow / 100 * 0.33})`;
+        ctx.shadowBlur = state.shadow * 0.9;
+        ctx.shadowOffsetY = state.shadow * 0.32;
+        rrPath(ctx, f.x, f.y, f.w, f.h, l.radius);
+        ctx.fillStyle = '#0f172a'; ctx.fill();
+        ctx.restore();
+      }
+      if (state.frame === 'laptop') { // alas di bawah bingkai
+        const over = (l.canvasW - state.padding * 2 - f.w) / 2;
+        const bx = f.x - over, bw = f.w + over * 2, by = f.y + f.h;
+        const g = ctx.createLinearGradient(0, by, 0, by + l.baseH);
+        g.addColorStop(0, '#475569'); g.addColorStop(1, '#1e293b');
+        ctx.beginPath();
+        ctx.moveTo(f.x + 6, by); ctx.lineTo(f.x + f.w - 6, by);
+        ctx.lineTo(bx + bw, by + l.baseH - 6);
+        ctx.quadraticCurveTo(bx + bw, by + l.baseH, bx + bw - 14, by + l.baseH);
+        ctx.lineTo(bx + 14, by + l.baseH);
+        ctx.quadraticCurveTo(bx, by + l.baseH, bx, by + l.baseH - 6);
+        ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,.55)';
+        rrPath(ctx, f.x + f.w / 2 - 70, by, 140, 7, 3.5); ctx.fill();
+      }
+      // Badan bingkai.
+      if (state.frame !== 'none') {
+        rrPath(ctx, f.x, f.y, f.w, f.h, l.radius);
+        ctx.fillStyle = state.frame === 'browser' ? '#ffffff' : '#0f172a';
+        ctx.fill();
+      }
+      ctx.save();
+      rrPath(ctx, f.x, f.y, f.w, f.h, l.radius); ctx.clip();
+      if (state.frame === 'browser') {
+        ctx.fillStyle = '#f1f5f9'; ctx.fillRect(f.x, f.y, f.w, l.chromeTop);
+        ['#ef4444', '#f59e0b', '#22c55e'].forEach((c, i) => {
+          ctx.fillStyle = c;
+          ctx.beginPath(); ctx.arc(f.x + 24 + i * 24, f.y + l.chromeTop / 2, 6.5, 0, Math.PI * 2); ctx.fill();
+        });
+        const pillX = f.x + 104, pillW = f.w - 132;
+        ctx.fillStyle = '#e2e8f0'; rrPath(ctx, pillX, f.y + 9, pillW, l.chromeTop - 18, 9); ctx.fill();
+        ctx.fillStyle = '#475569'; ctx.font = '15px system-ui'; ctx.textBaseline = 'middle';
+        let url = sanitizeUrlText(q<HTMLInputElement>('[data-url]').value);
+        while (url.length > 4 && ctx.measureText(url).width > pillW - 28) url = url.slice(0, -1);
+        ctx.fillText(url, pillX + 14, f.y + l.chromeTop / 2 + 1);
+        ctx.textBaseline = 'alphabetic';
+      }
+      const shotRadius = state.frame === 'none' || state.frame === 'browser'
+        ? (state.frame === 'browser' ? 0 : l.radius)
+        : Math.max(0, l.radius - l.bezel);
+      ctx.save();
+      rrPath(ctx, s.x, s.y, s.w, s.h, shotRadius); ctx.clip();
+      ctx.drawImage(shot, s.x, s.y, s.w, s.h);
+      ctx.restore();
+      if (state.frame === 'phone') {
+        ctx.fillStyle = '#0f172a';
+        rrPath(ctx, s.x + s.w / 2 - 62, s.y + 10, 124, 24, 12); ctx.fill();
+        ctx.fillStyle = 'rgba(15,23,42,.75)';
+        rrPath(ctx, s.x + s.w / 2 - 66, s.y + s.h - 16, 132, 5, 2.5); ctx.fill();
+      }
+      if (state.frame === 'laptop') {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath(); ctx.arc(f.x + f.w / 2, f.y + l.bezel / 2, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawAnnotation(ctx: CanvasRenderingContext2D, a: Annotation, l: Layout, isDraft: boolean) {
+      const s = l.shot;
+      const k = s.w / CONTENT_W; // skala garis mengikuti lebar konten
+      const p1 = toAbsolute(a.x, a.y, s);
+      const p2 = toAbsolute(a.x2, a.y2, s);
+      ctx.save();
+      if (isDraft) ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = a.color; ctx.fillStyle = a.color;
+      ctx.lineWidth = a.stroke * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+      if (a.kind === 'redact') {
+        const r = normalizeRect(a.x, a.y, a.x2, a.y2);
+        const rx = s.x + r.x * s.w, ry = s.y + r.y * s.h, rw = r.w * s.w, rh = r.h * s.h;
+        if (rw > 2 && rh > 2) {
+          const block = clamp(Math.min(rw, rh) / 5, 10, 30);
+          const grid = pixelateGrid(rw, rh, block);
+          const tiny = document.createElement('canvas');
+          tiny.width = grid.cols; tiny.height = grid.rows;
+          const tctx = tiny.getContext('2d')!;
+          tctx.drawImage(shot,
+            r.x * srcW(shot), r.y * srcH(shot), r.w * srcW(shot), r.h * srcH(shot),
+            0, 0, grid.cols, grid.rows);
+          ctx.save();
+          rrPath(ctx, rx, ry, rw, rh, 6); ctx.clip();
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(tiny, rx, ry, rw, rh);
+          ctx.restore();
+        }
+        ctx.strokeStyle = isDraft ? a.color : 'rgba(15,23,42,.22)';
+        ctx.lineWidth = isDraft ? 2.5 * k : 1.5;
+        if (isDraft) ctx.setLineDash([8, 6]);
+        rrPath(ctx, rx, ry, rw, rh, 6); ctx.stroke();
+      } else if (a.kind === 'arrow') {
+        const head = Math.max(16, a.stroke * 4.2) * k;
+        const [w1, w2] = arrowHead(p1, p2, head);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p2.x, p2.y); ctx.lineTo(w1.x, w1.y); ctx.lineTo(w2.x, w2.y);
+        ctx.closePath(); ctx.fill();
+      } else if (a.kind === 'rect' || a.kind === 'ellipse') {
+        const r = normalizeRect(a.x, a.y, a.x2, a.y2);
+        const rx = s.x + r.x * s.w, ry = s.y + r.y * s.h, rw = r.w * s.w, rh = r.h * s.h;
+        ctx.beginPath();
+        if (a.kind === 'rect') ctx.roundRect(rx, ry, rw, rh, Math.min(10, rw / 2, rh / 2));
+        else ctx.ellipse(rx + rw / 2, ry + rh / 2, rw / 2, rh / 2, 0, 0, Math.PI * 2);
+        ctx.save(); ctx.globalAlpha *= 0.13; ctx.fill(); ctx.restore();
+        ctx.stroke();
+      } else if (a.kind === 'text') {
+        const size = (17 + a.stroke * 2.4) * k;
+        ctx.font = `600 ${size}px system-ui`;
+        const tw = ctx.measureText(a.text ?? '').width;
+        const padX = size * 0.55, chipW = tw + padX * 2, chipH = size * 1.65;
+        const cx = clamp(p1.x, 4, Math.max(4, l.canvasW - chipW - 4));
+        const cy = clamp(p1.y - chipH / 2, 4, Math.max(4, l.canvasH - chipH - 4));
+        rrPath(ctx, cx, cy, chipW, chipH, chipH / 2.6); ctx.fill();
+        ctx.fillStyle = contrastTextOn(a.color);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(a.text ?? '', cx + padX, cy + chipH / 2 + 1);
+        ctx.textBaseline = 'alphabetic';
+      } else if (a.kind === 'badge') {
+        const r = (15 + a.stroke * 1.1) * k;
+        ctx.beginPath(); ctx.arc(p1.x, p1.y, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3 * k; ctx.stroke();
+        ctx.fillStyle = contrastTextOn(a.color);
+        ctx.font = `700 ${r * 1.05}px system-ui`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(a.n ?? 1), p1.x, p1.y + 1);
+        ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      }
+      ctx.restore();
+    }
+
+    function draw(ctx: CanvasRenderingContext2D, scale: number, preview: boolean) {
+      layout = frameLayout(state.frame, srcW(shot), srcH(shot), state.padding, state.radius);
+      ctx.save();
+      ctx.scale(scale, scale);
+      drawBackground(ctx, layout, preview);
+      drawFrameAndShot(ctx, layout);
+      for (const a of history.present) drawAnnotation(ctx, a, layout, false);
+      if (draft) drawAnnotation(ctx, draft, layout, true);
+      ctx.restore();
+    }
+
+    function render() {
+      if (!root!.isConnected) return;
+      layout = frameLayout(state.frame, srcW(shot), srcH(shot), state.padding, state.radius);
+      if (view.width !== layout.canvasW || view.height !== layout.canvasH) {
+        view.width = layout.canvasW; view.height = layout.canvasH;
+      }
+      draw(view.getContext('2d')!, 1, true);
+      const out = exportSize(layout, state.scale);
+      info.textContent = `${state.sourceLabel} · keluaran ${out.w}×${out.h} px · ${history.present.length} anotasi`;
+      view.setAttribute('aria-label',
+        `Pratinjau screenshot beranotasi, ${history.present.length} anotasi, bingkai ${state.frame}`);
+      chip.hidden = !state.isSample;
+      q<HTMLButtonElement>('[data-act="undo"]').disabled = !history.past.length;
+      q<HTMLButtonElement>('[data-act="redo"]').disabled = !history.future.length;
+      q<HTMLButtonElement>('[data-act="delete-last"]').disabled = !history.present.length;
+      q<HTMLButtonElement>('[data-act="clear"]').disabled = !history.present.length;
+    }
+
+    function commit(next: Annotation[], msg: string) {
+      history = pushHistory(history, next);
+      render(); say(msg);
+    }
+
+    // --- Memuat screenshot --------------------------------------------------
+    function loadFile(file: File) {
+      if (!file.type.startsWith('image/')) { say('Berkas itu bukan gambar.'); return; }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        shot = img;
+        state.isSample = false;
+        state.sourceLabel = `${file.name} (${img.naturalWidth}×${img.naturalHeight})`;
+        history = createHistory();
+        draft = null;
+        render();
+        say(`Screenshot dimuat (${img.naturalWidth}×${img.naturalHeight}). Anotasi contoh dibersihkan; mulai menggambar.`);
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = () => { say('Gambar tidak bisa dibaca.'); URL.revokeObjectURL(url); };
+      img.src = url;
+    }
+    const fileInput = q<HTMLInputElement>('input[type=file]');
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files?.[0]) loadFile(fileInput.files[0]);
+      fileInput.value = '';
+    });
+    const zone = q<HTMLElement>('[data-dropzone]');
+    zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('drag'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault(); zone.classList.remove('drag');
+      const f = (e as DragEvent).dataTransfer?.files?.[0];
+      if (f) loadFile(f);
+    });
+    document.addEventListener('paste', (e) => {
+      if (!root.isConnected) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select')) return;
+      const f = e.clipboardData?.files?.[0];
+      if (f) loadFile(f);
+    });
+
+    // --- Kontrol ------------------------------------------------------------
+    const press = (sel: string, attr: string, value: string) =>
+      root.querySelectorAll<HTMLElement>(sel).forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset[attr] === value)));
+
+    root.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.tool = b.dataset.tool as Tool;
+        press('[data-tool]', 'tool', state.tool);
+        hint.textContent = HINTS[state.tool];
+        view.classList.toggle('scrollable', state.tool === 'scroll');
+        // Tanpa fokus otomatis: di HP itu memunculkan keyboard tanpa diminta.
+      }));
+
+    root.querySelectorAll<HTMLButtonElement>('[data-bgkind]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.bgKind = b.dataset.bgkind as BgKind;
+        press('[data-bgkind]', 'bgkind', state.bgKind);
+        root.querySelectorAll<HTMLElement>('[data-row]').forEach((row) =>
+          { row.hidden = row.dataset.row !== state.bgKind; });
+        render();
+      }));
+
+    root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const id = b.dataset.preset!;
+        const row = b.closest<HTMLElement>('[data-row]')!.dataset.row;
+        root.querySelectorAll<HTMLElement>(`[data-row="${row}"] [data-preset]`)
+          .forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+        if (row === 'gradient') state.gradient = GRADIENT_PRESETS.find((g) => g.id === id)!;
+        if (row === 'mesh') state.mesh = MESH_PRESETS.find((m) => m.id === id)!;
+        if (row === 'solid') state.solid = SOLID_PRESETS.find((s) => s.id === id)!.color;
+        render();
+      }));
+    q<HTMLInputElement>('[data-solid-custom]').addEventListener('input', (e) => {
+      state.solid = (e.target as HTMLInputElement).value;
+      root.querySelectorAll('[data-row="solid"] [data-preset]')
+        .forEach((o) => o.setAttribute('aria-pressed', 'false'));
+      render();
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-frame]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.frame = b.dataset.frame as FrameKind;
+        press('[data-frame]', 'frame', state.frame);
+        q<HTMLElement>('[data-url-field]').hidden = state.frame !== 'browser';
+        render();
+      }));
+    q<HTMLInputElement>('[data-url]').addEventListener('input', render);
+
+    root.querySelectorAll<HTMLInputElement>('[data-set]').forEach((input) =>
+      input.addEventListener('input', () => {
+        const key = input.dataset.set as 'padding' | 'radius' | 'shadow' | 'stroke';
+        state[key] = Number(input.value);
+        q<HTMLElement>(`[data-out="${key}"]`).textContent = input.value;
+        render();
+      }));
+
+    root.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.color = b.dataset.color!;
+        press('[data-color]', 'color', state.color);
+        q<HTMLInputElement>('[data-color-custom]').value = state.color;
+      }));
+    q<HTMLInputElement>('[data-color-custom]').addEventListener('input', (e) => {
+      state.color = (e.target as HTMLInputElement).value;
+      root.querySelectorAll('[data-color]').forEach((o) => o.setAttribute('aria-pressed', 'false'));
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-scale]').forEach((b) =>
+      b.addEventListener('click', () => {
+        state.scale = Number(b.dataset.scale);
+        press('[data-scale]', 'scale', b.dataset.scale!);
+        render();
+      }));
+
+    // --- Menggambar anotasi dengan pointer/sentuh ---------------------------
+    let dragStart: { x: number; y: number } | null = null;
+    function eventRel(e: PointerEvent): { rel: { x: number; y: number }; inside: boolean } {
+      const rect = view.getBoundingClientRect();
+      const px = (e.clientX - rect.left) / rect.width * layout.canvasW;
+      const py = (e.clientY - rect.top) / rect.height * layout.canvasH;
+      const s = layout.shot;
+      return {
+        rel: toRelative(px, py, s),
+        inside: px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h,
+      };
+    }
+
+    view.addEventListener('pointerdown', (e) => {
+      if (state.tool === 'scroll') return;
+      const { rel, inside } = eventRel(e);
+      if (!inside) { say('Mulai di dalam area screenshot, bukan di latarnya.'); return; }
+      e.preventDefault();
+      view.setPointerCapture(e.pointerId);
+      if (state.tool === 'text') {
+        const text = q<HTMLInputElement>('[data-label-text]').value;
+        const a = createAnnotation('text', rel, rel, { color: state.color, stroke: state.stroke, text });
+        if (!a) { say('Isi teks label dulu di panel Anotasi.'); q<HTMLInputElement>('[data-label-text]').focus(); return; }
+        commit([...history.present, a], `Label "${a.text}" ditambahkan.`);
+        return;
+      }
+      if (state.tool === 'badge') {
+        const n = nextBadgeNumber(history.present);
+        const a = createAnnotation('badge', rel, rel, { color: state.color, stroke: state.stroke, n })!;
+        commit([...history.present, a], `Lencana langkah ${n} ditambahkan.`);
+        return;
+      }
+      dragStart = rel;
+      draft = {
+        id: 0, kind: state.tool, x: rel.x, y: rel.y, x2: rel.x, y2: rel.y,
+        color: state.color, stroke: state.stroke,
+      };
+      render();
+    });
+    view.addEventListener('pointermove', (e) => {
+      if (!dragStart || !draft) return;
+      const { rel } = eventRel(e);
+      draft.x2 = rel.x; draft.y2 = rel.y;
+      render();
+    });
+    const endDrag = () => {
+      if (!dragStart || !draft) return;
+      const a = createAnnotation(draft.kind, { x: draft.x, y: draft.y },
+        { x: draft.x2, y: draft.y2 }, { color: draft.color, stroke: draft.stroke });
+      dragStart = null; draft = null;
+      if (!a) { render(); say('Terlalu kecil — seret lebih jauh untuk membentuk anotasi.'); return; }
+      const names: Record<string, string> = {
+        arrow: 'Panah', rect: 'Kotak sorot', ellipse: 'Elips', redact: 'Kotak sensor',
+      };
+      commit([...history.present, a], `${names[a.kind]} ditambahkan (${history.present.length + 1} anotasi).`);
+    };
+    view.addEventListener('pointerup', endDrag);
+    view.addEventListener('pointercancel', () => { dragStart = null; draft = null; render(); });
+
+    // --- Riwayat & ekspor ---------------------------------------------------
+    const actions: Record<string, () => void> = {
+      undo: () => { history = undoHistory(history); render(); say('Diurungkan.'); },
+      redo: () => { history = redoHistory(history); render(); say('Diulangi.'); },
+      'delete-last': () => commit(history.present.slice(0, -1), 'Anotasi terakhir dihapus.'),
+      clear: () => commit([], 'Semua anotasi dibersihkan. Urungkan untuk mengembalikan.'),
+      download: () => {
+        exportCanvas().toBlob((blob) => {
+          if (!blob) { say('Ekspor gagal.'); return; }
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `screenshot-studio${state.scale > 1 ? '-2x' : ''}.png`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          const out = exportSize(layout, state.scale);
+          say(`PNG ${out.w}×${out.h} diunduh.`);
+        }, 'image/png');
+      },
+      copy: async () => {
+        if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+          say('Browser ini tidak mendukung salin gambar; gunakan Unduh PNG.');
+          return;
+        }
+        try {
+          const blobPromise = new Promise<Blob>((resolve, reject) =>
+            exportCanvas().toBlob((b) => (b ? resolve(b) : reject(new Error('blob'))), 'image/png'));
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+          say('Gambar disalin — tempel di dokumen atau chat.');
+        } catch {
+          say('Salin gagal (izin clipboard); gunakan Unduh PNG.');
+        }
+      },
+    };
+    root.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) =>
+      b.addEventListener('click', () => actions[b.dataset.act!]?.()));
+
+    function exportCanvas(): HTMLCanvasElement {
+      const out = exportSize(layout, state.scale);
+      const c = document.createElement('canvas');
+      c.width = out.w; c.height = out.h;
+      draw(c.getContext('2d')!, state.scale, false);
+      return c;
+    }
+
+    // Ctrl+Z/Y ditangani EditorChrome (klik tombol undo/redo).
+
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      const copyBtn = q<HTMLButtonElement>('[data-act="copy"]');
+      copyBtn.disabled = true;
+      copyBtn.title = 'Browser ini tidak mendukung salin gambar';
+    }
+
+    render();
+  }
+  initStudio();
+  document.addEventListener('astro:page-load', initStudio);
+</script>
