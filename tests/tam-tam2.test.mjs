@@ -34,7 +34,7 @@ import {
 } from '../src/lib/tambahan-pipeline/pdf-tam2-engine.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -311,7 +311,10 @@ test('registry TAM-2: 246/18, Dokumen 18, keywords=tags, FAQ 5, meta', () => {
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
-  assert.equal(cats.get('Dokumen & PDF'), 24);
+  assert.equal(cats.get('Dokumen & PDF'), jumlahToolKategori('Dokumen & PDF'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Dokumen & PDF') >= 24,
+    'kategori tidak menyusut dari 24 tool saat sprint ini');
   const catsTs = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   assert.match(catsTs, /'Dokumen & PDF': \[\s*\n\s*'\{n\} tool PDF/);
 });
@@ -382,6 +385,10 @@ const QUERIES = [
   ['booklet pdf', 'pdf-booklet'], ['cetak booklet', 'pdf-booklet'],
   ['2 halaman 1 lembar', 'pdf-booklet'], ['n up pdf', 'pdf-booklet'],
   ['potong margin pdf', 'potong-halaman-pdf'],
+  // Frasa generik "crop pdf" milik tool khusus crop; pdf-atur-halaman-pro
+  // (Wave B, crop/resize salah satu dari banyak operasi) memakai frasa
+  // spesifik "crop resize halaman pdf" agar tidak seri skor palet lalu
+  // menang tie-break alfabet atas tool khususnya.
   ['crop pdf', 'potong-halaman-pdf'],
   ['buang margin pdf', 'potong-halaman-pdf'],
   ['trim pdf', 'potong-halaman-pdf'],

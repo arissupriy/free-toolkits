@@ -577,3 +577,109 @@ export async function ekstrakAudio(o: {
 }
 
 export { labelCodec };
+
+// ---------- Wave C2: video-crop-mute-rotate ----------
+
+export interface OpsiTransformasi {
+  file: Blob;
+  format: FormatKeluaran;
+  /** Rotasi searah jarum jam, diterapkan sebelum crop (semantik mediabunny). */
+  rotasi: 0 | 90 | 180 | 270;
+  /** Persegi crop dalam piksel bingkai sesudah rotasi; null = penuh. */
+  crop: { left: number; top: number; width: number; height: number } | null;
+  /** Dimensi keluaran akhir (genap). */
+  lebar: number;
+  tinggi: number;
+  bitrateBps: number;
+  /** 0 = bisu (trek audio dibuang), 1 = volume asli, >1 diperkeras. */
+  volume: number;
+  adaAudio: boolean;
+  onProgress?: (fraksi: number) => void;
+  onMulai?: (batal: () => void) => void;
+}
+
+/**
+ * Crop + putar + skala + mute/volume dalam satu re-encode mediabunny
+ * (BUKAN realtime MediaRecorder: WebCodecs meng-encode secepat
+ * perangkat mampu, format MP4/WebM sesuai probe). Volume != 1 memakai
+ * callback process audio (skala sampel, dijepit -1..1); bila jalur
+ * gain gagal, pemanggil dapat mencoba ulang volume 1 dan melabelinya.
+ */
+export async function konversiTransformasi(o: OpsiTransformasi): Promise<HasilKonversi> {
+  const m = await mb();
+  const input = new m.Input({ source: new m.BlobSource(o.file), formats: m.ALL_FORMATS });
+  const target = new m.BufferTarget();
+  const output = new m.Output({
+    format: o.format === 'mp4' ? new m.Mp4OutputFormat() : new m.WebMOutputFormat(),
+    target,
+  });
+  const codecVideo = o.format === 'mp4' ? 'avc' : 'vp9';
+  const codecAudio = o.format === 'mp4' ? 'aac' : 'opus';
+  const gain = o.volume;
+  const conversion = await m.Conversion.init({
+    input, output, tracks: 'primary', showWarnings: false,
+    video: {
+      codec: codecVideo,
+      rotate: o.rotasi === 0 ? undefined : o.rotasi,
+      crop: o.crop ?? undefined,
+      width: o.lebar, height: o.tinggi, fit: 'fill',
+      bitrate: o.bitrateBps,
+      forceTranscode: true,
+      // Rotasi dibakar ke bingkai, bukan metadata, agar semua
+      // pemutar (termasuk yang mengabaikan metadata) benar.
+      allowTransformationMetadata: false,
+    },
+    audio: (!o.adaAudio || gain === 0)
+      ? { discard: true }
+      : {
+        codec: codecAudio, bitrate: 128_000, forceTranscode: true,
+        ...(gain !== 1 ? {
+          process: (sample: any) => {
+            const buf: AudioBuffer = sample.toAudioBuffer();
+            for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+              const data = buf.getChannelData(ch);
+              for (let i = 0; i < data.length; i++) {
+                data[i] = Math.max(-1, Math.min(1, data[i] * gain));
+              }
+            }
+            return m.AudioSample.fromAudioBuffer(buf, sample.timestamp);
+          },
+        } : {}),
+      },
+  });
+  const dibuang: string[] = conversion.discardedTracks
+    .filter((d: any) => d.reason !== 'discarded_by_user')
+    .map((d: any) => {
+      const jenis = d.track.type === 'video' ? 'Trek video' : 'Trek audio';
+      return `${jenis} dibuang: ${ALASAN_BUANG[d.reason] ?? d.reason}.`;
+    });
+  const videoDibuang = conversion.discardedTracks
+    .some((d: any) => d.track.type === 'video');
+  if (!conversion.isValid || videoDibuang) {
+    input.dispose?.();
+    throw new Error(dibuang.join(' ')
+      || 'Transformasi tidak valid untuk berkas ini (codec sumber mungkin tak terdecode browser ini).');
+  }
+  if (o.onProgress) {
+    conversion.onProgress = (fraksi: number) => o.onProgress!(fraksi);
+  }
+  o.onMulai?.(() => { void conversion.cancel(); });
+  try {
+    await conversion.execute();
+  } catch (e: any) {
+    if (e?.name === 'ConversionCanceledError' || /cancel/i.test(String(e?.message))) {
+      throw new Error('Dibatalkan pengguna.');
+    }
+    throw new Error(`Transformasi gagal: ${e?.message ?? String(e)}`);
+  } finally {
+    input.dispose?.();
+  }
+  const buf: ArrayBuffer | null = target.buffer;
+  if (!buf || buf.byteLength === 0) {
+    throw new Error('Transformasi tidak menghasilkan berkas.');
+  }
+  return {
+    blob: new Blob([buf], { type: o.format === 'mp4' ? 'video/mp4' : 'video/webm' }),
+    dibuang,
+  };
+}

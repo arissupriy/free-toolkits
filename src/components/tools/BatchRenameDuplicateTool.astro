@@ -1,0 +1,466 @@
+---
+ // batch-rename-duplicate (Wave C2): ganti nama banyak berkas dengan
+ // pola token + cari-ganti/kapital/prefix-suffix, pratinjau tabel
+ // hidup, unduh ZIP bernama baru (fflate); pencari duplikat SHA-256
+ // WebCrypto pada set berkas yang sama (grup, ruang terbuang, tandai
+ // simpan-pertama). Jujur: berkas asli TIDAK diubah di tempat —
+ // browser tidak bisa; hasil selalu salinan dalam ZIP.
+ // Layout editor-grade EditorChrome: rail aksi | stage tabel berkas |
+ // inspector Pola/Transformasi/Ekspor.
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<div class="br-root ed-root" data-file-tool="batch-rename-duplicate" data-editor-root
+  data-editor-export="[data-br-zip]">
+  <EditorChrome title="Batch Rename & Duplikat" />
+  <div class="ed-layout">
+    <nav data-editor-region="rail" aria-label="Aksi berkas">
+      <p class="ed-rail-label">Berkas</p>
+      <button type="button" class="ed-rail-btn" data-br-pilih data-editor-key="o"
+        aria-label="Tambah berkas" title="Tambah berkas (O)">
+        <span class="ed-rail-ico" aria-hidden="true">＋</span><span>Tambah</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-br-contoh data-editor-key="c"
+        aria-label="Muat berkas contoh" title="Berkas contoh (C)">
+        <span class="ed-rail-ico" aria-hidden="true">▦</span><span>Contoh</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-br-hash data-editor-key="d"
+        aria-label="Cari duplikat dengan SHA-256" title="Cari duplikat (D)">
+        <span class="ed-rail-ico" aria-hidden="true">⧉</span><span>Duplikat</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-br-kosong data-editor-key="x"
+        aria-label="Kosongkan daftar" title="Kosongkan (X)">
+        <span class="ed-rail-ico" aria-hidden="true">✕</span><span>Kosongkan</span>
+      </button>
+      <input type="file" data-br-file hidden multiple aria-label="Pilih banyak berkas" />
+    </nav>
+
+    <section data-editor-region="stage" aria-label="Daftar berkas dan pratinjau nama baru">
+      <div class="br-drop" data-br-drop>
+        <p><strong>Seret banyak berkas ke sini</strong> atau ketuk Tambah.
+          Berkas contoh (dengan duplikat) sudah dimuat agar langsung bisa dicoba.</p>
+        <p class="br-note"><strong>Berkas asli tidak diubah di tempat</strong> — browser
+          tidak diizinkan melakukannya. Hasilnya ZIP berisi salinan bernama baru;
+          periksa pratinjau sebelum mengunduh.</p>
+      </div>
+      <p class="br-status" data-br-status role="status" aria-live="polite"></p>
+      <div class="br-tabel-bungkus">
+        <table class="br-tabel">
+          <thead><tr>
+            <th scope="col">#</th><th scope="col">Nama asli</th><th scope="col">→ Nama baru</th>
+            <th scope="col">Ukuran</th><th scope="col">Status</th><th scope="col"><span class="br-sr">Aksi</span></th>
+          </tr></thead>
+          <tbody data-br-tbody></tbody>
+        </table>
+      </div>
+      <section class="br-grup" data-br-grup aria-label="Grup duplikat" hidden>
+        <h3 class="br-h">Grup duplikat (isi identik, SHA-256 sama)</h3>
+        <div data-br-grup-isi></div>
+      </section>
+    </section>
+
+    <aside data-editor-region="inspector" aria-label="Pola nama dan ekspor">
+      <section data-editor-panel="Pola" aria-label="Pola nama baru">
+        <h3 class="br-h">Pola nama</h3>
+        <label class="br-field"><span>Pola (kosong = nama asli)</span>
+          <input type="text" data-br-pola value="liburan-{nomor:3}" spellcheck="false"
+            aria-describedby="br-token" /></label>
+        <p class="br-note" id="br-token">Token:
+          <button type="button" class="br-token" data-br-token="{nama}">{'{nama}'}</button>
+          <button type="button" class="br-token" data-br-token="{nomor:3}">{'{nomor:3}'}</button>
+          <button type="button" class="br-token" data-br-token="{tanggal}">{'{tanggal}'}</button>
+          <button type="button" class="br-token" data-br-token="{ext}">{'{ext}'}</button>
+          — ketuk untuk menyisipkan. Tanpa {'{ext}'}, ekstensi asli dipertahankan.</p>
+        <div class="br-dua-input">
+          <label class="br-field"><span>Nomor mulai</span>
+            <input type="number" data-br-mulai value="1" min="0" max="999999" /></label>
+          <label class="br-field"><span>Urutan penomoran</span>
+            <select data-br-urut>
+              <option value="masuk">Urutan masuk</option>
+              <option value="nama">Nama A–Z</option>
+              <option value="ukuran">Ukuran terbesar</option>
+            </select></label>
+        </div>
+      </section>
+      <section data-editor-panel="Ubah" aria-label="Transformasi nama">
+        <h3 class="br-h">Transformasi</h3>
+        <div class="br-dua-input">
+          <label class="br-field"><span>Cari teks</span>
+            <input type="text" data-br-cari spellcheck="false" placeholder="IMG_" /></label>
+          <label class="br-field"><span>Ganti dengan</span>
+            <input type="text" data-br-ganti spellcheck="false" placeholder="foto-" /></label>
+          <label class="br-field"><span>Prefix</span>
+            <input type="text" data-br-prefix spellcheck="false" /></label>
+          <label class="br-field"><span>Suffix</span>
+            <input type="text" data-br-suffix spellcheck="false" /></label>
+        </div>
+        <span class="br-label-kecil">Kapitalisasi</span>
+        <div class="br-chips" role="radiogroup" aria-label="Mode kapitalisasi">
+          <button type="button" class="br-chip" data-br-kapital="tetap" role="radio" aria-checked="true">Tetap</button>
+          <button type="button" class="br-chip" data-br-kapital="kecil" role="radio" aria-checked="false">kecil</button>
+          <button type="button" class="br-chip" data-br-kapital="besar" role="radio" aria-checked="false">BESAR</button>
+          <button type="button" class="br-chip" data-br-kapital="judul" role="radio" aria-checked="false">Judul Kata</button>
+          <button type="button" class="br-chip" data-br-kapital="kebab" role="radio" aria-checked="false">kebab-case</button>
+          <button type="button" class="br-chip" data-br-kapital="snake" role="radio" aria-checked="false">snake_case</button>
+        </div>
+      </section>
+      <section data-editor-panel="Ekspor" aria-label="Ekspor ZIP">
+        <h3 class="br-h">Ekspor</h3>
+        <label class="br-saklar">
+          <input type="checkbox" data-br-buang-duplikat />
+          <span>Kecualikan duplikat dari ZIP <small>(simpan salinan pertama tiap grup)</small></span>
+        </label>
+        <button type="button" class="br-primer" data-br-zip>Unduh ZIP bernama baru</button>
+        <p class="br-note" data-br-ekspor-note></p>
+        <p class="br-note">ZIP dikemas lokal (fflate, tanpa kompresi ulang agar cepat
+          untuk foto/video). Batas berlabel: 500 berkas, total 300 MB (ditampung RAM tab).
+          Tetangga: <a href="/tools/zip-creator-extractor/">ZIP Creator</a> ·
+          <a href="/tools/file-checksum-verifier/">Verifikasi Checksum</a> ·
+          <a href="/tools/hash-generator/">Hash Generator</a>.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .br-h { margin: 0 0 .55rem; font-size: 1rem; }
+  @media (min-width: 901px) {
+    .br-root :global(.ed-layout) { grid-template-columns: 92px minmax(0, 1fr) 300px; }
+  }
+  .br-note { margin: 0; font-size: .9rem; line-height: 1.55; color: var(--ink-2); }
+  .br-note a { color: #b45309; font-weight: 700; }
+  :global(.dark) .br-note a { color: #fcd34d; }
+  .br-drop { border: 2px dashed var(--line); border-radius: 16px; padding: 1rem;
+    display: flex; flex-direction: column; gap: .45rem; background: var(--bg-surface);
+    transition: border-color .15s ease, background .15s ease; }
+  .br-drop p { margin: 0; line-height: 1.55; }
+  .br-drop.br-seret { border-color: #d97706; background: rgba(217,119,6,.10); }
+  .br-status { margin: 0; min-height: 1.45em; font-weight: 700; line-height: 1.5; }
+  .br-tabel-bungkus { overflow-x: auto; border: 1.5px solid var(--line);
+    border-radius: 16px; background: var(--bg-surface); }
+  .br-tabel { width: 100%; border-collapse: collapse; font-size: .88rem; min-width: 500px; }
+  .br-tabel th { text-align: left; padding: .6rem .5rem; border-bottom: 1.5px solid var(--line);
+    font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
+  .br-tabel td { padding: .45rem .5rem; border-bottom: 1px solid var(--line);
+    vertical-align: middle; overflow-wrap: anywhere; }
+  /* Sesudah aturan dasar .br-tabel: bila ditaruh sebelumnya, min-width
+     dasar 500px menimpa 420px ini dan halaman meluber +23px di 390px
+     (sensus responsif 2026-12-17). */
+  @media (max-width: 1400px) {
+    .br-tabel th:nth-child(4), .br-tabel td:nth-child(4) { display: none; }
+    .br-tabel { min-width: 420px; }
+  }
+  .br-root :global(.br-nama-baru) { font-weight: 750; }
+  .br-root :global(.br-chip-status) { display: inline-flex; align-items: center; min-height: 30px;
+    padding: .15rem .65rem; border-radius: 999px; border: 1.5px solid var(--line);
+    font-size: .8rem; font-weight: 750; white-space: normal; text-align: center; line-height: 1.3; }
+  .br-root :global(.br-st-berubah) { border-color: #059669; background: rgba(5,150,105,.12); }
+  .br-root :global(.br-st-tabrakan) { border-color: #d97706; background: rgba(217,119,6,.14); }
+  .br-root :global(.br-st-duplikat) { border-color: #dc2626; background: rgba(220,38,38,.12); }
+  .br-root :global(.br-st-simpan) { border-color: #4f46e5; background: rgba(79,70,229,.12); }
+  .br-root :global(.br-hapus) { min-width: 44px; min-height: 44px; border: none; border-radius: 999px;
+    background: transparent; color: inherit; font: inherit; font-weight: 850; cursor: pointer; }
+  .br-grup { border: 1.5px solid #dc2626; border-radius: 16px; padding: 1rem;
+    background: var(--bg-surface); display: flex; flex-direction: column; gap: .6rem; }
+  .br-grup[hidden] { display: none; }
+  .br-root :global(.br-grup-kotak) { border: 1.5px solid var(--line); border-radius: 12px;
+    padding: .7rem .85rem; line-height: 1.6; }
+  .br-root :global(.br-grup-kotak code) { font-size: .8rem; overflow-wrap: anywhere; }
+  .br-field { display: flex; flex-direction: column; gap: .3rem; font-weight: 650;
+    font-size: .92rem; margin-bottom: .6rem; }
+  .br-root input[type="text"], .br-root input[type="number"], .br-root select {
+    box-sizing: border-box; width: 100%; border: 1.5px solid var(--line); border-radius: 12px;
+    padding: .6rem .7rem; background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font: inherit; font-size: 16px; min-height: 52px; }
+  .br-root input[type="text"] { font-family: ui-monospace, Menlo, monospace; }
+  .br-dua-input { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .br-token { min-height: 44px; padding: .35rem .7rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font-family: ui-monospace, Menlo, monospace; font-size: .85rem; font-weight: 700;
+    cursor: pointer; touch-action: manipulation; margin: .15rem 0; }
+  .br-label-kecil { font-weight: 700; font-size: .92rem; color: var(--ink-2);
+    display: block; margin-bottom: .4rem; }
+  .br-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .br-chip { min-height: 48px; padding: .5rem .9rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .br-chip[aria-checked="true"] { background: #d97706; border-color: #d97706; color: #fff; }
+  .br-saklar { display: flex; gap: .6rem; align-items: center; min-height: 52px;
+    font-weight: 650; cursor: pointer; line-height: 1.45; margin-bottom: .6rem; }
+  .br-saklar input { width: 26px; height: 26px; flex: 0 0 auto; accent-color: #d97706; }
+  .br-saklar small { color: var(--ink-2); font-weight: 500; }
+  .br-primer { width: 100%; min-height: 56px; border: none; border-radius: 999px;
+    color: #fff; font: inherit; font-weight: 850; cursor: pointer;
+    background: linear-gradient(135deg, #d97706, #b45309);
+    box-shadow: 0 10px 26px rgba(217,119,6,.35); touch-action: manipulation; }
+  .br-primer:disabled { opacity: .5; cursor: default; }
+  .br-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .br-root :focus-visible { outline: 3px solid #d97706; outline-offset: 2px; }
+</style>
+
+<script>
+  import {
+    namaBaru, tokenTakDikenal, selesaikanTabrakan, kelompokDuplikat,
+    formatUkuran, type ModeKapital, type OpsiRename,
+  } from '../../lib/batch-rename-duplicate.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="batch-rename-duplicate"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const MAKS_BERKAS = 500;
+    const MAKS_TOTAL = 300 * 1024 * 1024;
+    interface Item { file: File; hash: string }
+    let items: Item[] = [];
+    let kapital: ModeKapital = 'tetap';
+    let sibuk = false;
+
+    const status = (p: string) => { $('[data-br-status]').textContent = p; };
+    const esc = (s: string) => s.replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+    function opsi(): OpsiRename {
+      const kini = new Date();
+      const iso = `${kini.getFullYear()}-${String(kini.getMonth() + 1).padStart(2, '0')}-${String(kini.getDate()).padStart(2, '0')}`;
+      return {
+        pola: $<HTMLInputElement>('[data-br-pola]').value,
+        cari: $<HTMLInputElement>('[data-br-cari]').value,
+        ganti: $<HTMLInputElement>('[data-br-ganti]').value,
+        kapital,
+        prefix: $<HTMLInputElement>('[data-br-prefix]').value,
+        suffix: $<HTMLInputElement>('[data-br-suffix]').value,
+        mulaiNomor: Math.max(0, Math.trunc(Number($<HTMLInputElement>('[data-br-mulai]').value) || 0)),
+        tanggal: iso,
+      };
+    }
+
+    /** Urutan tampilan/penomoran sesuai pilihan; indeks asli dipertahankan. */
+    function urutan(): number[] {
+      const idx = items.map((_, i) => i);
+      const mode = $<HTMLSelectElement>('[data-br-urut]').value;
+      if (mode === 'nama') idx.sort((a, b) => items[a].file.name.localeCompare(items[b].file.name, 'id'));
+      if (mode === 'ukuran') idx.sort((a, b) => items[b].file.size - items[a].file.size);
+      return idx;
+    }
+
+    function hitungNama(): { namaFinal: Map<number, string>; tabrakan: number } {
+      const o = opsi();
+      const urut = urutan();
+      const mentah = urut.map((i, posisi) => namaBaru(items[i].file.name, posisi, o));
+      const { final, tabrakan } = selesaikanTabrakan(mentah);
+      const namaFinal = new Map<number, string>();
+      urut.forEach((i, posisi) => namaFinal.set(i, final[posisi]));
+      return { namaFinal, tabrakan };
+    }
+
+    function gambar() {
+      const { namaFinal, tabrakan } = hitungNama();
+      const hasilDup = kelompokDuplikat(items.map((it) => ({
+        nama: it.file.name, ukuran: it.file.size, hash: it.hash,
+      })));
+      const statusDup = new Map<number, 'simpan' | 'duplikat'>();
+      if (items.some((it) => it.hash)) {
+        const perHash = new Map<string, number[]>();
+        items.forEach((it, i) => {
+          if (!it.hash) return;
+          perHash.set(it.hash, [...(perHash.get(it.hash) ?? []), i]);
+        });
+        for (const daftar of perHash.values()) {
+          if (daftar.length < 2) continue;
+          daftar.forEach((i, posisi) => statusDup.set(i, posisi === 0 ? 'simpan' : 'duplikat'));
+        }
+      }
+      const urut = urutan();
+      $('[data-br-tbody]').innerHTML = urut.map((i, posisi) => {
+        const it = items[i];
+        const baru = namaFinal.get(i)!;
+        const dup = statusDup.get(i);
+        const chip = dup === 'duplikat'
+          ? '<span class="br-chip-status br-st-duplikat">Duplikat</span>'
+          : dup === 'simpan'
+            ? '<span class="br-chip-status br-st-simpan">Simpan (pertama)</span>'
+            : baru !== it.file.name
+              ? '<span class="br-chip-status br-st-berubah">Berubah</span>'
+              : '<span class="br-chip-status">Sama</span>';
+        return `<tr><td>${posisi + 1}</td><td>${esc(it.file.name)}</td>
+          <td class="br-nama-baru">${esc(baru)}</td><td>${formatUkuran(it.file.size)}</td>
+          <td>${chip}</td>
+          <td><button type="button" class="br-hapus" data-br-hapus="${i}"
+            aria-label="Keluarkan ${esc(it.file.name)} dari daftar">×</button></td></tr>`;
+      }).join('') || '<tr><td colspan="6">Belum ada berkas. Ketuk Tambah atau seret berkas ke stage.</td></tr>';
+      root.querySelectorAll<HTMLButtonElement>('[data-br-hapus]').forEach((el) => {
+        el.addEventListener('click', () => {
+          items.splice(Number(el.dataset.brHapus), 1);
+          gambar();
+        });
+      });
+
+      const total = items.reduce((s, it) => s + it.file.size, 0);
+      const takDikenal = tokenTakDikenal(opsi().pola);
+      status(items.length
+        ? `${items.length} berkas · total ${formatUkuran(total)}`
+          + (tabrakan ? ` · ${tabrakan} tabrakan nama diberi akhiran (2), (3), …` : '')
+          + (takDikenal.length ? ` · token tak dikenal ${takDikenal.join(', ')} dibiarkan apa adanya` : '')
+          + (hasilDup.jumlahDuplikat
+            ? ` · ${hasilDup.jumlahDuplikat} duplikat membuang ${formatUkuran(hasilDup.totalTerbuang)}`
+            : '')
+        : 'Daftar kosong.');
+      $<HTMLButtonElement>('[data-br-zip]').disabled = sibuk || items.length === 0;
+      $('[data-br-ekspor-note]').textContent = items.length
+        ? `ZIP berisi ${items.length} berkas bernama baru sesuai pratinjau`
+          + ($<HTMLInputElement>('[data-br-buang-duplikat]').checked && hasilDup.jumlahDuplikat
+            ? `, dikurangi ${hasilDup.jumlahDuplikat} duplikat.` : '.')
+        : '';
+
+      const grupEl = $('[data-br-grup]');
+      grupEl.hidden = hasilDup.grup.length === 0;
+      if (hasilDup.grup.length) {
+        $('[data-br-grup-isi]').innerHTML = hasilDup.grup.map((g) =>
+          `<div class="br-grup-kotak"><strong>${g.berkas.length} salinan identik</strong>
+             · ${formatUkuran(g.ukuran)} tiap berkas · terbuang ${formatUkuran(g.terbuang)}<br>
+             Simpan: <strong>${esc(g.berkas[0].nama)}</strong><br>
+             Duplikat: ${g.berkas.slice(1).map((b) => esc(b.nama)).join(', ')}<br>
+             <code>SHA-256 ${g.hash}</code></div>`).join('');
+      }
+    }
+
+    function tambahBerkas(daftar: FileList | File[]) {
+      const masuk = [...daftar];
+      const totalBaru = items.reduce((s, it) => s + it.file.size, 0)
+        + masuk.reduce((s, f) => s + f.size, 0);
+      if (items.length + masuk.length > MAKS_BERKAS) {
+        status(`Melebihi batas berlabel ${MAKS_BERKAS} berkas — sebagian tidak ditambahkan.`);
+        masuk.splice(MAKS_BERKAS - items.length);
+      }
+      if (totalBaru > MAKS_TOTAL) {
+        status('Total melebihi batas berlabel 300 MB (memori tab) — kurangi berkas dulu.');
+        return;
+      }
+      items.push(...masuk.map((file) => ({ file, hash: '' })));
+      gambar();
+    }
+
+    function muatContoh() {
+      const isiFoto = 'CONTOH-ISI-FOTO-LIBURAN-'.repeat(400);
+      const buat = (nama: string, isi: string) =>
+        new File([isi], nama, { type: 'text/plain' });
+      items = [
+        buat('IMG_4021.jpg', isiFoto),
+        buat('IMG_4022.jpg', isiFoto + 'beda'),
+        buat('IMG_4021 (salinan).jpg', isiFoto),
+        buat('Laporan Akhir.PDF', 'isi laporan '.repeat(200)),
+        buat('catatan rapat.txt', 'notulen '.repeat(100)),
+        buat('catatan rapat (1).txt', 'notulen '.repeat(100)),
+      ].map((file) => ({ file, hash: '' }));
+      gambar();
+      status('Berkas contoh dimuat (2 grup duplikat di dalamnya). Ketuk Duplikat di rail untuk membuktikannya.');
+    }
+
+    async function cariDuplikat() {
+      if (!items.length || sibuk) return;
+      if (!crypto?.subtle) {
+        status('WebCrypto tidak tersedia di konteks ini (butuh HTTPS/localhost) — duplikat tidak bisa dihash.');
+        return;
+      }
+      sibuk = true;
+      gambar();
+      try {
+        for (let i = 0; i < items.length; i++) {
+          status(`Menghash SHA-256 ${i + 1}/${items.length}: ${items[i].file.name}…`);
+          const buf = await items[i].file.arrayBuffer();
+          const digest = await crypto.subtle.digest('SHA-256', buf);
+          items[i].hash = [...new Uint8Array(digest)]
+            .map((b) => b.toString(16).padStart(2, '0')).join('');
+        }
+        const r = kelompokDuplikat(items.map((it) => ({
+          nama: it.file.name, ukuran: it.file.size, hash: it.hash,
+        })));
+        status(r.grup.length
+          ? `Selesai: ${r.grup.length} grup duplikat, ${r.jumlahDuplikat} berkas berlebih, `
+            + `${formatUkuran(r.totalTerbuang)} terbuang. Salinan pertama tiap grup ditandai Simpan.`
+          : 'Selesai: tidak ada duplikat — semua isi berkas berbeda.');
+      } catch (e) {
+        status(`Penghashan gagal: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        sibuk = false;
+        gambar();
+      }
+    }
+
+    async function unduhZip() {
+      if (!items.length || sibuk) return;
+      sibuk = true;
+      gambar();
+      try {
+        const { namaFinal } = hitungNama();
+        const buangDup = $<HTMLInputElement>('[data-br-buang-duplikat]').checked;
+        const terlihatHash = new Set<string>();
+        const dipilih = urutan().filter((i) => {
+          if (!buangDup || !items[i].hash) return true;
+          if (terlihatHash.has(items[i].hash)) return false;
+          terlihatHash.add(items[i].hash);
+          return true;
+        });
+        const { zipSync } = await import('fflate');
+        const entri: Record<string, [Uint8Array, { level: 0 }]> = {};
+        for (const i of dipilih) {
+          status(`Mengemas ${namaFinal.get(i)}…`);
+          entri[namaFinal.get(i)!] = [new Uint8Array(await items[i].file.arrayBuffer()), { level: 0 }];
+        }
+        const zip = zipSync(entri);
+        const blob = new Blob([zip as BlobPart], { type: 'application/zip' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'berkas-berganti-nama.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        status(`ZIP terunduh: ${dipilih.length} berkas, ${formatUkuran(blob.size)}. Berkas asli tidak berubah.`);
+      } catch (e) {
+        status(`Pengemasan ZIP gagal: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        sibuk = false;
+        gambar();
+      }
+    }
+
+    const inputFile = $<HTMLInputElement>('[data-br-file]');
+    $('[data-br-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      if (inputFile.files?.length) tambahBerkas(inputFile.files);
+      inputFile.value = '';
+    });
+    $('[data-br-contoh]').addEventListener('click', muatContoh);
+    $('[data-br-hash]').addEventListener('click', () => void cariDuplikat());
+    $('[data-br-kosong]').addEventListener('click', () => { items = []; gambar(); });
+    $('[data-br-zip]').addEventListener('click', () => void unduhZip());
+    const drop = $('[data-br-drop]');
+    const stage = root.querySelector<HTMLElement>('[data-editor-region="stage"]')!;
+    stage.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('br-seret'); });
+    stage.addEventListener('dragleave', () => drop.classList.remove('br-seret'));
+    stage.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('br-seret');
+      if (e.dataTransfer?.files.length) tambahBerkas(e.dataTransfer.files);
+    });
+    root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      '[data-br-pola],[data-br-cari],[data-br-ganti],[data-br-prefix],[data-br-suffix],[data-br-mulai],[data-br-urut],[data-br-buang-duplikat]',
+    ).forEach((el) => el.addEventListener('input', gambar));
+    root.querySelectorAll<HTMLButtonElement>('[data-br-token]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const pola = $<HTMLInputElement>('[data-br-pola]');
+        pola.value += el.dataset.brToken;
+        pola.focus();
+        gambar();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-br-kapital]').forEach((el) => {
+      el.addEventListener('click', () => {
+        kapital = el.dataset.brKapital as ModeKapital;
+        root.querySelectorAll<HTMLButtonElement>('[data-br-kapital]').forEach((b) =>
+          b.setAttribute('aria-checked', String(b === el)));
+        gambar();
+      });
+    });
+
+    muatContoh();
+  }
+</script>

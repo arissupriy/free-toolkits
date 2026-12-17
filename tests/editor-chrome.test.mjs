@@ -16,6 +16,9 @@ const STUDIOS = [
   ['photo-editor', 'PhotoEditorTool.astro'],
   ['social-image-maker', 'SocialImageMakerTool.astro'],
   ['screenshot-studio', 'ScreenshotStudioTool.astro'],
+  ['dokumen-bisnis-umkm', 'DokumenBisnisUmkmTool.astro'],
+  ['pdf-atur-halaman-pro', 'PdfAturHalamanProTool.astro'],
+  ['audio-joiner-silence', 'AudioJoinerSilenceTool.astro'],
 ];
 
 test('EditorChrome: fullscreen + fallback expanded + zoom + shortcut', () => {
@@ -27,6 +30,7 @@ test('EditorChrome: fullscreen + fallback expanded + zoom + shortcut', () => {
   assert.match(s, /ed-dock/, 'dock panel mobile wajib ada');
   assert.match(s, /ed-statusbar/);
   assert.match(s, /@media \(max-width: 900px\)/);
+  assert.ok(!s.includes(':global(.dark)'), 'is:global tidak boleh memuat :global() literal — aturan dark tidak pernah match');
 });
 
 for (const [slug, file] of STUDIOS) {

@@ -31,7 +31,7 @@ import {
 } from '../src/lib/tambahan-pipeline/shamir.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -225,8 +225,14 @@ test('registry TAM-4: 246/18, keywords=tags, FAQ 5, meta, kategori rumah', () =>
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
-  assert.equal(cats.get('Audit Keamanan Defensif & AppSec'), 22);
-  assert.equal(cats.get('Kriptografi, Keamanan & Privasi'), 17); // +sha256-hash, kategori yatim digabung gelombang 3
+  assert.equal(cats.get('Audit Keamanan Defensif & AppSec'), jumlahToolKategori('Audit Keamanan Defensif & AppSec'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Audit Keamanan Defensif & AppSec') >= 22,
+    'kategori tidak menyusut dari 22 tool saat sprint ini');
+  assert.equal(cats.get('Kriptografi, Keamanan & Privasi'), jumlahToolKategori('Kriptografi, Keamanan & Privasi'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Kriptografi, Keamanan & Privasi') >= 17,
+    'kategori tidak menyusut dari 17 tool saat sprint ini'); // +sha256-hash, kategori yatim digabung gelombang 3
 });
 
 test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-4', () => {

@@ -1,0 +1,567 @@
+---
+ // video-crop-mute-rotate (Wave C2): crop seret di atas pratinjau
+ // terputar, rotasi 0/90/180/270 dibakar ke bingkai, mute/volume
+ // (gain sampel), skala keluaran — satu re-encode mediabunny 1.66.6
+ // (MPL-2.0) di atas WebCodecs: BUKAN realtime MediaRecorder, jadi
+ // lebih cepat dari durasi video dan format MP4/WebM mengikuti probe
+ // encoder browser. Kecepatan tidak ditawarkan (menjaga sinkron
+ // audio). Layout editor-grade EditorChrome.
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<div class="vc-root ed-root" data-file-tool="video-crop-mute-rotate" data-editor-root
+  data-editor-export="[data-vc-ekspor]">
+  <EditorChrome title="Video Crop, Mute & Rotate" />
+  <div class="ed-layout">
+    <nav data-editor-region="rail" aria-label="Aksi video">
+      <p class="ed-rail-label">Video</p>
+      <button type="button" class="ed-rail-btn" data-vc-pilih data-editor-key="o"
+        aria-label="Buka berkas video" title="Buka video (O)">
+        <span class="ed-rail-ico" aria-hidden="true">＋</span><span>Buka</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-vc-contoh data-editor-key="c"
+        aria-label="Muat contoh video" title="Contoh video (C)">
+        <span class="ed-rail-ico" aria-hidden="true">▦</span><span>Contoh</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-vc-putar90 data-editor-key="r"
+        aria-label="Putar 90 derajat searah jarum jam" title="Putar 90° (R)">
+        <span class="ed-rail-ico" aria-hidden="true">⟳</span><span>Putar 90°</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-vc-reset-crop data-editor-key="f"
+        aria-label="Crop penuh" title="Crop penuh (F)">
+        <span class="ed-rail-ico" aria-hidden="true">⛶</span><span>Penuh</span>
+      </button>
+      <input type="file" data-vc-file hidden accept="video/*,.mkv,.mov,.webm,.mp4,.m4v"
+        aria-label="Pilih berkas video" />
+    </nav>
+
+    <section data-editor-region="stage" aria-label="Stage video dengan overlay crop">
+      <div class="ed-optionsbar" role="group" aria-label="Transport dan info">
+        <button type="button" class="vc-btn" data-vc-putar aria-label="Putar atau jeda pratinjau">▶ Putar</button>
+        <span class="vc-waktu" data-vc-waktu role="status">00:00.000 / 00:00.000</span>
+        <span class="vc-spacer"></span>
+        <span class="vc-info-kecil" data-vc-info>Menyiapkan contoh video lokal…</span>
+      </div>
+      <div class="vc-panggung" data-vc-panggung>
+        <div class="vc-bingkai" data-vc-bingkai>
+          <video data-vc-video playsinline preload="metadata" loop
+            aria-label="Pratinjau video (terputar sesuai pilihan)"></video>
+          <div class="vc-crop" data-vc-crop tabindex="0" role="slider"
+            aria-label="Area crop. Seret untuk memindah, seret pegangan sudut untuk mengubah ukuran. Tombol panah memindah, Shift+panah mengubah ukuran."
+            aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <span class="vc-crop-label" data-vc-crop-label></span>
+            <span class="vc-handle" data-vc-handle aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+      <p class="vc-status" data-vc-status role="status" aria-live="polite"></p>
+      <p class="vc-warn" data-vc-warn role="alert" hidden></p>
+      <div class="vc-hasil" data-vc-hasil hidden>
+        <h3 class="vc-h">Hasil</h3>
+        <video data-vc-video-hasil controls playsinline preload="metadata"
+          aria-label="Pemutar hasil transformasi"></video>
+        <p class="vc-note" data-vc-hasil-note></p>
+        <a class="vc-primer vc-unduh" data-vc-unduh href="#" download>Unduh hasil</a>
+      </div>
+    </section>
+
+    <aside data-editor-region="inspector" aria-label="Pengaturan crop, putar, suara, ekspor">
+      <section data-editor-panel="Crop" aria-label="Crop">
+        <h3 class="vc-h">Crop (rasio aspek)</h3>
+        <div class="vc-chips" role="group" aria-label="Preset rasio crop">
+          <button type="button" class="vc-chip" data-vc-rasio="penuh">Penuh</button>
+          <button type="button" class="vc-chip" data-vc-rasio="16:9">16:9</button>
+          <button type="button" class="vc-chip" data-vc-rasio="9:16">9:16 story</button>
+          <button type="button" class="vc-chip" data-vc-rasio="1:1">1:1</button>
+          <button type="button" class="vc-chip" data-vc-rasio="4:5">4:5</button>
+        </div>
+        <p class="vc-note">Seret kotak crop di stage untuk memindah, pegangan
+          sudut kanan-bawah untuk mengubah ukuran. Crop diterapkan sesudah rotasi.</p>
+        <p class="vc-note" data-vc-crop-info></p>
+      </section>
+
+      <section data-editor-panel="Putar" aria-label="Rotasi dan skala">
+        <h3 class="vc-h">Rotasi &amp; skala</h3>
+        <div class="vc-chips" role="radiogroup" aria-label="Rotasi">
+          <button type="button" class="vc-chip" data-vc-rotasi="0" role="radio" aria-checked="true">0°</button>
+          <button type="button" class="vc-chip" data-vc-rotasi="90" role="radio" aria-checked="false">90°</button>
+          <button type="button" class="vc-chip" data-vc-rotasi="180" role="radio" aria-checked="false">180°</button>
+          <button type="button" class="vc-chip" data-vc-rotasi="270" role="radio" aria-checked="false">270°</button>
+        </div>
+        <label class="vc-field"><span>Skala keluaran <strong data-vc-skala-label>100%</strong></span>
+          <input type="range" min="25" max="100" step="5" value="100" data-vc-skala
+            aria-label="Skala keluaran persen" /></label>
+        <p class="vc-note" data-vc-keluaran-info></p>
+      </section>
+
+      <section data-editor-panel="Suara" aria-label="Suara">
+        <h3 class="vc-h">Suara</h3>
+        <label class="vc-saklar">
+          <input type="checkbox" data-vc-bisu />
+          <span>Bisukan (buang trek audio)</span>
+        </label>
+        <label class="vc-field"><span>Volume <strong data-vc-volume-label>100%</strong></span>
+          <input type="range" min="0" max="200" step="5" value="100" data-vc-volume
+            aria-label="Volume keluaran persen" /></label>
+        <p class="vc-note">Volume di atas 100% memperkeras dengan penjepitan
+          anti-distorsi kasar; pratinjau mengikuti sampai 100% (batas pemutar).</p>
+      </section>
+
+      <section data-editor-panel="Ekspor" aria-label="Ekspor">
+        <h3 class="vc-h">Ekspor</h3>
+        <div class="vc-chips" role="radiogroup" aria-label="Format hasil">
+          <button type="button" class="vc-chip" data-vc-format="mp4" role="radio" aria-checked="true">MP4 · H.264</button>
+          <button type="button" class="vc-chip" data-vc-format="webm" role="radio" aria-checked="false">WebM · VP9</button>
+        </div>
+        <div class="vc-probe" data-vc-probe aria-label="Kemampuan encoder browser ini"></div>
+        <div class="vc-progres" data-vc-progres-wrap hidden>
+          <div class="vc-meter"><div class="vc-meter-isi" data-vc-progres-isi></div></div>
+          <span data-vc-progres-teks>0%</span>
+          <button type="button" class="vc-btn" data-vc-batal>Batal</button>
+        </div>
+        <button type="button" class="vc-primer vc-lebar" data-vc-ekspor>Ekspor video</button>
+        <p class="vc-note">Re-encode lokal via <strong>mediabunny 1.66.6</strong>
+          (MPL-2.0, <a href="/licenses/mediabunny-MPL-2.0.txt">lisensi</a>) di atas
+          WebCodecs — <strong>bukan rekaman realtime</strong>, jadi tidak menunggu
+          sepanjang durasi video; kecepatan tergantung perangkat. Format yang aktif
+          adalah yang terprobe bisa di-encode browser ini. Kecepatan putar tidak
+          diubah di sini agar audio tetap sinkron. Batas berlabel 200 MB / 30 menit.
+          Tetangga: <a href="/tools/potong-video/">Potong Video</a> ·
+          <a href="/tools/kompres-video/">Kompres Video</a> ·
+          <a href="/tools/video-ke-gif/">Video ke GIF</a>.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<style>
+  .vc-h { margin: 0 0 .55rem; font-size: 1rem; }
+  .vc-root :global(.ed-optionsbar) { position: static; }
+  .vc-note { margin: .5rem 0 0; font-size: .9rem; line-height: 1.55; color: var(--ink-2); }
+  .vc-note a { color: #7e22ce; font-weight: 700; }
+  :global(.dark) .vc-note a { color: #d8b4fe; }
+  .vc-spacer { flex: 1; }
+  .vc-btn { min-height: 48px; padding: .55rem 1.05rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 750; cursor: pointer; touch-action: manipulation; }
+  .vc-waktu { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .vc-info-kecil { font-size: .85rem; color: var(--ink-2); font-weight: 650;
+    overflow-wrap: anywhere; }
+  .vc-panggung { display: flex; justify-content: center; align-items: center;
+    min-height: 300px; padding: .4rem; }
+  .vc-bingkai { position: relative; width: min(100%, 860px); max-height: 68vh;
+    background: #0f172a; border-radius: 16px; overflow: hidden;
+    box-shadow: 0 14px 38px rgba(15,23,42,.35); margin-inline: auto; }
+  .vc-bingkai video { position: absolute; left: 50%; top: 50%;
+    transform-origin: center; object-fit: fill; background: #0f172a; }
+  .vc-crop { position: absolute; border: 3px solid #a855f7; border-radius: 6px;
+    box-shadow: 0 0 0 9999px rgba(2,6,23,.58); cursor: move; touch-action: none;
+    z-index: 3; }
+  .vc-crop:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  .vc-crop-label { position: absolute; left: 6px; top: 6px; background: rgba(2,6,23,.78);
+    color: #fff; font-size: .78rem; font-weight: 800; padding: .2rem .55rem;
+    border-radius: 999px; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .vc-handle { position: absolute; right: -22px; bottom: -22px; width: 44px; height: 44px;
+    cursor: nwse-resize; touch-action: none; }
+  .vc-handle::after { content: ""; position: absolute; right: 14px; bottom: 14px;
+    width: 18px; height: 18px; border-radius: 6px; background: #a855f7;
+    border: 2.5px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+  .vc-status { margin: 0; min-height: 1.45em; font-weight: 700; line-height: 1.5; }
+  .vc-warn { margin: 0; border: 1.5px solid #d97706; border-radius: 12px; padding: .6rem .8rem;
+    background: rgba(217,119,6,.12); line-height: 1.55; font-size: .93rem; }
+  .vc-hasil { display: flex; flex-direction: column; gap: .55rem; }
+  .vc-hasil[hidden] { display: none; }
+  .vc-hasil video { width: 100%; max-height: 52vh; border-radius: 16px; background: #0f172a; }
+  .vc-primer { min-height: 56px; border: none; border-radius: 999px; color: #fff;
+    font: inherit; font-weight: 850; cursor: pointer; text-align: center;
+    text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #8458ea, #7e22ce);
+    box-shadow: 0 10px 26px rgba(139,92,246,.35); touch-action: manipulation; }
+  .vc-primer:disabled { opacity: .5; cursor: default; }
+  .vc-lebar { width: 100%; }
+  .vc-unduh { width: 100%; }
+  .vc-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .55rem; }
+  .vc-chip { min-height: 48px; padding: .5rem .95rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 750; cursor: pointer; touch-action: manipulation; }
+  .vc-chip[aria-checked="true"] { background: #7e22ce; border-color: #7e22ce; color: #fff; }
+  .vc-chip:disabled { opacity: .45; cursor: default; }
+  .vc-field { display: flex; flex-direction: column; gap: .3rem; font-weight: 650;
+    font-size: .93rem; margin-bottom: .5rem; }
+  .vc-root input[type="range"] { width: 100%; min-height: 44px; accent-color: #7e22ce; }
+  .vc-saklar { display: flex; gap: .6rem; align-items: center; min-height: 52px;
+    font-weight: 650; cursor: pointer; }
+  .vc-saklar input { width: 26px; height: 26px; flex: 0 0 auto; accent-color: #7e22ce; }
+  .vc-probe { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+  .vc-root :global(.vc-probe-chip) { min-height: 32px; display: inline-flex; align-items: center;
+    padding: .2rem .7rem; border-radius: 999px; border: 1.5px solid var(--line);
+    font-size: .85rem; font-weight: 700; }
+  .vc-root :global(.vc-probe-chip.vc-ya) { border-color: #8b5cf6; background: rgba(139,92,246,.12); }
+  .vc-root :global(.vc-probe-chip.vc-tidak) { opacity: .65; }
+  .vc-progres { display: flex; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+  .vc-progres[hidden] { display: none; }
+  .vc-meter { flex: 1; height: 16px; border-radius: 999px; background: rgba(100,116,139,.2);
+    overflow: hidden; }
+  .vc-meter-isi { height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, #8b5cf6, #7e22ce); transition: width .25s ease; }
+  @media (prefers-reduced-motion: reduce) { .vc-meter-isi { transition: none; } }
+  .vc-root :focus-visible { outline: 3px solid #8b5cf6; outline-offset: 2px; }
+</style>
+
+<script>
+  import {
+    CAP_VIDEO_BYTES, CAP_VIDEO_DURASI_DTK, formatWaktu, labelCodec, namaHasil,
+  } from '../../lib/tambahan-pipeline/video.ts';
+  import type { InfoVideo, ProbeKeluaran } from '../../lib/tambahan-pipeline/video-engine.ts';
+  import {
+    CROP_PENUH, dimensiTerputar, jepitCrop, cropRasio, cropPiksel,
+    dimensiKeluaran, type FraksiCrop, type Rotasi,
+  } from '../../lib/video-crop.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-file-tool="video-crop-mute-rotate"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const video = $<HTMLVideoElement>('[data-vc-video]');
+    const bingkai = $('[data-vc-bingkai]');
+    const cropEl = $('[data-vc-crop]');
+    const kb = (n: number) => n >= 1048576
+      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const status = (p: string) => { $('[data-vc-status]').textContent = p; };
+    const warn = (p: string) => {
+      const el = $('[data-vc-warn]');
+      el.textContent = p;
+      el.hidden = !p;
+    };
+
+    let berkas: File | null = null;
+    let info: InfoVideo | null = null;
+    let probe: ProbeKeluaran | null = null;
+    let rotasi: Rotasi = 0;
+    let crop: FraksiCrop = { ...CROP_PENUH };
+    let format: 'mp4' | 'webm' = 'mp4';
+    let sibuk = false;
+    let urlSumber = '';
+    let urlHasil = '';
+
+    const formatBisa = (f: 'mp4' | 'webm') =>
+      Boolean(probe && info?.bisaDecodeVideo && (f === 'mp4' ? probe.mp4 : probe.webm));
+
+    function gambarStage() {
+      if (!info) return;
+      const terputar = dimensiTerputar(info.lebar, info.tinggi, rotasi);
+      bingkai.style.aspectRatio = `${terputar.lebar} / ${terputar.tinggi}`;
+      // Lebar stage dibatasi tinggi maksimum agar portrait tidak raksasa.
+      bingkai.style.width = terputar.lebar >= terputar.tinggi
+        ? 'min(100%, 860px)'
+        : `min(100%, calc(68vh * ${terputar.lebar / terputar.tinggi}))`;
+      if (rotasi === 90 || rotasi === 270) {
+        // Ukuran video sebelum rotasi: lebar = tinggi bingkai, tinggi = lebar bingkai.
+        video.style.width = 'auto';
+        video.style.height = 'auto';
+        video.style.maxWidth = 'none';
+        const r = bingkai.getBoundingClientRect();
+        if (r.width > 0) {
+          video.style.width = `${r.height}px`;
+          video.style.height = `${r.width}px`;
+        }
+      } else {
+        video.style.width = '100%';
+        video.style.height = '100%';
+      }
+      video.style.transform = `translate(-50%, -50%) rotate(${rotasi}deg)`;
+      crop = jepitCrop(crop);
+      cropEl.style.left = `${crop.x * 100}%`;
+      cropEl.style.top = `${crop.y * 100}%`;
+      cropEl.style.width = `${crop.w * 100}%`;
+      cropEl.style.height = `${crop.h * 100}%`;
+      const piksel = cropPiksel(crop, terputar.lebar, terputar.tinggi);
+      $('[data-vc-crop-label]').textContent = `${piksel.width}×${piksel.height}`;
+      cropEl.setAttribute('aria-valuenow', String(Math.round(crop.w * crop.h * 100)));
+      $('[data-vc-crop-info]').textContent =
+        `Crop ${piksel.width}×${piksel.height} px dari bingkai terputar `
+        + `${terputar.lebar}×${terputar.tinggi} (kiri ${piksel.left}, atas ${piksel.top}).`;
+      const skala = Number($<HTMLInputElement>('[data-vc-skala]').value) / 100;
+      $('[data-vc-skala-label]').textContent = `${Math.round(skala * 100)}%`;
+      const keluar = dimensiKeluaran(piksel.width, piksel.height, skala);
+      $('[data-vc-keluaran-info]').textContent =
+        `Keluaran ${keluar.lebar}×${keluar.tinggi} px, rotasi ${rotasi}° dibakar ke bingkai.`;
+      root.querySelectorAll<HTMLButtonElement>('[data-vc-rotasi]').forEach((el) =>
+        el.setAttribute('aria-checked', String(Number(el.dataset.vcRotasi) === rotasi)));
+      root.querySelectorAll<HTMLButtonElement>('[data-vc-format]').forEach((el) => {
+        const f = el.dataset.vcFormat as 'mp4' | 'webm';
+        el.setAttribute('aria-checked', String(f === format));
+        el.disabled = !formatBisa(f);
+      });
+      $<HTMLButtonElement>('[data-vc-ekspor]').disabled =
+        sibuk || !berkas || !formatBisa(format);
+      const volume = Number($<HTMLInputElement>('[data-vc-volume]').value);
+      $('[data-vc-volume-label]').textContent = `${volume}%`;
+      video.volume = Math.min(1, volume / 100);
+      video.muted = $<HTMLInputElement>('[data-vc-bisu]').checked || volume === 0;
+    }
+
+    function gambarProbe() {
+      if (!probe) return;
+      const chip = (label: string, ya: boolean) =>
+        `<span class="vc-probe-chip ${ya ? 'vc-ya' : 'vc-tidak'}">${label}: ${ya ? 'bisa' : 'tidak'}</span>`;
+      $('[data-vc-probe]').innerHTML =
+        chip('Encode MP4/H.264', probe.mp4) + chip('Encode WebM/VP9', probe.webm)
+        + chip('Audio AAC', probe.aac) + chip('Audio Opus', probe.opus);
+    }
+
+    async function muatBerkas(file: File) {
+      warn('');
+      if (file.size > CAP_VIDEO_BYTES) {
+        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 200 MB (hasil ditampung utuh di RAM).`);
+        return;
+      }
+      status('Membaca metadata video…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (!probe) probe = await engine.probeKeluaran();
+        gambarProbe();
+        const terbaca = await engine.periksaVideo(file);
+        if (terbaca.durasi > CAP_VIDEO_DURASI_DTK) {
+          warn(`Durasi ${formatWaktu(terbaca.durasi)} melebihi batas berlabel 30 menit.`);
+          status('');
+          return;
+        }
+        berkas = file;
+        info = terbaca;
+        rotasi = 0;
+        crop = { ...CROP_PENUH };
+        if (urlSumber) URL.revokeObjectURL(urlSumber);
+        urlSumber = URL.createObjectURL(file);
+        video.src = urlSumber;
+        $('[data-vc-hasil]').hidden = true;
+        $('[data-vc-info]').textContent =
+          `${file.name} · ${kb(file.size)} · ${info.lebar}×${info.tinggi} · `
+          + `${formatWaktu(info.durasi)} · ${labelCodec(info.codecVideo)}`
+          + (info.adaAudio ? ` + ${labelCodec(info.codecAudio)}` : ' · tanpa audio');
+        format = formatBisa('mp4') ? 'mp4' : 'webm';
+        $('[data-vc-waktu]').textContent = `00:00.000 / ${formatWaktu(info.durasi)}`;
+        requestAnimationFrame(gambarStage);
+        status(info.bisaDecodeVideo
+          ? 'Seret kotak crop, putar bila perlu, lalu ekspor.'
+          : `Codec ${labelCodec(info.codecVideo)} tidak dapat didecode browser ini — crop/putar butuh decode, jadi ekspor tidak tersedia untuk berkas ini.`);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Video gagal dibaca.');
+        status('');
+      }
+    }
+
+    async function muatContoh() {
+      status('Menyiapkan contoh video lokal…');
+      try {
+        const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+        if (!probe) probe = await engine.probeKeluaran();
+        gambarProbe();
+        const contoh = await engine.buatContohVideo();
+        if (!contoh) {
+          $('[data-vc-info]').textContent =
+            'Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate dan ekspor transformasi tidak tersedia.';
+          status('');
+          return;
+        }
+        await muatBerkas(contoh);
+      } catch (e) {
+        warn(e instanceof Error ? e.message : 'Contoh gagal dibuat.');
+        status('');
+      }
+    }
+
+    // --- seret crop ---
+    let seret: { mode: 'pindah' | 'ukuran'; x0: number; y0: number; awal: FraksiCrop } | null = null;
+    const fraksiEvent = (e: PointerEvent) => {
+      const r = bingkai.getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    };
+    cropEl.addEventListener('pointerdown', (e) => {
+      const mode = (e.target as HTMLElement).closest('[data-vc-handle]') ? 'ukuran' : 'pindah';
+      const p = fraksiEvent(e);
+      seret = { mode, x0: p.x, y0: p.y, awal: { ...crop } };
+      try { cropEl.setPointerCapture(e.pointerId); } catch { /* pointer sintetis */ }
+      e.preventDefault();
+    });
+    cropEl.addEventListener('pointermove', (e) => {
+      if (!seret) return;
+      const p = fraksiEvent(e);
+      const dx = p.x - seret.x0, dy = p.y - seret.y0;
+      crop = seret.mode === 'pindah'
+        ? jepitCrop({ ...seret.awal, x: seret.awal.x + dx, y: seret.awal.y + dy })
+        : jepitCrop({ ...seret.awal, w: seret.awal.w + dx, h: seret.awal.h + dy });
+      gambarStage();
+    });
+    cropEl.addEventListener('pointerup', () => { seret = null; });
+    cropEl.addEventListener('keydown', (e) => {
+      const langkah = e.shiftKey ? 0 : 0.02;
+      const ubah = e.shiftKey ? 0.02 : 0;
+      const peta: Record<string, Partial<FraksiCrop>> = {
+        ArrowLeft: e.shiftKey ? { w: crop.w - ubah } : { x: crop.x - langkah },
+        ArrowRight: e.shiftKey ? { w: crop.w + ubah } : { x: crop.x + langkah },
+        ArrowUp: e.shiftKey ? { h: crop.h - ubah } : { y: crop.y - langkah },
+        ArrowDown: e.shiftKey ? { h: crop.h + ubah } : { y: crop.y + langkah },
+      };
+      if (peta[e.key]) {
+        crop = jepitCrop({ ...crop, ...peta[e.key] });
+        gambarStage();
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('resize', () => { if (info) gambarStage(); });
+
+    // --- kontrol ---
+    const inputFile = $<HTMLInputElement>('[data-vc-file]');
+    $('[data-vc-pilih]').addEventListener('click', () => inputFile.click());
+    inputFile.addEventListener('change', () => {
+      if (inputFile.files?.[0]) void muatBerkas(inputFile.files[0]);
+      inputFile.value = '';
+    });
+    $('[data-vc-contoh]').addEventListener('click', () => void muatContoh());
+    $('[data-vc-putar90]').addEventListener('click', () => {
+      rotasi = ((rotasi + 90) % 360) as Rotasi;
+      requestAnimationFrame(gambarStage);
+    });
+    $('[data-vc-reset-crop]').addEventListener('click', () => {
+      crop = { ...CROP_PENUH };
+      gambarStage();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-vc-rotasi]').forEach((el) => {
+      el.addEventListener('click', () => {
+        rotasi = Number(el.dataset.vcRotasi) as Rotasi;
+        requestAnimationFrame(gambarStage);
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-vc-rasio]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (!info) return;
+        const terputar = dimensiTerputar(info.lebar, info.tinggi, rotasi);
+        const rasioBingkai = terputar.lebar / terputar.tinggi;
+        const nilai = el.dataset.vcRasio!;
+        crop = nilai === 'penuh'
+          ? { ...CROP_PENUH }
+          : cropRasio(rasioBingkai, Number(nilai.split(':')[0]) / Number(nilai.split(':')[1]));
+        gambarStage();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-vc-format]').forEach((el) => {
+      el.addEventListener('click', () => {
+        format = el.dataset.vcFormat as 'mp4' | 'webm';
+        gambarStage();
+      });
+    });
+    $<HTMLInputElement>('[data-vc-skala]').addEventListener('input', gambarStage);
+    $<HTMLInputElement>('[data-vc-volume]').addEventListener('input', gambarStage);
+    $<HTMLInputElement>('[data-vc-bisu]').addEventListener('input', gambarStage);
+    $('[data-vc-putar]').addEventListener('click', () => {
+      if (video.paused) void video.play(); else video.pause();
+    });
+    video.addEventListener('play', () => { $('[data-vc-putar]').textContent = '❚❚ Jeda'; });
+    video.addEventListener('pause', () => { $('[data-vc-putar]').textContent = '▶ Putar'; });
+    video.addEventListener('timeupdate', () => {
+      if (!info) return;
+      $('[data-vc-waktu]').textContent =
+        `${formatWaktu(video.currentTime)} / ${formatWaktu(info.durasi)}`;
+    });
+    const stage = root.querySelector<HTMLElement>('[data-editor-region="stage"]')!;
+    stage.addEventListener('dragover', (e) => e.preventDefault());
+    stage.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void muatBerkas(f);
+    });
+
+    // --- ekspor ---
+    $('[data-vc-ekspor]').addEventListener('click', async () => {
+      if (!berkas || !info || sibuk) return;
+      sibuk = true;
+      warn('');
+      gambarStage();
+      const progresWrap = $('[data-vc-progres-wrap]');
+      progresWrap.hidden = false;
+      const isi = $('[data-vc-progres-isi]');
+      const teks = $('[data-vc-progres-teks]');
+      let batalFn: (() => void) | null = null;
+      $('[data-vc-batal]').onclick = () => batalFn?.();
+      const terputar = dimensiTerputar(info.lebar, info.tinggi, rotasi);
+      const piksel = cropPiksel(crop, terputar.lebar, terputar.tinggi);
+      const penuh = crop.w >= 0.999 && crop.h >= 0.999;
+      const skala = Number($<HTMLInputElement>('[data-vc-skala]').value) / 100;
+      const keluar = dimensiKeluaran(piksel.width, piksel.height, skala);
+      const volume = $<HTMLInputElement>('[data-vc-bisu]').checked
+        ? 0
+        : Number($<HTMLInputElement>('[data-vc-volume]').value) / 100;
+      const bitrate = Math.min(20_000_000, Math.max(400_000,
+        Math.round(info.bitrateRataBps * skala * skala)));
+      const jobs = await import('../../lib/jobs/store.ts');
+      const job = jobs.registerJob('video-crop-mute-rotate', 'Video Crop, Mute & Rotate');
+      jobs.setAbort(job.id, () => batalFn?.());
+      const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
+      const jalankan = (vol: number) => engine.konversiTransformasi({
+        file: berkas!, format, rotasi,
+        crop: penuh ? null : piksel,
+        lebar: keluar.lebar, tinggi: keluar.tinggi,
+        bitrateBps: bitrate, volume: vol, adaAudio: info!.adaAudio,
+        onProgress: (f) => {
+          const persen = Math.round(f * 100);
+          isi.style.width = `${persen}%`;
+          teks.textContent = `${persen}%`;
+          jobs.setProgress(job.id, persen, 'Re-encode crop/putar');
+        },
+        onMulai: (batal) => { batalFn = batal; },
+      });
+      try {
+        status('Re-encode lokal berjalan (bukan realtime)…');
+        let catatanVolume = '';
+        let hasil;
+        try {
+          hasil = await jalankan(volume);
+        } catch (e) {
+          const pesan = e instanceof Error ? e.message : '';
+          if (volume !== 0 && volume !== 1 && pesan !== 'Dibatalkan pengguna.') {
+            // Jalur gain gagal di browser ini: coba volume asli, label jujur.
+            catatanVolume = ' Penyesuaian volume gagal di browser ini, hasil memakai volume asli.';
+            hasil = await jalankan(1);
+          } else {
+            throw e;
+          }
+        }
+        const nama = namaHasil(berkas.name, 'crop-putar', format);
+        if (urlHasil) URL.revokeObjectURL(urlHasil);
+        urlHasil = URL.createObjectURL(hasil.blob);
+        const pemutarHasil = $<HTMLVideoElement>('[data-vc-video-hasil]');
+        pemutarHasil.src = urlHasil;
+        const unduh = $<HTMLAnchorElement>('[data-vc-unduh]');
+        unduh.href = urlHasil;
+        unduh.download = nama;
+        unduh.textContent = `Unduh ${nama} · ${kb(hasil.blob.size)}`;
+        $('[data-vc-hasil-note]').textContent =
+          `Hasil terukur: ${kb(hasil.blob.size)}, ${keluar.lebar}×${keluar.tinggi} px, `
+          + `rotasi ${rotasi}°, ${volume === 0 ? 'tanpa audio' : `volume ${Math.round(volume * 100)}%`}, `
+          + `format ${format.toUpperCase()}.${catatanVolume}`
+          + (hasil.dibuang.length ? ` ${hasil.dibuang.join(' ')}` : '');
+        $('[data-vc-hasil]').hidden = false;
+        status('Selesai. Periksa pemutar hasil, lalu unduh.');
+        jobs.completeJob(job.id, [{
+          filename: nama, mimeType: hasil.blob.type,
+          buffer: await hasil.blob.arrayBuffer(),
+        }]);
+      } catch (e) {
+        const pesan = e instanceof Error ? e.message : 'Transformasi gagal.';
+        if (pesan === 'Dibatalkan pengguna.') {
+          status('Ekspor dibatalkan; hasil parsial dibuang.');
+        } else {
+          warn(pesan);
+          status('');
+        }
+        jobs.failJob(job.id, pesan);
+      } finally {
+        sibuk = false;
+        progresWrap.hidden = true;
+        gambarStage();
+      }
+    });
+
+    void muatContoh();
+  }
+</script>

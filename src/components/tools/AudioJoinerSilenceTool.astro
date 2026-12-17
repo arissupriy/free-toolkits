@@ -1,0 +1,341 @@
+---
+// Audio Joiner & Silence Remover (Wave B2) — editor-grade: rail klip |
+// stage timeline waveform (batas klip + segmen senyap terarsir) |
+// inspector Klip/Gabung/Senyap/Hasil (sheet mobile). Mesin murni
+// src/lib/audio-joiner.ts; decode bercap + ekspor WAV/MP3 memakai
+// audio-pipeline yang ada (dimuat dinamis). Zero-upload.
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<section class="ajx ed-root" data-audio-joiner data-editor-root data-editor-export="[data-export-wav]">
+  <EditorChrome title="Audio Joiner & Silence Remover" />
+  <div class="ed-layout ed-layout--rail-lebar">
+    <div data-editor-region="rail" aria-label="Klip dan aksi">
+      <p class="ed-rail-label">Klip</p>
+      <div data-rail-clips></div>
+      <p class="ed-rail-label">Aksi</p>
+      <button type="button" class="ed-rail-btn" data-play><span class="ed-rail-ico" aria-hidden="true">▶</span><span>Putar hasil</span></button>
+      <button type="button" class="ed-rail-btn" data-export-wav><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>Ekspor WAV</span></button>
+      <button type="button" class="ed-rail-btn" data-export-mp3><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>Ekspor MP3</span></button>
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="ed-optionsbar">
+        <strong>Timeline hasil gabungan</strong>
+        <span class="ajx-chip" data-duration-chip role="status" aria-live="polite">Belum ada klip</span>
+        <span class="ajx-spacer"></span>
+        <button type="button" class="ajx-btn" data-sample>Contoh 2 klip</button>
+        <button type="button" class="ajx-btn ajx-btn-primary" data-play>▶ Putar</button>
+      </div>
+      <div class="ajx-wave-wrap">
+        <canvas data-wave width="1200" height="300" aria-label="Waveform hasil gabungan; area merah adalah senyap yang akan dibuang"></canvas>
+        <div class="ajx-legend">
+          <span><i class="ajx-sw ajx-sw-wave"></i> Gelombang</span>
+          <span><i class="ajx-sw ajx-sw-silence"></i> Senyap dibuang</span>
+          <span><i class="ajx-sw ajx-sw-clip"></i> Batas klip</span>
+        </div>
+      </div>
+      <p class="ajx-note" data-stage-note>Muat beberapa berkas audio (maks. 20 klip; tiap berkas maks. 100 MB / 20 menit terdecode) atau mulai dari contoh. Urutan klip diatur di panel Klip.</p>
+      <p class="ajx-status" data-status role="status" aria-live="polite">Siap.</p>
+    </div>
+
+    <aside data-editor-region="inspector">
+      <section data-editor-panel="Klip">
+        <h3 class="ajx-h">Klip</h3>
+        <label class="ajx-file">Tambah berkas audio (boleh banyak)
+          <input type="file" accept="audio/*" multiple data-files />
+        </label>
+        <div data-clip-list></div>
+        <p class="ajx-note">Format mengikuti dukungan decode browsermu (MP3/WAV/OGG/M4A lazimnya). Sample rate berbeda di-resample linear ke rate klip pertama — dinyatakan jujur, bukan resampler studio.</p>
+      </section>
+
+      <section data-editor-panel="Gabung">
+        <h3 class="ajx-h">Gabung &amp; efek</h3>
+        <label class="ajx-field">Jeda antar klip (detik)<input type="number" min="0" max="10" step="0.1" value="0.3" data-gap inputmode="decimal" /></label>
+        <label class="ajx-field">Crossfade antar klip (detik, menggantikan jeda)<input type="number" min="0" max="10" step="0.1" value="0" data-crossfade inputmode="decimal" /></label>
+        <div class="ajx-grid2">
+          <label class="ajx-field">Fade in (detik)<input type="number" min="0" max="30" step="0.1" value="0" data-fade-in inputmode="decimal" /></label>
+          <label class="ajx-field">Fade out (detik)<input type="number" min="0" max="30" step="0.1" value="0" data-fade-out inputmode="decimal" /></label>
+        </div>
+        <label class="ajx-field">Kanal keluaran
+          <select data-channels><option value="auto">Otomatis (stereo bila ada klip stereo)</option><option value="1">Mono</option><option value="2">Stereo</option></select>
+        </label>
+        <label class="ajx-check"><input type="checkbox" data-reverse /> Balik arah (reverse) hasil akhir</label>
+      </section>
+
+      <section data-editor-panel="Senyap">
+        <h3 class="ajx-h">Buang senyap</h3>
+        <label class="ajx-check"><input type="checkbox" data-silence-on checked /> Aktifkan pembuangan senyap</label>
+        <label class="ajx-field">Ambang senyap: <output data-threshold-out>-45 dBFS</output>
+          <input type="range" min="-70" max="-20" step="1" value="-45" data-threshold />
+        </label>
+        <label class="ajx-field">Senyap minimum dibuang (detik)<input type="number" min="0.1" max="10" step="0.1" value="0.6" data-min-silence inputmode="decimal" /></label>
+        <label class="ajx-field">Padding tepi segmen (detik)<input type="number" min="0" max="2" step="0.02" value="0.08" data-padding inputmode="decimal" /></label>
+        <p class="ajx-note" data-silence-stats aria-live="polite">Belum ada klip untuk dianalisis.</p>
+        <p class="ajx-note">Jeda lebih pendek dari minimum dipertahankan (napas alami). Potongan segmen bersifat keras; padding menjaga awal kata.</p>
+      </section>
+
+      <section data-editor-panel="Hasil">
+        <h3 class="ajx-h">Hasil &amp; ekspor</h3>
+        <div class="ajx-totals" data-totals aria-live="polite">Belum ada hasil.</div>
+        <button type="button" class="ajx-btn ajx-btn-primary ajx-wide" data-export-wav>Unduh WAV</button>
+        <button type="button" class="ajx-btn ajx-wide" data-export-mp3>Unduh MP3 192 kbps</button>
+        <p class="ajx-note">WAV menyimpan PCM apa adanya (MP3→WAV tidak menaikkan kualitas). MP3 memakai encoder lamejs yang dimuat malas. Untuk memotong satu berkas pakai <a href="/tools/audio-trimmer/">Audio Trimmer</a>.</p>
+      </section>
+    </aside>
+  </div>
+</section>
+
+<style>
+  .ajx-h { margin: 0 0 .6rem; font-size: 1rem; }
+  .ajx-field { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .6rem; }
+  .ajx-field input, .ajx-field select { display: block; width: 100%; box-sizing: border-box; min-height: 48px; margin-top: .25rem; padding: .5rem .65rem; border: 1px solid var(--line, #d2d2d7); border-radius: 10px; font: inherit; font-weight: 400; background: #fff; color: inherit; }
+  .ajx-field input[type="range"] { min-height: 48px; accent-color: #9333ea; padding: 0; }
+  :global(.dark) .ajx-field input, :global(.dark) .ajx-field select { background: #26262b; border-color: #3a3a41; color: #f5f5f7; }
+  .ajx-file { display: block; font-weight: 650; font-size: .9rem; margin-bottom: .5rem; }
+  .ajx-file input { display: block; width: 100%; min-height: 52px; margin-top: .35rem; padding: .6rem; border: 1.5px dashed var(--line, #d2d2d7); border-radius: 12px; font: inherit; box-sizing: border-box; }
+  .ajx-btn { min-height: 48px; padding: .55rem 1rem; border-radius: 999px; border: 1px solid var(--line, #d2d2d7); background: #fff; color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
+  :global(.dark) .ajx-btn { background: #26262b; border-color: #3a3a41; }
+  .ajx-btn-primary { background: #9333ea; border-color: #9333ea; color: #fff; }
+  :global(.dark) .ajx-btn-primary { background: #9333ea; color: #fff; }
+  .ajx-wide { width: 100%; margin: .35rem 0; }
+  .ajx-check { display: flex; gap: .55rem; align-items: center; min-height: 48px; font-weight: 600; font-size: .9rem; cursor: pointer; }
+  .ajx-check input { width: 22px; height: 22px; accent-color: #9333ea; }
+  .ajx-chip { background: #f3e8ff; color: #581c87; border-radius: 999px; padding: .3rem .7rem; font-weight: 700; font-size: .85rem; }
+  :global(.dark) .ajx-chip { background: #581c87; color: #e9d5ff; }
+  .ajx-spacer { flex: 1; }
+  .ajx-note { font-size: .85rem; color: var(--faint, #6e6e73); margin: .35rem 0; }
+  :global(.dark) .ajx-note { color: #a1a1a6; }
+  .ajx-status { font-size: .92rem; font-weight: 550; }
+  .ajx-wave-wrap { background: #171321; border-radius: 16px; padding: .8rem; }
+  .ajx-wave-wrap canvas { width: 100%; height: auto; display: block; border-radius: 8px; }
+  .ajx-legend { display: flex; gap: 1rem; flex-wrap: wrap; color: #d6bcfa; font-size: .8rem; margin-top: .5rem; }
+  .ajx-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: .3rem; }
+  .ajx-sw-wave { background: #c084fc; } .ajx-sw-silence { background: rgba(244,63,94,.65); } .ajx-sw-clip { background: #facc15; }
+  .ajx-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .ajx-totals { background: var(--mist, #f5f5f7); border-radius: 12px; padding: .7rem .9rem; font-variant-numeric: tabular-nums; margin-bottom: .5rem; }
+  :global(.dark) .ajx-totals { background: #26262b; }
+  :global(.ajx [data-clip-list] .ajx-clip) { border: 1px solid var(--line, #d2d2d7); border-radius: 14px; padding: .6rem .7rem; margin-bottom: .55rem; }
+  :global(.dark .ajx [data-clip-list] .ajx-clip) { border-color: #3a3a41; }
+  :global(.ajx [data-clip-list] .ajx-clip-name) { font-weight: 700; font-size: .9rem; overflow-wrap: anywhere; }
+  :global(.ajx [data-clip-list] .ajx-clip-meta) { font-size: .8rem; opacity: .75; }
+  :global(.ajx [data-clip-list] .ajx-clip-actions) { display: flex; gap: .4rem; margin-top: .45rem; }
+  :global(.ajx [data-clip-list] .ajx-clip-actions button) { min-width: 48px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line, #d2d2d7); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  :global(.ajx [data-rail-clips]) { display: contents; }
+</style>
+
+<script>
+  import { joinClips, detectSilence, removeSilence, reverseChannels, setChannelCount, applyFades, AUDIO_JOINER_MAX_CLIPS, type KlipAudio } from '../../lib/audio-joiner.ts';
+  import { computePeaks } from '../../lib/audio-pipeline/levels.ts';
+  import { formatClock } from '../../lib/audio-pipeline/format.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-audio-joiner]');
+  if (root) {
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const $$ = <T extends HTMLElement>(s: string) => [...root.querySelectorAll<T>(s)];
+    interface Clip extends KlipAudio { name: string }
+    let clips: Clip[] = [];
+    let joined: ReturnType<typeof joinClips> | null = null;
+    let finalAudio: KlipAudio | null = null;
+    const status = $('[data-status]');
+    let audioCtx: AudioContext | null = null;
+    let playing: AudioBufferSourceNode | null = null;
+
+    const num = (s: string, fb = 0) => { const v = Number($<HTMLInputElement>(s).value); return Number.isFinite(v) ? v : fb; };
+
+    function process() {
+      if (!clips.length) {
+        joined = null; finalAudio = null;
+        $('[data-duration-chip]').textContent = 'Belum ada klip';
+        $('[data-totals]').textContent = 'Belum ada hasil.';
+        $('[data-silence-stats]').textContent = 'Belum ada klip untuk dianalisis.';
+        drawWave();
+        return;
+      }
+      const chSel = $<HTMLSelectElement>('[data-channels]').value;
+      joined = joinClips(clips, {
+        gapSec: num('[data-gap]'), crossfadeSec: num('[data-crossfade]'),
+        targetChannels: chSel === 'auto' ? undefined : (Number(chSel) as 1 | 2),
+      });
+      const silenceOpts = {
+        thresholdDb: num('[data-threshold]', -45),
+        minSilenceSec: num('[data-min-silence]', 0.6),
+        paddingSec: num('[data-padding]', 0.08),
+      };
+      const seg = detectSilence(joined.channels, joined.sampleRate, silenceOpts);
+      let cur: KlipAudio = joined;
+      if ($<HTMLInputElement>('[data-silence-on]').checked && seg.removed.length) {
+        cur = removeSilence(joined.channels, joined.sampleRate, silenceOpts);
+      }
+      const fadeIn = Math.round(num('[data-fade-in]') * cur.sampleRate);
+      const fadeOut = Math.round(num('[data-fade-out]') * cur.sampleRate);
+      if (fadeIn || fadeOut) cur = { channels: applyFades(cur.channels, fadeIn, fadeOut), sampleRate: cur.sampleRate };
+      if ($<HTMLInputElement>('[data-reverse]').checked) cur = { channels: reverseChannels(cur.channels), sampleRate: cur.sampleRate };
+      if (chSel !== 'auto') cur = { channels: setChannelCount(cur.channels, Number(chSel) as 1 | 2), sampleRate: cur.sampleRate };
+      finalAudio = cur;
+      const dur = cur.channels[0].length / cur.sampleRate;
+      $('[data-duration-chip]').textContent = `${clips.length} klip → ${formatClock(dur)}`;
+      $('[data-silence-stats]').textContent = seg.removed.length
+        ? `${seg.removed.length} segmen senyap (${formatClock(seg.removedSec)}) akan dibuang dari ${formatClock(joined.durationSec)} hasil gabungan.`
+        : `Tidak ada senyap ≥ ${silenceOpts.minSilenceSec} detik di bawah ${silenceOpts.thresholdDb} dBFS pada hasil gabungan.`;
+      $('[data-totals]').innerHTML =
+        `Durasi gabungan: <strong>${formatClock(joined.durationSec)}</strong><br>` +
+        `Durasi akhir: <strong>${formatClock(dur)}</strong> · ${cur.channels.length === 2 ? 'Stereo' : 'Mono'} · ${cur.sampleRate} Hz`;
+      drawWave(seg.removed);
+    }
+
+    function drawWave(removed: Array<{ startSec: number; endSec: number }> = []) {
+      const canvas = $<HTMLCanvasElement>('[data-wave]');
+      const ctx = canvas.getContext('2d')!;
+      const W = canvas.width, H = canvas.height;
+      ctx.fillStyle = '#171321'; ctx.fillRect(0, 0, W, H);
+      if (!joined || !joined.channels[0].length) {
+        ctx.fillStyle = '#a78bfa'; ctx.font = '28px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('Waveform akan tampil di sini', W / 2, H / 2);
+        return;
+      }
+      const dur = joined.durationSec;
+      // Segmen senyap terarsir merah.
+      ctx.fillStyle = 'rgba(244,63,94,.4)';
+      for (const r of removed) ctx.fillRect(r.startSec / dur * W, 0, Math.max(2, (r.endSec - r.startSec) / dur * W), H);
+      const { min, max } = computePeaks(joined.channels, W);
+      ctx.fillStyle = '#c084fc';
+      for (let x = 0; x < W; x++) {
+        const y1 = (1 - max[x]) * H / 2;
+        const y2 = (1 - min[x]) * H / 2;
+        ctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+      }
+      // Batas klip kuning + label nomor.
+      ctx.fillStyle = '#facc15'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'left';
+      joined.clipStartsSec.forEach((s, i) => {
+        const x = s / dur * W;
+        if (i > 0) ctx.fillRect(x, 0, 2, H);
+        ctx.fillText(String(i + 1), x + 6, 26);
+      });
+    }
+
+    function renderClips() {
+      const list = $('[data-clip-list]');
+      const rail = $('[data-rail-clips]');
+      list.innerHTML = ''; rail.innerHTML = '';
+      clips.forEach((clip, i) => {
+        const dur = clip.channels[0].length / clip.sampleRate;
+        const div = document.createElement('div');
+        div.className = 'ajx-clip';
+        div.innerHTML = `<div class="ajx-clip-name"></div><div class="ajx-clip-meta">${formatClock(dur)} · ${clip.channels.length === 2 ? 'stereo' : 'mono'} · ${clip.sampleRate} Hz</div>
+          <div class="ajx-clip-actions">
+            <button type="button" data-act="up" aria-label="Naikkan klip ${i + 1}">↑</button>
+            <button type="button" data-act="down" aria-label="Turunkan klip ${i + 1}">↓</button>
+            <button type="button" data-act="del" aria-label="Hapus klip ${i + 1}">🗑</button>
+          </div>`;
+        div.querySelector('.ajx-clip-name')!.textContent = `${i + 1}. ${clip.name}`;
+        div.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => btn.addEventListener('click', () => {
+          const act = btn.dataset.act;
+          if (act === 'del') clips.splice(i, 1);
+          if (act === 'up' && i > 0) [clips[i - 1], clips[i]] = [clips[i], clips[i - 1]];
+          if (act === 'down' && i < clips.length - 1) [clips[i + 1], clips[i]] = [clips[i], clips[i + 1]];
+          renderClips(); process();
+        }));
+        list.appendChild(div);
+        const railBtn = document.createElement('button');
+        railBtn.type = 'button';
+        railBtn.className = 'ed-rail-btn';
+        railBtn.innerHTML = `<span class="ed-rail-ico" aria-hidden="true">♪</span><span>Klip ${i + 1}</span>`;
+        railBtn.setAttribute('aria-label', `Klip ${i + 1}: ${clip.name}`);
+        rail.appendChild(railBtn);
+      });
+      if (!clips.length) list.innerHTML = '<p class="ajx-note">Belum ada klip.</p>';
+    }
+
+    $<HTMLInputElement>('[data-files]').addEventListener('change', async (e) => {
+      const files = [...((e.target as HTMLInputElement).files ?? [])];
+      if (!files.length) return;
+      status.textContent = `Men-decode ${files.length} berkas lokal…`;
+      try {
+        const { decodeFile } = await import('../../lib/audio-pipeline/decode.ts');
+        for (const f of files) {
+          if (clips.length >= AUDIO_JOINER_MAX_CLIPS) { status.textContent = `Batas ${AUDIO_JOINER_MAX_CLIPS} klip tercapai.`; break; }
+          const buf = await decodeFile(f);
+          const channels: Float32Array[] = [];
+          for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c).slice());
+          clips.push({ name: f.name, channels, sampleRate: buf.sampleRate });
+        }
+        renderClips(); process();
+        status.textContent = `${clips.length} klip siap digabung.`;
+      } catch (err) {
+        status.textContent = 'Gagal decode: ' + (err as Error).message;
+      }
+    });
+
+    $('[data-sample]').addEventListener('click', () => {
+      const sr = 44100;
+      const buat = (freq: number, bunyi: number, senyapAwal: number, senyapAkhir: number): Clip => {
+        const total = Math.round((bunyi + senyapAwal + senyapAkhir) * sr);
+        const ch = new Float32Array(total);
+        const start = Math.round(senyapAwal * sr);
+        const end = start + Math.round(bunyi * sr);
+        for (let i = start; i < end; i++) ch[i] = Math.sin(2 * Math.PI * freq * i / sr) * 0.5 * Math.min(1, (i - start) / 2000, (end - i) / 2000);
+        return { name: `contoh-${freq}hz.wav`, channels: [ch], sampleRate: sr };
+      };
+      clips = [buat(440, 1.2, 0.2, 0.9), buat(660, 1.0, 0.8, 0.2)];
+      renderClips(); process();
+      status.textContent = 'Contoh dimuat: dua nada dengan senyap panjang — lihat area merah yang akan dibuang.';
+    });
+
+    ['[data-gap]', '[data-crossfade]', '[data-fade-in]', '[data-fade-out]', '[data-channels]', '[data-reverse]', '[data-silence-on]', '[data-threshold]', '[data-min-silence]', '[data-padding]']
+      .forEach((s) => $(s).addEventListener('input', () => {
+        $('[data-threshold-out]').textContent = `${num('[data-threshold]', -45)} dBFS`;
+        process();
+      }));
+
+    async function play() {
+      if (!finalAudio || !finalAudio.channels[0].length) { status.textContent = 'Belum ada hasil untuk diputar.'; return; }
+      audioCtx ??= new AudioContext();
+      if (playing) { playing.stop(); playing = null; status.textContent = 'Putaran dihentikan.'; return; }
+      const buf = audioCtx.createBuffer(finalAudio.channels.length, finalAudio.channels[0].length, finalAudio.sampleRate);
+      finalAudio.channels.forEach((ch, c) => buf.copyToChannel(ch as Float32Array<ArrayBuffer>, c));
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(audioCtx.destination);
+      src.onended = () => { playing = null; };
+      playing = src;
+      await audioCtx.resume();
+      src.start();
+      status.textContent = 'Memutar hasil akhir… ketuk Putar lagi untuk berhenti.';
+    }
+    $$<HTMLButtonElement>('[data-play]').forEach((b) => b.addEventListener('click', play));
+
+    async function exportAudio(format: 'wav' | 'mp3') {
+      if (!finalAudio || !finalAudio.channels[0].length) { status.textContent = 'Belum ada hasil untuk diekspor.'; return; }
+      status.textContent = `Membuat ${format.toUpperCase()} lokal…`;
+      try {
+        let blob: Blob;
+        if (format === 'wav') {
+          const { encodeWav } = await import('../../lib/audio-pipeline/wav.ts');
+          blob = new Blob([encodeWav(finalAudio)], { type: 'audio/wav' });
+        } else {
+          const { encodeMp3 } = await import('../../lib/audio-pipeline/export.ts');
+          const like = {
+            duration: finalAudio.channels[0].length / finalAudio.sampleRate,
+            sampleRate: finalAudio.sampleRate,
+            numberOfChannels: finalAudio.channels.length,
+            length: finalAudio.channels[0].length,
+            getChannelData: (c: number) => finalAudio!.channels[c],
+          };
+          blob = await encodeMp3(like, { bitrateKbps: 192 });
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `gabungan-audio.${format}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        status.textContent = `${format.toUpperCase()} diunduh (${(blob.size / 1024).toFixed(0)} KB).`;
+      } catch (err) {
+        status.textContent = 'Ekspor gagal: ' + (err as Error).message;
+      }
+    }
+    $$<HTMLButtonElement>('[data-export-wav]').forEach((b) => b.addEventListener('click', () => exportAudio('wav')));
+    $$<HTMLButtonElement>('[data-export-mp3]').forEach((b) => b.addEventListener('click', () => exportAudio('mp3')));
+
+    renderClips(); process();
+  }
+</script>

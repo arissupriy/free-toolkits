@@ -1,0 +1,380 @@
+---
+ // hari-kerja (Wave C2): hitung hari kerja antar tanggal, tambah/kurang
+ // N hari kerja, dan tanggal mulai paling lambat untuk tenggat — memakai
+ // dataset libur SKB 3 Menteri 2026-2027 (math-pipeline/holidays.ts)
+ // dengan label provenans jujur, cuti bersama saklar terpisah, akhir
+ // pekan bisa diatur (Sab-Min / Jum-Sab / kustom), libur kustom, dan
+ // kalender bulanan berwarna. Beda dari date-difference-calculator
+ // (selisih + umur): di sini geser/tenggat hari kerja yang jadi pusat.
+const hariNama = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const hariNilai = [1, 2, 3, 4, 5, 6, 0];
+---
+<div class="hk-root" data-tool="hari-kerja">
+  <div class="hk-tab" role="tablist" aria-label="Mode hitung hari kerja">
+    <button type="button" role="tab" aria-selected="true" data-hk-mode="antara">Antara dua tanggal</button>
+    <button type="button" role="tab" aria-selected="false" data-hk-mode="geser">Tambah / kurang N hari kerja</button>
+    <button type="button" role="tab" aria-selected="false" data-hk-mode="tenggat">Tenggat: mulai paling lambat</button>
+  </div>
+
+  <div class="hk-dua">
+    <section class="hk-panel" aria-label="Masukan dan hasil">
+      <div data-hk-form="antara">
+        <label class="hk-field"><span>Tanggal mulai</span>
+          <input type="date" data-hk-awal /></label>
+        <label class="hk-field"><span>Tanggal selesai</span>
+          <input type="date" data-hk-akhir /></label>
+        <p class="hk-note">Kedua tanggal ikut dihitung (inklusif).</p>
+      </div>
+      <div data-hk-form="geser" hidden>
+        <label class="hk-field"><span>Tanggal awal</span>
+          <input type="date" data-hk-geser-awal /></label>
+        <label class="hk-field"><span>Geser berapa hari kerja? (negatif = mundur)</span>
+          <span class="hk-stepper">
+            <button type="button" data-hk-nudge="-5" aria-label="Kurangi 5">−5</button>
+            <button type="button" data-hk-nudge="-1" aria-label="Kurangi 1">−1</button>
+            <input type="number" data-hk-n value="10" min="-3650" max="3650" />
+            <button type="button" data-hk-nudge="1" aria-label="Tambah 1">+1</button>
+            <button type="button" data-hk-nudge="5" aria-label="Tambah 5">+5</button>
+          </span></label>
+        <p class="hk-note">Tanggal awal tidak dihitung; hasil selalu mendarat di hari kerja.</p>
+      </div>
+      <div data-hk-form="tenggat" hidden>
+        <label class="hk-field"><span>Tenggat selesai</span>
+          <input type="date" data-hk-tenggat /></label>
+        <label class="hk-field"><span>Pekerjaan butuh berapa hari kerja? (hari mulai dihitung)</span>
+          <input type="number" data-hk-butuh value="5" min="1" max="3650" /></label>
+        <p class="hk-note">Tenggat yang jatuh di hari libur dimundurkan ke hari kerja sebelumnya.</p>
+      </div>
+
+      <p class="hk-hasil" data-hk-hasil aria-live="polite"></p>
+      <p class="hk-rincian" data-hk-rincian aria-live="polite"></p>
+      <p class="hk-warn" data-hk-warn role="alert" hidden></p>
+
+      <h3 class="hk-judul">Aturan hari libur</h3>
+      <span class="hk-label-kecil">Akhir pekan (hari libur mingguan):</span>
+      <div class="hk-hari-toggle" role="group" aria-label="Pilih hari akhir pekan">
+        {hariNama.map((nama, i) => (
+          <label class="hk-hari-chip">
+            <input type="checkbox" data-hk-weekend={hariNilai[i]} checked={hariNilai[i] === 0 || hariNilai[i] === 6} />
+            <span>{nama.slice(0, 3)}</span>
+          </label>
+        ))}
+      </div>
+      <label class="hk-saklar">
+        <input type="checkbox" data-hk-dataset checked />
+        <span>Libur nasional dataset SKB</span>
+      </label>
+      <label class="hk-saklar">
+        <input type="checkbox" data-hk-cuti />
+        <span>Cuti bersama ikut libur <small>(fakultatif bagi swasta; memotong cuti tahunan)</small></span>
+      </label>
+      <p class="hk-note" data-hk-prov></p>
+      <div class="hk-kustom">
+        <label class="hk-field"><span>Tambah libur kustom (mis. libur perusahaan)</span>
+          <span class="hk-kustom-baris">
+            <input type="date" data-hk-kustom-tanggal aria-label="Tanggal libur kustom" />
+            <button type="button" class="hk-btn" data-hk-kustom-tambah>Tambah</button>
+          </span></label>
+        <ul class="hk-kustom-daftar" data-hk-kustom-daftar></ul>
+      </div>
+      <p class="hk-note">Tetangga: <a href="/tools/date-difference-calculator/">Selisih Tanggal &amp; Umur</a> ·
+        <a href="/tools/timezone-converter/">Konverter Zona Waktu</a> ·
+        <a href="/tools/pomodoro-timer/">Pomodoro</a>.</p>
+    </section>
+
+    <section class="hk-panel" aria-label="Kalender bulanan">
+      <div class="hk-kal-kepala">
+        <button type="button" class="hk-btn" data-hk-bulan="-1" aria-label="Bulan sebelumnya">←</button>
+        <h3 class="hk-judul" data-hk-bulan-label></h3>
+        <button type="button" class="hk-btn" data-hk-bulan="1" aria-label="Bulan berikutnya">→</button>
+      </div>
+      <div class="hk-kal" data-hk-kal role="grid" aria-label="Kalender: hari kerja, akhir pekan, dan libur berwarna berbeda"></div>
+      <ul class="hk-legenda">
+        <li><span class="hk-kotak hk-jenis-work"></span> Hari kerja</li>
+        <li><span class="hk-kotak hk-jenis-weekend"></span> Akhir pekan</li>
+        <li><span class="hk-kotak hk-jenis-dataset"></span> Libur nasional</li>
+        <li><span class="hk-kotak hk-jenis-cuti"></span> Cuti bersama</li>
+        <li><span class="hk-kotak hk-jenis-custom"></span> Libur kustom</li>
+        <li><span class="hk-kotak hk-dalam-rentang"></span> Dalam rentang</li>
+      </ul>
+      <p class="hk-note" data-hk-kal-note>Ketuk tanggal di kalender untuk melihat keterangannya.</p>
+    </section>
+  </div>
+</div>
+
+<style>
+  .hk-root { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+  .hk-tab { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .hk-tab button { min-height: 48px; padding: .55rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .hk-tab button[aria-selected="true"] { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+  .hk-dua { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+  @media (max-width: 860px) { .hk-dua { grid-template-columns: minmax(0, 1fr); } }
+  .hk-panel { display: flex; flex-direction: column; gap: .7rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem; background: var(--bg-surface); }
+  .hk-judul { margin: .3rem 0 0; font-size: 1.05rem; }
+  .hk-field { display: flex; flex-direction: column; gap: .35rem; font-weight: 650; margin-bottom: .6rem; }
+  .hk-root input[type="date"], .hk-root input[type="number"] { box-sizing: border-box;
+    border: 1.5px solid var(--line); border-radius: 12px; padding: .6rem .7rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font: inherit; font-size: 16px; min-height: 52px; width: 100%; }
+  .hk-stepper { display: flex; gap: .4rem; align-items: stretch; }
+  .hk-stepper button { min-width: 52px; min-height: 52px; border-radius: 12px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .hk-stepper input { flex: 1; min-width: 0; text-align: center; }
+  .hk-hasil { margin: 0; font-size: 1.22rem; font-weight: 850; line-height: 1.5; }
+  .hk-rincian { margin: 0; line-height: 1.6; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .hk-warn { margin: 0; border: 1.5px solid #d97706; border-radius: 12px; padding: .6rem .8rem;
+    background: rgba(217,119,6,.12); line-height: 1.55; font-size: .93rem; }
+  .hk-label-kecil { font-weight: 700; font-size: .92rem; color: var(--ink-2); }
+  .hk-hari-toggle { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .hk-hari-chip { display: inline-flex; }
+  .hk-hari-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .hk-hari-chip span { display: inline-flex; align-items: center; justify-content: center;
+    min-width: 56px; min-height: 48px; padding: .4rem .6rem; border-radius: 999px;
+    border: 1.5px solid var(--line); font-weight: 700; cursor: pointer; }
+  .hk-hari-chip input:checked + span { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+  .hk-hari-chip input:focus-visible + span { outline: 3px solid #4f46e5; outline-offset: 2px; }
+  .hk-saklar { display: flex; gap: .6rem; align-items: center; min-height: 48px;
+    font-weight: 650; cursor: pointer; line-height: 1.45; }
+  .hk-saklar input { width: 26px; height: 26px; flex: 0 0 auto; accent-color: #4f46e5; }
+  .hk-saklar small { color: var(--ink-2); font-weight: 500; }
+  .hk-kustom-baris { display: flex; gap: .5rem; }
+  .hk-kustom-baris input { flex: 1; min-width: 0; }
+  .hk-btn { min-height: 52px; padding: .55rem 1.05rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 750; cursor: pointer; touch-action: manipulation; }
+  .hk-kustom-daftar { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; }
+  .hk-root :global(.hk-kustom-item) { display: inline-flex; align-items: center; gap: .35rem;
+    border: 1.5px solid #d97706; border-radius: 999px; padding: .25rem .35rem .25rem .8rem;
+    font-weight: 700; font-size: .9rem; }
+  .hk-root :global(.hk-kustom-item button) { min-width: 44px; min-height: 44px; border: none;
+    border-radius: 999px; background: transparent; color: inherit; font: inherit;
+    font-weight: 850; cursor: pointer; }
+  .hk-kal-kepala { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+  .hk-kal-kepala .hk-btn { min-width: 52px; }
+  .hk-kal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; }
+  .hk-root :global(.hk-kal-nama) { text-align: center; font-size: .78rem; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .03em; color: var(--ink-2); padding: .3rem 0; }
+  .hk-root :global(.hk-sel) { min-height: 48px; border-radius: 12px; border: 1.5px solid transparent;
+    background: transparent; color: var(--ink); font: inherit; font-weight: 700;
+    font-variant-numeric: tabular-nums; cursor: pointer; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; padding: .25rem 0; touch-action: manipulation; }
+  .hk-root :global(.hk-sel small) { font-size: .62rem; font-weight: 750; line-height: 1;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 .15rem; }
+  .hk-root :global(.hk-sel-luar) { opacity: .38; }
+  .hk-root :global(.hk-jenis-weekend) { background: rgba(100,116,139,.16); }
+  .hk-root :global(.hk-jenis-dataset) { background: rgba(220,38,38,.16); color: #b91c1c; }
+  .hk-root :global(.hk-jenis-cuti) { background: rgba(217,119,6,.20); color: #92400e; }
+  .hk-root :global(.hk-jenis-custom) { background: rgba(124,58,237,.18); color: #6d28d9; }
+  :global(.dark) .hk-root :global(.hk-jenis-dataset) { color: #fca5a5; }
+  :global(.dark) .hk-root :global(.hk-jenis-cuti) { color: #fcd34d; }
+  :global(.dark) .hk-root :global(.hk-jenis-custom) { color: #c4b5fd; }
+  .hk-root :global(.hk-dalam-rentang) { border-color: #4f46e5; box-shadow: inset 0 0 0 1.5px #4f46e5; }
+  .hk-root :global(.hk-ujung) { background: #4f46e5; color: #fff; }
+  .hk-legenda { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap;
+    gap: .45rem .9rem; font-size: .87rem; font-weight: 650; }
+  .hk-legenda li { display: inline-flex; align-items: center; gap: .35rem; }
+  .hk-kotak { width: 18px; height: 18px; border-radius: 6px; display: inline-block;
+    border: 1.5px solid var(--line); }
+  .hk-note { margin: 0; font-size: .92rem; line-height: 1.55; color: var(--ink-2); }
+  .hk-note a { color: #4338ca; font-weight: 700; }
+  :global(.dark) .hk-note a { color: #a5b4fc; }
+  .hk-root :focus-visible { outline: 3px solid #4f46e5; outline-offset: 2px; }
+</style>
+
+<script>
+  import {
+    parseISO, toISO, addDays, diffDays, weekday, countWorkingDays, todayCivil,
+    holidaySet, holidayName, holidayProvenanceLabel, HOLIDAY_COVERED_YEARS,
+    type CivilDate, type WorkingDayOptions,
+  } from '../../lib/math-pipeline/index.ts';
+  import { geserHariKerja, mulaiPalingLambat, gridBulan, jenisHari } from '../../lib/hari-kerja.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="hari-kerja"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli',
+      'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const fmt = (d: CivilDate) => `${HARI[weekday(d)]}, ${d.d} ${BULAN[d.m - 1]} ${d.y}`;
+    const national = holidaySet('national');
+    const cutiSet = holidaySet('cutiBersama');
+    const custom = new Set<string>();
+    let mode: 'antara' | 'geser' | 'tenggat' = 'antara';
+    let kalY = 0, kalM = 0;
+    let rentang: { dari: string; sampai: string } | null = null;
+
+    const hariIni = todayCivil();
+    const setVal = (sel: string, d: CivilDate) => { ($<HTMLInputElement>(sel)).value = toISO(d); };
+    setVal('[data-hk-awal]', hariIni);
+    setVal('[data-hk-akhir]', addDays(hariIni, 30));
+    setVal('[data-hk-geser-awal]', hariIni);
+    setVal('[data-hk-tenggat]', addDays(hariIni, 14));
+    kalY = hariIni.y; kalM = hariIni.m;
+    $('[data-hk-prov]').textContent =
+      `${holidayProvenanceLabel()}. Di luar tahun itu hanya akhir pekan + libur kustom yang dikecualikan.`;
+
+    function opsi(): WorkingDayOptions {
+      const weekend = new Set<number>();
+      root.querySelectorAll<HTMLInputElement>('[data-hk-weekend]').forEach((el) => {
+        if (el.checked) weekend.add(Number(el.dataset.hkWeekend));
+      });
+      return {
+        weekend,
+        datasetNational: national,
+        datasetCuti: cutiSet,
+        includeDataset: $<HTMLInputElement>('[data-hk-dataset]').checked,
+        includeCutiBersama: $<HTMLInputElement>('[data-hk-cuti]').checked,
+        custom,
+      };
+    }
+    const baca = (sel: string): CivilDate | null => {
+      const v = $<HTMLInputElement>(sel).value;
+      try { return v ? parseISO(v) : null; } catch { return null; }
+    };
+
+    function peringatanTahun(tahun: number[]) {
+      const luar = [...new Set(tahun)].filter((y) => !HOLIDAY_COVERED_YEARS.includes(y));
+      const el = $('[data-hk-warn]');
+      const datasetNyala = $<HTMLInputElement>('[data-hk-dataset]').checked;
+      el.hidden = !(datasetNyala && luar.length);
+      if (!el.hidden) {
+        el.textContent = `Dataset libur SKB hanya mencakup ${HOLIDAY_COVERED_YEARS.join('–')}; `
+          + `untuk tahun ${luar.join(', ')} libur nasional tidak diketahui di sini — `
+          + 'tambahkan manual sebagai libur kustom bila perlu.';
+      }
+    }
+
+    function gambarKalender() {
+      $('[data-hk-bulan-label]').textContent = `${BULAN[kalM - 1]} ${kalY}`;
+      const o = opsi();
+      const nama = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+        .map((n) => `<span class="hk-kal-nama">${n}</span>`).join('');
+      const sel = gridBulan(kalY, kalM).map((s) => {
+        const jenis = jenisHari(s.tanggal, o);
+        const dalam = rentang && s.iso >= rentang.dari && s.iso <= rentang.sampai;
+        const ujung = rentang && (s.iso === rentang.dari || s.iso === rentang.sampai);
+        const namaLibur = holidayName(s.iso);
+        const kelas = ['hk-sel', `hk-jenis-${jenis}`,
+          s.dalamBulan ? '' : 'hk-sel-luar',
+          dalam ? 'hk-dalam-rentang' : '', ujung ? 'hk-ujung' : ''].join(' ');
+        const label = `${fmt(s.tanggal)}${namaLibur ? ` — ${namaLibur}` : jenis === 'weekend' ? ' — akhir pekan' : jenis === 'custom' ? ' — libur kustom' : ' — hari kerja'}`;
+        return `<button type="button" class="${kelas}" data-hk-sel="${s.iso}"
+          aria-label="${label}">${s.tanggal.d}${namaLibur && s.dalamBulan ? `<small>${namaLibur.replace(/ \(.*\)$/, '')}</small>` : ''}</button>`;
+      }).join('');
+      $('[data-hk-kal]').innerHTML = nama + sel;
+      root.querySelectorAll<HTMLButtonElement>('[data-hk-sel]').forEach((el) => {
+        el.addEventListener('click', () => {
+          $('[data-hk-kal-note]').textContent = el.getAttribute('aria-label') ?? '';
+        });
+      });
+    }
+
+    function perbarui() {
+      const o = opsi();
+      const hasil = $('[data-hk-hasil]');
+      const rincian = $('[data-hk-rincian]');
+      if (o.weekend.size >= 7) {
+        hasil.textContent = 'Semua hari ditandai akhir pekan — tidak ada hari kerja.';
+        rincian.textContent = '';
+        rentang = null;
+        gambarKalender();
+        return;
+      }
+      if (mode === 'antara') {
+        const a = baca('[data-hk-awal]'); const b = baca('[data-hk-akhir]');
+        if (!a || !b) { hasil.textContent = 'Isi kedua tanggal.'; rincian.textContent = ''; return; }
+        const r = countWorkingDays(a, b, o);
+        const dari = diffDays(a, b) >= 0 ? a : b;
+        const sampai = diffDays(a, b) >= 0 ? b : a;
+        rentang = { dari: toISO(dari), sampai: toISO(sampai) };
+        hasil.textContent = `${r.workingDays} hari kerja dari ${r.totalDays} hari kalender`;
+        rincian.textContent = `${fmt(dari)} → ${fmt(sampai)} · akhir pekan ${r.weekendDays} hari`
+          + ` · libur nasional ${r.datasetNationalDays} · cuti bersama ${r.datasetCutiDays}`
+          + ` · libur kustom ${r.customDays}.`;
+        peringatanTahun([dari.y, sampai.y]);
+      } else if (mode === 'geser') {
+        const a = baca('[data-hk-geser-awal]');
+        const n = Math.trunc(Number($<HTMLInputElement>('[data-hk-n]').value) || 0);
+        if (!a) { hasil.textContent = 'Isi tanggal awal.'; rincian.textContent = ''; return; }
+        const tujuan = geserHariKerja(a, n, o);
+        rentang = n >= 0
+          ? { dari: toISO(a), sampai: toISO(tujuan) }
+          : { dari: toISO(tujuan), sampai: toISO(a) };
+        hasil.textContent = `${fmt(a)} ${n >= 0 ? '+' : '−'} ${Math.abs(n)} hari kerja = ${fmt(tujuan)}`;
+        const r = countWorkingDays(a, tujuan, o);
+        rincian.textContent = `Rentang itu ${r.totalDays} hari kalender `
+          + `(${r.weekendDays} akhir pekan, ${r.datasetNationalDays} libur nasional, `
+          + `${r.datasetCutiDays} cuti bersama, ${r.customDays} libur kustom).`;
+        peringatanTahun([a.y, tujuan.y]);
+      } else {
+        const t = baca('[data-hk-tenggat]');
+        const butuh = Math.max(1, Math.trunc(Number($<HTMLInputElement>('[data-hk-butuh]').value) || 1));
+        if (!t) { hasil.textContent = 'Isi tanggal tenggat.'; rincian.textContent = ''; return; }
+        const mulai = mulaiPalingLambat(t, butuh, o);
+        const selesai = geserHariKerja(mulai, butuh - 1, o);
+        rentang = { dari: toISO(mulai), sampai: toISO(selesai) };
+        hasil.textContent = `Mulai paling lambat ${fmt(mulai)}`;
+        rincian.textContent = `Pekerjaan ${butuh} hari kerja mulai ${fmt(mulai)} selesai ${fmt(selesai)}`
+          + `, tenggat ${fmt(t)}${toISO(selesai) === toISO(t) ? ' (tepat).' : ' (tenggat jatuh di hari libur, dimundurkan).'}`;
+        peringatanTahun([mulai.y, t.y]);
+      }
+      gambarKalender();
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-hk-mode]').forEach((el) => {
+      el.addEventListener('click', () => {
+        mode = el.dataset.hkMode as typeof mode;
+        root.querySelectorAll<HTMLButtonElement>('[data-hk-mode]').forEach((b) =>
+          b.setAttribute('aria-selected', String(b === el)));
+        root.querySelectorAll<HTMLElement>('[data-hk-form]').forEach((f) => {
+          f.hidden = f.dataset.hkForm !== mode;
+        });
+        perbarui();
+      });
+    });
+    root.querySelectorAll<HTMLInputElement>(
+      '[data-hk-awal],[data-hk-akhir],[data-hk-geser-awal],[data-hk-n],[data-hk-tenggat],[data-hk-butuh],[data-hk-dataset],[data-hk-cuti],[data-hk-weekend]',
+    ).forEach((el) => el.addEventListener('input', perbarui));
+    root.querySelectorAll<HTMLButtonElement>('[data-hk-nudge]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const input = $<HTMLInputElement>('[data-hk-n]');
+        input.value = String((Number(input.value) || 0) + Number(el.dataset.hkNudge));
+        perbarui();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-hk-bulan]').forEach((el) => {
+      el.addEventListener('click', () => {
+        kalM += Number(el.dataset.hkBulan);
+        if (kalM < 1) { kalM = 12; kalY--; }
+        if (kalM > 12) { kalM = 1; kalY++; }
+        gambarKalender();
+      });
+    });
+    function gambarKustom() {
+      $('[data-hk-kustom-daftar]').innerHTML = [...custom].sort().map((iso) =>
+        `<li class="hk-kustom-item">${iso}<button type="button" data-hk-kustom-hapus="${iso}"
+           aria-label="Hapus libur kustom ${iso}">×</button></li>`).join('');
+      root.querySelectorAll<HTMLButtonElement>('[data-hk-kustom-hapus]').forEach((el) => {
+        el.addEventListener('click', () => {
+          custom.delete(el.dataset.hkKustomHapus!);
+          gambarKustom();
+          perbarui();
+        });
+      });
+    }
+    $('[data-hk-kustom-tambah]').addEventListener('click', () => {
+      const v = $<HTMLInputElement>('[data-hk-kustom-tanggal]').value;
+      if (!v) return;
+      custom.add(v);
+      gambarKustom();
+      perbarui();
+    });
+
+    perbarui();
+  }
+</script>

@@ -1,0 +1,290 @@
+---
+// Dokumen Bisnis UMKM (Wave B2) — editor 5 jenis dokumen: penawaran,
+// purchase order, surat jalan, expense report, credit note. Rail jenis
+// | stage kertas A4 hidup | inspector Isi/Baris/Total (sheet mobile).
+// Hitungan + HTML dari src/lib/dokumen-bisnis.ts (satu sumber untuk
+// pratinjau & cetak). Cetak = blob iframe pola invoice. Draft autosave
+// lokal bisa dimatikan + dihapus; tidak ada unggahan.
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<section class="dbx ed-root" data-dokumen-bisnis data-editor-root data-editor-export="[data-print]">
+  <EditorChrome title="Dokumen Bisnis UMKM" />
+  <div class="ed-layout ed-layout--rail-lebar">
+    <div data-editor-region="rail" aria-label="Jenis dokumen">
+      <p class="ed-rail-label">Dokumen</p>
+      <button type="button" class="ed-rail-btn" data-jenis="penawaran" aria-pressed="true"><span class="ed-rail-ico" aria-hidden="true">✉</span><span>Penawaran</span></button>
+      <button type="button" class="ed-rail-btn" data-jenis="purchase-order" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">🛒</span><span>Purchase Order</span></button>
+      <button type="button" class="ed-rail-btn" data-jenis="surat-jalan" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">🚚</span><span>Surat Jalan</span></button>
+      <button type="button" class="ed-rail-btn" data-jenis="expense" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">🧾</span><span>Expense</span></button>
+      <button type="button" class="ed-rail-btn" data-jenis="credit-note" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">↩</span><span>Credit Note</span></button>
+      <p class="ed-rail-label">Aksi</p>
+      <button type="button" class="ed-rail-btn" data-print><span class="ed-rail-ico" aria-hidden="true">🖨</span><span>Cetak / PDF</span></button>
+      <button type="button" class="ed-rail-btn" data-reset><span class="ed-rail-ico" aria-hidden="true">✦</span><span>Contoh baru</span></button>
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="ed-optionsbar">
+        <strong data-stage-title>Surat Penawaran</strong>
+        <span class="dbx-chip" data-total-chip role="status" aria-live="polite">Total Rp0</span>
+        <span class="dbx-spacer"></span>
+        <button type="button" class="dbx-btn dbx-btn-primary" data-print>Cetak / Simpan PDF</button>
+      </div>
+      <p class="dbx-note" data-jenis-note></p>
+      <div class="dbx-paper-wrap">
+        <div class="dbx-paper ed-zoomable" data-preview aria-label="Pratinjau dokumen A4"></div>
+      </div>
+      <p class="dbx-note">Pratinjau ini persis dokumen cetaknya (satu fungsi hitung yang sama). Dokumen komersial — <strong>bukan faktur pajak</strong>. Untuk invoice/kwitansi pakai <a href="/tools/invoice-receipt-generator/">Generator Invoice &amp; Kwitansi</a>.</p>
+    </div>
+
+    <aside data-editor-region="inspector">
+      <section data-editor-panel="Isi">
+        <h3 class="dbx-h">Isi dokumen</h3>
+        <label class="dbx-field">Nomor dokumen<input type="text" data-f="nomor" /></label>
+        <div class="dbx-grid2">
+          <label class="dbx-field">Tanggal<input type="date" data-f="tanggal" /></label>
+          <label class="dbx-field"><span data-label-kedua>Berlaku hingga</span><input type="date" data-f="tanggalKedua" /></label>
+        </div>
+        <label class="dbx-field">Referensi (no. invoice asal / PO terkait)<input type="text" data-f="referensi" placeholder="mis. INV/2026/001" /></label>
+        <label class="dbx-field"><span data-label-dari>Dari</span> — nama<input type="text" data-f="dariNama" /></label>
+        <label class="dbx-field">Detail pengirim (alamat, telepon)<textarea data-f="dariDetail" rows="2"></textarea></label>
+        <label class="dbx-field"><span data-label-ke>Kepada</span> — nama<input type="text" data-f="keNama" /></label>
+        <label class="dbx-field">Detail penerima<textarea data-f="keDetail" rows="2"></textarea></label>
+        <label class="dbx-field">Syarat &amp; ketentuan<textarea data-f="syarat" rows="3"></textarea></label>
+        <label class="dbx-field">Catatan<textarea data-f="catatan" rows="2"></textarea></label>
+      </section>
+
+      <section data-editor-panel="Baris">
+        <h3 class="dbx-h">Baris item</h3>
+        <div data-rows></div>
+        <button type="button" class="dbx-btn" data-add-row>+ Tambah baris</button>
+        <p class="dbx-note">Urutan baris bisa digeser dengan tombol ↑ ↓ (ramah sentuh &amp; keyboard).</p>
+      </section>
+
+      <section data-editor-panel="Total">
+        <h3 class="dbx-h">Total &amp; cetak</h3>
+        <label class="dbx-check"><input type="checkbox" data-f="tampilkanHarga" /> Tampilkan harga &amp; total</label>
+        <div class="dbx-grid2">
+          <label class="dbx-field">Diskon global %<input type="number" min="0" max="100" step="0.5" data-f="diskonPersen" inputmode="decimal" /></label>
+          <label class="dbx-field">PPN %<input type="number" min="0" max="100" step="0.5" data-f="ppnPersen" inputmode="decimal" /></label>
+        </div>
+        <label class="dbx-field">Ongkos kirim (Rp, sesudah PPN)<input type="number" min="0" step="1000" data-f="ongkir" inputmode="numeric" /></label>
+        <div class="dbx-totals" data-totals aria-live="polite"></div>
+        <button type="button" class="dbx-btn dbx-btn-primary dbx-wide" data-print>Cetak / Simpan PDF</button>
+        <label class="dbx-check"><input type="checkbox" data-autosave checked /> Simpan draft otomatis di perangkat ini</label>
+        <div class="dbx-row">
+          <button type="button" class="dbx-btn" data-hapus-draft>Hapus draft</button>
+          <button type="button" class="dbx-btn" data-nomor-baru>Nomor berikutnya</button>
+        </div>
+        <p class="dbx-note" data-status role="status" aria-live="polite">Draft tersimpan lokal saja; matikan autosave atau hapus draft kapan pun.</p>
+      </section>
+    </aside>
+  </div>
+</section>
+
+<style>
+  .dbx-h { margin: 0 0 .6rem; font-size: 1rem; }
+  .dbx-field { display: block; font-size: .85rem; font-weight: 600; margin-bottom: .6rem; }
+  .dbx-field input, .dbx-field textarea { display: block; width: 100%; box-sizing: border-box; min-height: 44px; margin-top: .25rem; padding: .5rem .65rem; border: 1px solid var(--line, #d2d2d7); border-radius: 10px; font: inherit; font-weight: 400; background: #fff; color: inherit; }
+  :global(.dark) .dbx-field input, :global(.dark) .dbx-field textarea { background: #26262b; border-color: #3a3a41; color: #f5f5f7; }
+  .dbx-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .dbx-btn { min-height: 48px; padding: .55rem 1rem; border-radius: 999px; border: 1px solid var(--line, #d2d2d7); background: #fff; color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
+  :global(.dark) .dbx-btn { background: #26262b; border-color: #3a3a41; }
+  .dbx-btn-primary { background: #0f766e; border-color: #0f766e; color: #fff; }
+  :global(.dark) .dbx-btn-primary { background: #0f766e; color: #fff; }
+  .dbx-wide { width: 100%; margin: .6rem 0; }
+  .dbx-check { display: flex; gap: .55rem; align-items: center; min-height: 48px; font-weight: 600; font-size: .9rem; cursor: pointer; }
+  .dbx-check input { width: 22px; height: 22px; accent-color: #0f766e; }
+  .dbx-chip { background: #ccfbf1; color: #134e4a; border-radius: 999px; padding: .3rem .7rem; font-weight: 700; font-size: .85rem; }
+  :global(.dark) .dbx-chip { background: #134e4a; color: #99f6e4; }
+  .dbx-spacer { flex: 1; }
+  .dbx-note { font-size: .85rem; color: var(--faint, #6e6e73); margin: .2rem 0; }
+  :global(.dark) .dbx-note { color: #a1a1a6; }
+  .dbx-paper-wrap { overflow: auto; padding: .4rem; }
+  .dbx-paper { background: #fff; color: #14201a; border-radius: 6px; box-shadow: 0 10px 34px rgba(0,0,0,.18); padding: 2rem 2.2rem; max-width: 760px; margin: 0 auto; min-height: 560px; font-family: 'Helvetica Neue', Arial, sans-serif; font-size: 14px; line-height: 1.5; }
+  .dbx-totals { background: var(--mist, #f5f5f7); border-radius: 12px; padding: .7rem .9rem; font-variant-numeric: tabular-nums; }
+  :global(.dark) .dbx-totals { background: #26262b; }
+  .dbx-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+  /* Baris item dibuat JS: root-anchored :global (pelajaran retrofit) */
+  :global(.dbx [data-rows] .dbx-item) { border: 1px solid var(--line, #d2d2d7); border-radius: 14px; padding: .65rem; margin-bottom: .6rem; }
+  :global(.dark .dbx [data-rows] .dbx-item) { border-color: #3a3a41; }
+  :global(.dbx [data-rows] input) { box-sizing: border-box; min-height: 44px; padding: .45rem .55rem; border: 1px solid var(--line, #d2d2d7); border-radius: 9px; font: inherit; width: 100%; background: #fff; color: inherit; }
+  :global(.dark .dbx [data-rows] input) { background: #26262b; border-color: #3a3a41; color: #f5f5f7; }
+  :global(.dbx [data-rows] .dbx-item-grid) { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; margin-top: .45rem; }
+  :global(.dbx [data-rows] label) { font-size: .75rem; font-weight: 650; display: block; }
+  :global(.dbx [data-rows] .dbx-item-actions) { display: flex; gap: .4rem; margin-top: .5rem; }
+  :global(.dbx [data-rows] .dbx-item-actions button) { min-width: 48px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line, #d2d2d7); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  :global(.dbx [data-totals] .dbx-trow) { display: flex; justify-content: space-between; padding: .18rem 0; }
+  :global(.dbx [data-totals] .dbx-tgrand) { font-weight: 800; font-size: 1.05rem; border-top: 1px solid var(--line, #d2d2d7); margin-top: .3rem; padding-top: .45rem; }
+  @media (max-width: 640px) {
+    .dbx-paper { padding: 1rem .8rem; min-height: 420px; font-size: 12.5px; }
+    .dbx-grid2 { grid-template-columns: 1fr 1fr; }
+  }
+  :global(.dbx-paper table.db-items td), :global(.dbx-paper table.db-items th) { padding: 4pt 3pt; }
+  :global(.dbx-paper .db-title) { font-size: 17pt; }
+</style>
+
+<script>
+  import { JENIS_DOKUMEN, jenisMeta, dokumenContoh, hitungDokumen, nomorDokumen, buildDokumenBodyHtml, buildDokumenDocument, DOKUMEN_PRINT_CSS, DRAFT_KEY, serializeDraft, parseDraft, type DokumenBisnis, type JenisDokumen } from '../../lib/dokumen-bisnis.ts';
+  import { formatIDR } from '../../lib/finance-pipeline/money.ts';
+
+  const root = document.querySelector<HTMLElement>('[data-dokumen-bisnis]');
+  if (root) {
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const $$ = <T extends HTMLElement>(s: string) => [...root.querySelectorAll<T>(s)];
+    const hariIni = new Date().toISOString().slice(0, 10);
+    let doc: DokumenBisnis = parseDraft(localStorage.getItem(DRAFT_KEY)) ?? dokumenContoh('penawaran', hariIni);
+    if (!doc.tanggal) doc.tanggal = hariIni;
+    let urut = 1;
+
+    // CSS dokumen untuk pratinjau kertas (sama dengan cetak).
+    const styleEl = document.createElement('style');
+    styleEl.textContent = DOKUMEN_PRINT_CSS.replace(/@page[^}]*}/, '');
+    root.appendChild(styleEl);
+
+    const status = $('[data-status]');
+    const autosave = $<HTMLInputElement>('[data-autosave]');
+
+    function simpanDraft() {
+      if (!autosave.checked) return;
+      try { localStorage.setItem(DRAFT_KEY, serializeDraft(doc)); } catch { /* penuh: abaikan */ }
+    }
+
+    function renderRows() {
+      const wrap = $('[data-rows]');
+      wrap.innerHTML = '';
+      doc.baris.forEach((b, i) => {
+        const div = document.createElement('div');
+        div.className = 'dbx-item';
+        div.innerHTML = `
+          <label>Deskripsi baris ${i + 1}<input type="text" data-r="deskripsi" value=""></label>
+          <div class="dbx-item-grid">
+            <label>Qty<input type="number" min="0" step="any" data-r="qty" inputmode="decimal"></label>
+            <label>Satuan<input type="text" data-r="satuan"></label>
+            <label>Harga satuan (Rp)<input type="number" min="0" step="any" data-r="harga" inputmode="numeric"></label>
+            <label>Diskon baris %<input type="number" min="0" max="100" step="any" data-r="diskonPersen" inputmode="decimal"></label>
+          </div>
+          <div class="dbx-item-actions">
+            <button type="button" data-act="up" aria-label="Naikkan baris ${i + 1}">↑</button>
+            <button type="button" data-act="down" aria-label="Turunkan baris ${i + 1}">↓</button>
+            <button type="button" data-act="del" aria-label="Hapus baris ${i + 1}">🗑</button>
+          </div>`;
+        div.querySelectorAll<HTMLInputElement>('[data-r]').forEach((inp) => {
+          const k = inp.dataset.r as keyof typeof b;
+          inp.value = String(b[k] ?? '');
+          inp.addEventListener('input', () => {
+            if (k === 'deskripsi' || k === 'satuan') (b as any)[k] = inp.value;
+            else (b as any)[k] = Number(inp.value) || 0;
+            render(false);
+          });
+        });
+        div.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const act = btn.dataset.act;
+            if (act === 'del' && doc.baris.length > 1) doc.baris.splice(i, 1);
+            if (act === 'up' && i > 0) [doc.baris[i - 1], doc.baris[i]] = [doc.baris[i], doc.baris[i - 1]];
+            if (act === 'down' && i < doc.baris.length - 1) [doc.baris[i + 1], doc.baris[i]] = [doc.baris[i], doc.baris[i + 1]];
+            render(true);
+          });
+        });
+        wrap.appendChild(div);
+      });
+    }
+
+    function syncFields() {
+      $$<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((el) => {
+        const k = el.dataset.f as keyof DokumenBisnis;
+        if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = Boolean(doc[k]);
+        else el.value = String(doc[k] ?? '');
+      });
+      const m = jenisMeta(doc.jenis);
+      $('[data-stage-title]').textContent = m.label;
+      $('[data-jenis-note]').textContent = m.keterangan;
+      $('[data-label-dari]').textContent = m.pihakDari;
+      $('[data-label-ke]').textContent = m.pihakKe;
+      $('[data-label-kedua]').textContent = doc.jenis === 'penawaran' ? 'Berlaku hingga' : doc.jenis === 'purchase-order' ? 'Kirim diminta' : doc.jenis === 'expense' ? 'Periode (tanggal)' : 'Tanggal kedua';
+      $$<HTMLButtonElement>('[data-jenis]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.jenis === doc.jenis)));
+    }
+
+    function render(rows = false) {
+      $('[data-preview]').innerHTML = buildDokumenBodyHtml(doc);
+      const t = hitungDokumen(doc);
+      $('[data-total-chip]').textContent = doc.tampilkanHarga ? `Total ${formatIDR(t.total)}` : `Qty total ${t.totalQty}`;
+      $('[data-totals]').innerHTML = doc.tampilkanHarga
+        ? `<div class="dbx-trow"><span>Subtotal</span><span>${formatIDR(t.subtotal)}</span></div>
+           <div class="dbx-trow"><span>Diskon</span><span>−${formatIDR(t.diskon)}</span></div>
+           <div class="dbx-trow"><span>DPP</span><span>${formatIDR(t.dpp)}</span></div>
+           <div class="dbx-trow"><span>PPN ${doc.ppnPersen}%</span><span>${formatIDR(t.ppn)}</span></div>
+           <div class="dbx-trow"><span>Ongkir</span><span>${formatIDR(t.ongkir)}</span></div>
+           <div class="dbx-trow dbx-tgrand"><span>Total</span><span>${formatIDR(t.total)}</span></div>`
+        : `<div class="dbx-trow dbx-tgrand"><span>Total kuantitas</span><span>${t.totalQty}</span></div><p class="dbx-note">Harga disembunyikan pada dokumen ini.</p>`;
+      if (rows) renderRows();
+      simpanDraft();
+    }
+
+    $$<HTMLInputElement | HTMLTextAreaElement>('[data-f]').forEach((el) => {
+      el.addEventListener('input', () => {
+        const k = el.dataset.f as keyof DokumenBisnis;
+        if (el instanceof HTMLInputElement && el.type === 'checkbox') (doc as any)[k] = el.checked;
+        else if (el instanceof HTMLInputElement && el.type === 'number') (doc as any)[k] = Number(el.value) || 0;
+        else (doc as any)[k] = el.value;
+        render(false);
+      });
+    });
+
+    $$<HTMLButtonElement>('[data-jenis]').forEach((btn) => btn.addEventListener('click', () => {
+      const jenis = btn.dataset.jenis as JenisDokumen;
+      if (jenis === doc.jenis) return;
+      const m = jenisMeta(jenis);
+      // Ganti jenis mempertahankan isi; default harga/pajak mengikuti jenis baru.
+      doc = { ...doc, jenis, tampilkanHarga: m.hargaDefault, ppnPersen: m.pajakDefault ? (doc.ppnPersen || 11) : 0, nomor: nomorDokumen(jenis, doc.tanggal || hariIni, urut) };
+      syncFields(); render(true);
+      status.textContent = `Jenis dokumen: ${m.label}. Isi baris dipertahankan.`;
+    }));
+
+    $('[data-add-row]').addEventListener('click', () => {
+      doc.baris.push({ deskripsi: '', qty: 1, satuan: 'pcs', harga: 0 });
+      render(true);
+      root.querySelector<HTMLInputElement>('[data-rows] .dbx-item:last-child input')?.focus();
+    });
+    $('[data-reset]').addEventListener('click', () => {
+      doc = dokumenContoh(doc.jenis, hariIni); urut = 1;
+      syncFields(); render(true);
+      status.textContent = 'Contoh baru dimuat.';
+    });
+    $('[data-nomor-baru]').addEventListener('click', () => {
+      urut += 1;
+      doc.nomor = nomorDokumen(doc.jenis, doc.tanggal || hariIni, urut);
+      syncFields(); render(false);
+      status.textContent = `Nomor dokumen: ${doc.nomor}`;
+    });
+    $('[data-hapus-draft]').addEventListener('click', () => {
+      localStorage.removeItem(DRAFT_KEY);
+      autosave.checked = false;
+      status.textContent = 'Draft dihapus dan autosave dimatikan.';
+    });
+    autosave.addEventListener('change', () => {
+      if (autosave.checked) { simpanDraft(); status.textContent = 'Autosave draft aktif (lokal saja).'; }
+      else { localStorage.removeItem(DRAFT_KEY); status.textContent = 'Autosave mati, draft lama dihapus.'; }
+    });
+
+    $$<HTMLButtonElement>('[data-print]').forEach((btn) => btn.addEventListener('click', () => {
+      const blob = new Blob([buildDokumenDocument(doc)], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;visibility:hidden;';
+      iframe.src = url;
+      iframe.addEventListener('load', () => {
+        requestAnimationFrame(() => {
+          try { iframe.contentWindow?.focus(); iframe.contentWindow?.print(); status.textContent = 'Dialog cetak dibuka — pilih "Save as PDF" untuk PDF vektor.'; }
+          catch (e) { status.textContent = 'Gagal membuka dialog cetak: ' + (e as Error).message; }
+          setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
+        });
+      });
+      document.body.append(iframe);
+    }));
+
+    void JENIS_DOKUMEN;
+    syncFields(); render(true);
+  }
+</script>

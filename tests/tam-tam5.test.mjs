@@ -31,7 +31,7 @@ import {
 } from '../src/lib/tambahan-pipeline/sqlite.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -270,7 +270,10 @@ test('registry TAM-5: 248/18, keywords=tags, FAQ 5, meta, kategori rumah', () =>
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
-  assert.equal(cats.get('Developer, Kode & Format Data'), 24);
+  assert.equal(cats.get('Developer, Kode & Format Data'), jumlahToolKategori('Developer, Kode & Format Data'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Developer, Kode & Format Data') >= 24,
+    'kategori tidak menyusut dari 24 tool saat sprint ini');
 });
 
 test('gradien D-11 + glyph + CROSS_LINKS dua arah + pin engine TAM-5', () => {

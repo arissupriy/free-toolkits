@@ -1,0 +1,281 @@
+---
+ // json-flatten-schema (Wave C1): ratakan JSON bersarang jadi path=nilai
+ // (pemisah + mode array), bangun kembali, dan bangkitkan JSON Schema
+ // draft 2020-12 dari contoh. Beda dari json-format (merapikan) dan
+ // json-schema-validator (memvalidasi skema yang sudah ada).
+---
+<div class="jf-root" data-tool="json-flatten-schema">
+  <div class="jf-tabs" role="tablist" aria-label="Mode">
+    <button type="button" role="tab" data-jf-tab="rata" aria-selected="true">🗜️ Ratakan</button>
+    <button type="button" role="tab" data-jf-tab="balik" aria-selected="false">🏗️ Bangun Kembali</button>
+    <button type="button" role="tab" data-jf-tab="skema" aria-selected="false">📐 Skema dari Contoh</button>
+  </div>
+
+  <div class="jf-layout">
+    <section class="jf-panel" aria-label="Masukan JSON">
+      <label class="jf-label" for="jf-input" data-jf-input-label>JSON bersarang</label>
+      <textarea id="jf-input" data-jf-input rows="14" spellcheck="false">{`{
+  "pengguna": {
+    "nama": "Budi Santoso",
+    "email": "budi@contoh.id",
+    "aktif": true,
+    "dibuat": "2026-12-17T10:00:00Z"
+  },
+  "pesanan": [
+    { "id": 1, "total": 150000 },
+    { "id": 2, "total": 27500.5, "diskon": 10 }
+  ],
+  "catatan": null
+}`}</textarea>
+      <p class="jf-stats" data-jf-stats aria-live="polite"></p>
+      <div data-jf-opts-rata>
+        <span class="jf-label-kecil" id="jf-pemisah-label">Pemisah path</span>
+        <div class="jf-chips" role="group" aria-labelledby="jf-pemisah-label">
+          <button type="button" class="jf-chip" data-jf-pemisah="." aria-pressed="true">titik · a.b.c</button>
+          <button type="button" class="jf-chip" data-jf-pemisah="_" aria-pressed="false">garis bawah · a_b_c</button>
+          <button type="button" class="jf-chip" data-jf-pemisah="/" aria-pressed="false">garis miring · a/b/c</button>
+        </div>
+        <label class="jf-check">
+          <input type="checkbox" data-jf-gabung />
+          <span>Array digabung utuh sebagai satu nilai (bukan diindeks per item)</span>
+        </label>
+      </div>
+      <p class="jf-note" data-jf-note-mode></p>
+    </section>
+
+    <section class="jf-hasil-wrap" aria-label="Hasil">
+      <div class="jf-hasil-head">
+        <span data-jf-hasil-judul>Daftar path</span>
+        <span class="jf-hasil-count" data-jf-hasil-count></span>
+      </div>
+      <div class="jf-paths" data-jf-paths></div>
+      <pre class="jf-pre" data-jf-pre hidden></pre>
+      <p class="jf-status" data-jf-status role="status" aria-live="polite"></p>
+      <div class="jf-aksi">
+        <button type="button" class="jf-primer" data-jf-salin>Salin hasil</button>
+        <button type="button" class="jf-sekunder" data-jf-unduh>Unduh .json</button>
+      </div>
+      <p class="jf-note">Tetangga JSON: <a href="/tools/json-format/">JSON formatter</a> ·
+        <a href="/tools/json-schema-validator/">validator skema</a> ·
+        <a href="/tools/jsonpath-tester/">JSONPath tester</a> ·
+        <a href="/tools/diff-checker/">diff checker</a>.</p>
+    </section>
+  </div>
+</div>
+
+<style>
+  .jf-root { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+  .jf-tabs { display: flex; gap: .5rem; flex-wrap: wrap; }
+  .jf-tabs button { flex: 1 1 160px; min-height: 52px; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 750; cursor: pointer; touch-action: manipulation;
+    transition: transform .12s ease; }
+  .jf-tabs button:active { transform: scale(.97); }
+  .jf-tabs button[aria-selected="true"] { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+  :global(.dark) .jf-tabs button[aria-selected="true"] { background: #a78bfa; border-color: #a78bfa; color: #2e1065; }
+  .jf-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1rem; align-items: start; }
+  @media (max-width: 900px) { .jf-layout { grid-template-columns: minmax(0, 1fr); } }
+  .jf-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
+    border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem; background: var(--bg-surface); }
+  .jf-label { font-weight: 750; font-size: 1.02rem; }
+  .jf-label-kecil { font-weight: 700; font-size: .92rem; color: var(--ink-2); }
+  .jf-panel textarea { width: 100%; box-sizing: border-box; resize: vertical;
+    border: 1.5px solid var(--line); border-radius: 14px; padding: .85rem;
+    background: var(--bg-elevated, var(--bg-surface)); color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 16px; line-height: 1.55; }
+  .jf-stats { margin: 0; font-size: .92rem; font-weight: 700; color: #6d28d9;
+    font-variant-numeric: tabular-nums; }
+  :global(.dark) .jf-stats { color: #c4b5fd; }
+  .jf-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .35rem; }
+  .jf-chip { min-height: 44px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .jf-chip[aria-pressed="true"] { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+  :global(.dark) .jf-chip[aria-pressed="true"] { background: #a78bfa; border-color: #a78bfa; color: #2e1065; }
+  .jf-check { display: flex; gap: .6rem; align-items: center; min-height: 44px;
+    cursor: pointer; line-height: 1.45; margin-top: .4rem; }
+  .jf-check input { width: 24px; height: 24px; flex: none; accent-color: #6d28d9; }
+  .jf-note { margin: 0; font-size: .92rem; line-height: 1.55; color: var(--ink-2); }
+  .jf-note a { color: #6d28d9; font-weight: 700; }
+  :global(.dark) .jf-note a { color: #c4b5fd; }
+  .jf-hasil-wrap { display: flex; flex-direction: column; gap: .7rem; min-width: 0;
+    border: 2px solid var(--line); border-radius: 24px; padding: 1.1rem;
+    background: var(--bg-surface); box-shadow: 0 12px 32px rgba(0,0,0,.08); }
+  .jf-hasil-head { display: flex; justify-content: space-between; align-items: baseline;
+    font-weight: 800; padding-bottom: .6rem; border-bottom: 1px solid var(--line); }
+  .jf-hasil-count { font-size: .88rem; color: #6d28d9; font-variant-numeric: tabular-nums; }
+  :global(.dark) .jf-hasil-count { color: #c4b5fd; }
+  .jf-paths { display: flex; flex-direction: column; }
+  .jf-root :global(.jf-baris) { display: flex; gap: .6rem; align-items: baseline;
+    padding: .5rem .2rem; border-bottom: 1px dashed var(--line);
+    font-family: ui-monospace, Menlo, monospace; font-size: .93rem;
+    animation: jf-masuk .25s ease both; min-width: 0; }
+  @keyframes jf-masuk { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .jf-root :global(.jf-baris) { animation: none; } }
+  .jf-root :global(.jf-path) { font-weight: 700; color: #6d28d9; overflow-wrap: anywhere; }
+  :global(.dark) .jf-root :global(.jf-path) { color: #c4b5fd; }
+  .jf-root :global(.jf-nilai) { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+  .jf-root :global(.jf-tipe) { flex: none; font-size: .78rem; font-weight: 750;
+    border: 1.5px solid var(--line); border-radius: 999px; padding: .08rem .55rem; color: var(--ink-2); }
+  .jf-pre { margin: 0; padding: .9rem; border-radius: 14px; overflow: auto; max-height: 560px;
+    background: var(--bg-elevated, var(--bg-surface)); border: 1.5px solid var(--line);
+    font-family: ui-monospace, Menlo, monospace; font-size: .92rem; line-height: 1.6; }
+  .jf-status { margin: 0; font-size: .93rem; color: var(--ink-2); min-height: 1.4em; }
+  .jf-aksi { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .jf-primer { flex: 1 1 160px; min-height: 52px; padding: .7rem 1.4rem; border-radius: 999px;
+    border: none; background: #6d28d9; color: #fff; font: inherit; font-weight: 750;
+    cursor: pointer; touch-action: manipulation; transition: transform .12s ease; }
+  .jf-primer:active { transform: scale(.97); }
+  :global(.dark) .jf-primer { background: #a78bfa; color: #2e1065; }
+  .jf-sekunder { flex: 1 1 140px; min-height: 52px; padding: .7rem 1.2rem; border-radius: 999px;
+    border: 1.5px solid #6d28d9; background: none; color: #6d28d9; font: inherit;
+    font-weight: 750; cursor: pointer; touch-action: manipulation; }
+  :global(.dark) .jf-sekunder { border-color: #a78bfa; color: #c4b5fd; }
+</style>
+
+<script>
+  import { ratakan, objekRata, tidakRatakan, skemaDariContoh } from '../../lib/json-flatten-schema';
+  import type { NilaiJson } from '../../lib/json-flatten-schema';
+
+  function initJsonFlatten() {
+    const root = document.querySelector<HTMLElement>('[data-tool="json-flatten-schema"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const input = root.querySelector<HTMLTextAreaElement>('[data-jf-input]')!;
+    const inputLabel = root.querySelector<HTMLElement>('[data-jf-input-label]')!;
+    const stats = root.querySelector<HTMLElement>('[data-jf-stats]')!;
+    const optsRata = root.querySelector<HTMLElement>('[data-jf-opts-rata]')!;
+    const gabungCb = root.querySelector<HTMLInputElement>('[data-jf-gabung]')!;
+    const noteMode = root.querySelector<HTMLElement>('[data-jf-note-mode]')!;
+    const hasilJudul = root.querySelector<HTMLElement>('[data-jf-hasil-judul]')!;
+    const hasilCount = root.querySelector<HTMLElement>('[data-jf-hasil-count]')!;
+    const paths = root.querySelector<HTMLElement>('[data-jf-paths]')!;
+    const pre = root.querySelector<HTMLElement>('[data-jf-pre]')!;
+    const status = root.querySelector<HTMLElement>('[data-jf-status]')!;
+    let mode: 'rata' | 'balik' | 'skema' = 'rata';
+    let pemisah = '.';
+    let hasilTeks = '';
+    let namaBerkas = 'rata.json';
+    const contohRata = input.value;
+    const contohBalik = JSON.stringify({
+      'pengguna.nama': 'Budi Santoso',
+      'pengguna.email': 'budi@contoh.id',
+      'pesanan.0.id': 1,
+      'pesanan.0.total': 150000,
+      'pesanan.1.id': 2,
+    }, null, 2);
+
+    const CATATAN: Record<typeof mode, string> = {
+      rata: 'Path daun cocok untuk .env, konfigurasi datar, atau kolom spreadsheet.',
+      balik: 'Tempel objek rata { "a.b[0].c": nilai } — struktur bersarangnya dibangun kembali. Pemisah mengikuti pilihan di mode Ratakan.',
+      skema: 'Skema draft 2020-12 dari contoh: tipe, required, dan petunjuk format (email/uri/date-time/uuid). Array contoh membuat kunci yang kadang absen jadi opsional.',
+    };
+
+    function render() {
+      noteMode.textContent = CATATAN[mode];
+      optsRata.hidden = mode === 'skema';
+      let data: NilaiJson;
+      try {
+        data = JSON.parse(input.value) as NilaiJson;
+      } catch (e) {
+        stats.textContent = `JSON belum valid: ${e instanceof Error ? e.message : String(e)}`;
+        paths.replaceChildren();
+        pre.hidden = true;
+        hasilTeks = '';
+        hasilCount.textContent = '';
+        return;
+      }
+      if (mode === 'rata') {
+        inputLabel.textContent = 'JSON bersarang';
+        hasilJudul.textContent = 'Daftar path';
+        const opsi = { pemisah, array: gabungCb.checked ? 'gabung' as const : 'indeks' as const };
+        const baris = ratakan(data, opsi);
+        paths.replaceChildren();
+        pre.hidden = true;
+        baris.forEach((b, i) => {
+          const div = document.createElement('div');
+          div.className = 'jf-baris';
+          div.style.animationDelay = `${Math.min(i, 14) * 40}ms`;
+          const p = document.createElement('span'); p.className = 'jf-path'; p.textContent = b.path;
+          const v = document.createElement('span'); v.className = 'jf-nilai';
+          v.textContent = typeof b.nilai === 'string' ? `"${b.nilai}"` : JSON.stringify(b.nilai);
+          const t = document.createElement('span'); t.className = 'jf-tipe'; t.textContent = b.tipe;
+          div.append(p, v, t);
+          paths.appendChild(div);
+        });
+        hasilTeks = JSON.stringify(objekRata(data, opsi), null, 2);
+        namaBerkas = 'rata.json';
+        hasilCount.textContent = `${baris.length} path daun`;
+        stats.textContent = `JSON valid → ${baris.length} path dengan pemisah "${pemisah}".`;
+      } else if (mode === 'balik') {
+        inputLabel.textContent = 'Objek rata { path: nilai }';
+        hasilJudul.textContent = 'JSON bersarang';
+        if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+          stats.textContent = 'Masukan harus objek rata { "a.b": nilai }.';
+          hasilTeks = '';
+          return;
+        }
+        const hasil = tidakRatakan(data as Record<string, NilaiJson>, pemisah);
+        paths.replaceChildren();
+        pre.hidden = false;
+        hasilTeks = JSON.stringify(hasil, null, 2);
+        pre.textContent = hasilTeks;
+        namaBerkas = 'bersarang.json';
+        hasilCount.textContent = `${Object.keys(data).length} path`;
+        stats.textContent = `Dibangun kembali dari ${Object.keys(data).length} path (pemisah "${pemisah}").`;
+      } else {
+        inputLabel.textContent = 'Contoh data JSON';
+        hasilJudul.textContent = 'JSON Schema 2020-12';
+        const skema = skemaDariContoh(data);
+        paths.replaceChildren();
+        pre.hidden = false;
+        hasilTeks = JSON.stringify(skema, null, 2);
+        pre.textContent = hasilTeks;
+        namaBerkas = 'skema.json';
+        hasilCount.textContent = 'draft 2020-12';
+        stats.textContent = 'Skema dibangkitkan dari contoh — periksa required dan format sebelum dipakai produksi.';
+      }
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-jf-tab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const baru = (b.dataset.jfTab as typeof mode) ?? 'rata';
+        if (baru === 'balik' && mode !== 'balik' && input.value === contohRata) input.value = contohBalik;
+        if (baru !== 'balik' && mode === 'balik' && input.value === contohBalik) input.value = contohRata;
+        mode = baru;
+        root.querySelectorAll('[data-jf-tab]').forEach((x) =>
+          x.setAttribute('aria-selected', String(x === b)));
+        render();
+      }));
+    root.querySelectorAll<HTMLButtonElement>('[data-jf-pemisah]').forEach((b) =>
+      b.addEventListener('click', () => {
+        pemisah = b.dataset.jfPemisah ?? '.';
+        root.querySelectorAll('[data-jf-pemisah]').forEach((x) =>
+          x.setAttribute('aria-pressed', String(x === b)));
+        render();
+      }));
+    input.addEventListener('input', render);
+    gabungCb.addEventListener('change', render);
+    root.querySelector('[data-jf-salin]')!.addEventListener('click', async () => {
+      if (!hasilTeks) { status.textContent = 'Belum ada hasil untuk disalin.'; return; }
+      try {
+        await navigator.clipboard.writeText(hasilTeks);
+        status.textContent = 'Hasil tersalin sebagai JSON.';
+      } catch {
+        status.textContent = 'Clipboard ditolak browser — salin manual dari panel hasil.';
+      }
+    });
+    root.querySelector('[data-jf-unduh]')!.addEventListener('click', () => {
+      if (!hasilTeks) { status.textContent = 'Belum ada hasil untuk diunduh.'; return; }
+      const url = URL.createObjectURL(new Blob([hasilTeks], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = namaBerkas; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = `Berkas ${namaBerkas} diunduh.`;
+    });
+    render();
+  }
+  initJsonFlatten();
+  document.addEventListener('astro:page-load', initJsonFlatten);
+</script>

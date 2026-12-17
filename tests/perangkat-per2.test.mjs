@@ -30,7 +30,7 @@ import {
 import { sentuhUtama, LABEL_LOKAL } from '../src/lib/perangkat/probe.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -243,7 +243,10 @@ test('registry tes-keyboard spec §2.1: seoTitle/H1/meta/FAQ 5/keywords=tags', (
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
-  assert.equal(cats.get('Tes Perangkat & Ketik'), 10);
+  assert.equal(cats.get('Tes Perangkat & Ketik'), jumlahToolKategori('Tes Perangkat & Ketik'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Tes Perangkat & Ketik') >= 10,
+    'kategori tidak menyusut dari 10 tool saat sprint ini');
 });
 
 test('shell kategori: gradien kategori + tool ter-audit, intro, glyph', () => {

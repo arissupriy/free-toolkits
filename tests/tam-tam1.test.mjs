@@ -33,7 +33,7 @@ import {
 } from '../src/lib/tambahan-pipeline/twibbon.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -285,9 +285,18 @@ test('registry TAM-1: 236/18, keywords=tags, FAQ 5, meta, kategori rumah', () =>
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.ok(cats.get('Gambar & Grafik') >= 32);
-  assert.equal(cats.get('Manipulasi Teks & Penulisan'), 17);
-  assert.equal(cats.get('Matematika, Statistik & Konversi'), 11);
-  assert.equal(cats.get('Keuangan, Bisnis & Produktivitas'), 9);
+  assert.equal(cats.get('Manipulasi Teks & Penulisan'), jumlahToolKategori('Manipulasi Teks & Penulisan'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Manipulasi Teks & Penulisan') >= 17,
+    'kategori tidak menyusut dari 17 tool saat sprint ini');
+  assert.equal(cats.get('Matematika, Statistik & Konversi'), jumlahToolKategori('Matematika, Statistik & Konversi'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Matematika, Statistik & Konversi') >= 11,
+    'kategori tidak menyusut dari 11 tool saat sprint ini');
+  assert.equal(cats.get('Keuangan, Bisnis & Produktivitas'), jumlahToolKategori('Keuangan, Bisnis & Produktivitas'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Keuangan, Bisnis & Produktivitas') >= 9,
+    'kategori tidak menyusut dari 9 tool saat sprint ini');
 });
 
 test('gradien D-11 + glyph + CROSS_LINKS dua arah TAM-1', () => {

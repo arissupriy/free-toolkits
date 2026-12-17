@@ -71,8 +71,20 @@ function search(q, limit = 12) {
     r.hits[0]?.id === 'gabung-berkas-lamaran' && r.hits[1]?.id === 'merge-pdf'
     && r.hits[0].score === r.hits[1].score && r.hits[0].score >= 40,
     JSON.stringify(r.hits.slice(0, 3)));
-  const none = search('gabung video');
-  check('gabung video -> tidak ada hit kuat', none.hits.length === 0 || none.hits[0].score < 40, JSON.stringify(none.hits.slice(0, 3)));
+  // Dulu "gabung video" adalah kontrol negatif (tool-nya belum ada).
+  // Sejak Wave B audio-joiner-silence ada di kategori "Audio, Video &
+  // Media Lokal": token "gabung" cocok keyword (60) dan "video" cocok
+  // kategori (35) sesuai bobot konsep §5C.2, jadi ia satu-satunya hit
+  // dengan skor 95.5 — jauh di bawah hit sejati "gabung audio" (250.5)
+  // dan di bawah satu token judul persis (120). Itu perilaku terdesain,
+  // bukan regresi; kontrol negatif pindah ke kueri yang tool-nya memang
+  // belum ada.
+  const gv = search('gabung video');
+  check('gabung video -> audio-joiner-silence satu-satunya hit, skor lemah (<120)',
+    gv.hits.length === 1 && gv.hits[0].id === 'audio-joiner-silence' && gv.hits[0].score < 120,
+    JSON.stringify(gv.hits.slice(0, 3)));
+  const none = search('rakit video');
+  check('rakit video -> tidak ada hit kuat', none.hits.length === 0 || none.hits[0].score < 40, JSON.stringify(none.hits.slice(0, 3)));
 }
 {
   const r = search('kompres gambar');

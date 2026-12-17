@@ -37,7 +37,7 @@ import {
 } from '../src/lib/perangkat/webcam.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (p) => JSON.parse(readFileSync(join(root, p), 'utf8'));
@@ -302,7 +302,10 @@ test('registry tes-webcam spec §2.4 + aritmetika 232/18 kategori 10', () => {
   const cats = new Map();
   for (const x of registry) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
   assert.equal(cats.size, jumlahKategori(), 'kategori dinamis dari registry');
-  assert.equal(cats.get('Tes Perangkat & Ketik'), 10);
+  assert.equal(cats.get('Tes Perangkat & Ketik'), jumlahToolKategori('Tes Perangkat & Ketik'),
+    'jumlah tool kategori dinamis dari registry');
+  assert.ok(cats.get('Tes Perangkat & Ketik') >= 10,
+    'kategori tidak menyusut dari 10 tool saat sprint ini');
 });
 
 test('gradien + glyph kedua tool unik ter-audit dua arah', () => {

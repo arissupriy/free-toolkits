@@ -27,7 +27,7 @@ import {
 } from '../src/lib/tambahan-pipeline/video.ts';
 import { searchTerms } from '../src/lib/search-terms.ts';
 import { metaDescription } from '../src/lib/site.ts';
-import { htmlDiharapkan, jumlahKategori, jumlahTool, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
+import { htmlDiharapkan, jumlahKategori, jumlahTool, jumlahToolKategori, regexJumlahAlat, sitemapDiharapkan } from './helpers/aritmetika.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registry = readdirSync(join(root, 'src/content/tools'))
@@ -143,7 +143,10 @@ test('registry TAM-13: 265/18, Audio/Video 13, keywords=tags, FAQ 5', () => {
   assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.equal(
-    registry.filter((t) => t.category === 'Audio, Video & Media Lokal').length, 13);
+    registry.filter((t) => t.category === 'Audio, Video & Media Lokal').length,
+    jumlahToolKategori('Audio, Video & Media Lokal'), 'jumlah tool kategori dinamis dari registry');
+  assert.ok(jumlahToolKategori('Audio, Video & Media Lokal') >= 13,
+    'kategori tidak menyusut dari 13 tool saat sprint ini');
   const cats = readFileSync(join(root, 'src/lib/categories.ts'), 'utf8');
   const glyphs = readFileSync(join(root, 'src/lib/glyphs.ts'), 'utf8');
   for (const slug of ['video-ke-gif', 'video-ke-mp3']) {
