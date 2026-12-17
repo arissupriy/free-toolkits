@@ -1,0 +1,241 @@
+---
+ // image-compare (Wave D): bandingkan dua gambar — slider seret
+ // sebelum/sesudah, berdampingan, peta diff heatmap, onion opacity,
+ // statistik per piksel (persen berubah, rerata selisih, PSNR).
+ // EditorChrome: rail mode | stage kanvas | inspector Gambar/Skor.
+import EditorChrome from '../ui/EditorChrome.astro';
+const modes = [['slider', 'Slider'], ['samping', 'Berdampingan'], ['diff', 'Peta Diff'], ['onion', 'Onion']];
+---
+<div class="ic-root ed-root" data-tool="image-compare" data-editor-root data-editor-export="[data-ic-unduh-diff]">
+  <EditorChrome title="Image Compare" />
+  <div class="ed-layout">
+    <nav data-editor-region="rail" aria-label="Mode banding">
+      <p class="ed-rail-label">Mode</p>
+      {modes.map(([v, l], i) => (
+        <button type="button" class="ed-rail-btn" data-ic-mode={v} aria-pressed={i === 0 ? 'true' : 'false'}>
+          <span class="ed-rail-ico" aria-hidden="true">◐</span><span>{l}</span>
+        </button>
+      ))}
+    </nav>
+    <section data-editor-region="stage" aria-label="Stage perbandingan">
+      <div class="ed-optionsbar" role="group" aria-label="Aksi gambar">
+        <button type="button" class="ic-btn" data-ic-pilih="a">Gambar A</button>
+        <button type="button" class="ic-btn" data-ic-pilih="b">Gambar B</button>
+        <button type="button" class="ic-btn" data-ic-tukar>Tukar A↔B</button>
+        <button type="button" class="ic-btn" data-ic-contoh>Contoh</button>
+        <span class="ic-spacer"></span>
+        <strong data-ic-label aria-live="polite"></strong>
+      </div>
+      <div class="ic-stage" data-ic-stage>
+        <canvas data-ic-kanvas-a aria-label="Gambar A"></canvas>
+        <canvas data-ic-kanvas-b aria-label="Gambar B"></canvas>
+        <div class="ic-garis" data-ic-garis aria-hidden="true"><span class="ic-pegangan">⇔</span></div>
+        <span class="ic-tag ic-tag-a" data-ic-tag-a>A</span>
+        <span class="ic-tag ic-tag-b" data-ic-tag-b>B</span>
+      </div>
+      <label class="ic-field" data-ic-slider-field><span>Posisi slider <strong data-ic-pos-label>50%</strong></span>
+        <input type="range" min="0" max="100" value="50" data-ic-pos aria-label="Posisi slider perbandingan" /></label>
+      <label class="ic-field" data-ic-onion-field hidden><span>Opacity B di atas A <strong data-ic-onion-label>50%</strong></span>
+        <input type="range" min="0" max="100" value="50" data-ic-onion aria-label="Opacity gambar B" /></label>
+      <p class="ic-status" data-ic-status role="status" aria-live="polite"></p>
+      <input type="file" accept="image/*" hidden data-ic-file aria-label="Pilih gambar" />
+    </section>
+    <aside data-editor-region="inspector" aria-label="Skor dan pengaturan">
+      <section data-editor-panel="Skor" aria-label="Skor perbedaan">
+        <h3 class="ic-h">Skor perbedaan</h3>
+        <div class="ic-skor-besar" data-ic-persen>—</div>
+        <div class="ic-stat" data-ic-stat></div>
+        <label class="ic-field"><span>Ambang “berubah” <strong data-ic-ambang-label>16</strong></span>
+          <input type="range" min="0" max="80" value="16" data-ic-ambang aria-label="Ambang selisih piksel" /></label>
+        <button type="button" class="ic-btn ic-lebar" data-ic-unduh-diff>Unduh peta diff PNG</button>
+        <button type="button" class="ic-btn ic-lebar" data-ic-salin>Salin laporan</button>
+      </section>
+      <section data-editor-panel="Gambar" aria-label="Info gambar">
+        <h3 class="ic-h">Dua gambar</h3>
+        <div class="ic-stat" data-ic-info></div>
+        <p class="ic-note">Dimensi berbeda disamakan ke kanvas bersama (fit, tanpa crop) agar piksel bisa dibandingkan; catatannya tampil jujur di info. Seret gambar ke stage: jatuhan pertama jadi A, kedua B.</p>
+        <p class="ic-note">Tetangga: <a href="/tools/bandingkan-pdf/">Bandingkan PDF</a> · <a href="/tools/diff-checker/">Diff Checker teks</a> ·
+          <a href="/tools/image-compressor/">Kompresor Gambar</a> (cek kualitas hasil kompres di sini).</p>
+      </section>
+    </aside>
+  </div>
+</div>
+<style>
+  .ic-h{margin:0 0 .55rem;font-size:1rem}.ic-spacer{flex:1}
+  .ic-btn{min-height:48px;padding:.55rem 1rem;border-radius:999px;border:1.5px solid var(--line);background:var(--bg-surface);color:var(--ink);font:inherit;font-weight:750;cursor:pointer;touch-action:manipulation}
+  .ic-lebar{width:100%;min-height:52px;margin-bottom:.5rem}
+  .ic-stage{position:relative;border-radius:18px;overflow:hidden;border:1.5px solid var(--line);background:repeating-conic-gradient(#e5e7eb 0 25%,#f8fafc 0 50%) 0 0/24px 24px;touch-action:none;cursor:ew-resize;min-height:240px}
+  :global(.dark) .ic-stage{background:repeating-conic-gradient(#26262b 0 25%,#1b1b1f 0 50%) 0 0/24px 24px}
+  .ic-stage canvas{display:block;width:100%;height:auto}
+  .ic-stage canvas[data-ic-kanvas-b]{position:absolute;inset:0;height:100%}
+  .ic-stage.ic-samping{display:grid;grid-template-columns:1fr 1fr;cursor:default}
+  .ic-stage.ic-samping canvas[data-ic-kanvas-b]{position:static;height:auto}
+  .ic-garis{position:absolute;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.45);transform:translateX(-50%);pointer-events:none}
+  .ic-pegangan{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:52px;height:52px;border-radius:999px;background:#be123c;color:#fff;display:grid;place-items:center;font-size:1.25rem;font-weight:900;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+  .ic-tag{position:absolute;top:.6rem;padding:.3rem .7rem;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font-weight:800;font-size:.85rem;pointer-events:none}
+  .ic-tag-a{left:.6rem}.ic-tag-b{right:.6rem}
+  .ic-field{display:flex;flex-direction:column;gap:.3rem;font-weight:650;font-size:.93rem;margin-top:.6rem}
+  .ic-root input[type=range]{width:100%;min-height:48px;accent-color:#be123c}
+  .ic-status{margin:.5rem 0 0;min-height:1.45em;font-weight:700;line-height:1.5}
+  .ic-skor-besar{font-size:2.4rem;font-weight:900;line-height:1.1;color:#be123c}
+  :global(.dark) .ic-skor-besar{color:#fda4af}
+  .ic-stat{font-size:.93rem;line-height:1.7;margin:.5rem 0 .7rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .ic-note{margin:.5rem 0;font-size:.9rem;line-height:1.55;color:var(--ink-2)}
+  .ic-note a{color:#be123c;font-weight:700}:global(.dark) .ic-note a{color:#fda4af}
+  .ic-root :focus-visible{outline:3px solid #be123c;outline-offset:2px}
+</style>
+<script>
+  import { statistikDiff, petaDiff, labelKemiripan, formatPersen } from '../../lib/image-compare.ts';
+  const root = document.querySelector<HTMLElement>('[data-tool="image-compare"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    type Mode = 'slider' | 'samping' | 'diff' | 'onion';
+    let mode: Mode = 'slider';
+    interface Sisi { nama: string; bmp: ImageBitmap; ukuran: number }
+    let A: Sisi | null = null, B: Sisi | null = null;
+    let laporan = '';
+    const status = (p: string) => { $('[data-ic-status]').textContent = p; };
+    const kanvasA = $<HTMLCanvasElement>('[data-ic-kanvas-a]');
+    const kanvasB = $<HTMLCanvasElement>('[data-ic-kanvas-b]');
+    function gambarKe(kanvas: HTMLCanvasElement, sisi: Sisi, w: number, h: number) {
+      kanvas.width = w; kanvas.height = h;
+      const x = kanvas.getContext('2d')!;
+      x.clearRect(0, 0, w, h);
+      const r = Math.min(w / sisi.bmp.width, h / sisi.bmp.height);
+      const dw = sisi.bmp.width * r, dh = sisi.bmp.height * r;
+      x.drawImage(sisi.bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      return x.getImageData(0, 0, w, h);
+    }
+    function render() {
+      if (!A || !B) return;
+      const maks = 1200;
+      const skala = Math.min(1, maks / Math.max(A.bmp.width, B.bmp.width));
+      const w = Math.max(2, Math.round(Math.max(A.bmp.width, B.bmp.width) * skala));
+      const h = Math.max(2, Math.round(Math.max(A.bmp.height, B.bmp.height) * skala));
+      const dataA = gambarKe(kanvasA, A, w, h);
+      const sementara = document.createElement('canvas');
+      const dataB = gambarKe(sementara, B, w, h);
+      const ambang = Number($<HTMLInputElement>('[data-ic-ambang]').value);
+      $('[data-ic-ambang-label]').textContent = String(ambang);
+      const s = statistikDiff(dataA.data, dataB.data, ambang);
+      const label = labelKemiripan(s.persenBerubah);
+      $('[data-ic-label]').textContent = label;
+      $('[data-ic-persen]').textContent = formatPersen(s.persenBerubah);
+      $('[data-ic-stat]').innerHTML =
+        `piksel berubah (ambang ${ambang}): <b>${s.berubah.toLocaleString('id-ID')}</b> dari ${s.totalPiksel.toLocaleString('id-ID')}<br>` +
+        `rerata selisih: <b>${s.rerataSelisih.toFixed(2).replace('.', ',')}</b> / 255<br>` +
+        `PSNR: <b>${s.psnr === Infinity ? '∞ (identik)' : s.psnr.toFixed(2).replace('.', ',') + ' dB'}</b><br>` +
+        `selisih terbesar: <b>${s.maksSelisih}</b>`;
+      const samaDimensi = A.bmp.width === B.bmp.width && A.bmp.height === B.bmp.height;
+      $('[data-ic-info]').innerHTML =
+        `A: <b>${A.nama}</b> ${A.bmp.width}×${A.bmp.height}<br>B: <b>${B.nama}</b> ${B.bmp.width}×${B.bmp.height}<br>` +
+        (samaDimensi ? 'Dimensi sama — perbandingan piksel persis.' : 'Dimensi berbeda — keduanya di-fit ke kanvas bersama; skor bersifat pendekatan visual.');
+      laporan = `Image Compare — ${label}\nA: ${A.nama} (${A.bmp.width}×${A.bmp.height})\nB: ${B.nama} (${B.bmp.width}×${B.bmp.height})\nBerubah: ${formatPersen(s.persenBerubah)} (${s.berubah}/${s.totalPiksel} piksel, ambang ${ambang})\nRerata selisih: ${s.rerataSelisih.toFixed(2)}/255 · PSNR: ${s.psnr === Infinity ? '∞' : s.psnr.toFixed(2) + ' dB'} · maks: ${s.maksSelisih}`;
+      // Stage sesuai mode
+      const stage = $('[data-ic-stage]');
+      stage.classList.toggle('ic-samping', mode === 'samping');
+      $('[data-ic-slider-field]').hidden = mode !== 'slider';
+      $('[data-ic-onion-field]').hidden = mode !== 'onion';
+      $('[data-ic-garis]').hidden = mode !== 'slider';
+      $('[data-ic-tag-a]').hidden = mode === 'diff';
+      $('[data-ic-tag-b]').hidden = mode === 'diff';
+      kanvasB.width = w; kanvasB.height = h;
+      const xb = kanvasB.getContext('2d')!;
+      if (mode === 'diff') {
+        kanvasA.getContext('2d')!.clearRect(0, 0, w, h);
+        xb.putImageData(new ImageData(petaDiff(dataA.data, dataB.data), w, h), 0, 0);
+        kanvasB.style.clipPath = ''; kanvasB.style.opacity = '1';
+      } else {
+        gambarKe(kanvasA, A, w, h);
+        xb.drawImage(sementara, 0, 0);
+        if (mode === 'slider') {
+          const pos = Number($<HTMLInputElement>('[data-ic-pos]').value);
+          $('[data-ic-pos-label]').textContent = `${pos}%`;
+          kanvasB.style.clipPath = `inset(0 0 0 ${pos}%)`; kanvasB.style.opacity = '1';
+          $('[data-ic-garis]').style.left = `${pos}%`;
+        } else if (mode === 'onion') {
+          const op = Number($<HTMLInputElement>('[data-ic-onion]').value);
+          $('[data-ic-onion-label]').textContent = `${op}%`;
+          kanvasB.style.clipPath = ''; kanvasB.style.opacity = String(op / 100);
+        } else { kanvasB.style.clipPath = ''; kanvasB.style.opacity = '1'; }
+      }
+    }
+    async function muat(blob: Blob, nama: string, sisi: 'a' | 'b') {
+      const bmp = await createImageBitmap(blob);
+      if (sisi === 'a') A = { nama, bmp, ukuran: blob.size }; else B = { nama, bmp, ukuran: blob.size };
+      render();
+      status(`${sisi.toUpperCase()}: ${nama} (${bmp.width}×${bmp.height}) dimuat lokal.`);
+    }
+    async function contoh() {
+      const buat = async (ubah: boolean) => {
+        const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+        const x = c.getContext('2d')!;
+        const g = x.createLinearGradient(0, 0, 0, 800);
+        g.addColorStop(0, '#38bdf8'); g.addColorStop(1, '#fef9c3');
+        x.fillStyle = g; x.fillRect(0, 0, 1200, 800);
+        x.fillStyle = '#facc15'; x.beginPath(); x.arc(ubah ? 880 : 920, 190, 95, 0, 7); x.fill();
+        x.fillStyle = '#166534'; x.beginPath(); x.moveTo(0, 800); x.lineTo(430, 380); x.lineTo(860, 800); x.fill();
+        x.fillStyle = '#14532d'; x.beginPath(); x.moveTo(520, 800); x.lineTo(920, 460); x.lineTo(1200, 800); x.fill();
+        x.fillStyle = '#fff'; x.font = '700 56px system-ui';
+        x.fillText(ubah ? 'Sesudah diedit' : 'Sebelum diedit', 60, 720);
+        if (ubah) { x.fillStyle = '#dc2626'; x.beginPath(); x.arc(300, 250, 46, 0, 7); x.fill(); }
+        return new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
+      };
+      const a = await buat(false), b = await buat(true);
+      if (a) await muat(a, 'contoh-sebelum.png', 'a');
+      if (b) await muat(b, 'contoh-sesudah.png', 'b');
+      status('Contoh dimuat: matahari bergeser, langit berubah, bola merah baru. Seret slider atau buka Peta Diff.');
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-ic-mode]').forEach(btn => btn.addEventListener('click', () => {
+      mode = btn.dataset.icMode as Mode;
+      root.querySelectorAll<HTMLButtonElement>('[data-ic-mode]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      render();
+    }));
+    let targetPilih: 'a' | 'b' = 'a';
+    root.querySelectorAll<HTMLButtonElement>('[data-ic-pilih]').forEach(btn => btn.addEventListener('click', () => {
+      targetPilih = btn.dataset.icPilih as 'a' | 'b';
+      $<HTMLInputElement>('[data-ic-file]').click();
+    }));
+    $<HTMLInputElement>('[data-ic-file]').addEventListener('change', async (e) => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (f) await muat(f, f.name, targetPilih);
+    });
+    $('[data-ic-tukar]').addEventListener('click', () => { [A, B] = [B, A]; render(); status('A dan B ditukar.'); });
+    $('[data-ic-contoh]').addEventListener('click', () => void contoh());
+    ['[data-ic-pos]', '[data-ic-onion]', '[data-ic-ambang]'].forEach(s => $(s).addEventListener('input', render));
+    const stage = $('[data-ic-stage]');
+    let seret = false;
+    const kePosisi = (e: PointerEvent) => {
+      const r = stage.getBoundingClientRect();
+      const pos = Math.min(100, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * 100)));
+      $<HTMLInputElement>('[data-ic-pos]').value = String(pos); render();
+    };
+    stage.addEventListener('pointerdown', e => { if (mode === 'slider') { seret = true; stage.setPointerCapture(e.pointerId); kePosisi(e); } });
+    stage.addEventListener('pointermove', e => { if (seret) kePosisi(e); });
+    stage.addEventListener('pointerup', () => { seret = false; });
+    stage.addEventListener('dragover', e => e.preventDefault());
+    stage.addEventListener('drop', async e => {
+      e.preventDefault();
+      const berkas = [...((e as DragEvent).dataTransfer?.files ?? [])].filter(f => f.type.startsWith('image/'));
+      if (berkas[0]) await muat(berkas[0], berkas[0].name, 'a');
+      if (berkas[1]) await muat(berkas[1], berkas[1].name, 'b');
+    });
+    $('[data-ic-unduh-diff]').addEventListener('click', () => {
+      if (!A || !B) return;
+      const sebelum = mode; mode = 'diff'; render();
+      kanvasB.toBlob(blob => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = 'peta-diff.png'; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        mode = sebelum; render();
+        status('Peta diff PNG terunduh (merah = berubah besar, kuning = kecil, gelap = sama).');
+      }, 'image/png');
+    });
+    $('[data-ic-salin]').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(laporan); status('Laporan perbandingan tersalin.'); }
+      catch { status('Clipboard ditolak browser.'); }
+    });
+    void contoh();
+  }
+</script>

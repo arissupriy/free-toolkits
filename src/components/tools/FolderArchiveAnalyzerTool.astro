@@ -1,0 +1,192 @@
+---
+ // folder-archive-analyzer (Wave D): overview folder (komposisi
+ // kategori/ekstensi, terbesar, kosong, calon duplikat ukuran),
+ // daftar isi arsip ZIP/TAR(.gz) tanpa ekstrak, banding byte dua
+ // berkas. EditorChrome: rail mode | stage grafik+tabel | inspector.
+import EditorChrome from '../ui/EditorChrome.astro';
+const modes = [['folder', 'Folder'], ['arsip', 'Arsip'], ['banding', 'Banding Byte']];
+---
+<div class="fa-root ed-root" data-tool="folder-archive-analyzer" data-editor-root>
+  <EditorChrome title="Folder & Archive Analyzer" />
+  <div class="ed-layout">
+    <nav data-editor-region="rail" aria-label="Mode analisis">
+      <p class="ed-rail-label">Mode</p>
+      {modes.map(([v, l], i) => (
+        <button type="button" class="ed-rail-btn" data-fa-mode={v} aria-pressed={i === 0 ? 'true' : 'false'}>
+          <span class="ed-rail-ico" aria-hidden="true">▦</span><span>{l}</span>
+        </button>
+      ))}
+    </nav>
+    <section data-editor-region="stage" aria-label="Hasil analisis">
+      <div class="ed-optionsbar" role="group" aria-label="Aksi sumber">
+        <button type="button" class="fa-btn fa-primer" data-fa-folder-btn>Pilih folder</button>
+        <button type="button" class="fa-btn" data-fa-berkas-btn>Pilih berkas / arsip</button>
+        <button type="button" class="fa-btn" data-fa-contoh>Contoh</button>
+        <span class="fa-spacer"></span>
+        <strong data-fa-ringkas aria-live="polite"></strong>
+      </div>
+      <div class="fa-stage" data-fa-stage></div>
+      <p class="fa-status" data-fa-status role="status" aria-live="polite"></p>
+      <input type="file" hidden data-fa-folder-input aria-label="Pilih folder" />
+      <input type="file" multiple hidden data-fa-berkas-input aria-label="Pilih berkas atau arsip" />
+    </section>
+    <aside data-editor-region="inspector" aria-label="Detail analisis">
+      <section data-editor-panel="Detail" aria-label="Detail">
+        <h3 class="fa-h">Detail</h3>
+        <div class="fa-stat" data-fa-detail></div>
+        <p class="fa-note">Di HP, pemilih folder bergantung browser (sering hanya berkas). Arsip dibaca daftar isinya saja — tidak diekstrak, tidak diunggah. ZIP terenkripsi/7z/RAR: pakai <a href="/tools/ekstrak-7z-rar/">Ekstrak 7z &amp; RAR</a>.</p>
+        <p class="fa-note">Tetangga: <a href="/tools/zip-creator-extractor/">ZIP Creator &amp; Extractor</a> ·
+          <a href="/tools/batch-rename-duplicate/">Batch Rename &amp; Duplikat</a> · <a href="/tools/file-type-detector/">File Type Detector</a>.</p>
+      </section>
+      <section data-editor-panel="Banding" aria-label="Banding dua berkas">
+        <h3 class="fa-h">Banding byte</h3>
+        <button type="button" class="fa-btn fa-lebar" data-fa-pilih-a>Berkas A</button>
+        <button type="button" class="fa-btn fa-lebar" data-fa-pilih-b>Berkas B</button>
+        <div class="fa-stat" data-fa-banding-hasil>Pilih dua berkas untuk membandingkan byte-nya (identik? beda pertama di offset berapa?).</div>
+        <input type="file" hidden data-fa-banding-input aria-label="Pilih berkas banding" />
+      </section>
+    </aside>
+  </div>
+</div>
+<style>
+  .fa-h{margin:0 0 .55rem;font-size:1rem}.fa-spacer{flex:1}
+  .fa-btn{min-height:48px;padding:.55rem 1rem;border-radius:999px;border:1.5px solid var(--line);background:var(--bg-surface);color:var(--ink);font:inherit;font-weight:750;cursor:pointer;touch-action:manipulation}
+  .fa-primer{background:linear-gradient(135deg,#f59e0b,#b45309);border:none;color:#fff}
+  .fa-lebar{width:100%;min-height:52px;margin-bottom:.5rem}
+  .fa-stage{border:1.5px solid var(--line);border-radius:16px;background:var(--bg-surface);padding:1rem;overflow:auto;max-height:68vh}
+  .fa-stage :global(h3){margin:.9rem 0 .45rem;font-size:1rem}
+  .fa-stage :global(h3:first-child){margin-top:0}
+  .fa-root :global(.fa-bar-baris){display:grid;grid-template-columns:minmax(90px,1fr) 2fr auto;gap:.6rem;align-items:center;margin-bottom:.45rem;font-size:.92rem}
+  .fa-root :global(.fa-bar){height:16px;border-radius:999px;background:var(--line);overflow:hidden}
+  .fa-root :global(.fa-bar i){display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#ea580c)}
+  .fa-root :global(.fa-tabel){width:100%;border-collapse:collapse;font-size:.9rem}
+  .fa-root :global(.fa-tabel td),.fa-root :global(.fa-tabel th){padding:.45rem .5rem;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere;vertical-align:top}
+  .fa-root :global(.fa-tabel td:last-child){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .fa-status{margin:.6rem 0 0;min-height:1.45em;font-weight:700;line-height:1.5}
+  .fa-stat{font-size:.93rem;line-height:1.7;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .fa-note{margin:.6rem 0 0;font-size:.9rem;line-height:1.55;color:var(--ink-2)}
+  .fa-note a{color:#b45309;font-weight:700}:global(.dark) .fa-note a{color:#fcd34d}
+  .fa-root :focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+</style>
+<script>
+  import { ringkasFolder, daftarTar, bandingByte, formatBytesFolder, type EntriBerkas } from '../../lib/folder-archive.ts';
+  const root = document.querySelector<HTMLElement>('[data-tool="folder-archive-analyzer"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    const status = (p: string) => { $('[data-fa-status]').textContent = p; };
+    const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    const folderInput = $<HTMLInputElement>('[data-fa-folder-input]');
+    folderInput.setAttribute('webkitdirectory', '');
+    folderInput.setAttribute('directory', '');
+
+    function tampilkan(entri: EntriBerkas[], judul: string) {
+      const r = ringkasFolder(entri);
+      $('[data-fa-ringkas]').textContent = `${r.totalBerkas} berkas · ${formatBytesFolder(r.totalByte)}`;
+      $('[data-fa-stage]').innerHTML =
+        `<h3>${esc(judul)}</h3>` +
+        r.perKategori.map(k => `<div class="fa-bar-baris"><span>${k.kategori} (${k.jumlah})</span><span class="fa-bar"><i style="width:${Math.max(2, k.persen)}%"></i></span><b>${formatBytesFolder(k.byte)} · ${k.persen.toFixed(1).replace('.', ',')}%</b></div>`).join('') +
+        '<h3>Berkas terbesar</h3><table class="fa-tabel"><tbody>' +
+        r.terbesar.map(e => `<tr><td>${esc(e.path)}</td><td>${formatBytesFolder(e.ukuran)}</td></tr>`).join('') +
+        '</tbody></table><h3>Per ekstensi</h3><table class="fa-tabel"><tbody>' +
+        r.perEkstensi.slice(0, 14).map(x => `<tr><td>.${esc(x.ext)} × ${x.jumlah}</td><td>${formatBytesFolder(x.byte)}</td></tr>`).join('') +
+        '</tbody></table>';
+      $('[data-fa-detail]').innerHTML =
+        `<b>${r.totalBerkas} berkas</b> dalam ${r.totalFolder} folder · total <b>${formatBytesFolder(r.totalByte)}</b><br>` +
+        `Berkas kosong: <b>${r.kosong}</b><br>` +
+        (r.calonDuplikat.length
+          ? '<b>Calon duplikat (ukuran sama persis — verifikasi hash di Batch Rename &amp; Duplikat):</b><br>' +
+            r.calonDuplikat.map(d => `${formatBytesFolder(d.ukuran)} × ${d.path.length}: ${d.path.map(esc).join(', ')}`).join('<br>')
+          : 'Tidak ada calon duplikat dari ukuran.');
+      status(`Analisis selesai lokal: ${r.totalBerkas} berkas, ${formatBytesFolder(r.totalByte)}.`);
+    }
+    function contoh() {
+      const entri: EntriBerkas[] = [
+        { path: 'Proyek/foto/produk-1.jpg', ukuran: 2_400_000 }, { path: 'Proyek/foto/produk-2.jpg', ukuran: 2_400_000 },
+        { path: 'Proyek/foto/banner.png', ukuran: 860_000 }, { path: 'Proyek/video/teaser.mp4', ukuran: 48_000_000 },
+        { path: 'Proyek/dokumen/proposal.pdf', ukuran: 1_250_000 }, { path: 'Proyek/dokumen/anggaran.xlsx', ukuran: 96_000 },
+        { path: 'Proyek/dokumen/catatan.txt', ukuran: 0 }, { path: 'Proyek/audio/jingle.mp3', ukuran: 3_800_000 },
+        { path: 'Proyek/kode/app.js', ukuran: 42_000 }, { path: 'Proyek/kode/data.json', ukuran: 18_000 },
+        { path: 'Proyek/arsip/backup.zip', ukuran: 12_600_000 }, { path: 'Proyek/foto/logo.svg', ukuran: 24_000 },
+      ];
+      tampilkan(entri, 'Contoh folder Proyek (data contoh lokal)');
+    }
+    async function analisisArsip(file: File): Promise<boolean> {
+      const nama = file.name.toLowerCase();
+      const data = new Uint8Array(await file.arrayBuffer());
+      try {
+        if (nama.endsWith('.zip')) {
+          const { unzipSync } = await import('fflate');
+          const isi = unzipSync(data);
+          const entri = Object.entries(isi)
+            .filter(([p]) => !p.endsWith('/'))
+            .map(([path, isiBerkas]) => ({ path, ukuran: isiBerkas.length }));
+          tampilkan(entri, `Isi arsip ${file.name} (tanpa ekstrak)`);
+          return true;
+        }
+        if (nama.endsWith('.tar') || nama.endsWith('.tar.gz') || nama.endsWith('.tgz')) {
+          let tar = data;
+          if (nama.endsWith('.gz') || nama.endsWith('.tgz')) {
+            const { gunzipSync } = await import('fflate');
+            tar = gunzipSync(data);
+          }
+          tampilkan(daftarTar(tar), `Isi arsip ${file.name} (tanpa ekstrak)`);
+          return true;
+        }
+      } catch {
+        status(`Arsip ${file.name} tidak bisa dibaca (mungkin terenkripsi/rusak). Coba Ekstrak 7z & RAR.`);
+        return true;
+      }
+      return false;
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-fa-mode]').forEach(b => b.addEventListener('click', () => {
+      root.querySelectorAll<HTMLButtonElement>('[data-fa-mode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      const mode = b.dataset.faMode;
+      if (mode === 'folder') folderInput.click();
+      else if (mode === 'arsip') $<HTMLInputElement>('[data-fa-berkas-input]').click();
+      else status('Mode Banding Byte: pilih Berkas A dan B di panel Banding.');
+    }));
+    $('[data-fa-folder-btn]').addEventListener('click', () => folderInput.click());
+    folderInput.addEventListener('change', () => {
+      const berkas = [...(folderInput.files ?? [])];
+      if (!berkas.length) return;
+      tampilkan(berkas.map(f => ({ path: (f as any).webkitRelativePath || f.name, ukuran: f.size })), 'Folder pilihanmu');
+    });
+    $('[data-fa-berkas-btn]').addEventListener('click', () => $<HTMLInputElement>('[data-fa-berkas-input]').click());
+    $<HTMLInputElement>('[data-fa-berkas-input]').addEventListener('change', async e => {
+      const berkas = [...((e.target as HTMLInputElement).files ?? [])];
+      if (berkas.length === 1 && await analisisArsip(berkas[0])) return;
+      if (berkas.length) tampilkan(berkas.map(f => ({ path: f.name, ukuran: f.size })), 'Berkas pilihanmu');
+    });
+    $('[data-fa-stage]').addEventListener('dragover', e => e.preventDefault());
+    $('[data-fa-stage]').addEventListener('drop', async e => {
+      e.preventDefault();
+      const berkas = [...((e as DragEvent).dataTransfer?.files ?? [])];
+      if (berkas.length === 1 && await analisisArsip(berkas[0])) return;
+      if (berkas.length) tampilkan(berkas.map(f => ({ path: f.name, ukuran: f.size })), 'Berkas jatuhan');
+    });
+    $('[data-fa-contoh]').addEventListener('click', contoh);
+    // Banding byte
+    let sisiBanding: 'a' | 'b' = 'a';
+    const dataBanding: { a?: { nama: string; data: Uint8Array }; b?: { nama: string; data: Uint8Array } } = {};
+    const pilihBanding = (sisi: 'a' | 'b') => { sisiBanding = sisi; $<HTMLInputElement>('[data-fa-banding-input]').click(); };
+    $('[data-fa-pilih-a]').addEventListener('click', () => pilihBanding('a'));
+    $('[data-fa-pilih-b]').addEventListener('click', () => pilihBanding('b'));
+    $<HTMLInputElement>('[data-fa-banding-input]').addEventListener('change', async e => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (!f) return;
+      dataBanding[sisiBanding] = { nama: f.name, data: new Uint8Array(await f.arrayBuffer()) };
+      const { a, b } = dataBanding;
+      if (a && b) {
+        const r = bandingByte(a.data, b.data);
+        $('[data-fa-banding-hasil]').innerHTML = r.sama
+          ? `<b>Identik byte-per-byte.</b><br>${esc(a.nama)} = ${esc(b.nama)} (${formatBytesFolder(r.ukuranA)}).`
+          : `<b>Berbeda.</b><br>A: ${esc(a.nama)} (${formatBytesFolder(r.ukuranA)})<br>B: ${esc(b.nama)} (${formatBytesFolder(r.ukuranB)})<br>` +
+            `Beda pertama di offset <b>${r.bedaPertama.toLocaleString('id-ID')}</b> · byte sama ${r.byteSama.toLocaleString('id-ID')} (${r.persenSama.toFixed(2).replace('.', ',')}%).`;
+        status(r.sama ? 'Dua berkas identik.' : 'Dua berkas berbeda — lihat panel Banding.');
+      } else {
+        $('[data-fa-banding-hasil]').textContent = `${sisiBanding.toUpperCase()}: ${f.name} (${formatBytesFolder(f.size)}). Pilih sisi satunya.`;
+      }
+    });
+    contoh();
+  }
+</script>

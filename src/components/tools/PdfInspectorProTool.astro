@@ -1,0 +1,304 @@
+---
+ // pdf-inspector-pro (Wave D): bedah struktur PDF — objek/stream,
+ // font (subset?), gambar XObject, ruang warna, filter, lampiran,
+ // ukuran halaman, hitung kata; hapus metadata (+lampiran opsional)
+ // ke salinan bersih; tangkap region halaman sebagai PNG.
+ // EditorChrome: rail halaman | stage render + seret region |
+ // inspector Ringkasan/Struktur/Bersihkan. pdf-lib + pdf.js lazy.
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<div class="pi-root ed-root" data-tool="pdf-inspector-pro" data-editor-root data-editor-export="[data-pi-bersih-unduh]">
+  <EditorChrome title="PDF Inspector Pro" />
+  <div class="ed-layout">
+    <nav data-editor-region="rail" aria-label="Halaman PDF">
+      <p class="ed-rail-label">Halaman</p>
+      <div data-pi-rail></div>
+    </nav>
+    <section data-editor-region="stage" aria-label="Pratinjau halaman">
+      <div class="ed-optionsbar" role="group" aria-label="Aksi berkas">
+        <button type="button" class="pi-btn pi-primer" data-pi-buka>Buka PDF</button>
+        <button type="button" class="pi-btn" data-pi-contoh>Contoh</button>
+        <span class="pi-spacer"></span>
+        <strong data-pi-nama aria-live="polite"></strong>
+      </div>
+      <div class="pi-stage" data-pi-stage>
+        <canvas data-pi-kanvas aria-label="Render halaman PDF. Seret untuk memilih region tangkapan."></canvas>
+        <div class="pi-region" data-pi-region hidden></div>
+      </div>
+      <div class="pi-aksi">
+        <button type="button" class="pi-btn" data-pi-tangkap disabled>Unduh region terpilih PNG</button>
+        <span class="pi-note-inline">Seret di halaman untuk memilih region tangkapan.</span>
+      </div>
+      <p class="pi-status" data-pi-status role="status" aria-live="polite"></p>
+      <input type="file" accept="application/pdf,.pdf" hidden data-pi-file aria-label="Pilih berkas PDF" />
+    </section>
+    <aside data-editor-region="inspector" aria-label="Hasil inspeksi">
+      <section data-editor-panel="Ringkasan" aria-label="Ringkasan">
+        <h3 class="pi-h">Ringkasan</h3>
+        <div class="pi-stat" data-pi-ringkasan>Memuat contoh…</div>
+      </section>
+      <section data-editor-panel="Struktur" aria-label="Struktur">
+        <h3 class="pi-h">Struktur dalam</h3>
+        <div class="pi-stat" data-pi-struktur></div>
+      </section>
+      <section data-editor-panel="Bersihkan" aria-label="Bersihkan metadata">
+        <h3 class="pi-h">Salinan bersih</h3>
+        <label class="pi-cek"><input type="checkbox" checked data-pi-hapus-meta /> Hapus metadata (info + XMP)</label>
+        <label class="pi-cek"><input type="checkbox" data-pi-hapus-lampiran /> Hapus lampiran tertanam juga</label>
+        <button type="button" class="pi-btn pi-primer pi-lebar" data-pi-bersih-unduh>Unduh salinan bersih</button>
+        <p class="pi-note">Kata sandi/izin tidak diubah di sini — pakai <a href="/tools/protect-pdf/">Protect PDF</a> /
+          <a href="/tools/unlock-pdf/">Unlock PDF</a>. Sunting judul/penulis di <a href="/tools/pdf-metadata/">PDF Metadata</a>.</p>
+      </section>
+    </aside>
+  </div>
+</div>
+<style>
+  .pi-h{margin:0 0 .55rem;font-size:1rem}.pi-spacer{flex:1}
+  .pi-btn{min-height:48px;padding:.55rem 1rem;border-radius:999px;border:1.5px solid var(--line);background:var(--bg-surface);color:var(--ink);font:inherit;font-weight:750;cursor:pointer;touch-action:manipulation}
+  .pi-btn:disabled{opacity:.45;cursor:not-allowed}
+  .pi-primer{background:linear-gradient(135deg,#6366f1,#475569);border:none;color:#fff}
+  .pi-lebar{width:100%;min-height:54px;margin:.5rem 0}
+  .pi-stage{position:relative;border-radius:14px;border:1.5px solid var(--line);overflow:hidden;background:#fff;touch-action:none;cursor:crosshair}
+  .pi-stage canvas{display:block;width:100%;height:auto}
+  .pi-region{position:absolute;border:3px solid #6366f1;background:rgba(99,102,241,.18);pointer-events:none}
+  .pi-aksi{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-top:.6rem}
+  .pi-note-inline{font-size:.9rem;color:var(--ink-2)}
+  .pi-status{margin:.6rem 0 0;min-height:1.45em;font-weight:700;line-height:1.5}
+  .pi-stat{font-size:.92rem;line-height:1.7;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .pi-stat :global(h4){margin:.8rem 0 .3rem;font-size:.95rem}
+  .pi-stat :global(.pi-bar){height:12px;border-radius:999px;background:linear-gradient(90deg,#6366f1,#0ea5e9);margin:.15rem 0 .45rem;min-width:4px}
+  .pi-cek{display:flex;gap:.6rem;align-items:center;min-height:48px;font-weight:650;font-size:.93rem;cursor:pointer}
+  .pi-cek input{width:26px;height:26px;accent-color:#6366f1}
+  .pi-note{margin:.5rem 0;font-size:.9rem;line-height:1.55;color:var(--ink-2)}
+  .pi-note a{color:#4f46e5;font-weight:700}:global(.dark) .pi-note a{color:#a5b4fc}
+  .pi-root :focus-visible{outline:3px solid #6366f1;outline-offset:2px}
+</style>
+<script>
+  import { ringkasStruktur, labelUkuranHalaman, hitungKata, formatBytesPdf, infoFont, type DeskriptorObjek } from '../../lib/pdf-inspector.ts';
+  const root = document.querySelector<HTMLElement>('[data-tool="pdf-inspector-pro"]');
+  if (root) {
+    const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+    let bytes: Uint8Array | null = null;
+    let nama = '';
+    let halamanAktif = 1;
+    let jumlahHalaman = 0;
+    let region: { x: number; y: number; w: number; h: number } | null = null; // fraksi 0..1
+    const status = (p: string) => { $('[data-pi-status]').textContent = p; };
+    const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+    async function renderHalaman() {
+      if (!bytes) return;
+      const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      const opened = await openPdf(bytes.buffer.slice(0) as ArrayBuffer);
+      try {
+        const page = await opened.doc.getPage(halamanAktif);
+        const viewport = page.getViewport({ scale: 1.6 });
+        const kanvas = $<HTMLCanvasElement>('[data-pi-kanvas]');
+        kanvas.width = Math.round(viewport.width); kanvas.height = Math.round(viewport.height);
+        await page.render({ canvas: kanvas, viewport }).promise;
+      } finally { await opened.destroy(); }
+    }
+    async function inspeksi() {
+      if (!bytes) return;
+      status('Membaca struktur PDF lokal…');
+      const lib: any = await import('pdf-lib');
+      const doc = await lib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      jumlahHalaman = doc.getPageCount();
+      const halaman = doc.getPages().map((p: any, i: number) => {
+        const { width, height } = p.getSize();
+        return { nomor: i + 1, width, height, rotasi: p.getRotation().angle, label: labelUkuranHalaman(width, height) };
+      });
+      // Deskriptor objek
+      const namaDari = (v: any): string => {
+        if (!v) return '';
+        if (v instanceof lib.PDFName) return v.asString().replace(/^\//, '');
+        if (v instanceof lib.PDFArray) {
+          const isi = v.asArray().map((x: any) => namaDari(doc.context.lookup(x))).filter(Boolean);
+          return isi.join(' + ');
+        }
+        return '';
+      };
+      const angkaDari = (v: any): number => {
+        const r = doc.context.lookup(v);
+        return r && typeof r.asNumber === 'function' ? r.asNumber() : 0;
+      };
+      const objek: DeskriptorObjek[] = [];
+      for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+        const dict = obj instanceof lib.PDFStream ? obj.dict : obj;
+        if (!(dict instanceof lib.PDFDict)) continue;
+        const ambil = (k: string) => dict.get(lib.PDFName.of(k));
+        objek.push({
+          tipe: namaDari(doc.context.lookup(ambil('Type'))),
+          subtipe: namaDari(doc.context.lookup(ambil('Subtype'))),
+          filter: namaDari(doc.context.lookup(ambil('Filter'))),
+          ruangWarna: namaDari(doc.context.lookup(ambil('ColorSpace'))),
+          byteStream: obj instanceof lib.PDFStream ? obj.getContentsSize() : 0,
+          fontDasar: namaDari(doc.context.lookup(ambil('BaseFont'))),
+          lebar: angkaDari(ambil('Width')), tinggi: angkaDari(ambil('Height')),
+        });
+      }
+      const r = ringkasStruktur(objek);
+      // Lampiran + kata via pdf.js
+      let lampiran: string[] = [];
+      let kata = 0, karakter = 0;
+      const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+      try {
+        const opened = await openPdf(bytes.buffer.slice(0) as ArrayBuffer);
+        try {
+          const att = await (opened.doc as any).getAttachments?.().catch(() => null);
+          if (att) lampiran = Object.keys(att);
+          for (let i = 1; i <= jumlahHalaman; i++) {
+            const page = await opened.doc.getPage(i);
+            const tc = await page.getTextContent();
+            const teks = tc.items.map((it: any) => it.str ?? '').join(' ');
+            kata += hitungKata(teks); karakter += teks.length;
+          }
+        } finally { await opened.destroy(); }
+      } catch { /* pdf.js gagal: struktur pdf-lib tetap ditampilkan */ }
+      const meta = {
+        Judul: doc.getTitle() ?? '', Penulis: doc.getAuthor() ?? '',
+        Subjek: doc.getSubject() ?? '', 'Kata kunci': doc.getKeywords() ?? '',
+        Pembuat: doc.getCreator() ?? '', Produser: doc.getProducer() ?? '',
+      };
+      $('[data-pi-nama]').textContent = `${nama} · ${formatBytesPdf(bytes.length)}`;
+      $('[data-pi-ringkasan]').innerHTML =
+        `<b>${jumlahHalaman} halaman</b> · ${formatBytesPdf(bytes.length)} · ${kata.toLocaleString('id-ID')} kata (${karakter.toLocaleString('id-ID')} karakter)<br>` +
+        halaman.map((h: any) => `Hal ${h.nomor}: ${h.label} (${Math.round(h.width)}×${Math.round(h.height)} pt${h.rotasi ? `, rotasi ${h.rotasi}°` : ''})`).join('<br>') +
+        '<h4>Metadata</h4>' +
+        Object.entries(meta).map(([k, v]) => `${k}: <b>${v ? esc(v) : '—'}</b>`).join('<br>') +
+        `<h4>Lampiran tertanam (${lampiran.length})</h4>` +
+        (lampiran.length ? lampiran.map(esc).join('<br>') : 'Tidak ada.');
+      const maksFilter = Math.max(1, ...r.perFilter.map(f => f.byteStream));
+      $('[data-pi-struktur]').innerHTML =
+        `<b>${r.totalObjek} objek</b> · ${r.totalStream} stream · isi stream ${formatBytesPdf(r.byteStreamTotal)}<br>` +
+        `<h4>Font (${r.font.length})</h4>` +
+        (r.font.length ? r.font.map(f => { const i = infoFont(f.nama); return `${esc(i.tampil)} <small>(${esc(f.subtipe)}${i.subset ? ', subset' : ', penuh'})</small>`; }).join('<br>') : 'Tidak ada font terdaftar.') +
+        `<h4>Gambar XObject (${r.gambar.length})</h4>` +
+        (r.gambar.length ? r.gambar.slice(0, 12).map(g => `${g.lebar}×${g.tinggi} · ${esc(g.ruangWarna || '?')} · ${esc(g.filter || 'tanpa filter')} · ${formatBytesPdf(g.byteStream)}`).join('<br>') + (r.gambar.length > 12 ? `<br>…dan ${r.gambar.length - 12} lagi` : '') : 'Tidak ada gambar raster.') +
+        `<h4>Ruang warna</h4>${r.ruangWarna.length ? r.ruangWarna.map(esc).join(', ') : '—'}` +
+        '<h4>Komposisi stream per filter</h4>' +
+        r.perFilter.map(f => `${esc(f.filter)}: ${f.jumlah} stream · ${formatBytesPdf(f.byteStream)}<div class="pi-bar" style="width:${Math.max(3, Math.round(f.byteStream / maksFilter * 100))}%"></div>`).join('') +
+        '<h4>Objek per tipe</h4>' +
+        r.perTipe.slice(0, 10).map(t => `${esc(t.tipe)}: ${t.jumlah}`).join('<br>');
+      // Rail halaman
+      $('[data-pi-rail]').innerHTML = halaman.map((h: any) =>
+        `<button type="button" class="ed-rail-btn" data-pi-hal="${h.nomor}" aria-pressed="${h.nomor === halamanAktif}">
+           <span class="ed-rail-ico" aria-hidden="true">▤</span><span>Hal ${h.nomor}</span></button>`).join('');
+      root.querySelectorAll<HTMLButtonElement>('[data-pi-hal]').forEach(b => b.addEventListener('click', () => {
+        halamanAktif = Number(b.dataset.piHal);
+        root.querySelectorAll<HTMLButtonElement>('[data-pi-hal]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+        region = null; $('[data-pi-region]').hidden = true;
+        $<HTMLButtonElement>('[data-pi-tangkap]').disabled = true;
+        void renderHalaman();
+      }));
+      await renderHalaman();
+      status(`Inspeksi selesai: ${jumlahHalaman} halaman, ${r.font.length} font, ${r.gambar.length} gambar, ${lampiran.length} lampiran. Semua lokal.`);
+    }
+    async function muat(data: Uint8Array, namaBerkas: string) {
+      bytes = data; nama = namaBerkas; halamanAktif = 1; region = null;
+      try { await inspeksi(); }
+      catch (e) {
+        const pesan = e instanceof Error ? e.message : 'format tidak dikenal';
+        status(`PDF tidak bisa dibaca: ${pesan}.${/password|encrypt/i.test(pesan) ? ' PDF terenkripsi kata sandi perlu dibuka dulu di Unlock PDF.' : ''}`);
+      }
+    }
+    async function contoh() {
+      const lib: any = await import('pdf-lib');
+      const doc = await lib.PDFDocument.create();
+      doc.setTitle('Laporan Contoh Inspector');
+      doc.setAuthor('Tim free-toolkits');
+      doc.setSubject('Dokumen contoh untuk PDF Inspector Pro');
+      doc.setKeywords(['contoh', 'inspector', 'pdf']);
+      doc.setCreator('free-toolkits contoh lokal');
+      const helv = await doc.embedFont(lib.StandardFonts.HelveticaBold);
+      const times = await doc.embedFont(lib.StandardFonts.TimesRoman);
+      const courier = await doc.embedFont(lib.StandardFonts.Courier);
+      const ukuran: Array<[number, number, string]> = [[595, 842, 'A4 portrait'], [612, 792, 'Letter portrait'], [842, 595, 'A4 landscape']];
+      ukuran.forEach(([w, h, label], idx) => {
+        const page = doc.addPage([w, h]);
+        page.drawRectangle({ x: 0, y: h - 110, width: w, height: 110, color: lib.rgb(0.15, 0.2, 0.55) });
+        page.drawText(`Halaman ${idx + 1} — ${label}`, { x: 48, y: h - 70, size: 26, font: helv, color: lib.rgb(1, 1, 1) });
+        page.drawText('Dokumen ini digenerate lokal untuk menguji inspector:', { x: 48, y: h - 170, size: 15, font: times });
+        page.drawText('font Helvetica, Times, Courier; metadata; lampiran teks;', { x: 48, y: h - 198, size: 15, font: times });
+        page.drawText('dan tiga ukuran halaman berbeda dalam satu berkas.', { x: 48, y: h - 226, size: 15, font: times });
+        page.drawText('mono: const inspeksi = { lokal: true, unggah: false };', { x: 48, y: h - 280, size: 13, font: courier });
+        page.drawCircle({ x: w - 120, y: 140, size: 62, color: lib.rgb(0.9, 0.45, 0.1) });
+        page.drawRectangle({ x: 48, y: 80, width: 180, height: 90, color: lib.rgb(0.1, 0.6, 0.35) });
+      });
+      await doc.attach(new TextEncoder().encode('Lampiran contoh: catatan.txt\nIsi lampiran tertanam untuk diuji inspector.\n'), 'catatan.txt', { mimeType: 'text/plain', description: 'Catatan contoh' });
+      const hasil = await doc.save();
+      await muat(hasil, 'contoh-inspector.pdf');
+    }
+    $('[data-pi-buka]').addEventListener('click', () => $<HTMLInputElement>('[data-pi-file]').click());
+    $<HTMLInputElement>('[data-pi-file]').addEventListener('change', async e => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (f) await muat(new Uint8Array(await f.arrayBuffer()), f.name);
+    });
+    $('[data-pi-stage]').addEventListener('dragover', e => e.preventDefault());
+    $('[data-pi-stage]').addEventListener('drop', async e => {
+      e.preventDefault();
+      const f = [...((e as DragEvent).dataTransfer?.files ?? [])][0];
+      if (f) await muat(new Uint8Array(await f.arrayBuffer()), f.name);
+    });
+    $('[data-pi-contoh]').addEventListener('click', () => void contoh());
+    // Seret region
+    const stage = $('[data-pi-stage]');
+    let awal: { x: number; y: number } | null = null;
+    const fraksi = (e: PointerEvent) => {
+      const r = stage.getBoundingClientRect();
+      return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+    };
+    stage.addEventListener('pointerdown', e => { awal = fraksi(e); stage.setPointerCapture(e.pointerId); });
+    stage.addEventListener('pointermove', e => {
+      if (!awal) return;
+      const kini = fraksi(e);
+      region = { x: Math.min(awal.x, kini.x), y: Math.min(awal.y, kini.y), w: Math.abs(kini.x - awal.x), h: Math.abs(kini.y - awal.y) };
+      const el = $('[data-pi-region]');
+      el.hidden = false;
+      el.style.left = `${region.x * 100}%`; el.style.top = `${region.y * 100}%`;
+      el.style.width = `${region.w * 100}%`; el.style.height = `${region.h * 100}%`;
+    });
+    stage.addEventListener('pointerup', () => {
+      awal = null;
+      const valid = !!region && region.w > 0.02 && region.h > 0.02;
+      $<HTMLButtonElement>('[data-pi-tangkap]').disabled = !valid;
+      if (valid) status('Region dipilih. Ketuk Unduh region untuk PNG-nya.');
+    });
+    $('[data-pi-tangkap]').addEventListener('click', () => {
+      if (!region) return;
+      const sumber = $<HTMLCanvasElement>('[data-pi-kanvas]');
+      const c = document.createElement('canvas');
+      c.width = Math.round(region.w * sumber.width); c.height = Math.round(region.h * sumber.height);
+      c.getContext('2d')!.drawImage(sumber, region.x * sumber.width, region.y * sumber.height, c.width, c.height, 0, 0, c.width, c.height);
+      c.toBlob(blob => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url;
+        a.download = `region-halaman-${halamanAktif}.png`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        status(`Region ${c.width}×${c.height} PNG terunduh.`);
+      }, 'image/png');
+    });
+    $('[data-pi-bersih-unduh]').addEventListener('click', async () => {
+      if (!bytes) { status('Buka PDF dulu.'); return; }
+      const lib: any = await import('pdf-lib');
+      const doc = await lib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+      if ($<HTMLInputElement>('[data-pi-hapus-meta]').checked) {
+        doc.setTitle(''); doc.setAuthor(''); doc.setSubject(''); doc.setKeywords([]);
+        doc.setCreator(''); doc.setProducer('');
+        doc.catalog.delete(lib.PDFName.of('Metadata'));
+      }
+      if ($<HTMLInputElement>('[data-pi-hapus-lampiran]').checked) {
+        const names = doc.catalog.lookup(lib.PDFName.of('Names'));
+        if (names instanceof lib.PDFDict) names.delete(lib.PDFName.of('EmbeddedFiles'));
+      }
+      const hasil = await doc.save();
+      const url = URL.createObjectURL(new Blob([hasil.buffer as ArrayBuffer], { type: 'application/pdf' }));
+      const a = document.createElement('a'); a.href = url;
+      a.download = nama.replace(/\.pdf$/i, '') + '-bersih.pdf'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      status(`Salinan bersih terunduh (${formatBytesPdf(hasil.length)}). Berkas asli tidak diubah.`);
+    });
+    void contoh();
+  }
+</script>

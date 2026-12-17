@@ -241,7 +241,13 @@ describe('Nama non-UTF-8 (Shift-JIS tanpa flag EFS)', () => {
     const sjis = new Uint8Array([0x83, 0x65, 0x83, 0x58, 0x83, 0x67, 0x2e, 0x74, 0x78, 0x74]);
     const bytes = new Uint8Array(zipSync({ SJISNAME12: enc('isi') }));
     // Ganti nama placeholder (10 byte ASCII) dengan byte SJIS + matikan flag EFS (bit 11).
-    const nameAt = bytes.indexOf(0x53); // 'S' pertama = awal nama di local header (offset 30)
+    // Cari placeholder utuh — byte timestamp ZIP bisa mengandung 'S'
+    // sebelum nama, jadi indexOf(0x53) tidak andal.
+    const placeholder = enc('SJISNAME12');
+    let nameAt = -1;
+    for (let i = 0; i + placeholder.length <= bytes.length; i++) {
+      if (placeholder.every((b, j) => bytes[i + j] === b)) { nameAt = i; break; }
+    }
     assert.equal(nameAt, 30);
     bytes.set(sjis, 30);
     bytes[7] &= ~0x08; // flags lokal byte tinggi: bit 11 = 0x0800 -> byte @7 bit 3

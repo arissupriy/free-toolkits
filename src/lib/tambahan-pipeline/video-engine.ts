@@ -683,3 +683,123 @@ export async function konversiTransformasi(o: OpsiTransformasi): Promise<HasilKo
     dibuang,
   };
 }
+
+// ---------- Wave E: video-suite-lanjutan ----------
+
+export interface OpsiSuite {
+  file: Blob;
+  format: FormatKeluaran;
+  /** Faktor kecepatan 0,25..4 (1 = normal). */
+  kecepatan: number;
+  /** true: pitch dipertahankan (audio di-time-stretch dulu oleh
+   *  pemanggil dan diserahkan lewat audioStretch); false: pitch
+   *  ikut berubah (resample implisit lewat timestamp). */
+  pitchDipertahankan: boolean;
+  audioStretch?: { channels: Float32Array[]; sampleRate: number } | null;
+  lebar: number;
+  tinggi: number;
+  bitrateBps: number;
+  adaAudio: boolean;
+  onProgress?: (fraksi: number) => void;
+  onMulai?: (batal: () => void) => void;
+}
+
+/**
+ * Kecepatan + resize + konversi format dalam satu re-encode.
+ * Video: timestamp/durasi tiap bingkai diskalakan 1/kecepatan.
+ * Audio pitch-dipertahankan: sampel diganti irisan buffer hasil
+ * time-stretch (soundtouch, disiapkan pemanggil) dengan timestamp
+ * diskalakan. Audio pitch-ikut: timestamp diskalakan, durasi
+ * sampel ikut diskalakan lewat sampleRate keluaran yang digeser
+ * (resample) — nada naik/turun mengikuti kecepatan.
+ */
+export async function konversiSuite(o: OpsiSuite): Promise<HasilKonversi> {
+  const m = await mb();
+  const input = new m.Input({ source: new m.BlobSource(o.file), formats: m.ALL_FORMATS });
+  const target = new m.BufferTarget();
+  const output = new m.Output({
+    format: o.format === 'mp4' ? new m.Mp4OutputFormat() : new m.WebMOutputFormat(),
+    target,
+  });
+  const k = o.kecepatan;
+  let kursorAudio = 0;
+  const conversion = await m.Conversion.init({
+    input, output, tracks: 'primary', showWarnings: false,
+    video: {
+      codec: o.format === 'mp4' ? 'avc' : 'vp9',
+      width: o.lebar, height: o.tinggi, fit: 'fill',
+      bitrate: o.bitrateBps, forceTranscode: true,
+      ...(k !== 1 ? {
+        process: (sample: any) => {
+          sample.setTimestamp(sample.timestamp / k);
+          sample.setDuration(sample.duration / k);
+          return sample;
+        },
+      } : {}),
+    },
+    audio: !o.adaAudio ? { discard: true } : {
+      codec: o.format === 'mp4' ? 'aac' : 'opus',
+      bitrate: 128_000, forceTranscode: true,
+      ...(k !== 1 && o.pitchDipertahankan && o.audioStretch ? {
+        process: (sample: any) => {
+          const stretch = o.audioStretch!;
+          const jumlahFrame = Math.max(1, Math.round(sample.numberOfFrames / k));
+          const buf = new AudioBuffer({
+            length: jumlahFrame,
+            numberOfChannels: stretch.channels.length,
+            sampleRate: stretch.sampleRate,
+          });
+          for (let ch = 0; ch < stretch.channels.length; ch++) {
+            const sumber = stretch.channels[ch];
+            const tujuan = buf.getChannelData(ch);
+            for (let i = 0; i < jumlahFrame; i++) {
+              tujuan[i] = sumber[kursorAudio + i] ?? 0;
+            }
+          }
+          kursorAudio += jumlahFrame;
+          return m.AudioSample.fromAudioBuffer(buf, sample.timestamp / k);
+        },
+      } : k !== 1 ? {
+        // Pitch ikut berubah: deklarasikan sampleRate digeser
+        // sehingga encoder memutar sampel lebih cepat/lambat.
+        process: (sample: any) => {
+          const buf: AudioBuffer = sample.toAudioBuffer();
+          const hasil = new AudioBuffer({
+            length: buf.length,
+            numberOfChannels: buf.numberOfChannels,
+            sampleRate: Math.round(buf.sampleRate * k),
+          });
+          for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+            hasil.copyToChannel(buf.getChannelData(ch), ch);
+          }
+          return m.AudioSample.fromAudioBuffer(hasil, sample.timestamp / k);
+        },
+      } : {}),
+    },
+  });
+  const dibuang: string[] = conversion.discardedTracks
+    .filter((d: any) => d.reason !== 'discarded_by_user')
+    .map((d: any) => `Trek ${d.track.type === 'video' ? 'video' : 'audio'} dibuang: ${ALASAN_BUANG[d.reason] ?? d.reason}.`);
+  if (!conversion.isValid || conversion.discardedTracks.some((d: any) => d.track.type === 'video')) {
+    input.dispose?.();
+    throw new Error(dibuang.join(' ') || 'Konversi tidak valid untuk berkas ini.');
+  }
+  if (o.onProgress) conversion.onProgress = (f: number) => o.onProgress!(f);
+  o.onMulai?.(() => { void conversion.cancel(); });
+  try {
+    await conversion.execute();
+  } catch (e: any) {
+    if (e?.name === 'ConversionCanceledError' || /cancel/i.test(String(e?.message))) {
+      throw new Error('Dibatalkan pengguna.');
+    }
+    throw new Error(`Konversi gagal: ${e?.message ?? String(e)}`);
+  } finally {
+    input.dispose?.();
+  }
+  const buf: ArrayBuffer | null = target.buffer;
+  if (!buf || buf.byteLength === 0) throw new Error('Konversi tidak menghasilkan berkas.');
+  return {
+    blob: new Blob([buf], { type: o.format === 'mp4' ? 'video/mp4' : 'video/webm' }),
+    dibuang,
+  };
+}
