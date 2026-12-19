@@ -244,3 +244,152 @@ describe('Wave F: 12 slider adjust + piksel', () => {
     assert.ok(d[tengah] > 200);
   });
 });
+
+import {
+  BINGKAI_NOL, DAFTAR_BINGKAI, SUDUT_PERSPEKTIF_AWAL, buatLayerCoretan,
+  segarkanBatasCoretan, transformasiCoretan, jepitLurus, faktorTutupLurus,
+  jepitSudutPerspektif, perspektifBerubah, putarPerspektif90,
+  cerminkanPerspektif, homografiSudut, titikHomografi, geometriBingkai,
+} from '../src/lib/photo-editor.ts';
+
+describe('Wave G: pelurusan halus', () => {
+  it('jepitLurus -45..45 satu desimal, NaN aman', () => {
+    assert.equal(jepitLurus(90), 45);
+    assert.equal(jepitLurus(-90), -45);
+    assert.equal(jepitLurus(3.26), 3.3);
+    assert.equal(jepitLurus(NaN), -45);
+  });
+  it('faktorTutupLurus: 0 derajat = 1, miring > 1 dan simetris', () => {
+    assert.equal(faktorTutupLurus(1600, 1000, 0), 1);
+    const f = faktorTutupLurus(1600, 1000, 10);
+    assert.ok(f > 1.2 && f < 1.3); // sisi pendek mengikat
+    assert.equal(f, faktorTutupLurus(1600, 1000, -10));
+    // Sudut foto terskala harus menutupi sudut bingkai: setengah
+    // diagonal terproyeksi >= setengah sisi bingkai.
+    const a = 10 * Math.PI / 180;
+    assert.ok(f * (1600 * Math.cos(a) + 1000 * Math.sin(a)) >= 1600);
+    assert.ok(f * (1600 * Math.sin(a) + 1000 * Math.cos(a)) >= 1000);
+  });
+});
+
+describe('Wave G: perspektif homografi', () => {
+  it('sudut awal tidak berubah; jepit -0.2..1.2; kurang sudut diisi awal', () => {
+    assert.equal(perspektifBerubah(SUDUT_PERSPEKTIF_AWAL), false);
+    const j = jepitSudutPerspektif([{ x: 5, y: -5 }]);
+    assert.deepEqual(j[0], { x: 1.2, y: -0.2 });
+    assert.deepEqual(j[2], { x: 1, y: 1 });
+    assert.equal(perspektifBerubah(j), true);
+  });
+  it('homografi memetakan persegi satuan tepat ke empat sudut', () => {
+    const sudut = [{ x: 100, y: 50 }, { x: 900, y: 120 }, { x: 820, y: 700 }, { x: 60, y: 640 }];
+    const m = homografiSudut(sudut);
+    assert.ok(m);
+    const dekat = (p, q) => Math.abs(p.x - q.x) < 0.001 && Math.abs(p.y - q.y) < 0.001;
+    assert.ok(dekat(titikHomografi(m, 0, 0), sudut[0]));
+    assert.ok(dekat(titikHomografi(m, 1, 0), sudut[1]));
+    assert.ok(dekat(titikHomografi(m, 1, 1), sudut[2]));
+    assert.ok(dekat(titikHomografi(m, 0, 1), sudut[3]));
+    const tengah = titikHomografi(m, 0.5, 0.5);
+    assert.ok(tengah.x > 400 && tengah.x < 560 && tengah.y > 320 && tengah.y < 430);
+  });
+  it('homografi identitas = skala lurus; degenerat = null', () => {
+    const m = homografiSudut([{ x: 0, y: 0 }, { x: 800, y: 0 }, { x: 800, y: 600 }, { x: 0, y: 600 }]);
+    assert.deepEqual(titikHomografi(m, 0.25, 0.5), { x: 200, y: 300 });
+    assert.equal(homografiSudut([{ x: 0, y: 0 }]), null);
+    assert.equal(homografiSudut(null), null);
+  });
+  it('putar/cermin perspektif mengikuti keluaran', () => {
+    const sudut = [{ x: 0.1, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+    assert.deepEqual(putarPerspektif90(sudut)[0], { x: 1, y: 0.1 });
+    assert.deepEqual(cerminkanPerspektif(sudut, 'h')[0], { x: 0.9, y: 0 });
+    assert.deepEqual(cerminkanPerspektif(sudut, 'v')[0], { x: 0.1, y: 1 });
+    // Putar 4x kembali ke awal.
+    let s = sudut;
+    for (let i = 0; i < 4; i++) s = putarPerspektif90(s);
+    assert.deepEqual(s, jepitSudutPerspektif(sudut));
+  });
+});
+
+describe('Wave G: layer coretan kuas/penghapus', () => {
+  const coretan = () => {
+    const l = buatLayerCoretan('c', 1000, 800);
+    l.coretan = [
+      { alat: 'kuas', warna: '#ff0000', ukuran: 20, opasitas: 0.8, titik: [100, 100, 300, 100] },
+      { alat: 'penghapus', warna: '#000000', ukuran: 40, opasitas: 1, titik: [200, 100] },
+    ];
+    return segarkanBatasCoretan(l, 1000, 800);
+  };
+  it('kotak batas dari sapuan + setengah diameter; kosong = kanvas', () => {
+    const l = coretan();
+    assert.deepEqual([l.x, l.y, l.w, l.h], [90, 80, 220, 40]);
+    const kosong = segarkanBatasCoretan(buatLayerCoretan('k', 1000, 800), 1000, 800);
+    assert.deepEqual([kosong.x, kosong.y, kosong.w, kosong.h], [0, 0, 1000, 800]);
+  });
+  it('hit-test hanya dekat sapuan kuas', () => {
+    const l = coretan();
+    assert.equal(titikDalamLayer(l, 200, 105), true);
+    assert.equal(titikDalamLayer(l, 200, 300), false);
+    assert.equal(layerDiTitik([l], 150, 100).id, 'c');
+  });
+  it('duplikat/putar/cermin/skala mentransformasi titik, asli utuh', () => {
+    const l = coretan();
+    const d = duplikatLayer(l, 'c2');
+    assert.deepEqual(d.coretan[0].titik, [124, 124, 324, 124]);
+    assert.deepEqual(l.coretan[0].titik, [100, 100, 300, 100]);
+    const p = putarLayers90([l], 800)[0];
+    assert.deepEqual(p.coretan[0].titik, [700, 100, 700, 300]);
+    const c = cerminkanLayers([l], 1000, 800, 'h')[0];
+    assert.deepEqual(c.coretan[0].titik, [900, 100, 700, 100]);
+    const s = skalaLayer(l, 2);
+    assert.equal(s.coretan[0].ukuran, 40);
+    assert.ok(s.w >= l.w * 2 - 1);
+    const t = transformasiCoretan(l, (x, y) => ({ x: x + 5, y }));
+    assert.equal(t.coretan[0].titik[0], 105);
+    assert.equal(l.coretan[0].titik[0], 100);
+  });
+  it('resize dari sudut menskala sapuan dari jangkar', () => {
+    const l = coretan(); // kotak 90,80 220x40; jangkar nw=(90,80)
+    const r = resizeDariSudut(l, 'se', 90 + 440, 80 + 80);
+    assert.deepEqual([r.w, r.h], [440, 80]);
+    assert.deepEqual(r.coretan[0].titik, [110, 120, 510, 120]);
+    assert.equal(r.coretan[0].ukuran, 40);
+  });
+});
+
+describe('Wave G: bingkai + keadaan baru di riwayat', () => {
+  it('geometri bingkai: polaroid bawah tebal, bulat beradius, tipis < tebal', () => {
+    const pol = geometriBingkai({ jenis: 'polaroid', warna: '#fff', ketebalan: 3 }, 1000, 800);
+    assert.ok(pol.bawah > pol.tebal * 3);
+    assert.ok(geometriBingkai({ jenis: 'bulat', warna: '#fff', ketebalan: 3 }, 1000, 800).radius > 0);
+    const tipis = geometriBingkai({ jenis: 'tipis', warna: '#fff', ketebalan: 3 }, 1000, 800);
+    const tebal = geometriBingkai({ jenis: 'tebal', warna: '#fff', ketebalan: 3 }, 1000, 800);
+    assert.ok(tipis.tebal < tebal.tebal);
+    assert.equal(DAFTAR_BINGKAI.length, 6);
+    assert.equal(BINGKAI_NOL.jenis, 'tanpa');
+  });
+  it('snapshot menyimpan lurus/perspektif/bingkai/coretan secara dalam', () => {
+    const l = buatLayerCoretan('c', 1000, 800);
+    l.coretan = [{ alat: 'kuas', warna: '#f00', ukuran: 10, opasitas: 1, titik: [1, 2, 3, 4] }];
+    const k = keadaan([l], {
+      lurus: 5.5,
+      perspektif: [{ x: 0.1, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
+      bingkai: { jenis: 'ganda', warna: '#123456', ketebalan: 4 },
+    });
+    const r = new Riwayat();
+    r.catat(k);
+    k.layers[0].coretan[0].titik[0] = 999;
+    k.perspektif[0].x = 0.9;
+    k.bingkai.jenis = 'tanpa';
+    r.catat(keadaan([]));
+    const kembali = r.undo();
+    assert.equal(kembali.lurus, 5.5);
+    assert.equal(kembali.perspektif[0].x, 0.1);
+    assert.equal(kembali.bingkai.jenis, 'ganda');
+    assert.equal(kembali.layers[0].coretan[0].titik[0], 1);
+    // Keadaan lama tanpa field baru tetap sah (default aman).
+    const lama = salinKeadaan(keadaan());
+    assert.equal(lama.lurus, 0);
+    assert.deepEqual(lama.perspektif, SUDUT_PERSPEKTIF_AWAL);
+    assert.equal(lama.bingkai.jenis, 'tanpa');
+  });
+});

@@ -107,6 +107,11 @@ import EditorChrome from '../ui/EditorChrome.astro';
         <div class="si-zip-daftar" data-si-zip-daftar></div>
         <p class="si-note">Desain yang sama dirender ulang persis di tiap ukuran terpilih (foto cover-fit, teks auto-fit per kotak aman), lalu dikemas satu ZIP di perangkatmu lewat tombol ZIP di atas stage.</p>
       </section>
+
+      <section class="si-panel" data-editor-panel="Proyek" aria-label="Proyek tersimpan">
+        <h3 class="si-h">Proyek tersimpan</h3>
+        <div data-proyek-slot></div>
+      </section>
     </aside>
   </div>
 </div>
@@ -235,6 +240,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
   import {
     unduhGambar, perangkatSentuhApple,
   } from '../../lib/acak-pipeline/ekspor.ts';
+  import { pasangPanelProyek, sumberKeBlobPng } from '../../lib/proyek-panel.ts';
 
   const root = document.querySelector('[data-file-tool="social-image-maker"]');
   if (root) {
@@ -777,6 +783,74 @@ import EditorChrome from '../ui/EditorChrome.astro';
       } finally {
         btn.disabled = state.zipTerpilih.size === 0;
       }
+    });
+
+    pasangPanelProyek($('[data-proyek-slot]'), {
+      slug: 'social-image-maker', label: 'Social Image Maker',
+      namaBawaan: () => $('[data-si-judul]').value.split('\n')[0],
+      ambil: async () => ({
+        versi: 1,
+        presetId: state.preset.id, gradienId: state.gradien.id,
+        judul: $('[data-si-judul]').value, sub: $('[data-si-sub]').value,
+        zoom: state.zoom, panX: state.panX, panY: state.panY,
+        warnaTeks: state.warnaTeks, rata: state.rata, posisi: state.posisi,
+        scrim: state.scrim, zona: state.zona, format: state.format,
+        logoUkuran: state.logoUkuran, zipTerpilih: [...state.zipTerpilih],
+        foto: state.foto ? await sumberKeBlobPng(state.foto, state.foto.naturalWidth, state.foto.naturalHeight) : null,
+        logo: state.logo ? await sumberKeBlobPng(state.logo, state.logo.naturalWidth, state.logo.naturalHeight) : null,
+      }),
+      terapkan: async (data) => {
+        if (!data || data.versi !== 1) throw new Error('Data proyek Social Image Maker tidak dikenali.');
+        const muatImg = (blob) => blob ? new Promise((selesai, gagal) => {
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => selesai({ img, url });
+          img.onerror = () => { URL.revokeObjectURL(url); gagal(new Error('Gambar proyek tidak dapat dibaca.')); };
+          img.src = url;
+        }) : Promise.resolve(null);
+        const foto = await muatImg(data.foto);
+        const logo = await muatImg(data.logo);
+        state.preset = PRESET_SOSIAL.find((x) => x.id === data.presetId) ?? state.preset;
+        state.gradien = GRADIEN_SOSIAL.find((x) => x.id === data.gradienId) ?? state.gradien;
+        $('[data-si-judul]').value = data.judul ?? '';
+        $('[data-si-sub]').value = data.sub ?? '';
+        Object.assign(state, {
+          zoom: data.zoom ?? 1, panX: data.panX ?? .5, panY: data.panY ?? .5,
+          warnaTeks: data.warnaTeks ?? state.warnaTeks, rata: data.rata ?? 'tengah',
+          posisi: data.posisi ?? 'tengah', scrim: data.scrim !== false,
+          zona: data.zona !== false, format: data.format ?? 'png',
+          logoUkuran: data.logoUkuran ?? 16,
+          zipTerpilih: new Set(data.zipTerpilih ?? PRESET_SOSIAL.map((x) => x.id)),
+        });
+        if (state.urlFoto) URL.revokeObjectURL(state.urlFoto);
+        if (state.urlLogo) URL.revokeObjectURL(state.urlLogo);
+        state.foto = foto?.img ?? null; state.urlFoto = foto?.url ?? null;
+        state.logo = logo?.img ?? null; state.urlLogo = logo?.url ?? null;
+        // Sinkronkan kontrol ke keadaan proyek.
+        wadahPreset.querySelectorAll('[data-si-preset]').forEach((x) =>
+          x.setAttribute('aria-pressed', String(x.dataset.siPreset === state.preset.id)));
+        wadahGradien.querySelectorAll('button').forEach((x) =>
+          x.setAttribute('aria-pressed', String(x.dataset.siGradien === state.gradien.id)));
+        wadahZip.querySelectorAll('[data-si-zip]').forEach((x) => { x.checked = state.zipTerpilih.has(x.dataset.siZip); });
+        for (const [sel, nilai] of [['rata', state.rata], ['posisi', state.posisi], ['format', state.format]]) {
+          root.querySelectorAll(`[data-si-${sel}]`).forEach((x) =>
+            x.setAttribute('aria-pressed', String(x.dataset[`si${sel[0].toUpperCase()}${sel.slice(1)}`] === nilai)));
+        }
+        $('[data-si-warna]').value = state.warnaTeks;
+        $('[data-si-scrim]').checked = state.scrim;
+        $('[data-si-zona]').checked = state.zona;
+        $('[data-si-logo-ukuran]').value = String(state.logoUkuran);
+        $('[data-si-zoom]').value = String(Math.round(state.zoom * 100));
+        $('[data-si-zoom-label]').textContent = `${Math.round(state.zoom * 100)}%`;
+        $('[data-si-foto-hapus]').hidden = !state.foto;
+        $('[data-si-logo-hapus]').hidden = !state.logo;
+        $('[data-si-zoom-bungkus]').hidden = !state.foto;
+        $('[data-si-nudge]').hidden = !state.foto;
+        $('[data-si-petunjuk]').hidden = !state.foto;
+        if (state.foto) kanvas.dataset.siAdaFoto = ''; else delete kanvas.dataset.siAdaFoto;
+        perbaruiTombolZip();
+        render();
+      },
     });
 
     perbaruiTombolZip();

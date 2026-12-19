@@ -138,6 +138,10 @@ const tools = [
           <button type="button" data-act="clear">Bersihkan</button>
         </div>
       </fieldset>
+      <fieldset class="panel" data-editor-panel="Proyek">
+        <legend>Proyek tersimpan</legend>
+        <div data-proyek-slot></div>
+      </fieldset>
     </div>
   </div>
 </section>
@@ -239,6 +243,7 @@ const tools = [
     createHistory, pushHistory, undoHistory, redoHistory,
     contrastTextOn, sanitizeUrlText, clamp,
   } from '../../lib/screenshot-studio.ts';
+  import { pasangPanelProyek, sumberKeBlobPng, blobKeKanvas } from '../../lib/proyek-panel.ts';
   import type {
     Annotation, AnnotationKind, BgKind, FrameKind, History, Layout,
   } from '../../lib/screenshot-studio.ts';
@@ -792,6 +797,74 @@ const tools = [
       copyBtn.disabled = true;
       copyBtn.title = 'Browser ini tidak mendukung salin gambar';
     }
+
+    pasangPanelProyek(q('[data-proyek-slot]'), {
+      slug: 'screenshot-studio', label: 'Screenshot Studio',
+      namaBawaan: () => state.sourceLabel.replace(/\s*\(.*\)$/, ''),
+      ambil: async () => ({
+        versi: 1,
+        shot: await sumberKeBlobPng(shot, srcW(shot), srcH(shot)),
+        annotations: structuredClone(history.present),
+        state: {
+          tool: state.tool, bgKind: state.bgKind,
+          gradientId: state.gradient.id, meshId: state.mesh.id, solid: state.solid,
+          frame: state.frame, padding: state.padding, radius: state.radius,
+          shadow: state.shadow, color: state.color, stroke: state.stroke,
+          scale: state.scale, sourceLabel: state.sourceLabel, isSample: state.isSample,
+        },
+        url: q<HTMLInputElement>('[data-url]').value,
+        labelText: q<HTMLInputElement>('[data-label-text]').value,
+      }),
+      terapkan: async (data: any) => {
+        if (!data || data.versi !== 1 || !data.shot) {
+          throw new Error('Data proyek Screenshot Studio tidak dikenali.');
+        }
+        shot = await blobKeKanvas(data.shot);
+        const st = data.state ?? {};
+        state.tool = st.tool ?? 'arrow';
+        state.bgKind = st.bgKind ?? 'gradient';
+        state.gradient = GRADIENT_PRESETS.find((g) => g.id === st.gradientId) ?? GRADIENT_PRESETS[0];
+        state.mesh = MESH_PRESETS.find((m) => m.id === st.meshId) ?? MESH_PRESETS[0];
+        state.solid = st.solid ?? state.solid;
+        state.frame = st.frame ?? 'browser';
+        state.padding = st.padding ?? 72;
+        state.radius = st.radius ?? 16;
+        state.shadow = st.shadow ?? 55;
+        state.color = st.color ?? '#ef4444';
+        state.stroke = st.stroke ?? 5;
+        state.scale = st.scale ?? 1;
+        state.sourceLabel = st.sourceLabel ?? 'Proyek tersimpan';
+        state.isSample = !!st.isSample;
+        history = createHistory(structuredClone(data.annotations ?? []));
+        draft = null;
+        q<HTMLInputElement>('[data-url]').value = data.url ?? '';
+        q<HTMLInputElement>('[data-label-text]').value = data.labelText ?? 'Klik di sini';
+        press('[data-tool]', 'tool', state.tool);
+        press('[data-bgkind]', 'bgkind', state.bgKind);
+        press('[data-frame]', 'frame', state.frame);
+        press('[data-scale]', 'scale', String(state.scale));
+        press('[data-color]', 'color', state.color);
+        q<HTMLInputElement>('[data-color-custom]').value = state.color;
+        q<HTMLInputElement>('[data-solid-custom]').value = state.solid;
+        root.querySelectorAll<HTMLElement>('[data-row]').forEach((row) => {
+          row.hidden = row.dataset.row !== state.bgKind;
+        });
+        root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
+          const aktif = b.dataset.preset === state.gradient.id
+            || b.dataset.preset === state.mesh.id
+            || b.dataset.preset === state.solid;
+          b.setAttribute('aria-pressed', String(aktif));
+        });
+        for (const key of ['padding', 'radius', 'shadow', 'stroke'] as const) {
+          q<HTMLInputElement>(`[data-set="${key}"]`).value = String(state[key]);
+          q<HTMLElement>(`[data-out="${key}"]`).textContent = String(state[key]);
+        }
+        view.classList.toggle('scrollable', state.tool === 'scroll');
+        hint.textContent = HINTS[state.tool];
+        render();
+        say('Proyek dibuka — screenshot, anotasi, dan pengaturan dipulihkan.');
+      },
+    });
 
     render();
   }

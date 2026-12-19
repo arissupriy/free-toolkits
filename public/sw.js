@@ -5,12 +5,18 @@
 // Strategi:
 // - Navigasi/halaman : network-first, fallback cache (deploy baru tetap segar).
 // - /_astro/*        : cache-first (nama file ber-hash, immutable secara konstruksi).
-// - /wasm/*, ikon, favicon, manifest : stale-while-revalidate (URL stabil antar deploy).
-const CACHE_VERSION = 'v4'; // v4 pemisahan Game Nusantara: buang cache halaman game lama
+// - /wasm/*, vendor, ikon, favicon, manifest : stale-while-revalidate.
+// - Salinan offline eksplisit per tool (tombol "Simpan untuk offline")
+//   tinggal di cache khusus TANPA versi runtime: bump versi runtime
+//   tidak boleh menghapus yang sengaja disimpan pengguna. Isinya hanya
+//   berkas publik situs dari manifest /offline/<slug>.json; tidak ada
+//   precache berat diam-diam — install tetap hanya '/'.
+const CACHE_VERSION = 'v5'; // v5: cache offline eksplisit terpisah
 const CACHE_PAGES = `free-toolkits-pages-${CACHE_VERSION}`;
 const CACHE_ASSETS = `free-toolkits-assets-${CACHE_VERSION}`;
 const CACHE_RUNTIME = `free-toolkits-runtime-${CACHE_VERSION}`;
-const KNOWN_CACHES = [CACHE_PAGES, CACHE_ASSETS, CACHE_RUNTIME];
+const CACHE_OFFLINE = 'free-toolkits-offline-v1';
+const KNOWN_CACHES = [CACHE_PAGES, CACHE_ASSETS, CACHE_RUNTIME, CACHE_OFFLINE];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -35,6 +41,11 @@ self.addEventListener('activate', (event) => {
 
 function isSameOrigin(url) { return url.origin === self.location.origin; }
 
+async function matchOffline(request) {
+  const cache = await caches.open(CACHE_OFFLINE);
+  return cache.match(request, { ignoreSearch: true });
+}
+
 async function networkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
   try {
@@ -44,6 +55,8 @@ async function networkFirst(request, cacheName) {
   } catch {
     const hit = await cache.match(request, { ignoreSearch: true });
     if (hit) return hit;
+    const offline = await matchOffline(request);
+    if (offline) return offline;
     if (request.mode === 'navigate') {
       const home = await cache.match('/');
       if (home) return home;
@@ -53,6 +66,8 @@ async function networkFirst(request, cacheName) {
 }
 
 async function cacheFirst(request, cacheName) {
+  const offline = await matchOffline(request);
+  if (offline) return offline;
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
   if (hit) return hit;
@@ -62,6 +77,8 @@ async function cacheFirst(request, cacheName) {
 }
 
 async function staleWhileRevalidate(request, cacheName) {
+  const offline = await matchOffline(request);
+  if (offline) return offline;
   const cache = await caches.open(cacheName);
   const hit = await cache.match(request);
   const network = fetch(request).then((res) => {
@@ -104,6 +121,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(request, CACHE_ASSETS));
   } else if (url.pathname.startsWith('/wasm/') || url.pathname.startsWith('/icons/')
     || url.pathname.startsWith('/fonts/')
+    || /^\/(tesseract|ort|models|pdfjs|heic|wawoff2|libarchive|sqlite|contoh)\//.test(url.pathname)
     || url.pathname === '/favicon.svg' || url.pathname === '/apple-touch-icon.png'
     || url.pathname === '/manifest.webmanifest') {
     event.respondWith(staleWhileRevalidate(request, CACHE_RUNTIME));

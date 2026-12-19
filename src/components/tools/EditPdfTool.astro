@@ -38,6 +38,10 @@
         <button type="button" class="ep-btn" data-ep-buang-draft>Buang draft</button>
       </div>
     </div>
+    <details class="ep-proyek">
+      <summary>Proyek tersimpan bernama (berbeda dari draft autosave)</summary>
+      <div data-proyek-slot></div>
+    </details>
   </section>
 
   <section class="ep-panel" aria-label="Editor PDF">
@@ -111,6 +115,7 @@
     color: var(--ink); font-size: 15px; line-height: 1.5; }
   .ep-banner a, .ep-note a { color: #1d4ed8; font-weight: 700; }
   :global(.dark) .ep-banner a, :global(.dark) .ep-note a { color: #93c5fd; }
+  .ep-proyek summary { min-height: 48px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
   .ep-panel { display: flex; flex-direction: column; gap: .65rem; min-width: 0;
     border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
     background: var(--bg-surface); }
@@ -296,6 +301,7 @@
     AUTOSAVE_PREF_KEY, bacaDraftEditPdf, hapusDraftEditPdf,
     ringkasanDraft, simpanDraftEditPdf, type DraftEditPdf,
   } from '../../lib/pdf-autosave.ts';
+  import { pasangPanelProyek } from '../../lib/proyek-panel.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="edit-pdf"]');
   if (root) {
@@ -1672,6 +1678,29 @@
       $('[data-ep-pulih]').hidden = true;
       statusAutosave(`Draft dipulihkan: ${ringkasanDraft(draft)}. Autosave lanjut menyimpan perubahan berikutnya.`);
       void muatBuffer(draft.buffer.slice(0), draft.nama, draft);
+    });
+
+    pasangPanelProyek($('[data-proyek-slot]'), {
+      slug: 'edit-pdf', label: 'Edit PDF',
+      namaBawaan: () => namaSumber.replace(/\.pdf$/i, ''),
+      ambil: (): DraftEditPdf => {
+        if (!bufferSumber) throw new Error('Buka PDF dulu sebelum menyimpan proyek.');
+        return {
+          versi: 1, nama: namaSumber, buffer: bufferSumber.slice(0),
+          elemen: JSON.parse(JSON.stringify(elemen)) as unknown[],
+          gambar: [...gambarBytes.entries()],
+          nilaiForm: { ...nilaiForm }, ratakan, halamanAktif,
+          disimpanPada: Date.now(),
+        };
+      },
+      terapkan: async (data: any) => {
+        if (!data || data.versi !== 1 || !(data.buffer instanceof ArrayBuffer)) {
+          throw new Error('Data proyek Edit PDF tidak dikenali.');
+        }
+        draftMenunggu = null;
+        $('[data-ep-pulih]').hidden = true;
+        await muatBuffer(data.buffer.slice(0), data.nama || 'dokumen.pdf', data as DraftEditPdf);
+      },
     });
 
     void (async () => {

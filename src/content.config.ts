@@ -11,6 +11,9 @@ const tools = defineCollection({
     seoTitle: z.string().optional(),
     description: z.string(),
     category: z.string(),
+    // Tipe masukan utama (chip di kategori/mega-indeks) — wajib agar
+    // tool baru tidak lupa mengklasifikasikan dirinya.
+    input: z.enum(['file', 'teks', 'formulir', 'kamera', 'perangkat', 'simulasi']),
     compiler: z.enum(['tinygo', 'go', 'js', 'hybrid']),
     wasm: z.string().optional().default(''),
     // Konfigurasi tool gambar generik (Konsep 01). Bila ada, halaman memakai

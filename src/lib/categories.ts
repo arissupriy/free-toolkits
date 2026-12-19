@@ -48,6 +48,8 @@ export function categoryGradient(category: string): [string, string] {
  * terdaftar jatuh ke gradien kategorinya (lihat toolGradient).
  */
 export const TOOL_GRADIENTS: Record<string, [string, string]> = {
+  'editor-excel-xlsx': ['#15803d', '#0f766e'], // green-700 -> teal-700 (editor spreadsheet, Gelombang G chunk 4; bebas tabrakan dua arah)
+  'pratinjau-docx': ['#3b82f6', '#1d4ed8'], // blue-500 -> blue-700 (pratinjau Word, Gelombang G chunk 4; bebas tabrakan dua arah)
   'pdf-reader-annotator': ['#4f46e5', '#db2777'],
   'image-compressor': ['#f43f5e', '#db2777'], // rose-500 -> pink-600 (flagship, tak berubah)
   'png-compressor': ['#ec4899', '#c026d3'], // pink-500 -> fuchsia-600
@@ -376,7 +378,7 @@ export const CATEGORY_INTROS: Record<string, string[]> = {
     'Semua tool di kategori ini diproses secara lokal dengan WebAssembly (TinyGo dan Go) di perangkatmu — file tidak pernah diunggah ke server mana pun, tanpa akun, dan tanpa batasan jumlah file.',
   ],
   'Dokumen & PDF': [
-    '{n} tool PDF gratis yang berjalan sepenuhnya di perangkatmu: gabung dan pisah PDF, kompres, putar dan susun ulang halaman, hapus halaman tertentu, susun booklet jilid tengah dan N-up siap cetak, potong margin halaman, bandingkan dua versi PDF per halaman dan per kata, beri lapisan teks OCR pada PDF scan agar bisa dicari, redaksi permanen data sensitif dengan bukti verifikasi ekstraksi, ubah gambar menjadi PDF dan sebaliknya, ekstrak teks serta gambar yang tertanam, tambah watermark dan nomor halaman, lindungi PDF dengan kata sandi AES-256, buka PDF yang terkunci, baca dan sunting metadata, mengubah Word dan tabel Excel menjadi PDF dengan pratinjau halaman, mengubah PDF menjadi dokumen Word yang bisa disunting, mengambil tabel PDF menjadi Excel dengan pratinjau kisi yang bisa disunting, mengedit PDF dengan anotasi overlay, tanda tangan gambar, dan pengisian formulir AcroForm, sampai mengubah Markdown menjadi PDF vektor.',
+    '{n} tool PDF gratis yang berjalan sepenuhnya di perangkatmu: gabung dan pisah PDF, kompres, putar dan susun ulang halaman, hapus halaman tertentu, susun booklet jilid tengah dan N-up siap cetak, potong margin halaman, bandingkan dua versi PDF per halaman dan per kata, beri lapisan teks OCR pada PDF scan agar bisa dicari, redaksi permanen data sensitif dengan bukti verifikasi ekstraksi, ubah gambar menjadi PDF dan sebaliknya, ekstrak teks serta gambar yang tertanam, tambah watermark dan nomor halaman, lindungi PDF dengan kata sandi AES-256, buka PDF yang terkunci, baca dan sunting metadata, mengubah Word dan tabel Excel menjadi PDF dengan pratinjau halaman, menyunting workbook Excel XLSX multi-sheet di grid editor dan mengekspornya kembali, mempratinjau dokumen DOCX setia-layout sebelum dicetak, mengubah PDF menjadi dokumen Word yang bisa disunting, mengambil tabel PDF menjadi Excel dengan pratinjau kisi yang bisa disunting, mengedit PDF dengan anotasi overlay, tanda tangan gambar, dan pengisian formulir AcroForm, sampai mengubah Markdown menjadi PDF vektor.',
     'Manipulasi halaman memakai pdf-lib, optimasi dan enkripsi memakai mesin pdfcpu, dan render memakai pdf.js — semuanya di browser, jadi dokumenmu tidak pernah meninggalkan perangkat.',
   ],
   'Text & Data': [
@@ -486,4 +488,18 @@ const ENGINE_LABELS: Record<EngineKind, string> = { tinygo: 'TinyGo', go: 'Go', 
 /** Label badge engine dari data konten: image.engine didahulukan, lalu compiler. */
 export function engineLabel(data: { compiler: EngineKind; image?: { engine: EngineKind } | null }): string {
   return ENGINE_LABELS[data.image?.engine ?? data.compiler] ?? 'JS';
+}
+
+/** Tipe masukan utama tool (metadata registry `input`, chunk 3 G-poles). */
+export type InputKind = 'file' | 'teks' | 'formulir' | 'kamera' | 'perangkat' | 'simulasi';
+export const INPUT_LABELS: Record<InputKind, string> = {
+  file: 'Input file',
+  teks: 'Input teks',
+  formulir: 'Formulir',
+  kamera: 'Kamera',
+  perangkat: 'Perangkat',
+  simulasi: 'Simulasi',
+};
+export function inputLabel(kind: string): string {
+  return INPUT_LABELS[kind as InputKind] ?? kind;
 }

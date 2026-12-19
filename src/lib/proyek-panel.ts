@@ -1,0 +1,171 @@
+// Panel "Proyek tersimpan" bersama untuk studio (Gelombang G chunk 2).
+// Studio menyerahkan adapter ambil/terapkan; panel mengurus nama,
+// daftar, buka/duplikat/hapus, ukuran, dan status. Hanya menyimpan
+// atas klik eksplisit pengguna — tidak ada autosave/keep-copies.
+import {
+  daftarProyek, simpanProyek, bacaProyek, hapusProyek, duplikatProyek,
+  normalisasiNamaProyek, formatUkuranProyek, type MetaProyek,
+} from './proyek.ts';
+
+export interface AdapterProyek {
+  slug: string;
+  /** Label studio untuk teks panel, mis. "Photo Editor". */
+  label: string;
+  /** Keadaan saat ini; lempar Error berpesan ramah bila belum bisa. */
+  ambil: () => unknown | Promise<unknown>;
+  /** Terapkan payload proyek yang dibuka ke studio. */
+  terapkan: (data: unknown, meta: MetaProyek) => void | Promise<void>;
+  /** Nama bawaan yang disarankan (mis. nama berkas sumber). */
+  namaBawaan?: () => string;
+}
+
+const esc = (s: string): string =>
+  s.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+const fmtTanggal = (t: number): string =>
+  new Date(t).toLocaleString('id-ID', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+
+export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): void {
+  if (wadah.dataset.proyekBound) return;
+  wadah.dataset.proyekBound = '1';
+  wadah.innerHTML = `
+    <p class="proyek-note">Simpan keadaan ${esc(adapter.label)} ini sebagai proyek bernama
+    di IndexedDB perangkatmu — hanya bila kamu menekan simpan, tidak otomatis,
+    tidak diunggah. Proyek bisa dibuka lagi, diduplikat, dan dihapus di sini
+    atau di <a href="/pusat-privasi/">Pusat Privasi</a>.</p>
+    <div class="proyek-simpan">
+      <label class="proyek-label">Nama proyek
+        <input type="text" data-proyek-nama maxlength="80" autocomplete="off"
+          placeholder="mis. Poster promo Juli" />
+      </label>
+      <button type="button" class="proyek-btn proyek-primer" data-proyek-simpan>Simpan proyek</button>
+    </div>
+    <p class="proyek-status" role="status" aria-live="polite" data-proyek-status></p>
+    <div data-proyek-daftar></div>`;
+
+  const namaEl = wadah.querySelector<HTMLInputElement>('[data-proyek-nama]')!;
+  const simpanBtn = wadah.querySelector<HTMLButtonElement>('[data-proyek-simpan]')!;
+  const statusEl = wadah.querySelector<HTMLElement>('[data-proyek-status]')!;
+  const daftarEl = wadah.querySelector<HTMLElement>('[data-proyek-daftar]')!;
+  const status = (pesan: string) => { statusEl.textContent = pesan; };
+  let konfirmasiHapus: string | null = null;
+
+  async function renderDaftar(): Promise<void> {
+    const list = await daftarProyek(adapter.slug);
+    if (!wadah.isConnected) return;
+    if (!list.length) {
+      daftarEl.innerHTML = '<p class="proyek-note">Belum ada proyek tersimpan untuk studio ini.</p>';
+      return;
+    }
+    const total = list.reduce((a, p) => a + p.ukuran, 0);
+    daftarEl.innerHTML = `
+      <p class="proyek-total">${list.length} proyek · total ±${formatUkuranProyek(total)} di perangkat ini</p>
+      <ul class="proyek-list">${list.map((p) => `
+        <li class="proyek-item">
+          <div class="proyek-meta">
+            <strong>${esc(p.nama)}</strong>
+            <span>${fmtTanggal(p.diubah)} · ±${formatUkuranProyek(p.ukuran)}</span>
+          </div>
+          ${konfirmasiHapus === p.id ? `
+          <div class="proyek-aksi proyek-konfirmasi">
+            <span>Hapus proyek ini?</span>
+            <button type="button" class="proyek-btn proyek-bahaya" data-proyek-hapus-ya="${esc(p.id)}">Ya, hapus</button>
+            <button type="button" class="proyek-btn" data-proyek-hapus-batal>Batal</button>
+          </div>` : `
+          <div class="proyek-aksi">
+            <button type="button" class="proyek-btn" data-proyek-buka="${esc(p.id)}">Buka</button>
+            <button type="button" class="proyek-btn" data-proyek-duplikat="${esc(p.id)}">Duplikat</button>
+            <button type="button" class="proyek-btn proyek-bahaya" data-proyek-hapus="${esc(p.id)}">Hapus</button>
+          </div>`}
+        </li>`).join('')}
+      </ul>`;
+  }
+
+  simpanBtn.addEventListener('click', async () => {
+    const nama = normalisasiNamaProyek(namaEl.value)
+      ?? normalisasiNamaProyek(adapter.namaBawaan?.() ?? '');
+    if (!nama) {
+      status('Beri nama proyek dulu, lalu tekan Simpan proyek.');
+      namaEl.focus();
+      return;
+    }
+    simpanBtn.disabled = true;
+    try {
+      const data = await adapter.ambil();
+      const meta = await simpanProyek(adapter.slug, nama, data);
+      namaEl.value = '';
+      status(`Proyek “${meta.nama}” tersimpan di perangkat ini (±${formatUkuranProyek(meta.ukuran)}).`);
+      await renderDaftar();
+    } catch (e) {
+      status(e instanceof Error && e.message
+        ? e.message
+        : 'Gagal menyimpan proyek — penyimpanan browser mungkin penuh atau diblokir.');
+    } finally {
+      simpanBtn.disabled = false;
+    }
+  });
+
+  daftarEl.addEventListener('click', async (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!btn) return;
+    const { proyekBuka, proyekDuplikat, proyekHapus, proyekHapusYa } = btn.dataset;
+    try {
+      if (proyekBuka) {
+        const proyek = await bacaProyek(proyekBuka);
+        if (!proyek) { status('Proyek tidak ditemukan — mungkin sudah dihapus.'); await renderDaftar(); return; }
+        const { data, ...meta } = proyek;
+        await adapter.terapkan(data, meta);
+        status(`Proyek “${meta.nama}” dibuka.`);
+      } else if (proyekDuplikat) {
+        const meta = await duplikatProyek(proyekDuplikat);
+        status(meta ? `Duplikat tersimpan sebagai “${meta.nama}”.` : 'Proyek tidak ditemukan.');
+        await renderDaftar();
+      } else if (proyekHapus) {
+        konfirmasiHapus = proyekHapus;
+        await renderDaftar();
+      } else if (proyekHapusYa) {
+        await hapusProyek(proyekHapusYa);
+        konfirmasiHapus = null;
+        status('Proyek dihapus dari perangkat ini.');
+        await renderDaftar();
+      } else if (btn.hasAttribute('data-proyek-hapus-batal')) {
+        konfirmasiHapus = null;
+        await renderDaftar();
+      }
+    } catch (e) {
+      status(e instanceof Error && e.message
+        ? e.message
+        : 'Tindakan gagal — coba lagi, atau periksa penyimpanan browser.');
+    }
+  });
+
+  void renderDaftar();
+}
+
+/** Kanvas/gambar -> Blob PNG untuk payload proyek (tanpa kehilangan). */
+export function sumberKeBlobPng(
+  sumber: CanvasImageSource, w: number, h: number,
+): Promise<Blob> {
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w));
+  c.height = Math.max(1, Math.round(h));
+  c.getContext('2d')!.drawImage(sumber, 0, 0, c.width, c.height);
+  return new Promise((selesai, gagal) => {
+    c.toBlob((b) => (b ? selesai(b) : gagal(new Error('Gagal mengemas gambar proyek.'))), 'image/png');
+  });
+}
+
+/** Blob proyek -> kanvas siap gambar. */
+export async function blobKeKanvas(blob: Blob): Promise<HTMLCanvasElement> {
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas');
+  c.width = bmp.width;
+  c.height = bmp.height;
+  c.getContext('2d')!.drawImage(bmp, 0, 0);
+  bmp.close();
+  return c;
+}

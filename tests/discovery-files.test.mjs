@@ -103,8 +103,9 @@ function sitemapEntries() {
 }
 const gitDate = (rel) => execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' }).trim();
 
-test('sitemap: jumlah URL tetap 1 beranda + kategori + semua tool + 6 halaman informasi', () => {
-  assert.equal(sitemapEntries().length, 1 + categories.length + slugs.length + 6);
+test('sitemap: jumlah URL tetap 1 beranda + 1 mega-indeks + kategori + semua tool + 7 halaman informasi', () => {
+  assert.equal(sitemapEntries().length, 1 + 1 + categories.length + slugs.length + 7);
+  assert.ok(sitemapEntries().some((e) => e.loc === `${site}/tools/`), 'mega-indeks /tools/ harus ada di sitemap');
 });
 
 test('sitemap: lastmod tool = tanggal commit git berkas JSON-nya (3 sampel lintas era)', () => {
@@ -123,7 +124,12 @@ test('sitemap: tool lama TIDAK memakai tanggal build (lastmod jujur per halaman)
   // acak-nama tidak disentuh gelombang 3: lastmod-nya tanggal commit
   // registry-nya sendiri, bukan tanggal build hari ini.
   assert.equal(entries.get(`${site}/tools/acak-nama/`), gitDate('src/content/tools/acak-nama.json'));
-  assert.notEqual(entries.get(`${site}/tools/acak-nama/`), buildDate);
+  // Bila registry-nya memang disentuh hari ini (mis. metadata baru),
+  // lastmod = hari ini itu jujur; yang dilarang adalah tanggal build
+  // menggantikan tanggal git.
+  if (gitDate('src/content/tools/acak-nama.json') !== buildDate) {
+    assert.notEqual(entries.get(`${site}/tools/acak-nama/`), buildDate);
+  }
 });
 
 test('sitemap: lastmod beranda = commit terakhir index.astro ATAU JSON tool mana pun', () => {
@@ -149,7 +155,7 @@ test('llms.txt: format llmstxt.org + semua tool tepat sekali, tergrup per katego
   for (const c of categories) assert.ok(sections.includes(c), `seksi kategori "${c}" hilang`);
   const links = [...txt.matchAll(/^- \[(.+)\]\((https:\/\/[^\s)]+)\): (.+)$/gm)]
     .map((m) => ({ title: m[1], url: m[2] }));
-  const toolLinks = links.filter((l) => l.url.includes('/tools/'));
+  const toolLinks = links.filter((l) => /\/tools\/[^/]+\/$/.test(l.url));
   assert.equal(toolLinks.length, slugs.length, 'jumlah tautan tool harus = jumlah registry');
   assert.equal(new Set(toolLinks.map((l) => l.url)).size, slugs.length, 'setiap tool tepat satu kali');
   for (const slug of slugs) {
@@ -170,7 +176,7 @@ test('llms-full.txt: deskripsi penuh semua tool tepat sekali; llms.txt ringkas m
   const full = readFileSync(join(root, 'public/llms-full.txt'), 'utf8');
   const short = readFileSync(join(root, 'public/llms.txt'), 'utf8');
   const toolLinks = [...full.matchAll(/^- \[(.+)\]\((https:\/\/[^\s)]+)\): (.+)$/gm)]
-    .filter((m) => m[2].includes('/tools/'));
+    .filter((m) => /\/tools\/[^/]+\/$/.test(m[2]));
   assert.equal(toolLinks.length, slugs.length, 'llms-full harus memuat semua tool');
   assert.equal(new Set(toolLinks.map((m) => m[2])).size, slugs.length, 'setiap tool tepat sekali di llms-full');
   // Deskripsi penuh registry benar-benar hadir (sampel tool berdeskripsi panjang).

@@ -1,0 +1,187 @@
+---
+// Bar offline per tool + prompt install PWA (Gelombang G chunk 2).
+// Menampilkan ukuran salinan sebelum menyimpan, konfirmasi wajib
+// untuk berkas berat (wasm/vendor), indikator online/offline hidup,
+// hapus/perbarui salinan, dan tombol pasang aplikasi bila browser
+// menawarkannya (iOS: instruksi manual jujur). Tidak ada precache
+// diam-diam: semua berawal dari klik pengguna di sini.
+interface Props { slug: string; title: string }
+const { slug, title } = Astro.props;
+---
+<div class="offline-bar" data-offline-bar data-slug={slug} data-title={title} hidden>
+  <span class="offline-dot" data-offline-dot aria-hidden="true"></span>
+  <span class="offline-teks" data-offline-teks role="status" aria-live="polite">Memeriksa status offline…</span>
+  <span class="offline-aksi" data-offline-aksi></span>
+  <div data-offline-panel></div>
+</div>
+
+<script>
+  import {
+    ambilManifestOffline, bacaRegistriOffline, urlTersimpanOffline,
+    simpanOffline, hapusOffline, berkasBelumTersimpan,
+    perluKonfirmasiBerat, statusPasang, type ManifestOffline,
+  } from '../../lib/offline.ts';
+  import { formatUkuranProyek } from '../../lib/proyek.ts';
+
+  const esc = (s: string): string =>
+    s.replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+  function initOfflineBar() {
+    const bar = document.querySelector<HTMLElement>('[data-offline-bar]');
+    if (!bar || bar.dataset.bound) return;
+    bar.dataset.bound = '1';
+    const slug = bar.dataset.slug!;
+    const teks = bar.querySelector<HTMLElement>('[data-offline-teks]')!;
+    const aksi = bar.querySelector<HTMLElement>('[data-offline-aksi]')!;
+    const panel = bar.querySelector<HTMLElement>('[data-offline-panel]')!;
+    const dot = bar.querySelector<HTMLElement>('[data-offline-dot]')!;
+    let manifest: ManifestOffline | null = null;
+    let sibuk = false;
+
+    const setDot = () => { dot.dataset.online = String(navigator.onLine); };
+    setDot();
+    window.addEventListener('online', () => { setDot(); void render(); });
+    window.addEventListener('offline', () => { setDot(); void render(); });
+    window.addEventListener('free:install-ready', () => { void render(); });
+
+    function tombolPasang(): string {
+      const w = window as any;
+      const status = statusPasang({
+        standalone: window.matchMedia('(display-mode: standalone)').matches
+          || (navigator as any).standalone === true,
+        adaPrompt: !!w.__ftkInstallPrompt,
+        ios: /iphone|ipad|ipod/i.test(navigator.userAgent),
+      });
+      if (status === 'terpasang') return '<span class="offline-teks">Aplikasi terpasang</span>';
+      if (status === 'prompt') {
+        return '<button type="button" class="offline-btn" data-offline-pasang>Pasang aplikasi</button>';
+      }
+      if (status === 'ios') {
+        return '<button type="button" class="offline-btn" data-offline-pasang-ios aria-expanded="false">Pasang di Layar Utama</button>';
+      }
+      return '';
+    }
+
+    async function render(pesan?: string) {
+      if (!bar!.isConnected || sibuk) return;
+      bar!.hidden = false;
+      const koneksi = navigator.onLine ? 'Online' : 'Offline';
+      if (!('serviceWorker' in navigator) || !('caches' in window)) {
+        teks.innerHTML = `<strong>${koneksi}.</strong> Browser ini tidak mendukung salinan offline (Service Worker/Cache Storage).`;
+        aksi.innerHTML = tombolPasang();
+        return;
+      }
+      if (!manifest) manifest = await ambilManifestOffline(slug);
+      if (!manifest) {
+        teks.innerHTML = `<strong>${koneksi}.</strong> Manifest offline tool ini belum tersedia di build ini.`;
+        aksi.innerHTML = tombolPasang();
+        return;
+      }
+      const registri = bacaRegistriOffline()[slug];
+      const ada = await urlTersimpanOffline(manifest);
+      const belum = berkasBelumTersimpan(manifest, ada);
+      const htmlAda = ada.has(manifest.url);
+      panel.innerHTML = '';
+      if (pesan) {
+        teks.innerHTML = `<strong>${koneksi}.</strong> ${esc(pesan)}`;
+      } else if (registri && htmlAda && registri.versi === manifest.versi && belum.berkas.length === 0) {
+        teks.innerHTML = `<strong>${koneksi}.</strong> Tool ini <strong>tersimpan untuk offline</strong> (±${formatUkuranProyek(manifest.total)} di perangkat ini) — tetap jalan tanpa koneksi.`;
+      } else if (registri && htmlAda && registri.versi !== manifest.versi) {
+        teks.innerHTML = `<strong>${koneksi}.</strong> Salinan offline ada, tetapi situs sudah diperbarui. Perbarui salinan (±${formatUkuranProyek(belum.total)} unduhan baru) agar versi terbaru yang tersimpan.`;
+      } else if (registri && !htmlAda) {
+        teks.innerHTML = `<strong>${koneksi}.</strong> Salinan offline sebelumnya sudah terhapus browser (ruang penyimpanan). Simpan lagi bila perlu: ±${formatUkuranProyek(belum.total)} unduhan.`;
+      } else {
+        teks.innerHTML = `<strong>${koneksi}.</strong> Simpan tool ini untuk dipakai tanpa koneksi: ±${formatUkuranProyek(manifest.total)} total${belum.total < manifest.total ? `, ±${formatUkuranProyek(belum.total)} belum tersimpan` : ''}. Hanya berkas publik situs, bukan datamu.`;
+      }
+      const tersimpan = !!(registri && htmlAda);
+      const perluBaru = !tersimpan || registri!.versi !== manifest.versi || belum.berkas.length > 0;
+      aksi.innerHTML = `
+        ${perluBaru ? `<button type="button" class="offline-btn offline-primer" data-offline-simpan>${tersimpan ? 'Perbarui salinan offline' : 'Simpan untuk offline'}</button>` : ''}
+        ${registri ? '<button type="button" class="offline-btn offline-bahaya" data-offline-hapus>Hapus salinan offline</button>' : ''}
+        ${tombolPasang()}`;
+    }
+
+    async function jalankanSimpan() {
+      if (!manifest || sibuk) return;
+      sibuk = true;
+      panel.innerHTML = '<div class="offline-progres" role="progressbar" aria-label="Progres menyimpan offline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div style="width:0%"></div></div>';
+      const progres = panel.querySelector<HTMLElement>('.offline-progres')!;
+      const isi = progres.querySelector<HTMLElement>('div')!;
+      teks.textContent = 'Menyimpan salinan offline…';
+      aksi.innerHTML = '';
+      try {
+        await simpanOffline(manifest, (selesai, total) => {
+          const persen = Math.round((selesai / total) * 100);
+          isi.style.width = `${persen}%`;
+          progres.setAttribute('aria-valuenow', String(persen));
+          teks.textContent = `Menyimpan salinan offline… ${selesai}/${total} berkas`;
+        });
+        sibuk = false;
+        await render(`Tersimpan untuk offline (±${formatUkuranProyek(manifest.total)}). Matikan koneksi dan muat ulang untuk membuktikannya.`);
+      } catch (e) {
+        sibuk = false;
+        await render(e instanceof Error ? e.message : 'Penyimpanan offline gagal.');
+      }
+    }
+
+    bar.addEventListener('click', async (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!btn || sibuk) return;
+      if (btn.hasAttribute('data-offline-simpan') && manifest) {
+        if (perluKonfirmasiBerat(manifest)) {
+          const berat = manifest.berkas.filter((b) => b.b)
+            .sort((a, b) => b.s - a.s).slice(0, 5);
+          panel.innerHTML = `<div class="offline-konfirmasi" role="alertdialog" aria-label="Konfirmasi unduhan berkas berat">
+            <strong>Tool ini butuh berkas berat untuk offline</strong> (±${formatUkuranProyek(manifest.totalBerat)} wasm/vendor dari total ±${formatUkuranProyek(manifest.total)}). Terbesar:
+            <ul>${berat.map((b) => `<li><code>${esc(b.u)}</code> · ±${formatUkuranProyek(b.s)}</li>`).join('')}</ul>
+            Unduhan sebesar itu memakai kuota dan ruang perangkatmu. Lanjutkan hanya bila memang perlu offline penuh.
+            <div class="offline-aksi" style="margin:.6rem 0 0">
+              <button type="button" class="offline-btn offline-primer" data-offline-simpan-ya>Ya, unduh &amp; simpan</button>
+              <button type="button" class="offline-btn" data-offline-batal>Batal</button>
+            </div></div>`;
+          panel.querySelector<HTMLButtonElement>('[data-offline-simpan-ya]')?.focus();
+        } else {
+          await jalankanSimpan();
+        }
+      } else if (btn.hasAttribute('data-offline-simpan-ya')) {
+        await jalankanSimpan();
+      } else if (btn.hasAttribute('data-offline-batal')) {
+        panel.innerHTML = '';
+        await render();
+      } else if (btn.hasAttribute('data-offline-hapus')) {
+        panel.innerHTML = `<div class="offline-konfirmasi" role="alertdialog" aria-label="Konfirmasi hapus salinan offline">
+          Hapus salinan offline tool ini dari perangkat? Berkas bersama tool offline lain dipertahankan. Tool tetap bisa dipakai online.
+          <div class="offline-aksi" style="margin:.6rem 0 0">
+            <button type="button" class="offline-btn offline-bahaya" data-offline-hapus-ya>Ya, hapus salinan</button>
+            <button type="button" class="offline-btn" data-offline-batal>Batal</button>
+          </div></div>`;
+      } else if (btn.hasAttribute('data-offline-hapus-ya')) {
+        await hapusOffline(slug);
+        await render('Salinan offline dihapus dari perangkat ini.');
+      } else if (btn.hasAttribute('data-offline-pasang')) {
+        const prompt = (window as any).__ftkInstallPrompt;
+        if (prompt) {
+          await prompt.prompt();
+          const pilihan = await prompt.userChoice.catch(() => null);
+          (window as any).__ftkInstallPrompt = null;
+          await render(pilihan?.outcome === 'accepted'
+            ? 'Aplikasi dipasang — buka dari layar utama perangkatmu.'
+            : 'Pemasangan dibatalkan; tool tetap bisa dipakai dari browser.');
+        }
+      } else if (btn.hasAttribute('data-offline-pasang-ios')) {
+        const terbuka = btn.getAttribute('aria-expanded') === 'true';
+        btn.setAttribute('aria-expanded', String(!terbuka));
+        panel.innerHTML = terbuka ? '' : `<div class="offline-konfirmasi">
+          Di Safari iPhone/iPad: ketuk tombol <strong>Bagikan</strong>, lalu
+          <strong>&ldquo;Tambahkan ke Layar Utama&rdquo;</strong>. Safari tidak menyediakan
+          tombol pasang otomatis, jadi langkah manual ini satu-satunya jalan jujur di iOS.
+        </div>`;
+      }
+    });
+
+    void render();
+  }
+  initOfflineBar();
+  document.addEventListener('astro:page-load', initOfflineBar);
+</script>

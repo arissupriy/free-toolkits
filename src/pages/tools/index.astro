@@ -1,0 +1,151 @@
+---
+import { getCollection } from 'astro:content';
+import '../../styles/global.css';
+import SiteNav from '../../components/ui/SiteNav.astro';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import RevealObserver from '../../components/ui/RevealObserver.astro';
+import ThemeInit from '../../components/ui/ThemeInit.astro';
+import SidebarInit from '../../components/ui/SidebarInit.astro';
+import SideBar from '../../components/ui/SideBar.astro';
+import NavProgress from '../../components/ui/NavProgress.astro';
+import { ClientRouter } from 'astro:transitions';
+import PwaHead from '../../components/ui/PwaHead.astro';
+import JobDock from '../../components/ui/JobDock.astro';
+import SeoHead from '../../components/ui/SeoHead.astro';
+import { BRAND, FULL_RELOAD_SLUGS } from '../../lib/site';
+import { categorySlug, inputLabel } from '../../lib/categories';
+import { breadcrumbJsonLd, collectionJsonLd } from '../../lib/seo';
+
+// Mega-indeks: semua tool satu halaman, tergrup per kategori, dari
+// registry yang sama dengan sitemap/llms — angka selalu dinamis.
+const tools = await getCollection('tools');
+const cats: { name: string; slug: string; items: typeof tools }[] = [];
+for (const t of tools) {
+  let c = cats.find((x) => x.name === t.data.category);
+  if (!c) { c = { name: t.data.category, slug: categorySlug(t.data.category), items: [] }; cats.push(c); }
+  c.items.push(t);
+}
+cats.forEach((c) => c.items.sort((a, b) => a.data.title.localeCompare(b.data.title)));
+const total = tools.length;
+const desc = `Indeks lengkap ${total} alat web gratis free-toolkits dalam ${cats.length} kategori — semuanya berjalan di browser tanpa unggah dan tanpa akun. Cari dan buka tool yang kamu butuhkan.`;
+const jsonLd = [
+  ...collectionJsonLd({
+    name: `Semua Tool (${total})`, description: desc, path: '/tools/',
+    tools: tools.map((t) => ({ name: t.data.title, path: `/tools/${t.id}/` })),
+  }),
+  breadcrumbJsonLd([
+    { name: 'Beranda', path: '/' },
+    { name: 'Semua Tool', path: '/tools/' },
+  ]),
+];
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
+    <SidebarInit />
+    <SeoHead title={`Semua Tool — ${total} Alat Gratis | ${BRAND}`} description={desc} path="/tools/" jsonLd={jsonLd} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <PwaHead />
+    <script>document.documentElement.classList.add('js');</script>
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+    <SiteNav />
+    <SideBar />
+    <NavProgress />
+    <main id="konten" tabindex="-1" class="mx-auto max-w-6xl px-4 pb-20 sm:px-5" transition:name="page-main">
+      <nav aria-label="breadcrumb" class="pt-7 text-sm text-muted">
+        <ol class="flex flex-wrap items-center gap-1.5">
+          <li><a href="/" class="hover:underline">Beranda</a></li>
+          <li aria-hidden="true">›</li>
+          <li aria-current="page" class="font-medium text-ink">Semua Tool</li>
+        </ol>
+      </nav>
+      <h1 class="mt-5 text-3xl font-semibold leading-[1.12] tracking-tight sm:text-4xl">Semua Tool</h1>
+      <p class="mt-2 font-mono text-xs text-muted">{total} tools · {cats.length} kategori · gratis · tanpa akun · tanpa unggah</p>
+      <p class="mt-3 max-w-2xl leading-relaxed text-muted">
+        Indeks lengkap seluruh alat free-toolkits. Setiap tool berjalan sepenuhnya di perangkatmu —
+        file dan teks tidak pernah diunggah. Ketik untuk menyaring, atau lompat ke kategori.
+      </p>
+
+      <div class="sticky top-16 z-20 -mx-4 mt-6 bg-canvas/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
+        <label class="sr-only" for="saring-indeks">Saring tool</label>
+        <input id="saring-indeks" type="search" placeholder={`Saring ${total} tool… (mis. kompres, pdf, zakat)`}
+          class="min-h-[48px] w-full rounded-full border border-hairline bg-surface px-5 text-base text-ink placeholder:text-muted" />
+        <p id="hasil-saring" class="mt-2 hidden text-xs text-muted" aria-live="polite"></p>
+        <nav aria-label="Lompat ke kategori" class="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {cats.map((c) => (
+            <a href={`#kat-${c.slug}`} class="inline-flex min-h-[44px] shrink-0 items-center rounded-full border border-hairline bg-surface px-4 text-[13px] font-medium text-ink-2 hover:text-ink">
+              {c.name} <span class="ml-1.5 font-mono text-[11px] text-muted">{c.items.length}</span>
+            </a>
+          ))}
+        </nav>
+      </div>
+
+      {cats.map((c) => (
+        <section id={`kat-${c.slug}`} class="mt-10 scroll-mt-44" data-seksi aria-label={c.name}>
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 class="text-xl font-semibold tracking-tight">{c.name}</h2>
+            <span class="font-mono text-xs text-muted">{c.items.length} tools</span>
+            <a href={`/kategori/${c.slug}/`} class="text-[13px] font-medium text-ink-2 underline-offset-4 hover:underline">Halaman kategori ›</a>
+          </div>
+          <ul class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {c.items.map((t) => (
+              <li data-baris data-cari={`${t.data.title} ${t.data.description} ${t.data.keywords.join(' ')}`.toLowerCase()}>
+                <a href={`/tools/${t.id}/`} data-astro-reload={FULL_RELOAD_SLUGS.has(t.id) ? '' : undefined}
+                  class="block h-full rounded-2xl border border-hairline bg-surface p-3.5 transition-colors hover:border-[var(--accent-brand)]">
+                  <span class="flex items-start justify-between gap-2">
+                    <span class="text-[15px] font-semibold leading-snug tracking-tight text-ink">{t.data.title}</span>
+                    <span class="engine-badge shrink-0">{inputLabel(t.data.input)}</span>
+                  </span>
+                  <span class="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted">{t.data.description}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <p id="saring-kosong" class="mt-10 hidden rounded-2xl border border-hairline bg-surface p-5 text-muted">
+        Tidak ada tool yang cocok dengan saringan itu. Coba kata lain, atau kosongkan saringan untuk melihat semua {total} tool.
+      </p>
+    </main>
+    <SiteFooter />
+    <RevealObserver />
+    <JobDock />
+    <script is:inline>
+      // Saring mega-indeks di tempat; tanpa JS daftar lengkap tetap terbaca.
+      (function () {
+        var input = document.getElementById('saring-indeks');
+        if (!input) return;
+        var rows = Array.prototype.slice.call(document.querySelectorAll('[data-baris]'));
+        var sections = Array.prototype.slice.call(document.querySelectorAll('[data-seksi]'));
+        var info = document.getElementById('hasil-saring');
+        var kosong = document.getElementById('saring-kosong');
+        input.addEventListener('input', function () {
+          var q = input.value.trim().toLowerCase();
+          var words = q.split(/\s+/).filter(Boolean);
+          var shown = 0;
+          rows.forEach(function (r) {
+            var hay = r.getAttribute('data-cari') || '';
+            var ok = words.every(function (w) { return hay.indexOf(w) !== -1; });
+            r.classList.toggle('hidden', !ok);
+            if (ok) shown++;
+          });
+          sections.forEach(function (s) {
+            var any = s.querySelector('[data-baris]:not(.hidden)');
+            s.classList.toggle('hidden', !any);
+          });
+          if (info) {
+            info.classList.toggle('hidden', !q);
+            info.textContent = q ? shown + ' dari ' + rows.length + ' tool cocok.' : '';
+          }
+          if (kosong) kosong.classList.toggle('hidden', shown !== 0);
+        });
+      })();
+    </script>
+  </body>
+</html>

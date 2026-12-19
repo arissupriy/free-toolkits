@@ -1,0 +1,364 @@
+---
+// Pratinjau DOCX setia-layout (Gelombang G chunk 4, riset Jellykit
+// §10.2.10): render dokumen Word mendekati tampilan aslinya — halaman,
+// margin, header/footer, tabel, gambar tertanam — 100% di perangkat.
+// Mesinnya docx-preview 0.4.1 (Apache-2.0) + jszip 3.10.2 (MIT), HANYA
+// dimuat dynamic import saat berkas dibuka / contoh ditekan (±51 KB
+// gzip, dinyatakan di layar mulai). Hasil render hanya hidup di
+// kontainer terisolasi: elemen aktif + atribut event dibuang sesudah
+// render, tautan javascript: dinetralkan, gambar/tautan eksternal
+// tidak dimuat (CSP self+blob). Beda dengan word-ke-pdf yang semantik:
+// tool ini untuk memeriksa layout, bukan mengonversi. Logika murni di
+// src/lib/pratinjau-docx.ts (tests/pratinjau-docx.test.mjs).
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<section class="docxpv ed-root" data-docx-preview data-editor-root>
+  <EditorChrome title="Pratinjau DOCX" />
+
+  <div class="docxpv-start">
+    <div class="docxpv-start-inner">
+      <div class="docxpv-start-head">
+        <h3 class="docxpv-start-title">Buka dokumen Word (.docx)</h3>
+        <p class="docxpv-start-sub">Lihat layout dokumen mendekati tampilan Word — halaman, header/footer, tabel — tanpa mengunggah berkas ke mana pun.</p>
+      </div>
+      <UniversalDropzone id="docx-preview-input" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple={false} label="Jatuhkan file .docx di sini, klik untuk memilih, atau tempel (Ctrl+V)" />
+      <div class="docxpv-topbar">
+        <button type="button" class="docxpv-btn docxpv-btn-primary" data-sample>Coba contoh surat fiktif</button>
+      </div>
+      <p class="docxpv-note docxpv-start-note">Mesin pratinjau (±51 KB gzip) baru diunduh saat kamu membuka berkas atau menekan contoh. Batas berkas <strong>25 MB</strong>. Ini pratinjau visual, bukan Word penuh: font yang tidak ada di perangkat diganti font sistem sehingga metrik bisa bergeser, dan elemen kompleks (kolom koran, gambar melayang, SmartArt) bisa tidak persis. Untuk mengubah DOCX menjadi PDF pakai <a href="/tools/word-ke-pdf/">Word ke PDF</a>.</p>
+    </div>
+  </div>
+
+  <p class="docxpv-status" role="status" aria-live="polite" data-status>Siap. Jatuhkan berkas .docx atau mulai dari contoh surat fiktif.</p>
+
+  <div class="ed-layout ed-layout--rail-lebar" data-workspace hidden>
+    <div data-editor-region="rail" aria-label="Aksi pratinjau">
+      <p class="ed-rail-label">Berkas</p>
+      <button type="button" class="ed-rail-btn" data-open><span class="ed-rail-ico" aria-hidden="true">▤</span><span>Buka berkas</span></button>
+      <button type="button" class="ed-rail-btn" data-print><span class="ed-rail-ico" aria-hidden="true">⎙</span><span>Cetak</span></button>
+      <p class="ed-rail-label">Tampilan</p>
+      <button type="button" class="ed-rail-btn" data-fit><span class="ed-rail-ico" aria-hidden="true">⇔</span><span>Pas lebar</span></button>
+      <button type="button" class="ed-rail-btn" data-actual><span class="ed-rail-ico" aria-hidden="true">1:1</span><span>Ukuran asli</span></button>
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="ed-optionsbar docxpv-options">
+        <span class="docxpv-docname" data-docname>—</span>
+        <span class="docxpv-spacer"></span>
+        <span class="docxpv-pages" data-pages></span>
+        <button type="button" class="docxpv-btn" data-fit>Pas lebar</button>
+        <button type="button" class="docxpv-btn docxpv-btn-primary" data-print>⎙ Cetak</button>
+      </div>
+      <div class="docxpv-scroll" data-scroll>
+        <div class="ed-zoomable docxpv-zoom" data-zoom>
+          <div class="docxpv-pages-wrap" data-pages-wrap></div>
+        </div>
+      </div>
+      <p class="docxpv-note">Halaman di atas adalah render lokal dari berkasmu. Gambar dan tautan eksternal di dalam dokumen tidak dimuat demi privasi; gambar tertanam tampil apa adanya.</p>
+    </div>
+
+    <aside data-editor-region="inspector">
+      <section class="docxpv-panel" data-editor-panel="Dokumen">
+        <h3 class="docxpv-h">Dokumen</h3>
+        <dl class="docxpv-dl">
+          <div><dt>Berkas</dt><dd data-info-name>—</dd></div>
+          <div><dt>Ukuran</dt><dd data-info-size>—</dd></div>
+          <div><dt>Halaman terdeteksi</dt><dd data-info-pages>—</dd></div>
+          <div><dt>Perkiraan kata</dt><dd data-info-words>—</dd></div>
+          <div><dt>Gambar tertanam</dt><dd data-info-images>—</dd></div>
+        </dl>
+      </section>
+
+      <section class="docxpv-panel" data-editor-panel="Opsi">
+        <h3 class="docxpv-h">Opsi render</h3>
+        <label class="docxpv-toggle"><input type="checkbox" data-opt-headers checked /> <span>Header &amp; footer</span></label>
+        <label class="docxpv-toggle"><input type="checkbox" data-opt-notes checked /> <span>Catatan kaki &amp; akhir</span></label>
+        <label class="docxpv-toggle"><input type="checkbox" data-opt-breaks checked /> <span>Pisah per halaman</span></label>
+        <p class="docxpv-note">Mengubah opsi merender ulang dari berkas yang sama, tetap lokal.</p>
+      </section>
+
+      <section class="docxpv-panel" data-editor-panel="Batas">
+        <h3 class="docxpv-h">Batas kesetiaan</h3>
+        <ul class="docxpv-list">
+          <li>Font khusus yang tidak terpasang di perangkat diganti font sistem — baris bisa bergeser dari Word.</li>
+          <li>Kolom koran, gambar melayang dengan teks mengalir, SmartArt, dan persamaan kompleks bisa tidak persis.</li>
+          <li>Perubahan terlacak (track changes) dan komentar tidak ditampilkan.</li>
+          <li>Untuk PDF final setia penuh, ekspor dari Word tetap yang terbaik; konversi semantik lokal ada di <a href="/tools/word-ke-pdf/">Word ke PDF</a>.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  <div class="ed-statusbar">
+    <span class="ed-status-main" data-statusbar-file>Belum ada berkas</span>
+    <span data-statusbar-pages></span>
+    <span>Render lokal — berkas tidak diunggah</span>
+  </div>
+</section>
+
+<style>
+  .docxpv { color: var(--text-ink); }
+  .docxpv :global([data-workspace][hidden]) { display: none; }
+  .docxpv:has([data-workspace][hidden]) :global(.ed-dock) { display: none; }
+  .docxpv :global(.docxpv-start) {
+    padding: clamp(1.2rem, 4vw, 2.6rem) 1rem;
+    background: radial-gradient(circle at 1px 1px, rgba(120,120,130,.16) 1px, transparent 0) 0 0/22px 22px, var(--mist);
+  }
+  :global(.dark) .docxpv :global(.docxpv-start) { background-color: #101013; }
+  .docxpv :global(.docxpv-start-inner) { max-width: 760px; margin: 0 auto; display: grid; gap: 1rem; }
+  .docxpv :global(.docxpv-start-head) { text-align: center; display: grid; gap: .3rem; }
+  .docxpv :global(.docxpv-start-title) { margin: 0; font-size: 1.35rem; }
+  .docxpv :global(.docxpv-start-sub) { margin: 0; color: var(--text-muted); line-height: 1.55; }
+  .docxpv :global(.docxpv-start-note) { text-align: center; max-width: 66ch; margin-inline: auto; }
+  .docxpv :global(.docxpv-topbar) { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center; }
+  .docxpv :global(.docxpv-btn) {
+    min-height: 44px; padding: .5rem 1rem; border-radius: 14px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    font: inherit; font-weight: 600;
+  }
+  .docxpv :global(.docxpv-btn:hover) { border-color: var(--btn); }
+  .docxpv :global(.docxpv-btn-primary) { background: var(--btn); border-color: var(--btn); color: #fff; min-height: 52px; }
+  .docxpv :global(.docxpv-note) { color: var(--text-muted); line-height: 1.6; margin: 0; font-size: .93rem; }
+  .docxpv :global(.docxpv-status) {
+    margin: 0; padding: .6rem 1rem; font-size: .93rem; line-height: 1.5;
+    border-top: 1px solid var(--line); background: var(--bg-surface); color: var(--text-muted);
+  }
+  .docxpv :global(.docxpv-status[data-kind="ok"]) { color: #067647; }
+  .docxpv :global(.docxpv-status[data-kind="err"]) { color: #b42318; font-weight: 600; }
+  :global(.dark) .docxpv :global(.docxpv-status[data-kind="ok"]) { color: #5fd68b; }
+  :global(.dark) .docxpv :global(.docxpv-status[data-kind="err"]) { color: #ff9d94; }
+
+  .docxpv:has([data-workspace]:not([hidden])) :global(.docxpv-start) { padding: .6rem .8rem; }
+  .docxpv:has([data-workspace]:not([hidden])) :global(.docxpv-start-inner) {
+    max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  }
+  .docxpv:has([data-workspace]:not([hidden])) :global(.docxpv-start-head),
+  .docxpv:has([data-workspace]:not([hidden])) :global(.docxpv-start-note) { display: none; }
+  .docxpv:has([data-workspace]:not([hidden])) :global(.udz) {
+    flex: 1 1 260px; flex-direction: row; justify-content: center;
+    padding: .55rem .9rem; border-radius: 14px; font-size: .88rem;
+  }
+  .docxpv:has([data-workspace]:not([hidden])) :global(.udz-icon svg) { width: 20px; height: 20px; display: block; }
+  .docxpv:has([data-workspace]:not([hidden])) :global(.docxpv-btn-primary) { min-height: 44px; }
+
+  /* ===== Stage halaman ===== */
+  .docxpv :global(.docxpv-options) { flex-wrap: wrap; }
+  .docxpv :global(.docxpv-docname) { font-weight: 700; overflow-wrap: anywhere; }
+  .docxpv :global(.docxpv-spacer) { flex: 1; }
+  .docxpv :global(.docxpv-pages) { color: var(--text-muted); font-size: .9rem; }
+  .docxpv :global(.docxpv-options .docxpv-btn-primary) { min-height: 44px; }
+  .docxpv :global(.docxpv-scroll) {
+    overflow: auto; max-height: min(72vh, 900px); border: 1px solid var(--line);
+    border-radius: 14px; background: #e8e8ec; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch; padding: 1rem .5rem;
+  }
+  :global(.dark) .docxpv :global(.docxpv-scroll) { background: #26262b; }
+  .docxpv :global(.docxpv-zoom) { transform-origin: top left; margin-inline: auto; }
+  /* Kontainer terisolasi hasil render docx-preview: halaman putih
+     seperti kertas, apa pun tema situsnya. */
+  .docxpv :global(.docxpv-pages-wrap) { color: #1d1d1f; }
+  .docxpv :global(.docxpv-pages-wrap .docx-wrapper) {
+    background: transparent; padding: 0; display: grid; gap: 1.2rem; justify-items: center;
+  }
+  .docxpv :global(.docxpv-pages-wrap section.docx) {
+    background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,.18); max-width: none;
+  }
+  .docxpv :global(.docxpv-pages-wrap img) { max-width: 100%; }
+
+  /* ===== Inspector ===== */
+  .docxpv :global(.docxpv-panel) { display: grid; gap: .7rem; align-content: start; }
+  .docxpv :global(.docxpv-h) { margin: 0; font-size: 1rem; }
+  .docxpv :global(.docxpv-dl) { margin: 0; display: grid; gap: .35rem; font-size: .92rem; }
+  .docxpv :global(.docxpv-dl div) { display: flex; justify-content: space-between; gap: 1rem; }
+  .docxpv :global(.docxpv-dl dt) { color: var(--text-muted); }
+  .docxpv :global(.docxpv-dl dd) { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .docxpv :global(.docxpv-toggle) { display: flex; align-items: center; gap: .6rem; min-height: 48px; cursor: pointer; font-weight: 550; }
+  .docxpv :global(.docxpv-toggle input) { width: 24px; height: 24px; accent-color: var(--btn); flex: none; }
+  .docxpv :global(.docxpv-list) { margin: 0; padding-left: 1.1rem; line-height: 1.65; font-size: .92rem; color: var(--text-muted); }
+
+  /* Cetak: hanya halaman dokumen, tanpa chrome situs/editor. */
+  @media print {
+    :global(body *) { visibility: hidden; }
+    .docxpv :global(.docxpv-pages-wrap), .docxpv :global(.docxpv-pages-wrap *) { visibility: visible; }
+    .docxpv :global(.docxpv-pages-wrap) { position: absolute; inset: 0 auto auto 0; width: 100%; }
+    .docxpv :global(.docxpv-scroll) { overflow: visible; max-height: none; border: 0; background: #fff; padding: 0; }
+    .docxpv :global(.docxpv-zoom) { transform: none !important; }
+    .docxpv :global(.docxpv-pages-wrap section.docx) { box-shadow: none; page-break-after: always; }
+  }
+</style>
+
+<script>
+  import { bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { MAX_FILE_BYTES, isDocxEntries, countWords, sampleDocxParts } from '../../lib/pratinjau-docx.ts';
+
+  function initDocxPreview() {
+    const root = document.querySelector<HTMLElement>('[data-docx-preview]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const statusEl = $('[data-status]');
+    const workspace = $('[data-workspace]');
+    const wrap = $('[data-pages-wrap]');
+    const scrollEl = $('[data-scroll]');
+    const fmt = (n: number) => n.toLocaleString('id-ID');
+    const setStatus = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => {
+      statusEl.textContent = msg;
+      statusEl.dataset.kind = kind;
+    };
+
+    let renderAsync: any = null;
+    let JSZip: any = null;
+    let current: { blob: Blob; name: string } | null = null;
+
+    async function loadEngine() {
+      if (!renderAsync) {
+        setStatus('Memuat mesin pratinjau DOCX (±51 KB gzip, sekali saja)…');
+        const [dp, jz] = await Promise.all([import('docx-preview'), import('jszip')]);
+        renderAsync = dp.renderAsync;
+        JSZip = jz.default;
+      }
+    }
+
+    /** Buang elemen aktif + atribut event dari hasil render dokumen. */
+    function sanitize(container: HTMLElement) {
+      container.querySelectorAll('script, iframe, object, embed, form, base, link, meta, title')
+        .forEach((n) => n.remove());
+      container.querySelectorAll('*').forEach((n) => {
+        for (const attr of [...n.attributes]) {
+          const name = attr.name.toLowerCase();
+          if (name.startsWith('on') || name === 'srcdoc' || name === 'formaction') n.removeAttribute(attr.name);
+        }
+        if (n.tagName === 'A') {
+          const href = n.getAttribute('href') ?? '';
+          if (/^\s*(javascript|data|vbscript):/i.test(href)) n.removeAttribute('href');
+          else if (/^https?:/i.test(href)) { n.setAttribute('target', '_blank'); n.setAttribute('rel', 'noopener noreferrer'); }
+        }
+        if (n.tagName === 'IMG') {
+          const src = n.getAttribute('src') ?? '';
+          // Hanya gambar tertanam (blob:/data:image) yang tampil; eksternal diblokir.
+          if (!/^(blob:|data:image\/)/i.test(src)) n.removeAttribute('src');
+        }
+      });
+    }
+
+    function fitWidth() {
+      const page = wrap.querySelector<HTMLElement>('section.docx');
+      if (!page) return;
+      const avail = scrollEl.clientWidth - 20;
+      const w = page.offsetWidth;
+      if (w <= 0) return;
+      const scale = Math.min(1.6, Math.max(0.2, avail / w));
+      root.style.setProperty('--ed-zoom', String(scale));
+      // Transform tidak mengubah layout: samakan kotak zoom dengan
+      // ukuran visual halaman agar tidak ada ruang kosong raksasa /
+      // halaman kepotong di mobile.
+      const zoomEl = $('[data-zoom]');
+      const pages = wrap.querySelectorAll('section.docx').length || 1;
+      zoomEl.style.width = `${Math.round(w * scale)}px`;
+      zoomEl.style.height = `${Math.round((page.offsetHeight * pages + 20 * (pages - 1)) * scale)}px`;
+    }
+
+    async function render() {
+      if (!current) return;
+      await loadEngine();
+      wrap.innerHTML = '';
+      const styleHost = document.createElement('div');
+      styleHost.hidden = true;
+      wrap.appendChild(styleHost);
+      const body = document.createElement('div');
+      wrap.appendChild(body);
+      await renderAsync(current.blob, body, styleHost, {
+        className: 'docx',
+        inWrapper: true,
+        breakPages: ($('[data-opt-breaks]') as HTMLInputElement).checked,
+        renderHeaders: ($('[data-opt-headers]') as HTMLInputElement).checked,
+        renderFooters: ($('[data-opt-headers]') as HTMLInputElement).checked,
+        renderFootnotes: ($('[data-opt-notes]') as HTMLInputElement).checked,
+        renderEndnotes: ($('[data-opt-notes]') as HTMLInputElement).checked,
+        renderChanges: false,
+        renderComments: false,
+        useBase64URL: true,
+        experimental: true,
+      });
+      sanitize(body);
+      const pages = body.querySelectorAll('section.docx').length || 1;
+      const words = countWords(body.textContent ?? '');
+      const images = body.querySelectorAll('img').length;
+      $('[data-docname]').textContent = current.name;
+      $('[data-pages]').textContent = `${fmt(pages)} halaman`;
+      $('[data-info-name]').textContent = current.name;
+      $('[data-info-size]').textContent = current.blob.size >= 1024 * 1024
+        ? `${(current.blob.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+        : `${fmt(Math.round(current.blob.size / 1024))} KB`;
+      $('[data-info-pages]').textContent = fmt(pages);
+      $('[data-info-words]').textContent = `±${fmt(words)}`;
+      $('[data-info-images]').textContent = fmt(images);
+      $('[data-statusbar-file]').textContent = current.name;
+      $('[data-statusbar-pages]').textContent = `${fmt(pages)} halaman · ±${fmt(words)} kata`;
+      workspace.hidden = false;
+      requestAnimationFrame(fitWidth);
+      setStatus(`Ter-render lokal: ${current.name} — ${fmt(pages)} halaman, ±${fmt(words)} kata. Berkas tidak diunggah; periksa layout-nya, lalu cetak atau buka berkas lain.`, 'ok');
+    }
+
+    async function onFile(file: File) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.doc') && !lower.endsWith('.docx')) {
+        setStatus('Format .doc biner lama tidak didukung. Buka di Word/LibreOffice lalu Simpan Sebagai .docx, kemudian pratinjau di sini.', 'err');
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        setStatus(`Berkas ${(file.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB melebihi batas pratinjau (25 MB) agar render tetap ringan di halaman.`, 'err');
+        return;
+      }
+      try {
+        await loadEngine();
+        const zip = await JSZip.loadAsync(file);
+        if (!isDocxEntries(Object.keys(zip.files))) {
+          setStatus('Isi berkas ini bukan DOCX (word/document.xml tidak ditemukan) — mungkin berkas Excel/PowerPoint atau rusak. Periksa kembali berkasnya.', 'err');
+          return;
+        }
+        current = { blob: file, name: file.name };
+        await render();
+      } catch {
+        setStatus('Dokumen DOCX gagal dirender (mungkin rusak atau terenkripsi kata sandi). Coba buka di Word/LibreOffice lalu simpan ulang sebagai .docx tanpa kata sandi.', 'err');
+      }
+    }
+
+    async function onSample() {
+      try {
+        await loadEngine();
+        const zip = new JSZip();
+        for (const [path, xml] of Object.entries(sampleDocxParts())) zip.file(path, xml);
+        const blob = await zip.generateAsync({
+          type: 'blob',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        });
+        current = { blob, name: 'contoh-surat-fiktif.docx' };
+        await render();
+      } catch {
+        setStatus('Contoh gagal dibuat di perangkat ini. Coba muat ulang halaman.', 'err');
+      }
+    }
+
+    bindSingleDropzone(root, 'docx-preview-input', (f) => void onFile(f));
+    root.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', () => void onSample()));
+    root.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => {
+      if (!current) { setStatus('Buka berkas atau contoh dulu sebelum mencetak.', 'err'); return; }
+      window.print();
+    }));
+    root.querySelectorAll('[data-fit]').forEach((b) => b.addEventListener('click', fitWidth));
+    $('[data-actual]').addEventListener('click', () => { root.style.setProperty('--ed-zoom', '1'); const z = $('[data-zoom]'); z.style.width = ''; z.style.height = ''; });
+    $('[data-open]').addEventListener('click', () => document.getElementById('docx-preview-input')?.click());
+    for (const sel of ['[data-opt-headers]', '[data-opt-notes]', '[data-opt-breaks]']) {
+      $(sel).addEventListener('change', () => { if (current) void render(); });
+    }
+    document.addEventListener('paste', (e) => {
+      if (!root.isConnected) return;
+      const file = e.clipboardData?.files?.[0];
+      if (file) void onFile(file);
+    });
+  }
+  initDocxPreview();
+  document.addEventListener('astro:page-load', initDocxPreview);
+</script>

@@ -67,7 +67,8 @@ const jsonLd = breadcrumbJsonLd([
             Daftar hidup dari localStorage browsermu saat halaman ini dibuka — hanya kunci yang
             benar-benar ada yang ditampilkan, lengkap ukurannya. IndexedDB dan cache Service Worker
             diringkas di bawahnya; ukuran per basis data tidak diekspos browser, jadi kami tidak
-            mengarang angkanya.
+            mengarang angkanya — kecuali proyek tersimpan, yang ukurannya dicatat tool saat
+            menyimpan dan dirinci di seksi Proyek tersimpan di bawah.
           </p>
           <div id="pp-storage" aria-live="polite"><p class="pp-note">Membaca penyimpanan lokal…</p></div>
           <div class="pp-aksi">
@@ -78,7 +79,8 @@ const jsonLd = breadcrumbJsonLd([
             <p>
               Ini menghapus <strong>semua</strong> data lokal situs ini di perangkatmu: tool
               disematkan &amp; riwayat, draft autosave (Edit PDF, Markdown, dan tool lain),
-              progres Lab Keamanan, preferensi tema/notifikasi, dan cache offline.
+              <strong>semua proyek tersimpan bernama</strong>, progres Lab Keamanan,
+              preferensi tema/notifikasi, dan cache offline termasuk salinan tool offline.
               Berkas hasil unduhanmu tidak terpengaruh. Tindakan ini tidak bisa diurungkan.
             </p>
             <div class="pp-aksi">
@@ -92,6 +94,14 @@ const jsonLd = breadcrumbJsonLd([
         <section class="pp-card" aria-labelledby="pp-status-judul">
           <h2 id="pp-status-judul" class="pp-h2">Status koneksi &amp; offline</h2>
           <div id="pp-status" aria-live="polite"><p class="pp-note">Memeriksa…</p></div>
+          <h2 class="pp-h2 mt-7">Tool tersimpan untuk offline</h2>
+          <p class="pp-note">
+            Salinan yang kamu simpan eksplisit lewat tombol &ldquo;Simpan untuk offline&rdquo;
+            di halaman tool (berkas publik situs: halaman, chunk, dan bila tool membutuhkannya
+            wasm/vendor — ukurannya ditampilkan dan dikonfirmasi sebelum unduh). Tidak ada
+            precache berat diam-diam. Hapus per tool di sini; berkas bersama tool lain dipertahankan.
+          </p>
+          <div id="pp-offline" aria-live="polite"><p class="pp-note">Membaca salinan offline…</p></div>
           <h2 class="pp-h2 mt-7">Kemampuan browser ini</h2>
           <p class="pp-note">
             Pemeriksaan hidup pada browser yang sedang kamu pakai. Tool yang membutuhkan
@@ -101,6 +111,19 @@ const jsonLd = breadcrumbJsonLd([
           <div id="pp-kemampuan"><p class="pp-note">Memeriksa…</p></div>
         </section>
       </div>
+
+      <section class="pp-card mt-5" aria-labelledby="pp-proyek-judul">
+        <h2 id="pp-proyek-judul" class="pp-h2">Proyek tersimpan eksplisit</h2>
+        <p class="pp-note">
+          Proyek yang <strong>kamu sendiri</strong> simpan dengan nama dari panel
+          &ldquo;Proyek tersimpan&rdquo; di studio (Photo Editor, CSV Studio, PDF Reader &amp;
+          Annotator, Edit PDF, Social Image Maker, Screenshot Studio, Markdown Suite).
+          Isinya keadaan editor termasuk salinan gambar/PDF yang sedang diedit, tersimpan di
+          IndexedDB perangkat ini saja. Ini bukan riwayat berkas otomatis — tool tidak pernah
+          menyimpan proyek tanpa tombol simpan darimu. Hapus per proyek di sini atau di studionya.
+        </p>
+        <div id="pp-proyek" aria-live="polite"><p class="pp-note">Membaca proyek tersimpan…</p></div>
+      </section>
 
       <section class="pp-card mt-5" aria-labelledby="pp-arsitektur-judul">
         <h2 id="pp-arsitektur-judul" class="pp-h2">Kenapa zero-upload di sini bukan sekadar janji</h2>
@@ -169,8 +192,12 @@ const jsonLd = breadcrumbJsonLd([
       :global(.pp-badge-tidak) { color: #b45309; border-color: #b45309; }
       :global(.dark .pp-badge-tidak) { color: #fbbf24; border-color: #fbbf24; }
       :global(.pp-total) { margin-top: .8rem; font-weight: 650; }
+      :global(#pp-proyek .pp-btn), :global(#pp-offline .pp-btn) { min-height: 44px; padding: .45rem .9rem; font-size: .9rem;
+        display: inline-flex; align-items: center; text-decoration: none; margin: .15rem .3rem .15rem 0; }
     </style>
     <script>
+      import { daftarProyek, hapusProyek, formatUkuranProyek } from '../../lib/proyek.ts';
+      import { bacaRegistriOffline, hapusOffline, statusPasang } from '../../lib/offline.ts';
       // Label ramah untuk kunci yang dikenal dari kode; kunci lain yang
       // benar-benar ada tetap ditampilkan apa adanya (tidak disembunyikan).
       const LABEL: Record<string, string> = {
@@ -219,7 +246,7 @@ const jsonLd = breadcrumbJsonLd([
 
         // IndexedDB: nama basis data yang dikenal dari kode + yang dilaporkan
         // browser bila API databases() tersedia. Ukuran per-DB tidak diekspos.
-        const dikenal = ['free-toolkits-autosave', 'lab-pentest'];
+        const dikenal = ['free-toolkits-autosave', 'lab-pentest', 'free-toolkits-proyek'];
         let idbNames: string[] = [];
         try {
           const dbs = await (indexedDB as any).databases?.();
@@ -228,6 +255,7 @@ const jsonLd = breadcrumbJsonLd([
         const idbLabel: Record<string, string> = {
           'free-toolkits-autosave': 'Draft autosave Edit PDF (salinan PDF + elemen + isian formulir)',
           'lab-pentest': 'Progres misi Lab Keamanan',
+          'free-toolkits-proyek': 'Proyek tersimpan eksplisit studio (dirinci di seksi Proyek)',
         };
         for (const name of [...new Set([...idbNames, ...dikenal])]) {
           const ada = idbNames.length ? idbNames.includes(name) : null;
@@ -281,13 +309,27 @@ const jsonLd = breadcrumbJsonLd([
         try {
           if (navigator.storage?.persisted) persisten = (await navigator.storage.persisted()) ? 'Ya (dilindungi dari penghapusan otomatis)' : 'Tidak (browser boleh menghapus saat ruang sempit)';
         } catch { /* abaikan */ }
+        const pasang = statusPasang({
+          standalone: window.matchMedia('(display-mode: standalone)').matches
+            || (navigator as any).standalone === true,
+          adaPrompt: !!(window as any).__ftkInstallPrompt,
+          ios: /iphone|ipad|ipod/i.test(navigator.userAgent),
+        });
+        const pasangTeks = {
+          terpasang: 'Terpasang (dibuka sebagai aplikasi)',
+          prompt: 'Bisa dipasang — tombol Pasang aplikasi ada di halaman tool',
+          ios: 'iOS: Bagikan → Tambahkan ke Layar Utama (Safari tanpa tombol otomatis)',
+          tidak: 'Browser belum menawarkan pemasangan',
+        }[pasang];
         el.innerHTML = `<table class="pp-tabel"><tbody>
           <tr><td>Koneksi saat ini</td><td class="pp-ukuran">${badge(online, 'Online', 'Offline')}</td></tr>
           <tr><td>Service Worker (cache offline)</td><td class="pp-ukuran">${esc(sw)}</td></tr>
           <tr><td>Penyimpanan persisten</td><td class="pp-ukuran">${esc(persisten)}</td></tr>
+          <tr><td>Pasang sebagai aplikasi (PWA)</td><td class="pp-ukuran">${esc(pasangTeks)}</td></tr>
         </tbody></table>
-        <p class="pp-note">Halaman dan tool yang pernah dibuka tersimpan di cache perangkatmu,
-        jadi banyak tool tetap bisa dipakai tanpa koneksi. Status di atas berubah hidup mengikuti koneksimu.</p>`;
+        <p class="pp-note">Halaman yang pernah dibuka tersimpan di cache runtime perangkatmu,
+        dan tool yang kamu simpan eksplisit di bawah ini dijamin utuh untuk offline.
+        Status di atas berubah hidup mengikuti koneksimu.</p>`;
       }
 
       function renderKemampuan() {
@@ -316,7 +358,7 @@ const jsonLd = breadcrumbJsonLd([
         const hasil = document.getElementById('pp-hasil');
         try { localStorage.clear(); } catch { /* abaikan */ }
         try { sessionStorage.clear(); } catch { /* abaikan */ }
-        const namaDb = new Set(['free-toolkits-autosave', 'lab-pentest']);
+        const namaDb = new Set(['free-toolkits-autosave', 'lab-pentest', 'free-toolkits-proyek']);
         try {
           const dbs = await (indexedDB as any).databases?.();
           if (Array.isArray(dbs)) for (const d of dbs) if (d.name) namaDb.add(d.name);
@@ -330,10 +372,76 @@ const jsonLd = breadcrumbJsonLd([
         try {
           if ('caches' in window) await Promise.all((await caches.keys()).map((n) => caches.delete(n)));
         } catch { /* abaikan */ }
+        try { localStorage.removeItem('free.offline'); } catch { /* abaikan */ }
         window.dispatchEvent(new CustomEvent('free:pins-changed'));
         if (hasil) hasil.textContent = 'Semua data lokal situs ini sudah dihapus dari perangkatmu. Tema dan preferensi kembali ke bawaan; cache offline akan dibangun ulang pada kunjungan berikutnya.';
         await renderStorage();
         await renderStatus();
+        await renderProyek();
+        await renderOffline();
+      }
+
+      const LABEL_STUDIO: Record<string, string> = {
+        'photo-editor': 'Photo Editor',
+        'csv-studio': 'CSV Studio',
+        'pdf-reader-annotator': 'PDF Reader & Annotator',
+        'edit-pdf': 'Edit PDF',
+        'social-image-maker': 'Social Image Maker',
+        'screenshot-studio': 'Screenshot Studio',
+        'markdown-suite': 'Markdown Suite',
+      };
+      let konfirmasiProyek: string | null = null;
+      async function renderProyek() {
+        const el = document.getElementById('pp-proyek');
+        if (!el) return;
+        const list = await daftarProyek();
+        if (!list.length) {
+          el.innerHTML = '<p class="pp-note">Belum ada proyek tersimpan di perangkat ini.</p>';
+          return;
+        }
+        const total = list.reduce((a, p) => a + p.ukuran, 0);
+        el.innerHTML = `<p class="pp-total">${list.length} proyek · total ±${formatUkuranProyek(total)}</p>
+          <table class="pp-tabel"><thead><tr><th scope="col">Proyek</th><th scope="col" class="pp-ukuran">Ukuran</th><th scope="col">Aksi</th></tr></thead><tbody>${
+          list.map((p) => `<tr>
+            <td>${esc(p.nama)}<span class="pp-kunci">${esc(LABEL_STUDIO[p.slug] ?? p.slug)} · ${new Date(p.diubah).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></td>
+            <td class="pp-ukuran">±${formatUkuranProyek(p.ukuran)}</td>
+            <td>${konfirmasiProyek === p.id
+              ? `<button type="button" class="pp-btn pp-btn-bahaya" data-pp-proyek-hapus-ya="${esc(p.id)}">Ya, hapus</button>
+                 <button type="button" class="pp-btn" data-pp-proyek-batal>Batal</button>`
+              : `<a class="pp-btn" href="/tools/${esc(p.slug)}/">Buka studio</a>
+                 <button type="button" class="pp-btn pp-btn-bahaya" data-pp-proyek-hapus="${esc(p.id)}">Hapus</button>`}</td>
+          </tr>`).join('')
+          }</tbody></table>`;
+      }
+
+      let konfirmasiOffline: string | null = null;
+      async function renderOffline() {
+        const el = document.getElementById('pp-offline');
+        if (!el) return;
+        const registri = bacaRegistriOffline();
+        const slugs = Object.keys(registri).sort();
+        if (!slugs.length) {
+          el.innerHTML = '<p class="pp-note">Belum ada tool tersimpan untuk offline. Buka halaman tool dan tekan &ldquo;Simpan untuk offline&rdquo;.</p>';
+          return;
+        }
+        let judul = new Map<string, string>();
+        try {
+          const katalog = await (await fetch('/katalog.json')).json();
+          judul = new Map(katalog.map((t: any) => [t.slug, t.title]));
+        } catch { /* slug saja cukup */ }
+        const total = slugs.reduce((a, slug) => a + registri[slug].ukuran, 0);
+        el.innerHTML = `<p class="pp-total">${slugs.length} tool · total ±${formatUkuranProyek(total)} (berkas bersama dihitung per tool)</p>
+          <table class="pp-tabel"><thead><tr><th scope="col">Tool</th><th scope="col" class="pp-ukuran">Ukuran</th><th scope="col">Aksi</th></tr></thead><tbody>${
+          slugs.map((slug) => `<tr>
+            <td>${esc(judul.get(slug) ?? slug)}<span class="pp-kunci">/tools/${esc(slug)}/ · disimpan ${new Date(registri[slug].disimpanPada).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></td>
+            <td class="pp-ukuran">±${formatUkuranProyek(registri[slug].ukuran)}</td>
+            <td>${konfirmasiOffline === slug
+              ? `<button type="button" class="pp-btn pp-btn-bahaya" data-pp-offline-hapus-ya="${esc(slug)}">Ya, hapus</button>
+                 <button type="button" class="pp-btn" data-pp-offline-batal>Batal</button>`
+              : `<a class="pp-btn" href="/tools/${esc(slug)}/">Buka tool</a>
+                 <button type="button" class="pp-btn pp-btn-bahaya" data-pp-offline-hapus="${esc(slug)}">Hapus</button>`}</td>
+          </tr>`).join('')
+          }</tbody></table>`;
       }
 
       function initPusatPrivasi() {
@@ -341,6 +449,48 @@ const jsonLd = breadcrumbJsonLd([
         renderStorage();
         renderStatus();
         renderKemampuan();
+        renderProyek();
+        renderOffline();
+        const offlineEl = document.getElementById('pp-offline');
+        if (offlineEl && !offlineEl.dataset.bound) {
+          offlineEl.dataset.bound = '1';
+          offlineEl.addEventListener('click', async (ev) => {
+            const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+            if (!btn) return;
+            if (btn.dataset.ppOfflineHapus) {
+              konfirmasiOffline = btn.dataset.ppOfflineHapus;
+              await renderOffline();
+            } else if (btn.dataset.ppOfflineHapusYa) {
+              await hapusOffline(btn.dataset.ppOfflineHapusYa);
+              konfirmasiOffline = null;
+              await renderOffline();
+              await renderStorage();
+            } else if (btn.hasAttribute('data-pp-offline-batal')) {
+              konfirmasiOffline = null;
+              await renderOffline();
+            }
+          });
+        }
+        const proyekEl = document.getElementById('pp-proyek');
+        if (proyekEl && !proyekEl.dataset.bound) {
+          proyekEl.dataset.bound = '1';
+          proyekEl.addEventListener('click', async (ev) => {
+            const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+            if (!btn) return;
+            if (btn.dataset.ppProyekHapus) {
+              konfirmasiProyek = btn.dataset.ppProyekHapus;
+              await renderProyek();
+            } else if (btn.dataset.ppProyekHapusYa) {
+              await hapusProyek(btn.dataset.ppProyekHapusYa);
+              konfirmasiProyek = null;
+              await renderProyek();
+              await renderStorage();
+            } else if (btn.hasAttribute('data-pp-proyek-batal')) {
+              konfirmasiProyek = null;
+              await renderProyek();
+            }
+          });
+        }
         const hapus = document.getElementById('pp-hapus');
         const konfirmasi = document.getElementById('pp-konfirmasi');
         if (hapus && konfirmasi && !hapus.dataset.bound) {
@@ -348,7 +498,7 @@ const jsonLd = breadcrumbJsonLd([
           hapus.addEventListener('click', () => { konfirmasi.hidden = false; document.getElementById('pp-hapus-ya')?.focus(); });
           document.getElementById('pp-hapus-batal')?.addEventListener('click', () => { konfirmasi.hidden = true; hapus.focus(); });
           document.getElementById('pp-hapus-ya')?.addEventListener('click', async () => { konfirmasi.hidden = true; await hapusSemua(); });
-          document.getElementById('pp-muat-ulang')?.addEventListener('click', () => { renderStorage(); renderStatus(); renderKemampuan(); });
+          document.getElementById('pp-muat-ulang')?.addEventListener('click', () => { renderStorage(); renderStatus(); renderKemampuan(); renderProyek(); renderOffline(); });
         }
       }
       initPusatPrivasi();

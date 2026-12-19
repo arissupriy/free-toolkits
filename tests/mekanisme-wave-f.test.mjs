@@ -36,7 +36,7 @@ test('llms-full.txt di dist: semua tool, llms.txt menunjuk ke sana', { skip: !di
   const full = readFileSync(join(DIST, 'llms-full.txt'), 'utf8');
   const short = readFileSync(join(DIST, 'llms.txt'), 'utf8');
   const links = [...full.matchAll(/^- \[(.+)\]\((https:\/\/[^\s)]+)\):/gm)]
-    .filter((m) => m[2].includes('/tools/'));
+    .filter((m) => /\/tools\/[^/]+\/$/.test(m[2])); // /tools/ mega-indeks bukan tool
   assert.equal(links.length, jumlahTool(), 'llms-full memuat semua tool');
   assert.ok(short.includes(`${site}/llms-full.txt`), 'llms.txt menunjuk llms-full.txt');
   assert.ok(full.length > short.length, 'llms-full lebih panjang dari llms');
@@ -64,6 +64,7 @@ test('sitemap dist: prioritas hero 0.9 mengikuti flag registry', { skip: !distAd
   const xml = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const heroes = registry.filter((t) => t.hero);
   assert.ok(heroes.length >= 9, 'hero tidak boleh menyusut diam-diam');
-  assert.equal([...xml.matchAll(/<priority>0\.9<\/priority>/g)].length, heroes.length,
-    'jumlah prioritas 0.9 = jumlah flag hero registry');
+  // +1: mega-indeks /tools/ juga prioritas 0.9 (chunk 3 Gelombang G).
+  assert.equal([...xml.matchAll(/<priority>0\.9<\/priority>/g)].length, heroes.length + 1,
+    'jumlah prioritas 0.9 = flag hero registry + mega-indeks');
 });

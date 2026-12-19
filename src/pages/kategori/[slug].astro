@@ -15,7 +15,8 @@ import PwaHead from '../../components/ui/PwaHead.astro';
 import JobDock from '../../components/ui/JobDock.astro';
 import SeoHead from '../../components/ui/SeoHead.astro';
 import { BRAND } from '../../lib/site';
-import { CATEGORY_INTROS, CATEGORY_SEO_TITLES, categorySlug, engineLabel, fillCategoryCount } from '../../lib/categories';
+import { CATEGORY_INTROS, CATEGORY_SEO_TITLES, categorySlug, engineLabel, fillCategoryCount, inputLabel } from '../../lib/categories';
+import toolDates from '../../generated/tool-dates.json';
 import { breadcrumbJsonLd, collectionJsonLd } from '../../lib/seo';
 
 export async function getStaticPaths() {
@@ -31,6 +32,8 @@ export async function getStaticPaths() {
       description: t.data.description,
       category: t.data.category,
       engine: engineLabel(t.data),
+      input: inputLabel(t.data.input),
+      added: (toolDates as Record<string, string>)[t.id] ?? '',
     });
   }
   return [...cats.values()].map((c) => ({
@@ -92,7 +95,17 @@ const jsonLd = [
       <h1 class="mt-5 text-3xl font-semibold leading-[1.12] tracking-tight sm:text-4xl">{name}</h1>
       <p class="mt-2 font-mono text-xs text-muted">{items.length} tools · gratis · tanpa akun</p>
       <p class="mt-3 max-w-2xl truncate leading-relaxed text-muted">{shortIntro}</p>
-      <div class="shelf as-grid mt-8" data-reveal>
+      <div class="mt-6 flex flex-wrap items-center gap-2">
+        <label for="urut-kategori" class="text-sm font-medium text-ink-2">Urutkan</label>
+        <select id="urut-kategori" class="min-h-[44px] rounded-full border border-hairline bg-surface px-4 text-sm font-medium text-ink">
+          <option value="az">Nama A–Z</option>
+          <option value="za">Nama Z–A</option>
+          <option value="baru">Terbaru ditambahkan</option>
+          <option value="lama">Terlama ditambahkan</option>
+        </select>
+        <span class="text-xs text-muted">Chip pada kartu = tipe masukan utama tool.</span>
+      </div>
+      <div class="shelf as-grid mt-6" data-reveal id="grid-kategori">
         {items.map((t) => <ToolCard tool={t} />)}
       </div>
       <CategoryCompare category={name} count={items.length} />
@@ -104,6 +117,27 @@ const jsonLd = [
       </section>
     </main>
     <SiteFooter />
+    <script is:inline>
+      // Sortir grid kategori di tempat; tanpa JS urutan A-Z dari server tetap.
+      (function () {
+        var sel = document.getElementById('urut-kategori');
+        var grid = document.getElementById('grid-kategori');
+        if (!sel || !grid) return;
+        sel.addEventListener('change', function () {
+          var cards = Array.prototype.slice.call(grid.children);
+          var mode = sel.value;
+          cards.sort(function (a, b) {
+            var ta = a.getAttribute('data-title') || '', tb = b.getAttribute('data-title') || '';
+            var da = a.getAttribute('data-added') || '', db = b.getAttribute('data-added') || '';
+            if (mode === 'za') return tb.localeCompare(ta);
+            if (mode === 'baru') return db.localeCompare(da) || ta.localeCompare(tb);
+            if (mode === 'lama') return da.localeCompare(db) || ta.localeCompare(tb);
+            return ta.localeCompare(tb);
+          });
+          cards.forEach(function (c) { grid.appendChild(c); });
+        });
+      })();
+    </script>
     <RevealObserver />
     <JobDock />
   </body>

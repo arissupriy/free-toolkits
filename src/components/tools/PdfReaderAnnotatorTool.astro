@@ -102,6 +102,10 @@ const ALAT = [
           QuadPoints/InkList (warna/posisi sama, detail bisa sedikit beda). Anotasi lama di berkas
           dipertahankan apa adanya. Semua proses lokal, berkas tidak diunggah.</p>
       </section>
+      <section data-editor-panel="Proyek" aria-label="Proyek tersimpan">
+        <h3 class="pra-h">Proyek tersimpan</h3>
+        <div data-proyek-slot></div>
+      </section>
     </aside>
   </div>
 </div>
@@ -154,6 +158,7 @@ const ALAT = [
 </style>
 <script>
   import { LABEL_JENIS, kotakTitik, tulisAnotasiSejati, ratakanAnotasi, type Anotasi, type JenisAnotasi } from '../../lib/pdf-annotator.ts';
+  import { pasangPanelProyek } from '../../lib/proyek-panel.ts';
   const root = document.querySelector<HTMLElement>('[data-tool="pdf-reader-annotator"]');
   if (root) {
     const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
@@ -477,6 +482,24 @@ const ALAT = [
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       status(`Terunduh: ${n} anotasi ${mode === 'sejati' ? 'sejati (objek /Annot + appearance stream)' : 'diratakan ke isi halaman'} · ${(hasil.length / 1024).toFixed(0)} KB.`);
+    });
+    pasangPanelProyek($('[data-proyek-slot]'), {
+      slug: 'pdf-reader-annotator', label: 'PDF Reader & Annotator',
+      namaBawaan: () => nama.replace(/\.pdf$/i, ''),
+      ambil: () => {
+        if (!bytes) throw new Error('Buka PDF dulu sebelum menyimpan proyek.');
+        return { versi: 1, bytes: bytes.slice(), nama, daftar: structuredClone(daftar), halaman };
+      },
+      terapkan: async (data: any) => {
+        if (!data || data.versi !== 1 || !(data.bytes instanceof Uint8Array)) {
+          throw new Error('Data proyek PDF Reader & Annotator tidak dikenali.');
+        }
+        await muat(data.bytes.slice(), data.nama || 'dokumen.pdf');
+        daftar = structuredClone(data.daftar ?? []);
+        terpilih = null;
+        await keHalaman(data.halaman || 1);
+        gambarDaftar();
+      },
     });
     void contoh().catch((e) => status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : e}`));
   }

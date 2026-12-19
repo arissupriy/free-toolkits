@@ -7,8 +7,12 @@
 // foto asli, ekspor PNG/JPG resolusi penuh (sisi maks 8000 px,
 // dinyatakan jujur bila foto diperkecil). Tanpa foto: kanvas
 // contoh gradien + layer contoh agar UI langsung hidup.
+// Wave G: pelurusan halus + panduan grid, koreksi perspektif 4
+// pegangan sudut (warp homografi), kuas/penghapus sebagai layer
+// coretan, dan bingkai (tipis/tebal/ganda/bulat/polaroid) — semua
+// masuk snapshot undo/redo dan ekspor resolusi penuh.
 // Layout editor-grade via shell bersama EditorChrome (rail alat
-// tambah-layer | stage kanvas | inspector Sesuaikan/Layer/Terpilih;
+// tambah-layer + alat | stage kanvas | inspector panel-panel;
 // mobile: rail horizontal + inspector sheet/dock dari shell).
 // Logika murni di ../../lib/photo-editor.ts (diuji Node).
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
@@ -48,6 +52,27 @@ import EditorChrome from '../ui/EditorChrome.astro';
         <span>Gambar</span>
         <input type="file" accept="image/*" data-pe-layer-file hidden />
       </label>
+      <p class="ed-rail-label">Alat</p>
+      <button type="button" class="ed-rail-btn" data-pe-alat="pilih" data-editor-key="v"
+        aria-pressed="true" aria-label="Alat pilih dan geser layer" title="Pilih/geser layer (V)">
+        <span class="ed-rail-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3.5 18 12l-6.8 1.2L9 20z"/></svg></span>
+        <span>Pilih</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-pe-alat="kuas" data-editor-key="b"
+        aria-pressed="false" aria-label="Alat kuas" title="Kuas (B)">
+        <span class="ed-rail-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 4.5 5 5L11 18l-4.5 1.5L8 15z"/><path d="m12.5 6.5 5 5"/></svg></span>
+        <span>Kuas</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-pe-alat="penghapus" data-editor-key="e"
+        aria-pressed="false" aria-label="Alat penghapus coretan" title="Penghapus coretan (E)">
+        <span class="ed-rail-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20-3.5-3.5a2 2 0 0 1 0-2.8L13 4.2a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L13 18"/><path d="M7 20h13"/></svg></span>
+        <span>Hapus</span>
+      </button>
+      <button type="button" class="ed-rail-btn" data-pe-alat="perspektif" data-editor-key="p"
+        aria-pressed="false" aria-label="Alat koreksi perspektif" title="Perspektif (P)">
+        <span class="ed-rail-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 4h13l-3 16H4z"/><circle cx="7" cy="4" r="1.6" fill="currentColor"/><circle cx="20" cy="4" r="1.6" fill="currentColor"/><circle cx="17" cy="20" r="1.6" fill="currentColor"/><circle cx="4" cy="20" r="1.6" fill="currentColor"/></svg></span>
+        <span>Perspektif</span>
+      </button>
     </nav>
 
     <section data-editor-region="stage" aria-label="Kanvas editor foto">
@@ -77,7 +102,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         <UniversalDropzone id="pe-file" accept="image/*" multiple={false}
           label="Jatuhkan foto, klik untuk memilih, atau tempel (Ctrl+V). Memuat foto baru mengosongkan layer & penyesuaian." />
       </div>
-      <p class="pe-note">Foto tidak pernah diunggah. Ekspor memakai resolusi penuh foto (bukan ukuran pratinjau), sisi maks. 8.000 px — foto lebih besar diperkecil proporsional dan diberitahukan, bukan diam-diam. JPG tidak punya transparansi: area tembus pandang menjadi putih. WebP diekspor kualitas 92 dan mendukung transparansi; bila browser tidak bisa encode WebP, hasilnya dinyatakan apa adanya. Seret layer di kanvas, atau pilih dari daftar layer lalu geser dengan tombol panah.</p>
+      <p class="pe-note">Foto tidak pernah diunggah. Ekspor memakai resolusi penuh foto (bukan ukuran pratinjau), sisi maks. 8.000 px — foto lebih besar diperkecil proporsional dan diberitahukan, bukan diam-diam. JPG tidak punya transparansi: area tembus pandang menjadi putih. WebP diekspor kualitas 92 dan mendukung transparansi; bila browser tidak bisa encode WebP, hasilnya dinyatakan apa adanya. Seret layer di kanvas, atau pilih dari daftar layer lalu geser dengan tombol panah. Alat Kuas/Penghapus/Perspektif ada di rail kiri (di ponsel: bar alat di atas kanvas, panelnya di dock bawah).</p>
     </section>
 
     <aside data-editor-region="inspector" aria-label="Penyesuaian dan layer">
@@ -138,6 +163,62 @@ import EditorChrome from '../ui/EditorChrome.astro';
         </div>
       </section>
 
+      <section class="pe-panel-section" data-editor-panel="Lurus" aria-label="Pelurusan dan perspektif">
+        <h3 class="pe-h">Lurus &amp; perspektif</h3>
+        <label class="pe-slider"><span>Luruskan</span>
+          <input type="range" data-pe-lurus min="-45" max="45" step="0.5" value="0" aria-label="Pelurusan foto derajat" />
+          <output data-pe-lurus-nilai>0°</output></label>
+        <label class="pe-centang"><input type="checkbox" data-pe-panduan />
+          <span>Panduan grid (sepertiga + tengah)</span></label>
+        <p class="pe-note">Foto diperbesar secukupnya saat diluruskan agar tidak ada sudut kosong. Panduan grid tampil otomatis selama slider digeser.</p>
+        <div class="pe-aksi">
+          <button type="button" class="pe-btn" data-pe-lurus-reset>Atur ulang lurus</button>
+          <button type="button" class="pe-btn" data-pe-perspektif-toggle aria-pressed="false">Seret sudut perspektif</button>
+          <button type="button" class="pe-btn" data-pe-perspektif-reset>Atur ulang perspektif</button>
+        </div>
+        <p class="pe-note">Perspektif: aktifkan alatnya, lalu seret empat pegangan lingkaran di sudut foto untuk meluruskan bangunan/dokumen yang miring (keystone). Pegangan besar untuk sentuh. Area di luar empat sudut menjadi transparan (putih pada ekspor JPG).</p>
+      </section>
+
+      <section class="pe-panel-section" data-editor-panel="Kuas" aria-label="Kuas dan penghapus">
+        <h3 class="pe-h">Kuas &amp; penghapus</h3>
+        <div class="pe-aksi" role="group" aria-label="Pilih alat coretan">
+          <button type="button" class="pe-btn" data-pe-alat-panel="kuas" aria-pressed="false">Kuas</button>
+          <button type="button" class="pe-btn" data-pe-alat-panel="penghapus" aria-pressed="false">Penghapus</button>
+          <button type="button" class="pe-btn" data-pe-alat-panel="pilih" aria-pressed="true">Pilih layer</button>
+        </div>
+        <div class="pe-warna-baris">
+          <label class="pe-label">Warna kuas
+            <input type="color" data-pe-kuas-warna value="#ef4444" /></label>
+        </div>
+        <label class="pe-slider"><span>Ukuran</span>
+          <input type="range" data-pe-kuas-ukuran min="2" max="240" step="1" value="36" aria-label="Ukuran kuas piksel" />
+          <output data-pe-kuas-ukuran-nilai>36px</output></label>
+        <label class="pe-slider"><span>Opasitas</span>
+          <input type="range" data-pe-kuas-opasitas min="5" max="100" step="1" value="90" aria-label="Opasitas kuas persen" />
+          <output data-pe-kuas-opasitas-nilai>90%</output></label>
+        <p class="pe-note">Coretan menjadi layer sendiri di daftar layer (bisa digeser, diatur opasitasnya, disembunyikan, diduplikat). Penghapus hanya menghapus coretan pada layer coretan terpilih — foto di bawahnya tidak ikut terhapus.</p>
+      </section>
+
+      <section class="pe-panel-section" data-editor-panel="Bingkai" aria-label="Bingkai foto">
+        <h3 class="pe-h">Bingkai</h3>
+        <div class="pe-chip-grup" role="group" aria-label="Jenis bingkai">
+          <button type="button" class="pe-chip" data-pe-bingkai-jenis="tanpa" aria-pressed="true">Tanpa</button>
+          <button type="button" class="pe-chip" data-pe-bingkai-jenis="tipis" aria-pressed="false">Tipis</button>
+          <button type="button" class="pe-chip" data-pe-bingkai-jenis="tebal" aria-pressed="false">Tebal</button>
+          <button type="button" class="pe-chip" data-pe-bingkai-jenis="ganda" aria-pressed="false">Ganda</button>
+          <button type="button" class="pe-chip" data-pe-bingkai-jenis="bulat" aria-pressed="false">Sudut bulat</button>
+          <button type="button" class="pe-chip" data-pe-bingkai-jenis="polaroid" aria-pressed="false">Polaroid</button>
+        </div>
+        <div class="pe-warna-baris">
+          <label class="pe-label">Warna bingkai
+            <input type="color" data-pe-bingkai-warna value="#ffffff" /></label>
+        </div>
+        <label class="pe-slider"><span>Ketebalan</span>
+          <input type="range" data-pe-bingkai-ketebalan min="0.5" max="12" step="0.5" value="3" aria-label="Ketebalan bingkai persen sisi terpendek" />
+          <output data-pe-bingkai-ketebalan-nilai>3%</output></label>
+        <p class="pe-note">Bingkai digambar di atas tepi foto (ukuran keluaran tidak berubah) dan ikut terekspor pada resolusi penuh.</p>
+      </section>
+
       <section class="pe-panel-section" data-editor-panel="Layer" aria-label="Daftar layer">
         <h3 class="pe-h">Layer <span class="pe-h-kecil">(atas = paling depan)</span></h3>
         <div class="pe-daftar" data-pe-daftar aria-label="Daftar layer"></div>
@@ -182,6 +263,11 @@ import EditorChrome from '../ui/EditorChrome.astro';
             <output data-pe-skala-nilai>100%</output></label>
           <p class="pe-note">Skala kembali ke 100% sesudah slider dilepas, siap untuk penskalaan berikutnya. Di kanvas, seret pegangan lingkaran di sudut kanan bawah layer terpilih untuk resize langsung.</p>
         </div>
+      </section>
+
+      <section class="pe-panel-section" data-editor-panel="Proyek" aria-label="Proyek tersimpan">
+        <h3 class="pe-h">Proyek tersimpan</h3>
+        <div data-proyek-slot></div>
       </section>
     </aside>
   </div>
@@ -249,6 +335,20 @@ import EditorChrome from '../ui/EditorChrome.astro';
     align-items: baseline; flex-wrap: wrap; }
   .pe-terpilih-nama span { color: var(--text-muted); font-size: .9rem; }
   .pe-berkas { cursor: pointer; }
+  .pe-centang { display: flex; align-items: center; gap: .6rem; min-height: 48px;
+    font-weight: 600; font-size: .92rem; cursor: pointer; }
+  .pe-centang input { width: 26px; height: 26px; accent-color: var(--btn); flex: 0 0 auto; }
+  .pe-chip-grup { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .pe-chip { min-height: 48px; padding: .45rem .9rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    color: var(--text-ink); font: inherit; font-size: .92rem; font-weight: 700;
+    cursor: pointer; touch-action: manipulation; }
+  .pe-chip[aria-pressed="true"] { border-color: var(--btn); background: var(--btn); color: #fff; }
+  .pe-root[data-pe-alat="kuas"] .pe-kanvas,
+  .pe-root[data-pe-alat="penghapus"] .pe-kanvas,
+  .pe-root[data-pe-alat="perspektif"] .pe-kanvas { cursor: crosshair; }
+  :global(.dark) .pe-chip { background: #26262b; border-color: #3a3a41; color: #f5f5f7; }
+  :global(.dark) .pe-chip[aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: #fff; }
   .pe-berkas .ed-rail-ico { display: inline-flex; }
   .pe-daftar { display: flex; flex-direction: column; gap: .45rem; }
   /* Baris layer dibuat JS: wajib :global root-anchored
@@ -316,7 +416,13 @@ import EditorChrome from '../ui/EditorChrome.astro';
     resizeDariSudut, skalaLayer, jepitKeKanvas, putarLayers90,
     cerminkanLayers, Riwayat,
     penyesuaianPikselBerubah, terapkanPenyesuaianPiksel,
+    BINGKAI_NOL, SUDUT_PERSPEKTIF_AWAL, buatLayerCoretan,
+    segarkanBatasCoretan, transformasiCoretan, jepitLurus,
+    faktorTutupLurus, jepitSudutPerspektif, perspektifBerubah,
+    putarPerspektif90, cerminkanPerspektif, homografiSudut,
+    titikHomografi, geometriBingkai,
   } from '../../lib/photo-editor.ts';
+  import { pasangPanelProyek, sumberKeBlobPng, blobKeKanvas } from '../../lib/proyek-panel.ts';
 
   function initPhotoEditor() {
     const root = document.querySelector('[data-file-tool="photo-editor"]');
@@ -349,6 +455,13 @@ import EditorChrome from '../ui/EditorChrome.astro';
     const bitmaps = new Map(); // srcId -> { sumber, url|null }
     let tahanAsli = false;
     let skalaTerakhir = 100;
+    // Alat aktif + pengaturan kuas: keadaan UI, bukan snapshot undo.
+    let alat = 'pilih'; // pilih | kuas | penghapus | perspektif
+    let panduanGrid = false;
+    let lurusDigeser = false;
+    let penunjuk = null; // posisi kuas di ruang keluaran (kursor lingkaran)
+    const kuas = { warna: '#ef4444', ukuran: 36, opasitas: 90 };
+    root.dataset.peAlat = alat;
 
     const dimensi = () => dimensiKeluaran(dasar.w, dasar.h, keadaan.rotasi);
     const layerTerpilih = () =>
@@ -358,6 +471,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
       return {
         penyesuaian: { ...PENYESUAIAN_NOL }, rotasi: 0,
         balikH: false, balikV: false, layers: [], terpilihId: null,
+        lurus: 0,
+        perspektif: SUDUT_PERSPEKTIF_AWAL.map((t) => ({ ...t })),
+        bingkai: { ...BINGKAI_NOL },
       };
     }
 
@@ -366,9 +482,17 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const asal = dasar.contoh
         ? 'Kanvas contoh gradien (belum ada foto)'
         : `Foto ${dasar.nama}`;
+      const ekstra = [
+        keadaan.lurus ? `lurus ${keadaan.lurus}°` : '',
+        perspektifBerubah(keadaan.perspektif) ? 'perspektif aktif' : '',
+        keadaan.bingkai.jenis !== 'tanpa' ? `bingkai ${keadaan.bingkai.jenis}` : '',
+      ].filter(Boolean).join(' · ');
       statusEl.textContent = `${asal} · keluaran ${w}×${h}px · `
-        + `${keadaan.layers.length} layer · ekspor resolusi penuh, semua lokal. `
-        + 'Seret layer di kanvas untuk memindahkan.';
+        + `${keadaan.layers.length} layer${ekstra ? ` · ${ekstra}` : ''} · ekspor resolusi penuh, semua lokal. `
+        + (alat === 'kuas' ? 'Seret di kanvas untuk mencoret.'
+          : alat === 'penghapus' ? 'Seret di atas coretan untuk menghapusnya.'
+          : alat === 'perspektif' ? 'Seret empat pegangan sudut foto.'
+          : 'Seret layer di kanvas untuk memindahkan.');
     }
     function beriPeringatan(teks) {
       if (!filterDidukung && !teks) return; // peringatan filter menetap
@@ -395,7 +519,36 @@ import EditorChrome from '../ui/EditorChrome.astro';
         * layer.ukuranFont * 1.25));
     }
 
-    function gambarLayer(c, layer) {
+    function gambarSapuan(c, sapuan, skalaSapuan) {
+      c.save();
+      c.scale(skalaSapuan, skalaSapuan);
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      for (const s of sapuan) {
+        if (s.titik.length < 2) continue;
+        c.globalCompositeOperation = s.alat === 'penghapus'
+          ? 'destination-out' : 'source-over';
+        c.globalAlpha = s.opasitas;
+        c.strokeStyle = s.warna;
+        c.fillStyle = s.warna;
+        c.lineWidth = s.ukuran;
+        if (s.titik.length === 2) {
+          c.beginPath();
+          c.arc(s.titik[0], s.titik[1], s.ukuran / 2, 0, Math.PI * 2);
+          c.fill();
+        } else {
+          c.beginPath();
+          c.moveTo(s.titik[0], s.titik[1]);
+          for (let i = 2; i + 1 < s.titik.length; i += 2) {
+            c.lineTo(s.titik[i], s.titik[i + 1]);
+          }
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+
+    function gambarLayer(c, layer, skala = 1) {
       c.save();
       c.globalAlpha = layer.opasitas;
       if (layer.jenis === 'teks') {
@@ -432,6 +585,133 @@ import EditorChrome from '../ui/EditorChrome.astro';
       } else if (layer.jenis === 'gambar') {
         const bmp = bitmaps.get(layer.srcId);
         if (bmp) c.drawImage(bmp.sumber, layer.x, layer.y, layer.w, layer.h);
+      } else if (layer.jenis === 'coretan') {
+        // Sapuan dirender ke kanvas sementara seukuran keluaran agar
+        // penghapus (destination-out) hanya menghapus coretan layer
+        // ini, lalu dikomposit dengan opasitas layer.
+        const { w, h } = dimensi();
+        const tmp = document.createElement('canvas');
+        tmp.width = Math.max(1, Math.round(w * skala));
+        tmp.height = Math.max(1, Math.round(h * skala));
+        gambarSapuan(tmp.getContext('2d'), layer.coretan ?? [], skala);
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.globalAlpha = layer.opasitas;
+        c.drawImage(tmp, 0, 0);
+        c.restore();
+      }
+      c.restore();
+    }
+
+    // Foto dasar dengan filter + rotasi 90 + pelurusan halus
+    // (diperbesar agar menutup bingkai) + flip, di ruang keluaran.
+    function gambarFotoDasar(c, w, h, skala) {
+      c.save();
+      if (filterDidukung) c.filter = stringFilter(keadaan.penyesuaian, skala);
+      const tutup = faktorTutupLurus(w, h, keadaan.lurus);
+      c.translate(w / 2, h / 2);
+      c.rotate((keadaan.rotasi + keadaan.lurus) * Math.PI / 180);
+      c.scale((keadaan.balikH ? -1 : 1) * tutup,
+        (keadaan.balikV ? -1 : 1) * tutup);
+      c.drawImage(dasar.kanvas, -dasar.w / 2, -dasar.h / 2);
+      c.restore();
+    }
+
+    // Warp perspektif: kanvas sumber (px perangkat) dipetakan ke
+    // quad sudut lewat homografi, digambar per segitiga grid dengan
+    // transformasi afin (teknik tekstur segitiga standar).
+    function warpPerspektif(c, sumber, w, h, skala) {
+      const sudutPx = keadaan.perspektif.map((t) => ({
+        x: t.x * w * skala, y: t.y * h * skala,
+      }));
+      const m = homografiSudut(sudutPx);
+      if (!m) { c.drawImage(sumber, 0, 0); return; }
+      const N = skala >= 1 ? 24 : 14;
+      const titik = [];
+      for (let j = 0; j <= N; j++) {
+        for (let i = 0; i <= N; i++) titik.push(titikHomografi(m, i / N, j / N));
+      }
+      const segitiga = (s0, s1, s2, d0, d1, d2) => {
+        // Lebarkan segitiga tujuan dari sentroid sebanding
+        // kebalikan altitude terkecilnya, agar setiap tepi tumpang
+        // tindih ±2px dengan tetangga (tanpa jahitan rambut, juga
+        // pada segitiga kurus di sisi yang terkompresi perspektif).
+        const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
+        const luas2 = Math.abs((d1.x - d0.x) * (d2.y - d0.y)
+          - (d2.x - d0.x) * (d1.y - d0.y));
+        const sisi = [Math.hypot(d1.x - d0.x, d1.y - d0.y),
+          Math.hypot(d2.x - d1.x, d2.y - d1.y),
+          Math.hypot(d0.x - d2.x, d0.y - d2.y)];
+        const altitudeMin = luas2 / Math.max(1, ...sisi);
+        const k = 1 + Math.min(0.25, 6 / Math.max(4, altitudeMin));
+        const lebar = (d) => ({
+          x: cx + (d.x - cx) * k, y: cy + (d.y - cy) * k,
+        });
+        const e0 = lebar(d0), e1 = lebar(d1), e2 = lebar(d2);
+        // Matriks afin sumber -> tujuan.
+        const ux = s1.x - s0.x, uy = s1.y - s0.y;
+        const vx = s2.x - s0.x, vy = s2.y - s0.y;
+        const det = ux * vy - vx * uy;
+        if (Math.abs(det) < 1e-9) return;
+        const A = ((e1.x - e0.x) * vy - (e2.x - e0.x) * uy) / det;
+        const B = ((e2.x - e0.x) * ux - (e1.x - e0.x) * vx) / det;
+        const C = ((e1.y - e0.y) * vy - (e2.y - e0.y) * uy) / det;
+        const D = ((e2.y - e0.y) * ux - (e1.y - e0.y) * vx) / det;
+        c.save();
+        c.beginPath();
+        c.moveTo(e0.x, e0.y); c.lineTo(e1.x, e1.y); c.lineTo(e2.x, e2.y);
+        c.closePath(); c.clip();
+        c.setTransform(A, C, B, D,
+          e0.x - A * s0.x - B * s0.y, e0.y - C * s0.x - D * s0.y);
+        c.drawImage(sumber, 0, 0);
+        c.restore();
+      };
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      for (let j = 0; j < N; j++) {
+        for (let i = 0; i < N; i++) {
+          const s00 = { x: i / N * sumber.width, y: j / N * sumber.height };
+          const s10 = { x: (i + 1) / N * sumber.width, y: j / N * sumber.height };
+          const s01 = { x: i / N * sumber.width, y: (j + 1) / N * sumber.height };
+          const s11 = { x: (i + 1) / N * sumber.width, y: (j + 1) / N * sumber.height };
+          const d00 = titik[j * (N + 1) + i], d10 = titik[j * (N + 1) + i + 1];
+          const d01 = titik[(j + 1) * (N + 1) + i], d11 = titik[(j + 1) * (N + 1) + i + 1];
+          segitiga(s00, s10, s11, d00, d10, d11);
+          segitiga(s00, s11, s01, d00, d11, d01);
+        }
+      }
+      c.restore();
+    }
+
+    function gambarBingkai(c, w, h) {
+      const b = keadaan.bingkai;
+      if (!b || b.jenis === 'tanpa') return;
+      const g = geometriBingkai(b, w, h);
+      c.save();
+      c.fillStyle = b.warna;
+      c.strokeStyle = b.warna;
+      if (b.jenis === 'polaroid') {
+        c.fillRect(0, 0, w, g.tebal);
+        c.fillRect(0, h - g.bawah, w, g.bawah);
+        c.fillRect(0, 0, g.tebal, h);
+        c.fillRect(w - g.tebal, 0, g.tebal, h);
+        c.strokeStyle = 'rgba(0,0,0,.18)';
+        c.lineWidth = Math.max(1, g.tebal * 0.04);
+        c.strokeRect(g.tebal, g.tebal, w - g.tebal * 2, h - g.tebal - g.bawah);
+      } else if (b.jenis === 'ganda') {
+        c.lineWidth = g.tebal;
+        c.strokeRect(g.tebal / 2, g.tebal / 2, w - g.tebal, h - g.tebal);
+        c.lineWidth = Math.max(2, g.tebal * 0.3);
+        const inset = g.tebal * 1.9;
+        c.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+      } else if (b.jenis === 'bulat') {
+        c.lineWidth = g.tebal;
+        c.beginPath();
+        c.roundRect(g.tebal / 2, g.tebal / 2, w - g.tebal, h - g.tebal, g.radius);
+        c.stroke();
+      } else {
+        c.lineWidth = g.tebal;
+        c.strokeRect(g.tebal / 2, g.tebal / 2, w - g.tebal, h - g.tebal);
       }
       c.restore();
     }
@@ -440,6 +720,12 @@ import EditorChrome from '../ui/EditorChrome.astro';
     // ekspor selalu bersih pada skala 1.
     function gambarKe(c, skala, panduan, latarPutih = false) {
       const { w, h } = dimensi();
+      // Bersihkan dulu: area di luar quad perspektif transparan,
+      // tanpa ini jejak handle/grid frame sebelumnya tertinggal.
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, Math.ceil(w * skala), Math.ceil(h * skala));
+      c.restore();
       c.save();
       c.scale(skala, skala);
       if (latarPutih) { c.fillStyle = '#ffffff'; c.fillRect(0, 0, w, h); }
@@ -453,44 +739,94 @@ import EditorChrome from '../ui/EditorChrome.astro';
         c.restore();
         return;
       }
-      if (penyesuaianPikselBerubah(keadaan.penyesuaian)) {
-        // Pass piksel (eksposur/vibrance/temperatur/tint/highlight/
-        // bayangan/ketajaman/vignette) di kanvas sementara seukuran
-        // target: pratinjau diperkecil, ekspor resolusi penuh.
+      const adaPerspektif = perspektifBerubah(keadaan.perspektif);
+      if (penyesuaianPikselBerubah(keadaan.penyesuaian) || adaPerspektif) {
+        // Kanvas sementara seukuran target: pass piksel dan/atau
+        // warp perspektif. Pratinjau diperkecil, ekspor penuh.
         const tw = Math.max(1, Math.round(w * skala));
         const th = Math.max(1, Math.round(h * skala));
         const tmp = document.createElement('canvas');
         tmp.width = tw; tmp.height = th;
         const tc = tmp.getContext('2d');
         tc.scale(skala, skala);
-        if (filterDidukung) tc.filter = stringFilter(keadaan.penyesuaian, skala);
-        tc.translate(w / 2, h / 2);
-        tc.rotate(keadaan.rotasi * Math.PI / 180);
-        tc.scale(keadaan.balikH ? -1 : 1, keadaan.balikV ? -1 : 1);
-        tc.drawImage(dasar.kanvas, -dasar.w / 2, -dasar.h / 2);
-        tc.setTransform(1, 0, 0, 1, 0, 0);
-        const img = tc.getImageData(0, 0, tw, th);
-        terapkanPenyesuaianPiksel(img.data, tw, th, keadaan.penyesuaian);
-        tc.putImageData(img, 0, 0);
-        c.save();
-        c.setTransform(1, 0, 0, 1, 0, 0);
-        c.drawImage(tmp, 0, 0);
-        c.restore();
+        gambarFotoDasar(tc, w, h, skala);
+        if (penyesuaianPikselBerubah(keadaan.penyesuaian)) {
+          tc.setTransform(1, 0, 0, 1, 0, 0);
+          const img = tc.getImageData(0, 0, tw, th);
+          terapkanPenyesuaianPiksel(img.data, tw, th, keadaan.penyesuaian);
+          tc.putImageData(img, 0, 0);
+        }
+        if (adaPerspektif) {
+          // Area di luar quad tujuan transparan (putih untuk JPG).
+          warpPerspektif(c, tmp, w, h, skala);
+        } else {
+          c.save();
+          c.setTransform(1, 0, 0, 1, 0, 0);
+          c.drawImage(tmp, 0, 0);
+          c.restore();
+        }
       } else {
-        c.save();
-        if (filterDidukung) c.filter = stringFilter(keadaan.penyesuaian, skala);
-        c.translate(w / 2, h / 2);
-        c.rotate(keadaan.rotasi * Math.PI / 180);
-        c.scale(keadaan.balikH ? -1 : 1, keadaan.balikV ? -1 : 1);
-        c.drawImage(dasar.kanvas, -dasar.w / 2, -dasar.h / 2);
-        c.restore();
+        gambarFotoDasar(c, w, h, skala);
       }
       for (const layer of keadaan.layers) {
-        if (layer.terlihat) gambarLayer(c, layer);
+        if (layer.terlihat) gambarLayer(c, layer, skala);
       }
+      gambarBingkai(c, w, h);
       if (panduan) {
+        if (panduanGrid || lurusDigeser || alat === 'perspektif') {
+          // Panduan grid sepertiga + garis tengah (pratinjau saja).
+          c.save();
+          const garisPanduan = (x1, y1, x2, y2) => {
+            c.strokeStyle = 'rgba(0,0,0,.45)';
+            c.lineWidth = 3 / skala;
+            c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+            c.strokeStyle = 'rgba(255,255,255,.9)';
+            c.lineWidth = 1.4 / skala;
+            c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
+          };
+          for (const f of [1 / 3, 2 / 3]) {
+            garisPanduan(w * f, 0, w * f, h);
+            garisPanduan(0, h * f, w, h * f);
+          }
+          garisPanduan(w / 2, 0, w / 2, h);
+          garisPanduan(0, h / 2, w, h / 2);
+          c.restore();
+        }
+        if (alat === 'perspektif') {
+          c.save();
+          c.strokeStyle = '#2563eb';
+          c.lineWidth = 2.5 / skala;
+          c.setLineDash([12 / skala, 8 / skala]);
+          c.beginPath();
+          keadaan.perspektif.forEach((t, i) => {
+            if (i === 0) c.moveTo(t.x * w, t.y * h);
+            else c.lineTo(t.x * w, t.y * h);
+          });
+          c.closePath(); c.stroke();
+          c.setLineDash([]);
+          for (const t of keadaan.perspektif) {
+            c.beginPath();
+            c.arc(t.x * w, t.y * h, 15 / skala, 0, Math.PI * 2);
+            c.fillStyle = '#ffffff'; c.fill();
+            c.strokeStyle = '#2563eb'; c.lineWidth = 3 / skala; c.stroke();
+            c.beginPath();
+            c.arc(t.x * w, t.y * h, 4 / skala, 0, Math.PI * 2);
+            c.fillStyle = '#2563eb'; c.fill();
+          }
+          c.restore();
+        }
+        if ((alat === 'kuas' || alat === 'penghapus') && penunjuk) {
+          c.save();
+          c.beginPath();
+          c.arc(penunjuk.x, penunjuk.y, kuas.ukuran / 2, 0, Math.PI * 2);
+          c.strokeStyle = 'rgba(0,0,0,.55)';
+          c.lineWidth = 3 / skala; c.stroke();
+          c.strokeStyle = 'rgba(255,255,255,.95)';
+          c.lineWidth = 1.4 / skala; c.stroke();
+          c.restore();
+        }
         const sel = layerTerpilih();
-        if (sel && sel.terlihat) {
+        if (sel && sel.terlihat && alat === 'pilih') {
           const garis = Math.max(2, 2.5 / skala);
           c.save();
           c.strokeStyle = '#f59e0b';
@@ -639,7 +975,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
       $('[data-pe-terpilih-nama]').textContent = sel.nama;
       $('[data-pe-terpilih-jenis]').textContent = sel.jenis === 'teks'
         ? 'layer teks' : sel.jenis === 'gambar' ? 'layer gambar'
-        : `layer bentuk ${sel.bentuk}`;
+        : sel.jenis === 'coretan'
+          ? `layer coretan (${(sel.coretan ?? []).length} sapuan)`
+          : `layer bentuk ${sel.bentuk}`;
       $('[data-pe-grup-teks]').hidden = sel.jenis !== 'teks';
       $('[data-pe-grup-bentuk]').hidden = sel.jenis !== 'bentuk';
       if (sel.jenis === 'teks') {
@@ -660,10 +998,25 @@ import EditorChrome from '../ui/EditorChrome.astro';
       sinkronEditorOpasitas();
     }
 
+    function sinkronPanelBaru() {
+      $('[data-pe-lurus]').value = keadaan.lurus;
+      $('[data-pe-lurus-nilai]').textContent = `${keadaan.lurus}°`;
+      root.querySelectorAll('[data-pe-bingkai-jenis]').forEach((b) => {
+        b.setAttribute('aria-pressed',
+          String(b.dataset.peBingkaiJenis === keadaan.bingkai.jenis));
+      });
+      $('[data-pe-bingkai-warna]').value = keadaan.bingkai.warna;
+      $('[data-pe-bingkai-ketebalan]').value = keadaan.bingkai.ketebalan;
+      $('[data-pe-bingkai-ketebalan-nilai]').textContent =
+        `${keadaan.bingkai.ketebalan}%`;
+      $('[data-pe-perspektif-toggle]').setAttribute('aria-pressed',
+        String(alat === 'perspektif'));
+    }
     function renderSemua() {
       renderKanvas();
       renderDaftar();
       sinkronEditor();
+      sinkronPanelBaru();
       sinkronTombolRiwayat();
     }
     function catat() {
@@ -752,6 +1105,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         ? `Foto ${dibaca.w}×${dibaca.h}px diperkecil menjadi ${cap.w}×${cap.h}px (batas sisi ${MAKS_SISI_PX.toLocaleString('id-ID')} px) agar browser tidak kehabisan memori. Ekspor memakai ukuran sesudah cap ini.`
         : '');
       sinkronSlider();
+      setAlat('pilih');
       renderSemua();
       statusRingkas();
     }
@@ -808,6 +1162,44 @@ import EditorChrome from '../ui/EditorChrome.astro';
     renderSemua();
     statusRingkas();
 
+    // --- Proyek tersimpan eksplisit (IndexedDB perangkat) ---
+    pasangPanelProyek($('[data-proyek-slot]'), {
+      slug: 'photo-editor', label: 'Photo Editor',
+      namaBawaan: () => (dasar.contoh ? 'Kanvas contoh' : dasar.nama.replace(/\.[^.]+$/, '')),
+      ambil: async () => ({
+        versi: 1,
+        dasar: {
+          blob: await sumberKeBlobPng(dasar.kanvas, dasar.w, dasar.h),
+          w: dasar.w, h: dasar.h, nama: dasar.nama, contoh: dasar.contoh,
+          dicap: dasar.dicap, asliW: dasar.asliW, asliH: dasar.asliH,
+        },
+        keadaan: structuredClone(keadaan),
+        bitmaps: await Promise.all([...bitmaps.entries()].map(async ([srcId, b]) => ({
+          srcId,
+          blob: await sumberKeBlobPng(b.sumber, b.sumber.width ?? b.sumber.naturalWidth,
+            b.sumber.height ?? b.sumber.naturalHeight),
+        }))),
+      }),
+      terapkan: async (data) => {
+        if (!data || data.versi !== 1 || !data.dasar?.blob || !data.keadaan) {
+          throw new Error('Data proyek Photo Editor tidak dikenali.');
+        }
+        const kanvasDasar = await blobKeKanvas(data.dasar.blob);
+        bitmaps.clear();
+        for (const b of data.bitmaps ?? []) {
+          bitmaps.set(b.srcId, { sumber: await blobKeKanvas(b.blob), url: null });
+        }
+        dasar = { ...data.dasar, kanvas: kanvasDasar };
+        delete dasar.blob;
+        keadaan = structuredClone(data.keadaan);
+        riwayat.reset(keadaan);
+        sinkronSlider();
+        setAlat('pilih');
+        renderSemua();
+        statusRingkas();
+      },
+    });
+
     // --- Drop / pilih / tempel foto dasar ---
     const inputFoto = root.querySelector('#pe-file');
     const zona = root.querySelector('[data-dropzone="pe-file"]');
@@ -860,6 +1252,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
     $('[data-pe-putar]').addEventListener('click', () => {
       const sebelum = dimensi();
       keadaan.layers = putarLayers90(keadaan.layers, sebelum.h);
+      keadaan.perspektif = putarPerspektif90(keadaan.perspektif);
       keadaan.rotasi = (keadaan.rotasi + 90) % 360;
       catat(); renderSemua(); statusRingkas();
     });
@@ -870,6 +1263,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const sumbuLayer = keadaan.rotasi % 180 === 0 ? sumbu
         : (sumbu === 'h' ? 'v' : 'h');
       keadaan.layers = cerminkanLayers(keadaan.layers, w, h, sumbuLayer);
+      keadaan.perspektif = cerminkanPerspektif(keadaan.perspektif, sumbuLayer);
       if (sumbu === 'h') keadaan.balikH = !keadaan.balikH;
       else keadaan.balikV = !keadaan.balikV;
       catat(); renderSemua();
@@ -933,6 +1327,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         if (layer.jenis === 'teks') ukurTeks(layer);
         keadaan.layers.push(layer);
         keadaan.terpilihId = layer.id;
+        setAlat('pilih');
         catat(); renderSemua();
         statusEl.textContent = `Layer ${layer.nama} ditambah di tengah dan terpilih — seret di kanvas, atau sunting di panel Layer terpilih.`;
         if (layer.jenis === 'teks') $('[data-pe-teks]').select();
@@ -1021,6 +1416,95 @@ import EditorChrome from '../ui/EditorChrome.astro';
       catat(); renderSemua();
     });
 
+    // --- Alat: pilih / kuas / penghapus / perspektif ---
+    function setAlat(nama) {
+      alat = nama;
+      root.dataset.peAlat = nama;
+      root.querySelectorAll('button[data-pe-alat]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.peAlat === nama));
+      });
+      root.querySelectorAll('[data-pe-alat-panel]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.peAlatPanel === nama));
+      });
+      sinkronPanelBaru();
+      renderKanvas();
+      statusRingkas();
+    }
+    root.querySelectorAll('button[data-pe-alat]').forEach((b) => {
+      b.addEventListener('click', () => setAlat(b.dataset.peAlat));
+    });
+    root.querySelectorAll('[data-pe-alat-panel]').forEach((b) => {
+      b.addEventListener('click', () => setAlat(b.dataset.peAlatPanel));
+    });
+
+    // --- Lurus & perspektif (panel) ---
+    const inputLurus = $('[data-pe-lurus]');
+    inputLurus.addEventListener('input', () => {
+      keadaan.lurus = jepitLurus(Number(inputLurus.value));
+      $('[data-pe-lurus-nilai]').textContent = `${keadaan.lurus}°`;
+      lurusDigeser = true;
+      renderKanvas();
+    });
+    inputLurus.addEventListener('change', () => {
+      lurusDigeser = false;
+      catat(); renderSemua(); statusRingkas();
+    });
+    inputLurus.addEventListener('blur', () => {
+      if (lurusDigeser) { lurusDigeser = false; renderKanvas(); }
+    });
+    $('[data-pe-panduan]').addEventListener('change', (e) => {
+      panduanGrid = e.target.checked;
+      renderKanvas();
+    });
+    $('[data-pe-lurus-reset]').addEventListener('click', () => {
+      if (!keadaan.lurus) return;
+      keadaan.lurus = 0;
+      catat(); renderSemua(); statusRingkas();
+    });
+    $('[data-pe-perspektif-toggle]').addEventListener('click', () => {
+      setAlat(alat === 'perspektif' ? 'pilih' : 'perspektif');
+    });
+    $('[data-pe-perspektif-reset]').addEventListener('click', () => {
+      if (!perspektifBerubah(keadaan.perspektif)) return;
+      keadaan.perspektif = SUDUT_PERSPEKTIF_AWAL.map((t) => ({ ...t }));
+      catat(); renderSemua(); statusRingkas();
+    });
+
+    // --- Kuas (panel) ---
+    $('[data-pe-kuas-warna]').addEventListener('input', (e) => {
+      kuas.warna = e.target.value;
+    });
+    $('[data-pe-kuas-ukuran]').addEventListener('input', (e) => {
+      kuas.ukuran = Number(e.target.value);
+      $('[data-pe-kuas-ukuran-nilai]').textContent = `${kuas.ukuran}px`;
+      renderKanvas();
+    });
+    $('[data-pe-kuas-opasitas]').addEventListener('input', (e) => {
+      kuas.opasitas = Number(e.target.value);
+      $('[data-pe-kuas-opasitas-nilai]').textContent = `${kuas.opasitas}%`;
+    });
+
+    // --- Bingkai (panel) ---
+    root.querySelectorAll('[data-pe-bingkai-jenis]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (keadaan.bingkai.jenis === b.dataset.peBingkaiJenis) return;
+        keadaan.bingkai.jenis = b.dataset.peBingkaiJenis;
+        catat(); renderSemua(); statusRingkas();
+      });
+    });
+    $('[data-pe-bingkai-warna]').addEventListener('input', (e) => {
+      keadaan.bingkai.warna = e.target.value;
+      renderKanvas();
+    });
+    $('[data-pe-bingkai-warna]').addEventListener('change', catat);
+    $('[data-pe-bingkai-ketebalan]').addEventListener('input', (e) => {
+      keadaan.bingkai.ketebalan = Number(e.target.value);
+      $('[data-pe-bingkai-ketebalan-nilai]').textContent =
+        `${keadaan.bingkai.ketebalan}%`;
+      renderKanvas();
+    });
+    $('[data-pe-bingkai-ketebalan]').addEventListener('change', catat);
+
     // --- Seret & resize di kanvas (pointer, sentuh termasuk) ---
     let seret = null;
     const keKeluaran = (e) => {
@@ -1032,13 +1516,64 @@ import EditorChrome from '../ui/EditorChrome.astro';
         perPikselLayar: w / r.width,
       };
     };
+    function layerCoretanAktif(untukPenghapus) {
+      const sel = layerTerpilih();
+      if (sel?.jenis === 'coretan') { sel.terlihat = true; return sel; }
+      const ada = [...keadaan.layers].reverse()
+        .find((l) => l.jenis === 'coretan');
+      if (ada && untukPenghapus) {
+        ada.terlihat = true;
+        keadaan.terpilihId = ada.id;
+        return ada;
+      }
+      if (untukPenghapus) return null;
+      const { w, h } = dimensi();
+      const layer = buatLayerCoretan(idBaru(), w, h);
+      keadaan.layers.push(layer);
+      keadaan.terpilihId = layer.id;
+      return layer;
+    }
     kanvas.addEventListener('pointerdown', (e) => {
       const p = keKeluaran(e);
+      const { w, h } = dimensi();
+      if (alat === 'perspektif') {
+        let terdekat = -1, jarakMin = Infinity;
+        keadaan.perspektif.forEach((t, i) => {
+          const jarak = Math.hypot(p.x - t.x * w, p.y - t.y * h);
+          if (jarak < jarakMin) { jarakMin = jarak; terdekat = i; }
+        });
+        if (terdekat >= 0 && jarakMin <= 44 * p.perPikselLayar) {
+          seret = { mode: 'perspektif', indeks: terdekat, berubah: false };
+          kanvas.setPointerCapture(e.pointerId);
+        } else {
+          statusEl.textContent = 'Seret salah satu dari empat pegangan lingkaran di sudut foto untuk koreksi perspektif.';
+        }
+        return;
+      }
+      if (alat === 'kuas' || alat === 'penghapus') {
+        const layer = layerCoretanAktif(alat === 'penghapus');
+        if (!layer) {
+          statusEl.textContent = 'Belum ada coretan untuk dihapus — coret dulu dengan Kuas, penghapus hanya menghapus coretan (bukan foto).';
+          return;
+        }
+        layer.coretan.push({
+          alat, warna: kuas.warna, ukuran: kuas.ukuran,
+          opasitas: kuas.opasitas / 100,
+          titik: [Math.round(p.x), Math.round(p.y)],
+        });
+        penunjuk = { x: p.x, y: p.y };
+        seret = { mode: 'coret', id: layer.id, berubah: true };
+        kanvas.setPointerCapture(e.pointerId);
+        renderKanvas();
+        return;
+      }
       const sel = layerTerpilih();
       if (sel && sel.terlihat) {
         const jarak = Math.hypot(p.x - (sel.x + sel.w), p.y - (sel.y + sel.h));
         if (jarak <= 30 * p.perPikselLayar) {
-          seret = { mode: 'resize', id: sel.id, awal: { ...sel }, berubah: false };
+          seret = { mode: 'resize', id: sel.id,
+            awal: { ...sel, coretan: sel.coretan?.map((c) => ({ ...c, titik: [...c.titik] })) },
+            berubah: false };
           kanvas.setPointerCapture(e.pointerId);
           return;
         }
@@ -1049,6 +1584,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         seret = {
           mode: 'geser', id: kena.id,
           dx: kena.x - p.x, dy: kena.y - p.y, berubah: false,
+          awal: { ...kena, coretan: kena.coretan?.map((c) => ({ ...c, titik: [...c.titik] })) },
         };
         kanvas.setPointerCapture(e.pointerId);
       } else if (keadaan.terpilihId) {
@@ -1057,34 +1593,75 @@ import EditorChrome from '../ui/EditorChrome.astro';
       }
     });
     kanvas.addEventListener('pointermove', (e) => {
-      if (!seret) return;
       const p = keKeluaran(e);
+      if ((alat === 'kuas' || alat === 'penghapus') && !seret) {
+        penunjuk = { x: p.x, y: p.y };
+        renderKanvas();
+        return;
+      }
+      if (!seret) return;
+      const { w, h } = dimensi();
+      if (seret.mode === 'perspektif') {
+        const sudut = keadaan.perspektif.map((t) => ({ ...t }));
+        sudut[seret.indeks] = { x: p.x / w, y: p.y / h };
+        const baru = jepitSudutPerspektif(sudut);
+        if (JSON.stringify(baru) !== JSON.stringify(keadaan.perspektif)) {
+          seret.berubah = true;
+        }
+        keadaan.perspektif = baru;
+        renderKanvas();
+        return;
+      }
       const idx = keadaan.layers.findIndex((l) => l.id === seret.id);
       if (idx < 0) return;
-      const { w, h } = dimensi();
-      if (seret.mode === 'geser') {
+      if (seret.mode === 'coret') {
         const layer = keadaan.layers[idx];
-        const baru = jepitKeKanvas(
-          { ...layer, x: Math.round(p.x + seret.dx), y: Math.round(p.y + seret.dy) }, w, h);
-        if (baru.x !== layer.x || baru.y !== layer.y) seret.berubah = true;
-        keadaan.layers[idx] = baru;
+        const sapuan = layer.coretan.at(-1);
+        const lx = sapuan.titik.at(-2), ly = sapuan.titik.at(-1);
+        if (Math.hypot(p.x - lx, p.y - ly) >= Math.max(2, kuas.ukuran / 5)) {
+          sapuan.titik.push(Math.round(p.x), Math.round(p.y));
+        }
+        penunjuk = { x: p.x, y: p.y };
+        renderKanvas();
+      } else if (seret.mode === 'geser') {
+        const layer = keadaan.layers[idx];
+        const dijepit = jepitKeKanvas(
+          { ...seret.awal, x: Math.round(p.x + seret.dx), y: Math.round(p.y + seret.dy) }, w, h);
+        const geserX = dijepit.x - seret.awal.x;
+        const geserY = dijepit.y - seret.awal.y;
+        if (geserX || geserY) seret.berubah = true;
+        keadaan.layers[idx] = layer.jenis === 'coretan'
+          ? segarkanBatasCoretan(transformasiCoretan(
+              { ...seret.awal }, (x, y) => ({ x: x + geserX, y: y + geserY })), w, h)
+          : { ...layer, x: dijepit.x, y: dijepit.y };
+        renderKanvas();
       } else {
         const baru = resizeDariSudut(seret.awal, 'se', p.x, p.y,
           Math.max(16, Math.round(20 * p.perPikselLayar)));
         if (baru.w !== seret.awal.w || baru.h !== seret.awal.h) seret.berubah = true;
-        keadaan.layers[idx] = baru;
+        keadaan.layers[idx] = baru.jenis === 'coretan'
+          ? segarkanBatasCoretan(baru, w, h) : baru;
+        renderKanvas();
       }
-      renderKanvas();
+    });
+    kanvas.addEventListener('pointerleave', () => {
+      if (penunjuk && !seret) { penunjuk = null; renderKanvas(); }
     });
     const seretSelesai = () => {
       if (!seret) return;
       const { berubah, id, mode } = seret;
       seret = null;
-      if (!berubah) return;
+      if (!berubah) { renderKanvas(); return; }
+      const { w, h } = dimensi();
       const layer = keadaan.layers.find((l) => l.id === id);
       if (layer?.jenis === 'teks' && mode === 'resize') ukurTeks(layer);
+      if (layer?.jenis === 'coretan') {
+        const idx = keadaan.layers.findIndex((l) => l.id === id);
+        keadaan.layers[idx] = segarkanBatasCoretan(layer, w, h);
+      }
       catat();
       renderSemua();
+      statusRingkas();
     };
     kanvas.addEventListener('pointerup', seretSelesai);
     kanvas.addEventListener('pointercancel', seretSelesai);
@@ -1114,8 +1691,12 @@ import EditorChrome from '../ui/EditorChrome.astro';
       if (geser) {
         e.preventDefault();
         const idx = keadaan.layers.findIndex((l) => l.id === sel.id);
-        keadaan.layers[idx] = jepitKeKanvas(
+        const dijepit = jepitKeKanvas(
           { ...sel, x: sel.x + geser[0], y: sel.y + geser[1] }, w, h);
+        keadaan.layers[idx] = sel.jenis === 'coretan'
+          ? segarkanBatasCoretan(transformasiCoretan({ ...sel },
+              (x, y) => ({ x: x + dijepit.x - sel.x, y: y + dijepit.y - sel.y })), w, h)
+          : dijepit;
         keyboardBerubah = true;
         renderKanvas();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {

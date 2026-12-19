@@ -43,6 +43,11 @@ import EditorChrome from '../ui/EditorChrome.astro';
         <button type="button" class="csvs-btn csvs-btn-primary" data-paste-run>Proses teks ini</button>
       </div>
 
+      <details class="csvs-proyek">
+        <summary>Proyek tersimpan di perangkat ini</summary>
+        <div data-proyek-slot></div>
+      </details>
+
       <p class="csvs-note csvs-start-note">Studio ini memuat data penuh di memori halaman untuk diprofil dan dibersihkan, jadi batasnya <strong>20 MB / 200.000 baris</strong> (UTF-8). File yang lebih besar — hingga 200 MB — buka di <a href="/tools/csv-viewer/">CSV Viewer</a> yang memparse streaming di Worker. Apa pun yang Anda jatuhkan di sini tidak pernah meninggalkan perangkat.</p>
     </div>
   </div>
@@ -257,6 +262,11 @@ import EditorChrome from '../ui/EditorChrome.astro';
   }
   .csvs :global(.csvs-field textarea) { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; }
   .csvs :global(.csvs-note) { color: var(--text-muted); line-height: 1.6; margin: 0; font-size: .93rem; }
+  .csvs :global(.csvs-proyek) { border: 1px solid var(--line); border-radius: 16px;
+    background: var(--bg-surface); padding: .4rem 1rem 1rem; text-align: left; }
+  .csvs :global(.csvs-proyek summary) { min-height: 48px; display: flex; align-items: center;
+    font-weight: 700; cursor: pointer; color: var(--text-ink); }
+  .csvs:has([data-workspace]:not([hidden])) :global(.csvs-proyek) { flex-basis: 100%; }
 
   /* Sesudah data termuat: layar mulai menyusut jadi bar sumber data
      ringkas (ganti file / tempel / format angka tetap terjangkau),
@@ -428,6 +438,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
     type ChartType,
   } from '../../lib/csv-studio.ts';
   import { bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+  import { pasangPanelProyek } from '../../lib/proyek-panel.ts';
 
   function initCsvStudio() {
     const root = document.querySelector<HTMLElement>('[data-csv-studio]');
@@ -536,6 +547,36 @@ import EditorChrome from '../ui/EditorChrome.astro';
       if (text.includes('\n') && /[,;\t|]/.test(text)) load(text, 'tempelan.csv');
     });
     $('[data-id-format]').addEventListener('change', () => { if (table) renderAll(); });
+
+    // Proyek tersimpan eksplisit: tabel + konteks tampilan saat ini.
+    pasangPanelProyek($('[data-proyek-slot]'), {
+      slug: 'csv-studio', label: 'CSV Studio',
+      namaBawaan: () => sourceName,
+      ambil: () => {
+        if (!table) throw new Error('Muat data CSV dulu sebelum menyimpan proyek.');
+        return {
+          versi: 1, table: structuredClone(table), sourceName, sort,
+          chartType, idFormat: idFormat(),
+        };
+      },
+      terapkan: (data: any) => {
+        if (!data || data.versi !== 1 || !Array.isArray(data.table?.headers)
+          || !Array.isArray(data.table?.rows)) {
+          throw new Error('Data proyek CSV Studio tidak dikenali.');
+        }
+        table = structuredClone(data.table);
+        sourceName = typeof data.sourceName === 'string' ? data.sourceName : 'data';
+        sort = data.sort ?? null;
+        chartType = data.chartType ?? 'batang';
+        ($('[data-chart-type]') as HTMLSelectElement).value = chartType;
+        ($('[data-id-format]') as HTMLInputElement).checked = data.idFormat !== false;
+        undoStack.length = 0;
+        ($('[data-filter]') as HTMLInputElement).value = '';
+        workspace.hidden = false;
+        renderAll();
+        setStatus(`Proyek dibuka: ${fmt(table.rows.length)} baris × ${table.headers.length} kolom dari ${sourceName}.`, 'ok');
+      },
+    });
 
     // ---------- Render ----------
 

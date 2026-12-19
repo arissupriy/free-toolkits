@@ -102,6 +102,7 @@ export function buildLlmsTxt(site, cats, { full = false } = {}) {
     '## Optional',
     '',
     ...(full ? [] : [`- [llms-full.txt](${site}/llms-full.txt): Deskripsi penuh semua ${total} alat dalam satu berkas.`]),
+    `- [Semua Tool](${site}/tools/): Mega-indeks HTML semua ${total} alat tergrup per kategori.`,
     `- [Sitemap](${site}/sitemap.xml): Peta situs lengkap format XML untuk mesin pencari.`,
     `- [Tentang](${site}/tentang/): Tentang free-toolkits dan pembuatnya, Aris Supriyanto.`,
     `- [Kontak](${site}/kontak/): Kanal kontak pembuat (GitHub, LinkedIn, X).`,
@@ -109,6 +110,7 @@ export function buildLlmsTxt(site, cats, { full = false } = {}) {
     `- [Kebijakan Privasi](${site}/privasi/): Zero-upload, tanpa akun, tanpa pelacak.`,
     `- [Pusat Privasi](${site}/pusat-privasi/): Dasbor data lokal di perangkat pengguna, hapus semua, status offline, kemampuan browser.`,
     `- [Syarat Penggunaan](${site}/syarat/): Syarat memakai free-toolkits.`,
+    `- [Benchmark](${site}/benchmark/): Hasil ukur kecepatan operasi inti, bertanggal dan ber-perangkat, metodologi terbuka.`,
     '',
   );
   return lines.join('\n');
@@ -180,12 +182,13 @@ function main() {
   ].sort().at(-1);
 
   const pages = [
+    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '0.9' },
     { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '1.0' },
     ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8' })),
     // Prioritas bertingkat: tool unggulan (flag hero di registry) 0.9,
     // tool biasa 0.7 — satu daftar kurasi, diturunkan dari registry.
     ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: t.hero ? '0.9' : '0.7' })),
-    ...['tentang', 'kontak', 'faq', 'privasi', 'pusat-privasi', 'syarat'].map((slug) => ({
+    ...['tentang', 'kontak', 'faq', 'privasi', 'pusat-privasi', 'syarat', 'benchmark'].map((slug) => ({
       path: `/${slug}/`,
       lastmod: fileDate(`src/pages/${slug}/index.astro`),
       changefreq: 'monthly',
@@ -198,7 +201,7 @@ function main() {
   writeFileSync(join(root, 'public/llms.txt'), buildLlmsTxt(site, cats));
   writeFileSync(join(root, 'public/llms-full.txt'), buildLlmsTxt(site, cats, { full: true }));
 
-  console.log(`sitemap.xml: 1 beranda + ${cats.length} kategori + ${tools.length} tool + 6 halaman informasi; robots.txt + llms.txt + llms-full.txt dibangkitkan dari ${site}`);
+  console.log(`sitemap.xml: 1 beranda + 1 mega-indeks + ${cats.length} kategori + ${tools.length} tool + 7 halaman informasi; robots.txt + llms.txt + llms-full.txt dibangkitkan dari ${site}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

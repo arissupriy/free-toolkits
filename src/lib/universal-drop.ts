@@ -65,8 +65,8 @@ export function detectDrop(name: string, bytes: Uint8Array, mime = ''): DropResu
     ] };
   }
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) {
-    if (e === 'xlsx' || e === 'xls') return { kind: 'excel', label: 'Spreadsheet Excel', suggestions: [S('excel-ke-json', 'Excel ke JSON/CSV'), S('csv-studio', 'Profil & bersihkan data tabel')] };
-    if (e === 'docx') return { kind: 'docx', label: 'Dokumen Word', suggestions: [S('word-ke-pdf', 'Word ke PDF')] };
+    if (e === 'xlsx' || e === 'xls') return { kind: 'excel', label: 'Spreadsheet Excel', suggestions: [S('editor-excel-xlsx', 'Edit XLSX multi-sheet'), S('excel-ke-json', 'Excel ke JSON/CSV'), S('csv-studio', 'Profil & bersihkan data tabel')] };
+    if (e === 'docx') return { kind: 'docx', label: 'Dokumen Word', suggestions: [S('pratinjau-docx', 'Pratinjau DOCX setia-layout'), S('word-ke-pdf', 'Word ke PDF')] };
     if (e === 'epub') return { kind: 'epub', label: 'Buku EPUB', suggestions: [S('epub-reader', 'Baca EPUB di browser')] };
     return { kind: 'zip', label: 'Arsip ZIP', suggestions: [S('zip-creator-extractor', 'Buka/buat ZIP'), S('file-type-detector', 'Periksa isi & jenis berkas')] };
   }

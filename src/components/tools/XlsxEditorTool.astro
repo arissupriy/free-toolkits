@@ -1,0 +1,734 @@
+---
+// Editor Excel XLSX (Gelombang G chunk 4, riset Jellykit §10.2.9):
+// buka workbook XLSX multi-sheet, sunting sel di grid editor-grade,
+// ekspor XLSX kembali — 100% di perangkat, zero-upload. Mesinnya
+// ExcelJS 4.4.0 (MIT) yang HANYA dimuat dynamic import saat berkas
+// dibuka / contoh ditekan (±270 KB gzip, dinyatakan di layar mulai);
+// muat awal halaman ini tidak memuatnya. Rumus dipertahankan tetapi
+// TIDAK dihitung ulang di sini (tidak ada mesin hitung palsu): sel
+// rumus menampilkan nilai tersimpan terakhir, ekspor menyetel
+// fullCalcOnLoad agar Excel/LibreOffice menghitung ulang saat dibuka.
+// Logika murni di src/lib/xlsx-editor.ts (tests/xlsx-editor.test.mjs).
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+import EditorChrome from '../ui/EditorChrome.astro';
+---
+<section class="xlsxed ed-root" data-xlsx-editor data-editor-root data-editor-undo="[data-undo]" data-editor-redo="[data-redo]" data-editor-export="[data-export]">
+  <EditorChrome title="Editor Excel XLSX" />
+
+  <div class="xlsxed-start">
+    <div class="xlsxed-start-inner">
+      <div class="xlsxed-start-head">
+        <h3 class="xlsxed-start-title">Buka berkas Excel (.xlsx)</h3>
+        <p class="xlsxed-start-sub">Sunting sel, sheet, dan gaya langsung di browser, lalu unduh XLSX kembali — berkas tidak pernah diunggah.</p>
+      </div>
+      <UniversalDropzone id="xlsx-editor-input" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple={false} label="Jatuhkan file .xlsx di sini, klik untuk memilih, atau tempel (Ctrl+V)" />
+      <div class="xlsxed-topbar">
+        <button type="button" class="xlsxed-btn xlsxed-btn-primary" data-sample>Coba contoh penjualan fiktif</button>
+      </div>
+      <p class="xlsxed-note xlsxed-start-note">Mesin editor (ExcelJS, ±270 KB gzip) baru diunduh saat kamu membuka berkas atau menekan contoh — halaman ini sendiri ringan. Batas berkas <strong>20 MB</strong>; grid menampilkan maks 300 baris × 60 kolom pertama per sheet (data selebihnya tetap utuh di berkas ekspor). Rumus <strong>dipertahankan tetapi tidak dihitung ulang</strong> di sini: sel rumus menampilkan nilai tersimpan terakhir dan Excel menghitung ulang saat berkas hasil dibuka. Untuk mengubah Excel menjadi JSON/CSV pakai <a href="/tools/excel-ke-json/">Excel ke JSON</a>; untuk data CSV pakai <a href="/tools/csv-studio/">CSV Studio</a>.</p>
+    </div>
+  </div>
+
+  <p class="xlsxed-status" role="status" aria-live="polite" data-status>Siap. Jatuhkan berkas .xlsx atau mulai dari contoh fiktif.</p>
+
+  <div class="ed-layout ed-layout--rail-lebar" data-workspace hidden>
+    <div data-editor-region="rail" aria-label="Aksi editor">
+      <p class="ed-rail-label">Berkas</p>
+      <button type="button" class="ed-rail-btn" data-open><span class="ed-rail-ico" aria-hidden="true">▦</span><span>Buka berkas</span></button>
+      <button type="button" class="ed-rail-btn" data-export><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>Ekspor XLSX</span></button>
+      <p class="ed-rail-label">Sheet</p>
+      <button type="button" class="ed-rail-btn" data-add-sheet><span class="ed-rail-ico" aria-hidden="true">＋</span><span>Sheet baru</span></button>
+      <p class="ed-rail-label">Baris/kolom</p>
+      <button type="button" class="ed-rail-btn" data-add-row><span class="ed-rail-ico" aria-hidden="true">↧</span><span>Sisip baris</span></button>
+      <button type="button" class="ed-rail-btn" data-add-col><span class="ed-rail-ico" aria-hidden="true">↦</span><span>Sisip kolom</span></button>
+      <button type="button" class="ed-rail-btn" data-del-row><span class="ed-rail-ico" aria-hidden="true">−</span><span>Hapus baris</span></button>
+      <button type="button" class="ed-rail-btn" data-del-col><span class="ed-rail-ico" aria-hidden="true">−</span><span>Hapus kolom</span></button>
+      <p class="ed-rail-label">Riwayat</p>
+      <button type="button" class="ed-rail-btn" data-undo disabled><span class="ed-rail-ico" aria-hidden="true">↩</span><span>Urungkan</span></button>
+      <button type="button" class="ed-rail-btn" data-redo disabled><span class="ed-rail-ico" aria-hidden="true">↪</span><span>Ulangi</span></button>
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="ed-optionsbar xlsxed-formulabar">
+        <span class="xlsxed-addr" data-addr aria-label="Alamat sel terpilih">A1</span>
+        <span class="xlsxed-fx" aria-hidden="true">ƒx</span>
+        <input type="text" data-formula-input aria-label="Isi sel terpilih (awali dengan = untuk rumus)" placeholder="Isi sel — awali = untuk rumus, Enter untuk menerapkan" spellcheck="false" />
+        <button type="button" class="xlsxed-btn xlsxed-btn-primary" data-export>⬇ Ekspor XLSX</button>
+      </div>
+      <div class="xlsxed-grid-wrap" data-grid-wrap>
+        <div class="ed-zoomable xlsxed-grid-zoom">
+          <table class="xlsxed-grid" data-grid aria-label="Grid spreadsheet"></table>
+        </div>
+      </div>
+      <div class="xlsxed-tabs" role="tablist" aria-label="Sheet" data-tabs></div>
+      <p class="xlsxed-note" data-grid-note>Klik sel untuk memilih, klik dua kali / Enter / mulai mengetik untuk menyunting, panah/Tab berpindah sel. Sel berpenanda ƒx adalah rumus: yang tampil nilai tersimpan terakhir, bukan hasil hitung ulang.</p>
+    </div>
+
+    <aside data-editor-region="inspector">
+      <section class="xlsxed-panel" data-editor-panel="Sel">
+        <h3 class="xlsxed-h">Sel terpilih</h3>
+        <dl class="xlsxed-dl">
+          <div><dt>Alamat</dt><dd data-insp-addr>—</dd></div>
+          <div><dt>Tipe</dt><dd data-insp-type>—</dd></div>
+          <div><dt>Isi</dt><dd data-insp-raw>—</dd></div>
+        </dl>
+        <div class="xlsxed-row">
+          <button type="button" class="xlsxed-btn" data-bold aria-pressed="false"><strong>B</strong> Tebal</button>
+          <button type="button" class="xlsxed-btn" data-italic aria-pressed="false"><em>I</em> Miring</button>
+        </div>
+        <label class="xlsxed-field">Warna isi sel
+          <span class="xlsxed-row">
+            <input type="color" data-fill value="#fff2cc" aria-label="Pilih warna isi sel" />
+            <button type="button" class="xlsxed-btn" data-fill-clear>Tanpa isi</button>
+          </span>
+        </label>
+        <label class="xlsxed-field">Format angka
+          <select data-numfmt>
+            <option value="">Umum (apa adanya)</option>
+            <option value="#,##0">Ribuan (1.250.000)</option>
+            <option value="#,##0.00">Ribuan + 2 desimal</option>
+            <option value="0.00%">Persen</option>
+            <option value="&quot;Rp&quot;#,##0">Rupiah (Rp1.250.000)</option>
+            <option value="yyyy-mm-dd">Tanggal (yyyy-mm-dd)</option>
+          </select>
+        </label>
+        <p class="xlsxed-note">Masukan sel: angka Indonesia (1.250.000 / 3,5) menjadi angka, <code>yyyy-mm-dd</code> menjadi tanggal, <code>=SUM(…)</code> menjadi rumus, awalan <code>'</code> memaksa teks.</p>
+      </section>
+
+      <section class="xlsxed-panel" data-editor-panel="Sheet">
+        <h3 class="xlsxed-h">Sheet aktif</h3>
+        <dl class="xlsxed-dl">
+          <div><dt>Nama</dt><dd data-sheet-name>—</dd></div>
+          <div><dt>Dimensi data</dt><dd data-sheet-dim>—</dd></div>
+          <div><dt>Total sheet</dt><dd data-sheet-count>—</dd></div>
+        </dl>
+        <label class="xlsxed-field">Ganti nama sheet
+          <span class="xlsxed-row">
+            <input type="text" data-rename maxlength="31" aria-label="Nama sheet baru" />
+            <button type="button" class="xlsxed-btn" data-rename-btn>Ganti</button>
+          </span>
+        </label>
+        <button type="button" class="xlsxed-btn xlsxed-btn-danger" data-del-sheet>Hapus sheet ini</button>
+      </section>
+
+      <section class="xlsxed-panel" data-editor-panel="Batas">
+        <h3 class="xlsxed-h">Batas &amp; kejujuran</h3>
+        <ul class="xlsxed-list">
+          <li>Rumus dipertahankan, <strong>tidak dihitung ulang</strong> di sini; Excel/LibreOffice menghitung ulang saat berkas hasil dibuka.</li>
+          <li>Grafik, pivot table, dan makro tidak dipertahankan mesin editor — periksa berkas hasil bila workbook asal memuatnya.</li>
+          <li>Sisip/hapus baris-kolom menggeser data; referensi rumus di sekitarnya bisa perlu diperiksa.</li>
+          <li>Grid menampilkan maks 300 × 60 sel pertama per sheet; selebihnya tetap utuh saat ekspor.</li>
+          <li>Konversi nilai ke JSON/CSV: <a href="/tools/excel-ke-json/">Excel ke JSON</a>. Tabel PDF menjadi Excel: <a href="/tools/pdf-ke-excel/">PDF ke Excel</a>.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+
+  <div class="ed-statusbar">
+    <span class="ed-status-main" data-statusbar-file>Belum ada berkas</span>
+    <span data-statusbar-sheet></span>
+    <span data-statusbar-sel></span>
+    <span data-statusbar-dirty></span>
+  </div>
+</section>
+
+<style>
+  .xlsxed { color: var(--text-ink); }
+  .xlsxed :global([data-workspace][hidden]) { display: none; }
+  .xlsxed:has([data-workspace][hidden]) :global(.ed-dock) { display: none; }
+  .xlsxed :global(.xlsxed-start) {
+    padding: clamp(1.2rem, 4vw, 2.6rem) 1rem;
+    background: radial-gradient(circle at 1px 1px, rgba(120,120,130,.16) 1px, transparent 0) 0 0/22px 22px, var(--mist);
+  }
+  :global(.dark) .xlsxed :global(.xlsxed-start) { background-color: #101013; }
+  .xlsxed :global(.xlsxed-start-inner) { max-width: 760px; margin: 0 auto; display: grid; gap: 1rem; }
+  .xlsxed :global(.xlsxed-start-head) { text-align: center; display: grid; gap: .3rem; }
+  .xlsxed :global(.xlsxed-start-title) { margin: 0; font-size: 1.35rem; }
+  .xlsxed :global(.xlsxed-start-sub) { margin: 0; color: var(--text-muted); line-height: 1.55; }
+  .xlsxed :global(.xlsxed-start-note) { text-align: center; max-width: 66ch; margin-inline: auto; }
+  .xlsxed :global(.xlsxed-topbar) { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: center; }
+  .xlsxed :global(.xlsxed-btn) {
+    min-height: 44px; padding: .5rem 1rem; border-radius: 14px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    font: inherit; font-weight: 600;
+  }
+  .xlsxed :global(.xlsxed-btn:hover) { border-color: var(--btn); }
+  .xlsxed :global(.xlsxed-btn:disabled) { opacity: .45; cursor: not-allowed; }
+  .xlsxed :global(.xlsxed-btn[aria-pressed="true"]) { background: rgba(0,113,227,.14); border-color: var(--btn); }
+  .xlsxed :global(.xlsxed-btn-primary) { background: var(--btn); border-color: var(--btn); color: #fff; min-height: 52px; }
+  .xlsxed :global(.xlsxed-btn-danger) { color: #b42318; border-color: #f0b8b2; }
+  :global(.dark) .xlsxed :global(.xlsxed-btn-danger) { color: #ff9d94; border-color: #5c2b27; }
+  .xlsxed :global(.xlsxed-note) { color: var(--text-muted); line-height: 1.6; margin: 0; font-size: .93rem; }
+  .xlsxed :global(.xlsxed-status) {
+    margin: 0; padding: .6rem 1rem; font-size: .93rem; line-height: 1.5;
+    border-top: 1px solid var(--line); background: var(--bg-surface); color: var(--text-muted);
+  }
+  .xlsxed :global(.xlsxed-status[data-kind="ok"]) { color: #067647; }
+  .xlsxed :global(.xlsxed-status[data-kind="err"]) { color: #b42318; font-weight: 600; }
+  :global(.dark) .xlsxed :global(.xlsxed-status[data-kind="ok"]) { color: #5fd68b; }
+  :global(.dark) .xlsxed :global(.xlsxed-status[data-kind="err"]) { color: #ff9d94; }
+
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.xlsxed-start) { padding: .6rem .8rem; }
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.xlsxed-start-inner) {
+    max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  }
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.xlsxed-start-head),
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.xlsxed-start-note) { display: none; }
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.udz) {
+    flex: 1 1 260px; flex-direction: row; justify-content: center;
+    padding: .55rem .9rem; border-radius: 14px; font-size: .88rem;
+  }
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.udz-icon svg) { width: 20px; height: 20px; display: block; }
+  .xlsxed:has([data-workspace]:not([hidden])) :global(.xlsxed-btn-primary) { min-height: 44px; }
+
+  /* ===== Formula bar + grid ===== */
+  .xlsxed :global(.xlsxed-formulabar) { flex-wrap: nowrap; }
+  .xlsxed :global(.xlsxed-addr) {
+    font-family: ui-monospace, monospace; font-weight: 700; min-width: 52px; text-align: center;
+    padding: .45rem .4rem; border: 1px solid var(--line); border-radius: 10px; background: var(--mist);
+  }
+  :global(.dark) .xlsxed :global(.xlsxed-addr) { background: #26262b; }
+  .xlsxed :global(.xlsxed-fx) { font-style: italic; color: var(--text-muted); font-weight: 700; }
+  .xlsxed :global([data-formula-input]) {
+    flex: 1; min-width: 0; min-height: 44px; padding: .5rem .75rem; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    font: inherit; font-family: ui-monospace, monospace; font-size: .92rem; box-sizing: border-box;
+  }
+  .xlsxed :global(.xlsxed-formulabar .xlsxed-btn-primary) { min-height: 44px; flex: none; }
+  .xlsxed :global(.xlsxed-grid-wrap) {
+    overflow: auto; max-height: min(62vh, 720px); border: 1px solid var(--line);
+    border-radius: 14px; background: var(--bg-surface); overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .xlsxed :global(.xlsxed-grid-zoom) { transform-origin: top left; width: max-content; }
+  .xlsxed :global(.xlsxed-grid) { border-collapse: collapse; font-size: .9rem; }
+  .xlsxed :global(.xlsxed-grid th), .xlsxed :global(.xlsxed-grid td) {
+    border: 1px solid var(--line); padding: .32rem .5rem; min-width: 78px; max-width: 260px;
+    height: 34px; box-sizing: border-box; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; vertical-align: middle; background: var(--bg-surface); color: var(--text-ink);
+  }
+  .xlsxed :global(.xlsxed-grid th) {
+    background: var(--mist); color: var(--text-muted); font-weight: 650; text-align: center;
+    position: sticky; top: 0; z-index: 2; min-width: 44px;
+  }
+  :global(.dark) .xlsxed :global(.xlsxed-grid th) { background: #26262b; }
+  .xlsxed :global(.xlsxed-grid th.xlsxed-rowhead) { left: 0; z-index: 3; }
+  .xlsxed :global(.xlsxed-grid th.xlsxed-corner) { left: 0; z-index: 4; }
+  .xlsxed :global(.xlsxed-grid td) { cursor: cell; }
+  .xlsxed :global(.xlsxed-grid td.xlsxed-num) { text-align: right; font-variant-numeric: tabular-nums; }
+  .xlsxed :global(.xlsxed-grid td.xlsxed-sel) { outline: 2.5px solid var(--btn); outline-offset: -2.5px; }
+  .xlsxed :global(.xlsxed-grid td .xlsxed-fxmark) {
+    font-size: .68rem; font-style: italic; font-weight: 700; color: var(--btn);
+    vertical-align: super; margin-left: .25rem;
+  }
+  .xlsxed :global(.xlsxed-cell-input) {
+    width: 100%; min-width: 120px; border: 0; outline: 2px solid var(--btn); border-radius: 4px;
+    font: inherit; padding: .15rem .3rem; background: var(--bg-surface); color: var(--text-ink);
+    box-sizing: border-box;
+  }
+
+  /* ===== Tab sheet (seperti Excel, di bawah grid) ===== */
+  .xlsxed :global(.xlsxed-tabs) {
+    display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding: .15rem 0;
+  }
+  .xlsxed :global(.xlsxed-tab) {
+    flex: 0 0 auto; min-height: 44px; padding: .45rem 1rem; border-radius: 12px 12px 0 0;
+    border: 1px solid var(--line); border-bottom: 3px solid transparent;
+    background: var(--mist); color: var(--text-muted); font: inherit; font-weight: 600; cursor: pointer;
+  }
+  :global(.dark) .xlsxed :global(.xlsxed-tab) { background: #26262b; }
+  .xlsxed :global(.xlsxed-tab[aria-selected="true"]) {
+    background: var(--bg-surface); color: var(--text-ink); border-bottom-color: #16a34a;
+  }
+  .xlsxed :global(.xlsxed-tab-add) { border-radius: 12px; }
+
+  /* ===== Inspector ===== */
+  .xlsxed :global(.xlsxed-panel) { display: grid; gap: .7rem; align-content: start; }
+  .xlsxed :global(.xlsxed-h) { margin: 0; font-size: 1rem; }
+  .xlsxed :global(.xlsxed-dl) { margin: 0; display: grid; gap: .35rem; font-size: .92rem; }
+  .xlsxed :global(.xlsxed-dl div) { display: flex; justify-content: space-between; gap: 1rem; }
+  .xlsxed :global(.xlsxed-dl dt) { color: var(--text-muted); }
+  .xlsxed :global(.xlsxed-dl dd) { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .xlsxed :global(.xlsxed-row) { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .xlsxed :global(.xlsxed-field) { display: grid; gap: .35rem; font-weight: 600; font-size: .92rem; min-width: 0; }
+  .xlsxed :global(.xlsxed-field select), .xlsxed :global(.xlsxed-field input[type="text"]) {
+    min-height: 44px; padding: .5rem .75rem; border-radius: 12px; font: inherit; font-weight: 400;
+    border: 1px solid var(--line); background: var(--bg-surface); color: var(--text-ink);
+    max-width: 100%; box-sizing: border-box; flex: 1; min-width: 0;
+  }
+  .xlsxed :global(.xlsxed-field input[type="color"]) {
+    width: 64px; height: 44px; padding: 2px; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--bg-surface); cursor: pointer;
+  }
+  .xlsxed :global(.xlsxed-list) { margin: 0; padding-left: 1.1rem; line-height: 1.65; font-size: .92rem; color: var(--text-muted); }
+  @media (max-width: 900px) {
+    .xlsxed :global(.xlsxed-grid-wrap) { max-height: 58dvh; }
+    .xlsxed :global(.xlsxed-grid td) { min-width: 104px; height: 42px; }
+    .xlsxed :global(.xlsxed-formulabar .xlsxed-btn-primary) { padding: .5rem .7rem; }
+  }
+</style>
+
+<script>
+  import { bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+  import {
+    MAX_FILE_BYTES, MAX_RENDER_ROWS, MAX_RENDER_COLS, colLetter, parseCellInput,
+    rawCellText, displayCellText, isFormulaValue, styleToCss, validateSheetName, exportName,
+  } from '../../lib/xlsx-editor.ts';
+
+  function initXlsxEditor() {
+    const root = document.querySelector<HTMLElement>('[data-xlsx-editor]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const statusEl = $('[data-status]');
+    const workspace = $('[data-workspace]');
+    const grid = $<HTMLTableElement>('[data-grid]');
+    const tabsEl = $('[data-tabs]');
+    const formulaInput = $<HTMLInputElement>('[data-formula-input]');
+    const fmt = (n: number) => n.toLocaleString('id-ID');
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const setStatus = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => {
+      statusEl.textContent = msg;
+      statusEl.dataset.kind = kind;
+    };
+
+    type Any = any;
+    let ExcelJS: Any = null;
+    let wb: Any = null;
+    let fileName = '';
+    let activeSheet = 0;
+    let sel = { r: 1, c: 1 };
+    let dirty = false;
+    const undoStack: { sheet: string; r: number; c: number; prev: unknown; next: unknown }[] = [];
+    const redoStack: typeof undoStack = [];
+
+    async function loadEngine(): Promise<Any> {
+      if (!ExcelJS) {
+        setStatus('Memuat mesin editor ExcelJS (±270 KB gzip, sekali saja)…');
+        ExcelJS = (await import('exceljs')).default;
+      }
+      return ExcelJS;
+    }
+    const sheet = (): Any => wb.worksheets[activeSheet];
+    // Intip sel TANPA menciptakannya (getCell mengembang rowCount/
+    // columnCount sehingga dimensi tampil membengkak).
+    const peek = (ws: Any, r: number, c: number): Any =>
+      ws.findRow(r)?.findCell(c) ?? { value: null };
+    const addr = () => `${colLetter(sel.c)}${sel.r}`;
+
+    function markDirty() {
+      dirty = true;
+      $('[data-statusbar-dirty]').textContent = '● Ada perubahan belum diekspor';
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = wb.worksheets.map((ws: Any, i: number) =>
+        `<button type="button" role="tab" class="xlsxed-tab" data-tab="${i}" aria-selected="${i === activeSheet}">${esc(ws.name)}</button>`,
+      ).join('') + '<button type="button" class="xlsxed-tab xlsxed-tab-add" data-tab-add aria-label="Tambah sheet">＋ Sheet</button>';
+      tabsEl.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) =>
+        b.addEventListener('click', () => { activeSheet = Number(b.dataset.tab); sel = { r: 1, c: 1 }; renderAll(); }));
+      tabsEl.querySelector('[data-tab-add]')!.addEventListener('click', addSheet);
+    }
+
+    function mergedMap(ws: Any) {
+      // Peta sel tercakup merge -> {rowSpan, colSpan} di sel master.
+      const covered = new Set<string>();
+      const span = new Map<string, { rs: number; cs: number }>();
+      for (const range of (ws.model?.merges ?? []) as string[]) {
+        const m = range.match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);
+        if (!m) continue;
+        const col = (s: string) => [...s].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+        const c1 = col(m[1]), r1 = +m[2], c2 = col(m[3]), r2 = +m[4];
+        span.set(`${r1}:${c1}`, { rs: r2 - r1 + 1, cs: c2 - c1 + 1 });
+        for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) {
+          if (r !== r1 || c !== c1) covered.add(`${r}:${c}`);
+        }
+      }
+      return { covered, span };
+    }
+
+    function renderGrid() {
+      const ws = sheet();
+      const rows = Math.min(Math.max(ws.rowCount, 12), MAX_RENDER_ROWS);
+      const cols = Math.min(Math.max(ws.columnCount, 6), MAX_RENDER_COLS);
+      const { covered, span } = mergedMap(ws);
+      let html = '<thead><tr><th class="xlsxed-corner" aria-hidden="true"></th>';
+      for (let c = 1; c <= cols; c++) {
+        const w = ws.columns?.[c - 1]?.width;
+        html += `<th${w ? ` style="min-width:${Math.round(w * 7.5)}px"` : ''}>${colLetter(c)}</th>`;
+      }
+      html += '</tr></thead><tbody>';
+      for (let r = 1; r <= rows; r++) {
+        html += `<tr><th class="xlsxed-rowhead">${r}</th>`;
+        for (let c = 1; c <= cols; c++) {
+          if (covered.has(`${r}:${c}`)) continue;
+          const cell = peek(ws, r, c);
+          const v = cell.value;
+          const text = displayCellText(v, cell.numFmt);
+          const css = styleToCss(cell.font, cell.fill, cell.alignment);
+          const sp = span.get(`${r}:${c}`);
+          const isNum = typeof v === 'number' || (isFormulaValue(v) && typeof v.result === 'number');
+          html += `<td data-r="${r}" data-c="${c}" tabindex="-1"` +
+            `${sp ? ` rowspan="${sp.rs}" colspan="${sp.cs}"` : ''}` +
+            ` class="${isNum ? 'xlsxed-num' : ''}${r === sel.r && c === sel.c ? ' xlsxed-sel' : ''}"` +
+            `${css ? ` style="${esc(css)}"` : ''} title="${esc(rawCellText(v))}">${esc(text)}` +
+            `${isFormulaValue(v) ? '<span class="xlsxed-fxmark" aria-label="rumus">ƒx</span>' : ''}</td>`;
+        }
+        html += '</tr>';
+      }
+      grid.innerHTML = html + '</tbody>';
+      grid.querySelectorAll<HTMLElement>('td[data-r]').forEach((td) => {
+        td.addEventListener('click', () => select(Number(td.dataset.r), Number(td.dataset.c)));
+        td.addEventListener('dblclick', () => startEdit(td));
+      });
+      const trunc = ws.rowCount > MAX_RENDER_ROWS || ws.columnCount > MAX_RENDER_COLS;
+      $('[data-grid-note]').textContent =
+        `Sheet “${ws.name}”: ${fmt(ws.rowCount)} baris × ${fmt(ws.columnCount)} kolom data` +
+        (trunc ? ` — grid menampilkan ${fmt(rows)} × ${fmt(cols)} pertama, selebihnya tetap utuh saat ekspor.` : '.') +
+        ' Klik sel untuk memilih, klik dua kali / Enter untuk menyunting. Sel ƒx adalah rumus (nilai tersimpan terakhir, bukan hitung ulang).';
+    }
+
+    function cellTypeLabel(v: unknown): string {
+      if (v === null || v === undefined || v === '') return 'Kosong';
+      if (isFormulaValue(v)) return 'Rumus (tidak dihitung ulang di sini)';
+      if (v instanceof Date) return 'Tanggal';
+      if (typeof v === 'number') return 'Angka';
+      if (typeof v === 'boolean') return 'Boolean';
+      if (typeof v === 'object') return 'Teks kaya/tautan';
+      return 'Teks';
+    }
+
+    function renderInspector() {
+      const ws = sheet();
+      const cell = peek(ws, sel.r, sel.c);
+      $('[data-addr]').textContent = addr();
+      if (document.activeElement !== formulaInput) formulaInput.value = rawCellText(cell.value);
+      $('[data-insp-addr]').textContent = `${ws.name}!${addr()}`;
+      $('[data-insp-type]').textContent = cellTypeLabel(cell.value);
+      $('[data-insp-raw]').textContent = rawCellText(cell.value) || '—';
+      ($('[data-bold]') as HTMLButtonElement).setAttribute('aria-pressed', String(Boolean(cell.font?.bold)));
+      ($('[data-italic]') as HTMLButtonElement).setAttribute('aria-pressed', String(Boolean(cell.font?.italic)));
+      ($('[data-numfmt]') as HTMLSelectElement).value =
+        [...($('[data-numfmt]') as HTMLSelectElement).options].some((o) => o.value === (cell.numFmt ?? ''))
+          ? (cell.numFmt ?? '') : '';
+      $('[data-sheet-name]').textContent = ws.name;
+      $('[data-sheet-dim]').textContent = `${fmt(ws.rowCount)} baris × ${fmt(ws.columnCount)} kolom`;
+      $('[data-sheet-count]').textContent = fmt(wb.worksheets.length);
+      ($('[data-rename]') as HTMLInputElement).value = ws.name;
+      ($('[data-undo]') as HTMLButtonElement).disabled = undoStack.length === 0;
+      ($('[data-redo]') as HTMLButtonElement).disabled = redoStack.length === 0;
+      $('[data-statusbar-file]').textContent = fileName || 'Contoh fiktif';
+      $('[data-statusbar-sheet]').textContent = `Sheet: ${ws.name} (${activeSheet + 1}/${wb.worksheets.length})`;
+      $('[data-statusbar-sel]').textContent = `Sel: ${addr()}`;
+    }
+
+    function renderAll() { renderTabs(); renderGrid(); renderInspector(); }
+
+    function select(r: number, c: number) {
+      sel = { r: Math.max(1, r), c: Math.max(1, c) };
+      grid.querySelectorAll('td.xlsxed-sel').forEach((td) => td.classList.remove('xlsxed-sel'));
+      const td = grid.querySelector<HTMLElement>(`td[data-r="${sel.r}"][data-c="${sel.c}"]`);
+      td?.classList.add('xlsxed-sel');
+      td?.focus({ preventScroll: true });
+      renderInspector();
+    }
+
+    function applyValue(r: number, c: number, raw: string, record = true) {
+      const ws = sheet();
+      const cell = ws.getCell(r, c);
+      const prev = structuredClone(cell.value ?? null);
+      const parsed = parseCellInput(raw);
+      if (parsed.kind === 'empty') cell.value = null;
+      else if (parsed.kind === 'formula') cell.value = { formula: parsed.formula };
+      else cell.value = parsed.value;
+      if (record) {
+        undoStack.push({ sheet: ws.name, r, c, prev, next: structuredClone(cell.value ?? null) });
+        redoStack.length = 0;
+      }
+      markDirty();
+      renderGrid();
+      select(r, c);
+      if (parsed.kind === 'formula') {
+        setStatus(`Rumus =${parsed.formula} disimpan di ${colLetter(c)}${r} tanpa hasil hitung — Excel/LibreOffice menghitungnya saat berkas hasil dibuka.`, 'ok');
+      }
+    }
+
+    function startEdit(td: HTMLElement) {
+      const r = Number(td.dataset.r), c = Number(td.dataset.c);
+      select(r, c);
+      const input = document.createElement('input');
+      input.className = 'xlsxed-cell-input';
+      input.value = rawCellText(peek(sheet(), r, c).value);
+      input.setAttribute('aria-label', `Sunting sel ${colLetter(c)}${r}`);
+      td.textContent = '';
+      td.appendChild(input);
+      input.focus();
+      input.select();
+      let done = false;
+      const commit = (move: boolean) => {
+        if (done) return;
+        done = true;
+        applyValue(r, c, input.value);
+        if (move) select(r + 1, c);
+      };
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+        else if (e.key === 'Escape') { done = true; renderGrid(); select(r, c); }
+        e.stopPropagation();
+      });
+      input.addEventListener('blur', () => commit(false));
+    }
+
+    grid.addEventListener('keydown', (e) => {
+      const td = (e.target as HTMLElement).closest<HTMLElement>('td[data-r]');
+      if (!td || !wb) return;
+      const { r, c } = sel;
+      if (e.key === 'ArrowDown') { e.preventDefault(); select(r + 1, c); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); select(Math.max(1, r - 1), c); }
+      else if (e.key === 'ArrowRight' || e.key === 'Tab') { e.preventDefault(); select(r, c + 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); select(r, Math.max(1, c - 1)); }
+      else if (e.key === 'Enter' || e.key === 'F2') { e.preventDefault(); startEdit(td); }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); applyValue(r, c, ''); }
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        startEdit(td);
+        const input = td.querySelector<HTMLInputElement>('.xlsxed-cell-input');
+        if (input) input.value = e.key;
+      }
+    });
+
+    formulaInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && wb) { e.preventDefault(); applyValue(sel.r, sel.c, formulaInput.value); }
+    });
+
+    function addSheet() {
+      if (!wb) return;
+      let n = wb.worksheets.length + 1;
+      while (wb.getWorksheet(`Sheet${n}`)) n++;
+      wb.addWorksheet(`Sheet${n}`);
+      activeSheet = wb.worksheets.length - 1;
+      sel = { r: 1, c: 1 };
+      markDirty();
+      renderAll();
+      setStatus(`Sheet “Sheet${n}” ditambahkan.`, 'ok');
+    }
+
+    async function openWorkbook(data: ArrayBuffer | null, name: string) {
+      const E = await loadEngine();
+      wb = new E.Workbook();
+      if (data) await wb.xlsx.load(data);
+      if (wb.worksheets.length === 0) wb.addWorksheet('Sheet1');
+      fileName = name;
+      activeSheet = 0;
+      sel = { r: 1, c: 1 };
+      dirty = false;
+      undoStack.length = 0;
+      redoStack.length = 0;
+      $('[data-statusbar-dirty]').textContent = '';
+      workspace.hidden = false;
+      renderAll();
+      return wb;
+    }
+
+    async function onFile(file: File) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.xls') && !lower.endsWith('.xlsx')) {
+        setStatus('Format .xls biner lama tidak didukung. Buka di Excel/LibreOffice lalu Simpan Sebagai .xlsx, kemudian buka di sini.', 'err');
+        return;
+      }
+      if (lower.endsWith('.xlsm')) {
+        setStatus('Berkas .xlsm bermakro tidak dibuka di sini karena makro tidak bisa dipertahankan dengan aman. Simpan Sebagai .xlsx bila makro tidak diperlukan.', 'err');
+        return;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        setStatus(`Berkas ${(file.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB melebihi batas editor (20 MB) agar grid tetap ringan di halaman.`, 'err');
+        return;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const head = new Uint8Array(buf.slice(0, 4));
+        if (!(head[0] === 0x50 && head[1] === 0x4b)) {
+          setStatus('Isi berkas ini bukan XLSX (tanda arsip ZIP tidak ditemukan) — periksa kembali berkasnya.', 'err');
+          return;
+        }
+        const book = await openWorkbook(buf, file.name);
+        setStatus(`Terbuka: ${file.name} — ${book.worksheets.length} sheet (${book.worksheets.map((s: Any) => s.name).join(', ')}). Semua proses di perangkatmu; berkas tidak diunggah.`, 'ok');
+      } catch {
+        setStatus('Berkas XLSX gagal dibaca (mungkin rusak atau terenkripsi kata sandi). Coba buka di Excel/LibreOffice lalu simpan ulang sebagai .xlsx tanpa kata sandi.', 'err');
+      }
+    }
+
+    async function onSample() {
+      try {
+        const book = await openWorkbook(null, 'contoh-penjualan-fiktif.xlsx');
+        const ws = book.worksheets[0];
+        ws.name = 'Penjualan';
+        const head = ['Produk', 'Jumlah', 'Harga satuan', 'Total'];
+        head.forEach((h, i) => {
+          const cell = ws.getCell(1, i + 1);
+          cell.value = h;
+          cell.font = { bold: true, color: { argb: 'FF1F4E79' } };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E2F3' } };
+          cell.alignment = { horizontal: 'center' };
+        });
+        const rows: [string, number, number][] = [
+          ['Kopi Arabika 1 kg', 12, 185000], ['Gula aren 1 kg', 30, 32000],
+          ['Teh melati 500 g', 25, 48000], ['Beras premium 5 kg', 8, 78000],
+        ];
+        rows.forEach(([name, qty, price], i) => {
+          const r = i + 2;
+          ws.getCell(r, 1).value = name;
+          ws.getCell(r, 2).value = qty;
+          ws.getCell(r, 3).value = price;
+          ws.getCell(r, 3).numFmt = '"Rp"#,##0';
+          ws.getCell(r, 4).value = { formula: `B${r}*C${r}`, result: qty * price };
+          ws.getCell(r, 4).numFmt = '"Rp"#,##0';
+        });
+        ws.getCell(6, 1).value = 'Total penjualan';
+        ws.getCell(6, 1).font = { bold: true };
+        const total = rows.reduce((a, [, q, p]) => a + q * p, 0);
+        ws.getCell(6, 4).value = { formula: 'SUM(D2:D5)', result: total };
+        ws.getCell(6, 4).numFmt = '"Rp"#,##0';
+        ws.getCell(6, 4).font = { bold: true };
+        ws.getColumn(1).width = 21; ws.getColumn(2).width = 10;
+        ws.getColumn(3).width = 15; ws.getColumn(4).width = 15;
+        const ws2 = book.addWorksheet('Ringkasan');
+        ws2.getCell('A1').value = 'Total dari sheet Penjualan';
+        ws2.getCell('A1').font = { bold: true };
+        ws2.getCell('B1').value = { formula: 'Penjualan!D6', result: total };
+        ws2.getCell('B1').numFmt = '"Rp"#,##0';
+        ws2.getColumn(1).width = 30; ws2.getColumn(2).width = 18;
+        renderAll();
+        setStatus('Contoh fiktif 2 sheet terbuka — coba ubah Jumlah/Harga, perhatikan sel rumus ƒx, lalu Ekspor XLSX dan buka hasilnya di Excel/LibreOffice untuk melihat hitung ulangnya.', 'ok');
+      } catch {
+        setStatus('Contoh gagal dibuat di perangkat ini. Coba muat ulang halaman.', 'err');
+      }
+    }
+
+    async function onExport() {
+      if (!wb) { setStatus('Buka berkas atau contoh dulu sebelum ekspor.', 'err'); return; }
+      try {
+        wb.calcProperties = { ...(wb.calcProperties ?? {}), fullCalcOnLoad: true };
+        const buf = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = exportName(fileName);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        dirty = false;
+        $('[data-statusbar-dirty]').textContent = '';
+        setStatus(`Terunduh: ${a.download} (${(blob.size / 1024).toFixed(0)} KB, ${wb.worksheets.length} sheet). Rumus dihitung ulang Excel/LibreOffice saat berkas dibuka.`, 'ok');
+      } catch {
+        setStatus('Ekspor XLSX gagal di perangkat ini. Coba kurangi ukuran workbook atau muat ulang halaman.', 'err');
+      }
+    }
+
+    bindSingleDropzone(root, 'xlsx-editor-input', (f) => void onFile(f));
+    root.querySelectorAll('[data-sample]').forEach((b) => b.addEventListener('click', () => void onSample()));
+    root.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', () => void onExport()));
+    $('[data-open]').addEventListener('click', () => document.getElementById('xlsx-editor-input')?.click());
+    $('[data-add-sheet]').addEventListener('click', addSheet);
+    $('[data-add-row]').addEventListener('click', () => {
+      if (!wb) return;
+      sheet().spliceRows(sel.r, 0, []);
+      undoStack.length = 0; redoStack.length = 0; markDirty(); renderAll();
+      setStatus(`Baris kosong disisipkan di baris ${sel.r}. Periksa referensi rumus di sekitarnya.`, 'ok');
+    });
+    $('[data-del-row]').addEventListener('click', () => {
+      if (!wb) return;
+      sheet().spliceRows(sel.r, 1);
+      undoStack.length = 0; redoStack.length = 0; markDirty(); renderAll();
+      setStatus(`Baris ${sel.r} dihapus. Periksa referensi rumus di sekitarnya.`, 'ok');
+    });
+    $('[data-add-col]').addEventListener('click', () => {
+      if (!wb) return;
+      sheet().spliceColumns(sel.c, 0, []);
+      undoStack.length = 0; redoStack.length = 0; markDirty(); renderAll();
+      setStatus(`Kolom kosong disisipkan di kolom ${colLetter(sel.c)}. Periksa referensi rumus di sekitarnya.`, 'ok');
+    });
+    $('[data-del-col]').addEventListener('click', () => {
+      if (!wb) return;
+      sheet().spliceColumns(sel.c, 1);
+      undoStack.length = 0; redoStack.length = 0; markDirty(); renderAll();
+      setStatus(`Kolom ${colLetter(sel.c)} dihapus. Periksa referensi rumus di sekitarnya.`, 'ok');
+    });
+    $('[data-undo]').addEventListener('click', () => {
+      const u = undoStack.pop();
+      if (!u || !wb) return;
+      const ws = wb.getWorksheet(u.sheet);
+      if (ws) ws.getCell(u.r, u.c).value = structuredClone(u.prev);
+      redoStack.push(u);
+      markDirty(); renderAll();
+    });
+    $('[data-redo]').addEventListener('click', () => {
+      const u = redoStack.pop();
+      if (!u || !wb) return;
+      const ws = wb.getWorksheet(u.sheet);
+      if (ws) ws.getCell(u.r, u.c).value = structuredClone(u.next);
+      undoStack.push(u);
+      markDirty(); renderAll();
+    });
+    $('[data-bold]').addEventListener('click', () => {
+      if (!wb) return;
+      const cell = sheet().getCell(sel.r, sel.c);
+      cell.font = { ...(cell.font ?? {}), bold: !cell.font?.bold };
+      markDirty(); renderGrid(); renderInspector();
+    });
+    $('[data-italic]').addEventListener('click', () => {
+      if (!wb) return;
+      const cell = sheet().getCell(sel.r, sel.c);
+      cell.font = { ...(cell.font ?? {}), italic: !cell.font?.italic };
+      markDirty(); renderGrid(); renderInspector();
+    });
+    ($('[data-fill]') as HTMLInputElement).addEventListener('input', (e) => {
+      if (!wb) return;
+      const hex = (e.target as HTMLInputElement).value.replace('#', '').toUpperCase();
+      sheet().getCell(sel.r, sel.c).fill =
+        { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + hex } };
+      markDirty(); renderGrid(); select(sel.r, sel.c);
+    });
+    $('[data-fill-clear]').addEventListener('click', () => {
+      if (!wb) return;
+      sheet().getCell(sel.r, sel.c).fill = { type: 'pattern', pattern: 'none' };
+      markDirty(); renderGrid(); select(sel.r, sel.c);
+    });
+    ($('[data-numfmt]') as HTMLSelectElement).addEventListener('change', (e) => {
+      if (!wb) return;
+      sheet().getCell(sel.r, sel.c).numFmt = (e.target as HTMLSelectElement).value;
+      markDirty(); renderGrid(); select(sel.r, sel.c);
+    });
+    $('[data-rename-btn]').addEventListener('click', () => {
+      if (!wb) return;
+      const ws = sheet();
+      const name = ($('[data-rename]') as HTMLInputElement).value;
+      const err = validateSheetName(name, wb.worksheets.map((s: Any) => s.name), ws.name);
+      if (err) { setStatus(err, 'err'); return; }
+      ws.name = name.trim();
+      markDirty(); renderAll();
+      setStatus(`Sheet diganti nama menjadi “${ws.name}”.`, 'ok');
+    });
+    $('[data-del-sheet]').addEventListener('click', () => {
+      if (!wb) return;
+      if (wb.worksheets.length <= 1) {
+        setStatus('Workbook harus menyisakan minimal satu sheet — sheet terakhir tidak bisa dihapus.', 'err');
+        return;
+      }
+      const ws = sheet();
+      if (!confirm(`Hapus sheet “${ws.name}” beserta seluruh isinya? Tindakan ini tidak bisa diurungkan di sini.`)) return;
+      wb.removeWorksheet(ws.id);
+      activeSheet = Math.max(0, activeSheet - 1);
+      sel = { r: 1, c: 1 };
+      undoStack.length = 0; redoStack.length = 0;
+      markDirty(); renderAll();
+      setStatus(`Sheet “${ws.name}” dihapus.`, 'ok');
+    });
+    document.addEventListener('paste', (e) => {
+      if (!root.isConnected) return;
+      const file = e.clipboardData?.files?.[0];
+      if (file) void onFile(file);
+    });
+  }
+  initXlsxEditor();
+  document.addEventListener('astro:page-load', initXlsxEditor);
+</script>
