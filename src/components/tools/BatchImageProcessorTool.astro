@@ -46,7 +46,28 @@ import { PRESET_BATCH } from '../../lib/batch-image-processor.ts';
           <input type="range" min="40" max="100" data-bi-kualitas aria-label="Kualitas kompresi" /></label>
         <label class="bi-field"><span>Pola nama ({'{nama}'} {'{nomor:3}'})</span>
           <input type="text" data-bi-pola spellcheck="false" aria-label="Pola nama keluaran" /></label>
-        <p class="bi-note">Gambar yang sudah lebih kecil tidak diperbesar. PNG mengabaikan kualitas; JPEG membuang transparansi (diisi putih).</p>
+        <span class="bi-label">Putar semua</span>
+        <div class="bi-chips" role="radiogroup" aria-label="Putar semua gambar">
+          {[0, 90, 180, 270].map((d) => <button type="button" class="bi-chip" data-bi-putar={d} role="radio" aria-checked={d === 0 ? 'true' : 'false'}>{d}°</button>)}
+        </div>
+        <div class="bi-chips" role="group" aria-label="Balik gambar">
+          <button type="button" class="bi-chip" data-bi-flip="h" aria-pressed="false">Balik ↔</button>
+          <button type="button" class="bi-chip" data-bi-flip="v" aria-pressed="false">Balik ↕</button>
+        </div>
+        <span class="bi-label">Crop rasio (tengah)</span>
+        <div class="bi-chips" role="radiogroup" aria-label="Crop rasio">
+          <button type="button" class="bi-chip" data-bi-rasio="0" role="radio" aria-checked="true">Asli</button>
+          <button type="button" class="bi-chip" data-bi-rasio="1" role="radio" aria-checked="false">1:1</button>
+          <button type="button" class="bi-chip" data-bi-rasio="0.8" role="radio" aria-checked="false">4:5</button>
+          <button type="button" class="bi-chip" data-bi-rasio="1.5" role="radio" aria-checked="false">3:2</button>
+          <button type="button" class="bi-chip" data-bi-rasio="1.7778" role="radio" aria-checked="false">16:9</button>
+          <button type="button" class="bi-chip" data-bi-rasio="0.5625" role="radio" aria-checked="false">9:16</button>
+        </div>
+        <label class="bi-field"><span>Bingkai (frame) <strong data-bi-frame-label>0px</strong></span>
+          <input type="range" min="0" max="80" step="2" value="0" data-bi-frame aria-label="Ketebalan bingkai piksel" /></label>
+        <label class="bi-field"><span>Warna bingkai</span>
+          <input type="color" value="#ffffff" data-bi-frame-warna aria-label="Warna bingkai" /></label>
+        <p class="bi-note">Gambar yang sudah lebih kecil tidak diperbesar. PNG mengabaikan kualitas; JPEG membuang transparansi (diisi putih). Preset Web/Thumbnail/Arsip sudah memakai WebP. Crop memotong tengah gambar; bingkai digambar di dalam tepi hasil.</p>
       </section>
       <section data-editor-panel="Hasil" aria-label="Hasil">
         <h3 class="bi-h">Hasil</h3>
@@ -79,6 +100,7 @@ import { PRESET_BATCH } from '../../lib/batch-image-processor.ts';
   .bi-status{margin:.6rem 0 0;min-height:1.45em;font-weight:700;line-height:1.5}
   .bi-field{display:flex;flex-direction:column;gap:.35rem;font-weight:650;font-size:.93rem;margin-bottom:.65rem}
   .bi-root input[type=range]{width:100%;min-height:44px;accent-color:#f43f5e}
+  .bi-root input[type=color]{width:64px;height:52px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg-surface);cursor:pointer;padding:4px}
   .bi-root input[type=text]{box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:.6rem .7rem;background:var(--bg-elevated,var(--bg-surface));color:var(--ink);font:inherit;font-size:16px;min-height:52px}
   .bi-label{font-weight:700;font-size:.92rem;color:var(--ink-2);display:block;margin-bottom:.4rem}
   .bi-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.65rem}
@@ -90,24 +112,26 @@ import { PRESET_BATCH } from '../../lib/batch-image-processor.ts';
   .bi-root :focus-visible{outline:3px solid #f43f5e;outline-offset:2px}
 </style>
 <script>
-  import { PRESET_BATCH, dimensiTarget, namaKeluaran, selesaikanTabrakanNama, ringkasanBatch, formatBytes, MIME_KELUARAN, type FormatKeluaran } from '../../lib/batch-image-processor.ts';
+  import { PRESET_BATCH, dimensiTarget, kotakCropTengah, dimensiTransform, namaKeluaran, selesaikanTabrakanNama, ringkasanBatch, formatBytes, MIME_KELUARAN, type FormatKeluaran } from '../../lib/batch-image-processor.ts';
   const root = document.querySelector<HTMLElement>('[data-tool="batch-image-processor"]');
   if (root) {
     const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
     interface Item { nama: string; blob: Blob; url: string; w: number; h: number; hasil?: Blob; hasilNama?: string; hasilW?: number; hasilH?: number }
     let items: Item[] = [];
     let format: FormatKeluaran = 'webp';
+    let putar = 0; let flipH = false; let flipV = false; let rasioCrop = 0;
     const status = (p: string) => { $('[data-bi-status]').textContent = p; };
-    const opsi = () => ({ maks: Number($<HTMLInputElement>('[data-bi-maks]').value), kualitas: Number($<HTMLInputElement>('[data-bi-kualitas]').value), pola: $<HTMLInputElement>('[data-bi-pola]').value });
+    const opsi = () => ({ maks: Number($<HTMLInputElement>('[data-bi-maks]').value), kualitas: Number($<HTMLInputElement>('[data-bi-kualitas]').value), pola: $<HTMLInputElement>('[data-bi-pola]').value, frame: Number($<HTMLInputElement>('[data-bi-frame]').value), frameWarna: $<HTMLInputElement>('[data-bi-frame-warna]').value });
     function gambar() {
       const o = opsi();
       $('[data-bi-maks-label]').textContent = `${o.maks}px`;
       $('[data-bi-kualitas-label]').textContent = `${o.kualitas}%`;
+      $('[data-bi-frame-label]').textContent = `${o.frame}px`;
       root.querySelectorAll<HTMLButtonElement>('[data-bi-format]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.biFormat === format)));
       $('[data-bi-kosong]').hidden = items.length > 0;
       const nama = selesaikanTabrakanNama(items.map((it, i) => namaKeluaran(it.nama, i, o.pola, format)));
       $('[data-bi-grid]').innerHTML = items.map((it, i) => {
-        const t = dimensiTarget(it.w, it.h, o.maks);
+        const t = dimensiTarget(...(() => { const d = dimensiTransform(it.w, it.h, putar, rasioCrop); return [d.w, d.h] as const; })(), o.maks);
         const hemat = it.hasil ? Math.round((1 - it.hasil.size / it.blob.size) * 100) : null;
         return `<article class="bi-kartu"><img src="${it.url}" alt="Pratinjau ${it.nama}"><div class="bi-kartu-isi">
           <b>${nama[i]}</b>${it.w}×${it.h} · ${formatBytes(it.blob.size)}<br>→ ${t.w}×${t.h} ${format.toUpperCase()}
@@ -160,7 +184,22 @@ import { PRESET_BATCH } from '../../lib/batch-image-processor.ts';
     }
     root.querySelectorAll<HTMLButtonElement>('[data-bi-preset]').forEach(b => b.addEventListener('click', () => terapkanPreset(b.dataset.biPreset!)));
     root.querySelectorAll<HTMLButtonElement>('[data-bi-format]').forEach(b => b.addEventListener('click', () => { format = b.dataset.biFormat as FormatKeluaran; items.forEach(i => i.hasil = undefined); gambar(); }));
-    ['[data-bi-maks]', '[data-bi-kualitas]', '[data-bi-pola]'].forEach(s => $(s).addEventListener('input', () => { items.forEach(i => i.hasil = undefined); gambar(); }));
+    ['[data-bi-maks]', '[data-bi-kualitas]', '[data-bi-pola]', '[data-bi-frame]', '[data-bi-frame-warna]'].forEach(s => $(s).addEventListener('input', () => { items.forEach(i => i.hasil = undefined); gambar(); }));
+    root.querySelectorAll<HTMLButtonElement>('[data-bi-putar]').forEach(b => b.addEventListener('click', () => {
+      putar = Number(b.dataset.biPutar);
+      root.querySelectorAll('[data-bi-putar]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+      items.forEach(i => i.hasil = undefined); gambar();
+    }));
+    root.querySelectorAll<HTMLButtonElement>('[data-bi-flip]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.biFlip === 'h') flipH = !flipH; else flipV = !flipV;
+      b.setAttribute('aria-pressed', String(b.dataset.biFlip === 'h' ? flipH : flipV));
+      items.forEach(i => i.hasil = undefined); gambar();
+    }));
+    root.querySelectorAll<HTMLButtonElement>('[data-bi-rasio]').forEach(b => b.addEventListener('click', () => {
+      rasioCrop = Number(b.dataset.biRasio);
+      root.querySelectorAll('[data-bi-rasio]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+      items.forEach(i => i.hasil = undefined); gambar();
+    }));
     $('[data-bi-tambah]').addEventListener('click', () => $<HTMLInputElement>('[data-bi-file]').click());
     $<HTMLInputElement>('[data-bi-file]').addEventListener('change', async (e) => {
       for (const f of (e.target as HTMLInputElement).files ?? []) await tambahBlob(f, f.name);
@@ -179,12 +218,29 @@ import { PRESET_BATCH } from '../../lib/batch-image-processor.ts';
       if (!items.length) { status('Tambahkan gambar dulu (atau ketuk Contoh).'); return; }
       const o = opsi(); const nama = selesaikanTabrakanNama(items.map((it, i) => namaKeluaran(it.nama, i, o.pola, format)));
       for (let i = 0; i < items.length; i++) {
-        const it = items[i]; const t = dimensiTarget(it.w, it.h, o.maks);
+        const it = items[i];
+        const dimT = dimensiTransform(it.w, it.h, putar, rasioCrop);
+        const t = dimensiTarget(dimT.w, dimT.h, o.maks);
         const bmp = await createImageBitmap(it.blob);
         const c = document.createElement('canvas'); c.width = t.w; c.height = t.h;
         const x = c.getContext('2d')!;
         if (format === 'jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, t.w, t.h); }
-        x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, t.w, t.h); bmp.close();
+        x.imageSmoothingQuality = 'high';
+        const crop = kotakCropTengah(it.w, it.h, rasioCrop);
+        x.save();
+        x.translate(t.w / 2, t.h / 2);
+        x.rotate(putar * Math.PI / 180);
+        x.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+        const dw = putar % 180 === 0 ? t.w : t.h;
+        const dh = putar % 180 === 0 ? t.h : t.w;
+        x.drawImage(bmp, crop.x, crop.y, crop.w, crop.h, -dw / 2, -dh / 2, dw, dh);
+        x.restore();
+        if (o.frame > 0) {
+          x.strokeStyle = o.frameWarna;
+          x.lineWidth = o.frame;
+          x.strokeRect(o.frame / 2, o.frame / 2, t.w - o.frame, t.h - o.frame);
+        }
+        bmp.close();
         it.hasil = await new Promise<Blob | null>(r => c.toBlob(r, MIME_KELUARAN[format as Exclude<FormatKeluaran, 'asli'>], o.kualitas / 100)) ?? undefined;
         it.hasilNama = nama[i]; it.hasilW = t.w; it.hasilH = t.h;
         status(`Memproses ${i + 1}/${items.length}: ${nama[i]}`); gambar();

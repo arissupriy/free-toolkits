@@ -43,9 +43,11 @@ const bySlug = new Map(registry.map((t) => [t.slug, t]));
 test('registry GAJ-9: 246 tool / 18 kategori / 13 tool gaji persis', () => {
   assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
+  // Wave F quick: kalkulator-ppn bergabung ke kategori pajak (14 tool);
+  // 13 tool GAJ tetap diuji persis di tes berikutnya.
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug).sort(),
-    [...NEW].sort(),
+    [...NEW, 'kalkulator-ppn'].sort(),
   );
 });
 
@@ -264,7 +266,7 @@ test('dist GAJ-9: aritmetika 271 sitemap / 272 halaman, llms.txt, kategori tepat
   for (const slug of NEW) assert.ok(llms.includes(`/tools/${slug}/`), `llms ${slug}`);
   const cat = readFileSync(join(DIST, 'kategori/kalkulator-gaji-pajak-umkm/index.html'), 'utf8');
   const catTools = [...new Set([...cat.matchAll(/href="\/tools\/([a-z0-9-]+)\/?"/g)].map((m) => m[1]))];
-  assert.deepEqual(catTools.sort(), [...NEW].sort(), 'halaman kategori tepat 13 kartu tool');
+  assert.deepEqual(catTools.sort(), [...NEW, 'kalkulator-ppn'].sort(), 'halaman kategori tepat 14 kartu tool (13 GAJ + PPN Wave F)');
   assert.ok(!cat.includes('.wasm') && !cat.includes('wasm_exec'), 'kategori 0 .wasm');
 });
 

@@ -239,8 +239,9 @@ export async function terapkanEditPdf(
           x: Math.min(...xs), y: Math.min(...ys),
           width: Math.max(...xs) - Math.min(...xs),
           height: Math.max(...ys) - Math.min(...ys),
-          borderWidth: e.tebalPt, borderColor: warna,
-          ...(e.isi ? { color: warna, opacity: 0.25 } : {}),
+          borderWidth: e.tutup ? 0 : e.tebalPt, borderColor: warna,
+          ...(e.tutup ? { color: warna, opacity: 1 }
+            : e.isi ? { color: warna, opacity: 0.25 } : {}),
         });
       } else {
         const tengah = user(rect.x + rect.lebar / 2, rect.y + rect.tinggi / 2);

@@ -431,6 +431,9 @@ export type ElemenEdit =
   | {
       id: number; jenis: 'bentuk'; halaman: number; kotak: KotakArea;
       bentuk: JenisBentuk; warna: string; tebalPt: number; isi: boolean;
+      /** Tutup opak untuk ganti-teks visual: menutup tampilan teks
+       *  lama, TIDAK menghapusnya dari berkas (tetap bisa diekstrak). */
+      tutup?: boolean;
     }
   | {
       id: number; jenis: 'gambar'; halaman: number; kotak: KotakArea;
@@ -459,6 +462,9 @@ export function labelElemen(e: ElemenEdit): string {
   }
   if (e.jenis === 'gambar') {
     return `${e.sumber === 'tanda-tangan' ? 'Tanda tangan' : 'Gambar'} hal. ${e.halaman}`;
+  }
+  if (e.jenis === 'bentuk' && e.tutup) {
+    return `Penutup teks lama hal. ${e.halaman} (teks lama tetap tertanam)`;
   }
   if (e.jenis === 'bentuk') {
     const nama = { kotak: 'Kotak', lingkaran: 'Lingkaran', garis: 'Garis' }[e.bentuk];

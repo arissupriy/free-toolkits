@@ -128,6 +128,16 @@ async function runJs(msg: JobMessage): Promise<Out[]> {
         else if (tw) { h = Math.max(1, Math.round((h * tw) / w)); w = tw; }
         else if (th) { w = Math.max(1, Math.round((w * th) / h)); h = th; }
       }
+      if (msg.tool === 'image-compress-canvas') {
+        // Preset max-dimension (Wave F): cap sisi terpanjang,
+        // tidak pernah memperbesar, rasio dipertahankan.
+        const maks = Number(String(o.maxDimension ?? '').replace('maks-', '')) || 0;
+        if (maks > 0 && Math.max(w, h) > maks) {
+          const f = maks / Math.max(w, h);
+          w = Math.max(1, Math.round(w * f));
+          h = Math.max(1, Math.round(h * f));
+        }
+      }
       const [c, ctx] = canvasOf(w, h);
       ctx.drawImage(bmp, 0, 0, w, h);
       bmp.close();

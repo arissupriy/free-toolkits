@@ -33,9 +33,54 @@ export function sanitizeHtml(html: string): string {
   return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
 }
 
-// renderMarkdown: parse + sanitize, siap untuk innerHTML preview.
+// Gambar remote (http/https/protocol-relative) diblokir secara
+// bawaan demi privasi: memuatnya akan memberi tahu server gambar
+// alamat IP + waktu buka (pola tracking pixel). CSP situs juga
+// sudah melarang img-src remote; blokir eksplisit ini memberi
+// placeholder + pemberitahuan, bukan gambar rusak diam-diam.
+// Opt-in pengguna hanya berlaku untuk HTML ekspor/salin —
+// pratinjau di situs ini tetap tidak memuat remote (CSP tidak
+// dilonggarkan).
+const PLACEHOLDER_GAMBAR =
+  'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120">'
+    + '<rect width="480" height="120" fill="#e5e7eb"/>'
+    + '<text x="240" y="64" text-anchor="middle" font-family="sans-serif" '
+    + 'font-size="15" fill="#374151">Gambar remote diblokir demi privasi</text></svg>');
+
+export function blokirGambarRemote(html: string): { html: string; diblokir: number } {
+  let diblokir = 0;
+  const hasil = html.replace(
+    /<img\b[^>]*\bsrc\s*=\s*("([^"]*)"|'([^']*)')[^>]*>/gi,
+    (tag, _q, dq, sq) => {
+      const src = (dq ?? sq ?? '').trim();
+      if (!/^(https?:)?\/\//i.test(src)) return tag;
+      diblokir++;
+      const alt = /\balt\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? '';
+      return `<img src="${PLACEHOLDER_GAMBAR}" alt="${alt ? `${alt} — ` : ''}gambar remote diblokir demi privasi" data-remote-diblokir="1">`;
+    },
+  );
+  return { html: hasil, diblokir };
+}
+
+export interface HasilRenderMarkdown {
+  html: string;
+  gambarDiblokir: number;
+}
+
+export function renderMarkdownInfo(
+  md: string, opsi: { izinkanRemote?: boolean } = {},
+): HasilRenderMarkdown {
+  const bersih = sanitizeHtml(parseMarkdown(md));
+  if (opsi.izinkanRemote) return { html: bersih, gambarDiblokir: 0 };
+  const { html, diblokir } = blokirGambarRemote(bersih);
+  return { html, gambarDiblokir: diblokir };
+}
+
+// renderMarkdown: parse + sanitize + blokir gambar remote,
+// siap untuk innerHTML preview.
 export function renderMarkdown(md: string): string {
-  return sanitizeHtml(parseMarkdown(md));
+  return renderMarkdownInfo(md).html;
 }
 
 function escapeHtml(s: string): string {

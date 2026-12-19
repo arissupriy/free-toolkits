@@ -48,6 +48,7 @@ export function categoryGradient(category: string): [string, string] {
  * terdaftar jatuh ke gradien kategorinya (lihat toolGradient).
  */
 export const TOOL_GRADIENTS: Record<string, [string, string]> = {
+  'pdf-reader-annotator': ['#4f46e5', '#db2777'],
   'image-compressor': ['#f43f5e', '#db2777'], // rose-500 -> pink-600 (flagship, tak berubah)
   'png-compressor': ['#ec4899', '#c026d3'], // pink-500 -> fuchsia-600
   'image-format-converter': ['#f97316', '#d97706'], // orange-500 -> amber-600

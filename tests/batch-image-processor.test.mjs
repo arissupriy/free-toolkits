@@ -21,3 +21,10 @@ test('tabrakan dan ringkasan', () => {
   assert.deepEqual(ringkasanBatch([1000, 3000], [500, 1500]), { totalAsli: 4000, totalHasil: 2000, hematPersen: 50 });
   assert.equal(formatBytes(1536), '1,5 KB');
 });
+
+import { kotakCropTengah, dimensiTransform } from '../src/lib/batch-image-processor.ts';
+test('Wave F: crop rasio tengah + putar', () => {
+  assert.deepEqual(kotakCropTengah(1600, 900, 1), { x: 350, y: 0, w: 900, h: 900 });
+  assert.deepEqual(dimensiTransform(1600, 900, 90, 0), { w: 900, h: 1600 });
+  assert.deepEqual(dimensiTransform(1600, 900, 0, 16 / 9), { w: 1600, h: 900 });
+});

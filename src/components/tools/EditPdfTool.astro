@@ -18,9 +18,27 @@
 ---
 <div class="ep-root" data-file-tool="edit-pdf">
   <div class="ep-banner" role="note">
-    <strong>Dokumen tidak diunggah.</strong>
+    <strong>Dokumen tidak diunggah.</strong>{' '}
     <span>Edit berjalan di browser-mu. Yang ditambah adalah <strong>lapisan overlay</strong> (teks, coretan, bentuk, gambar, tanda tangan) plus pengisian formulir — <strong>teks lama tidak diubah atau dihapus</strong>; menutupnya dengan kotak putih tidak menghapusnya dari berkas (untuk itu pakai <a href="/tools/redaksi-pdf/">Redaksi PDF</a>). Tanda tangan gambar bukan TTE tersertifikasi PSrE.</span>
   </div>
+
+  <section class="ep-panel ep-autosave" aria-label="Autosave pemulihan">
+    <div class="ep-autosave-baris">
+      <label class="ep-toggle">
+        <input type="checkbox" data-ep-autosave checked />
+        <span><strong>Autosave pemulihan</strong> — draft (salinan PDF + elemen + isian formulir) disimpan di IndexedDB perangkat ini saja, tidak diunggah. Mematikan autosave menghapus draft tersimpan.</span>
+      </label>
+      <button type="button" class="ep-btn" data-ep-hapus-draft>Hapus draft tersimpan</button>
+    </div>
+    <p class="ep-note" data-ep-autosave-status role="status">Autosave aktif: perubahan tersimpan lokal otomatis untuk pemulihan bila tab tertutup.</p>
+    <div class="ep-pulih" data-ep-pulih hidden>
+      <p><strong>Draft tersimpan ditemukan.</strong> <span data-ep-pulih-info></span></p>
+      <div class="ep-aksi">
+        <button type="button" class="ep-primer" data-ep-pulihkan>Pulihkan draft</button>
+        <button type="button" class="ep-btn" data-ep-buang-draft>Buang draft</button>
+      </div>
+    </div>
+  </section>
 
   <section class="ep-panel" aria-label="Editor PDF">
     <div class="ep-drop" data-ep-drop>
@@ -75,6 +93,7 @@
       <button type="button" class="ep-alat" data-alat="coret" aria-pressed="false">Coret</button>
       <button type="button" class="ep-alat" data-alat="gambar" aria-pressed="false">Gambar</button>
       <button type="button" class="ep-alat" data-alat="tanda-tangan" aria-pressed="false">Tanda tangan</button>
+      <button type="button" class="ep-alat" data-alat="ganti-teks" aria-pressed="false">Ganti teks</button>
       <button type="button" class="ep-alat" data-alat="formulir" aria-pressed="false">Formulir</button>
     </nav>
   </section>
@@ -194,7 +213,7 @@
   .ep-root :global(.ep-chip[aria-pressed="true"]) {
     background: linear-gradient(135deg, #6164ed, #1d4ed8); color: #fff;
     border-color: transparent; }
-  .ep-root :global(.ep-warna) { width: 48px; height: 48px; border-radius: 50%;
+  .ep-root :global(.ep-warna) { width: 48px; height: 48px; flex: none; border-radius: 50%;
     border: 2.5px solid var(--line); cursor: pointer; padding: 0;
     touch-action: manipulation; }
   .ep-root :global(.ep-warna[aria-pressed="true"]) { border-color: #f59e0b;
@@ -238,6 +257,24 @@
     outline-offset: 1px; }
   .ep-status { margin: 0; min-height: 1.45em; font-size: .93rem; color: var(--ink-2); }
   .ep-unduh { width: 100%; }
+  .ep-autosave-baris { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .ep-toggle { display: flex; gap: .6rem; align-items: flex-start; flex: 1 1 260px;
+    min-height: 48px; cursor: pointer; line-height: 1.5; font-size: .93rem; }
+  .ep-toggle input { width: 26px; height: 26px; flex: 0 0 auto; margin-top: .15rem;
+    accent-color: #4f46e5; }
+  .ep-pulih { border: 1.5px solid #4f46e5; border-radius: 14px; padding: .8rem;
+    display: flex; flex-direction: column; gap: .6rem; line-height: 1.5;
+    background: rgba(99,102,241,.1); }
+  .ep-pulih[hidden] { display: none; }
+  .ep-pulih p { margin: 0; }
+  .ep-root :global(.ep-teks-item) { display: block; width: 100%; min-height: 48px;
+    text-align: left; border: 1.5px solid var(--line); border-radius: 12px;
+    padding: .55rem .75rem; background: var(--bg-surface); color: var(--ink);
+    font: inherit; font-size: .92rem; line-height: 1.45; cursor: pointer;
+    touch-action: manipulation; overflow-wrap: anywhere; }
+  .ep-root :global(.ep-teks-item:active) { transform: scale(.99); }
+  .ep-root :global(.ep-daftar-teks) { display: flex; flex-direction: column; gap: .45rem;
+    max-height: 340px; overflow: auto; }
   .ep-root :focus-visible { outline: 3px solid #6366f1; outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) {
     .ep-btn, .ep-primer, .ep-alat, .ep-drop { transition: none; }
@@ -255,6 +292,10 @@
   } from '../../lib/tambahan-pipeline/pdf-tam11.ts';
   import { jepitKotak, type KotakArea }
     from '../../lib/tambahan-pipeline/pdf-tam9.ts';
+  import {
+    AUTOSAVE_PREF_KEY, bacaDraftEditPdf, hapusDraftEditPdf,
+    ringkasanDraft, simpanDraftEditPdf, type DraftEditPdf,
+  } from '../../lib/pdf-autosave.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="edit-pdf"]');
   if (root) {
@@ -269,7 +310,7 @@
       el.hidden = !p;
     };
     const WARNA = ['#111827', '#1d4ed8', '#be123c', '#047857', '#b45309', '#7e22ce'];
-    type Alat = 'teks' | 'coret' | 'gambar' | 'tanda-tangan' | 'formulir';
+    type Alat = 'teks' | 'coret' | 'gambar' | 'tanda-tangan' | 'formulir' | 'ganti-teks';
 
     let doc: Awaited<ReturnType<
       typeof import('../../lib/pdf-pipeline/pdfjs-renderer.ts').openPdf>> | null = null;
@@ -301,6 +342,10 @@
     let bawaanFont: FontEdit = 'helvetica';
     let bawaanTebal = 2.5;
     let bawaanIsi = false;
+    let autosaveAktif = true;
+    try { autosaveAktif = localStorage.getItem(AUTOSAVE_PREF_KEY) !== '0'; } catch { /* abaikan */ }
+    let draftMenunggu: DraftEditPdf | null = null;
+    let timerAutosave = 0;
 
     const terpilih = () => elemen.find((e) => e.id === terpilihId) ?? null;
     const nilaiBerubah = (): NilaiFormulir => {
@@ -435,9 +480,11 @@
           svg.append(garis);
           el.append(svg);
         } else {
-          el.style.border = `${Math.max(1.5, e.tebalPt * skala)}px solid ${e.warna}`;
+          el.style.border = e.tutup ? '1.5px dashed #94a3b8'
+            : `${Math.max(1.5, e.tebalPt * skala)}px solid ${e.warna}`;
           el.style.borderRadius = e.bentuk === 'lingkaran' ? '50%' : '4px';
-          if (e.isi) el.style.background = `${e.warna}40`;
+          if (e.tutup) el.style.background = e.warna;
+          else if (e.isi) el.style.background = `${e.warna}40`;
         }
       } else if (e.jenis === 'gambar') {
         const img = document.createElement('img');
@@ -595,8 +642,84 @@
         prop.append(btn);
       } else if (alat === 'tanda-tangan') {
         renderPropertiTandaTangan(prop);
+      } else if (alat === 'ganti-teks') {
+        renderPropertiGantiTeks(prop);
       }
       wadah.replaceChildren(prop);
+    }
+
+    // ---------- Ganti teks visual (tutup + ketik ulang) ----------
+    // JUJUR: ini BUKAN penyuntingan teks asli. Teks lama ditutup
+    // kotak opak lalu teks baru ditulis di atasnya dengan font
+    // standar terdekat; teks lama tetap tertanam dan bisa
+    // diekstrak/dicari. Tidak ada reflow: teks pengganti yang
+    // lebih panjang tidak menggeser isi lain. Untuk menghapus
+    // data sensitif permanen pakai Redaksi PDF.
+    function renderPropertiGantiTeks(prop: HTMLElement) {
+      prop.append(elBaru('h3', '', 'Ganti teks (visual)'));
+      prop.append(elBaru('p', 'ep-note',
+        'Pilih potongan teks halaman ini: teks lama ditutup kotak opak dan teks baru ditulis di atasnya (font standar terdekat, tanpa reflow). Teks lama tetap tertanam di berkas dan bisa diekstrak — ini bukan penghapusan. Untuk data sensitif pakai Redaksi PDF.'));
+      const daftar = elBaru('div', 'ep-daftar-teks');
+      daftar.append(elBaru('p', 'ep-note', 'Membaca teks halaman…'));
+      prop.append(daftar);
+      if (!doc) { daftar.replaceChildren(elBaru('p', 'ep-note', 'Muat PDF dulu.')); return; }
+      const halaman = halamanAktif;
+      void (async () => {
+        try {
+          const { teksHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
+          const hasil = await teksHalaman(doc!.doc, halaman);
+          if (alat !== 'ganti-teks' || halaman !== halamanAktif) return;
+          if (!hasil.kotak.length) {
+            daftar.replaceChildren(elBaru('p', 'ep-note',
+              'Halaman ini tidak punya teks tertanam (kemungkinan scan gambar). Ganti teks visual tidak bisa menebak teks scan — pakai alat Teks untuk menutup manual, atau OCR PDF untuk membaca scan.'));
+            return;
+          }
+          daftar.replaceChildren(...hasil.kotak.slice(0, 120).map((k) => {
+            const b = elBaru('button', 'ep-teks-item', k.teks) as HTMLButtonElement;
+            b.type = 'button';
+            b.setAttribute('aria-label', `Ganti teks: ${k.teks}`);
+            b.addEventListener('click', () => gantiTeksVisual(k));
+            return b;
+          }));
+          if (hasil.kotak.length > 120) {
+            daftar.append(elBaru('p', 'ep-note',
+              `Menampilkan 120 dari ${hasil.kotak.length} potongan teks halaman ini.`));
+          }
+        } catch {
+          daftar.replaceChildren(elBaru('p', 'ep-note', 'Teks halaman gagal dibaca.'));
+        }
+      })();
+    }
+
+    function gantiTeksVisual(k: { teks: string; kiri: number; atas: number; kanan: number; bawah: number }) {
+      if (elemen.length + 2 > CAP_ELEMEN_EDIT) {
+        warn(`Batas berlabel ${CAP_ELEMEN_EDIT} elemen tercapai.`);
+        return;
+      }
+      const kotak = jepitKotak({
+        kiri: Math.max(0, k.kiri - 0.004),
+        atas: Math.max(0, k.atas - 0.002),
+        lebar: Math.max(0.02, 1 - k.kiri - k.kanan + 0.008),
+        tinggi: Math.max(0.012, 1 - k.atas - k.bawah + 0.004),
+      });
+      const tutup: ElemenEdit = {
+        id: idBerikut++, jenis: 'bentuk', bentuk: 'kotak',
+        halaman: halamanAktif, kotak: { ...kotak },
+        warna: '#ffffff', tebalPt: 0, isi: true, tutup: true,
+      };
+      const ukuranPt = Math.min(72, Math.max(6,
+        Math.round(kotak.tinggi * tinggiPtAktif * 0.82)));
+      const teksBaru: ElemenEdit = {
+        id: idBerikut++, jenis: 'teks', halaman: halamanAktif,
+        kotak: { ...kotak }, teks: k.teks, ukuranPt,
+        warna: '#111827', font: 'helvetica',
+      };
+      elemen.push(tutup, teksBaru);
+      terpilihId = teksBaru.id;
+      kotakSebelum.set(tutup.id, { ...kotak });
+      kotakSebelum.set(teksBaru.id, { ...kotak });
+      segarkanElemen();
+      status('Teks ditutup dan disalin sebagai teks baru di atasnya — sunting isinya di panel. Teks lama tetap tertanam di berkas.');
     }
 
     function renderPropertiElemen(prop: HTMLElement, e: ElemenEdit) {
@@ -1256,6 +1379,7 @@
           : 'Seret di halaman untuk menggambar bentuk overlay.',
         gambar: 'Unggah gambar lewat panel, lalu seret posisinya di halaman.',
         'tanda-tangan': 'Gambar/unggah tanda tangan lewat panel, lalu seret ke garis tanda tangan.',
+        'ganti-teks': 'Pilih potongan teks di panel untuk menutupnya dan menulis pengganti di atasnya. Teks lama tetap tertanam.',
         formulir: fields.length
           ? 'Ketuk sorotan kuning untuk mengisi field, atau lompat dengan Berikutnya.'
           : 'Dokumen ini tanpa field formulir — anotasi overlay tetap bisa ditambah.',
@@ -1317,10 +1441,37 @@
     function jadwalkanHasil() {
       clearTimeout(timerHasil);
       timerHasil = window.setTimeout(() => void siapkanHasil(), 500);
+      jadwalkanAutosave();
+    }
+
+    // ---------- Autosave pemulihan (IndexedDB lokal) ----------
+    function statusAutosave(p: string) {
+      $('[data-ep-autosave-status]').textContent = p;
+    }
+    function jadwalkanAutosave() {
+      if (!autosaveAktif || draftMenunggu || !bufferSumber || !adaPerubahan()) return;
+      clearTimeout(timerAutosave);
+      timerAutosave = window.setTimeout(() => void simpanAutosave(), 800);
+    }
+    async function simpanAutosave() {
+      if (!autosaveAktif || draftMenunggu || !bufferSumber || !adaPerubahan()) return;
+      try {
+        await simpanDraftEditPdf({
+          versi: 1, nama: namaSumber,
+          buffer: bufferSumber.slice(0),
+          elemen: JSON.parse(JSON.stringify(elemen)) as unknown[],
+          gambar: [...gambarBytes.entries()],
+          nilaiForm: { ...nilaiForm }, ratakan, halamanAktif,
+          disimpanPada: Date.now(),
+        });
+        statusAutosave(`Draft tersimpan lokal ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} di IndexedDB perangkat ini (salinan PDF + ${elemen.length} elemen). Tidak diunggah; hapus kapan pun dengan tombol Hapus draft.`);
+      } catch {
+        statusAutosave('Autosave gagal (IndexedDB tidak tersedia / kuota penuh). Edit tetap berjalan; unduh hasilmu sebelum menutup tab.');
+      }
     }
 
     // ---------- Muat dokumen ----------
-    async function muatBuffer(buffer: ArrayBuffer, nama: string) {
+    async function muatBuffer(buffer: ArrayBuffer, nama: string, draft?: DraftEditPdf) {
       warn('');
       const { openPdf } = await import(
         '../../lib/pdf-pipeline/pdfjs-renderer.ts');
@@ -1374,8 +1525,23 @@
         nilaiForm[f.nama] = f.nilai;
       }
       fieldAktif = fields.length ? 0 : -1;
+      if (draft) {
+        elemen = (draft.elemen as ElemenEdit[]).filter(
+          (e) => e && typeof e.id === 'number' && e.halaman <= totalHalaman);
+        gambarBytes = new Map(draft.gambar);
+        for (const [id, bytes] of gambarBytes) {
+          const tipe = bytes[0] === 0x89 ? 'image/png' : 'image/jpeg';
+          gambarUrl.set(id, URL.createObjectURL(
+            new Blob([bytes as BlobPart], { type: tipe })));
+        }
+        idBerikut = Math.max(0, ...elemen.map((e) => e.id)) + 1;
+        nilaiForm = { ...nilaiAwal, ...draft.nilaiForm };
+        ratakan = !!draft.ratakan;
+        halamanAktif = Math.min(totalHalaman, Math.max(1, draft.halamanAktif || 1));
+        for (const e of elemen) kotakSebelum.set(e.id, { ...e.kotak });
+      }
       await renderStrip();
-      gantiAlat(fields.length ? 'formulir' : 'teks');
+      gantiAlat(draft ? 'teks' : fields.length ? 'formulir' : 'teks');
       await renderHalamanAktif();
       renderDaftarUbah();
       perbaruiKarakter();
@@ -1467,6 +1633,56 @@
         + 'Elemen overlay di atas isi lama; tanda tangan gambar bukan TTE PSrE.');
     });
 
-    void muatContoh(false);
+    // ---------- UI autosave ----------
+    const toggleAutosave = $<HTMLInputElement>('[data-ep-autosave]');
+    toggleAutosave.checked = autosaveAktif;
+    if (!autosaveAktif) {
+      statusAutosave('Autosave mati: tidak ada draft yang disimpan di perangkat ini.');
+    }
+    toggleAutosave.addEventListener('change', () => {
+      autosaveAktif = toggleAutosave.checked;
+      try { localStorage.setItem(AUTOSAVE_PREF_KEY, autosaveAktif ? '1' : '0'); } catch { /* abaikan */ }
+      if (!autosaveAktif) {
+        void hapusDraftEditPdf();
+        draftMenunggu = null;
+        $('[data-ep-pulih]').hidden = true;
+        statusAutosave('Autosave dimatikan dan draft tersimpan dihapus dari perangkat ini.');
+      } else {
+        statusAutosave('Autosave aktif: perubahan tersimpan lokal otomatis untuk pemulihan bila tab tertutup.');
+        jadwalkanAutosave();
+      }
+    });
+    $('[data-ep-hapus-draft]').addEventListener('click', () => {
+      void hapusDraftEditPdf();
+      draftMenunggu = null;
+      $('[data-ep-pulih]').hidden = true;
+      statusAutosave('Draft tersimpan dihapus dari perangkat ini.');
+    });
+    $('[data-ep-buang-draft]').addEventListener('click', () => {
+      void hapusDraftEditPdf();
+      draftMenunggu = null;
+      $('[data-ep-pulih]').hidden = true;
+      statusAutosave('Draft dibuang. Autosave berikutnya menyimpan edit sesi ini.');
+      jadwalkanAutosave();
+    });
+    $('[data-ep-pulihkan]').addEventListener('click', () => {
+      const draft = draftMenunggu;
+      if (!draft) return;
+      draftMenunggu = null;
+      $('[data-ep-pulih]').hidden = true;
+      statusAutosave(`Draft dipulihkan: ${ringkasanDraft(draft)}. Autosave lanjut menyimpan perubahan berikutnya.`);
+      void muatBuffer(draft.buffer.slice(0), draft.nama, draft);
+    });
+
+    void (async () => {
+      const draft = autosaveAktif ? await bacaDraftEditPdf() : null;
+      if (draft) {
+        draftMenunggu = draft;
+        $('[data-ep-pulih-info]').textContent = ringkasanDraft(draft)
+          + '. Pulihkan untuk melanjutkan, atau buang untuk mulai bersih. Selama pilihan ini belum diambil, autosave tidak menimpa draft.';
+        $('[data-ep-pulih]').hidden = false;
+      }
+      await muatContoh(false);
+    })();
   }
 </script>

@@ -116,6 +116,32 @@ const bidang = [
         <a href="/tools/freelance-rate-calculator/">Tarif Freelance</a>.</p>
     </section>
   </div>
+
+  <section class="kb-panel" aria-label="Komisi bertingkat, gaji, dan conversion">
+    <h3 class="kb-judul">Komisi bertingkat, gaji jam ↔ tahunan, conversion &amp; revenue</h3>
+    <div class="kb-grid-input">
+      <label class="kb-field"><span>Omzet (Rp)</span>
+        <input type="text" inputmode="numeric" data-kb2="omzet" value="150000000" /></label>
+      <label class="kb-field"><span>Komisi tingkat 1: % s.d. batas (Rp)</span>
+        <input type="text" inputmode="numeric" data-kb2="persen1" value="5" /></label>
+      <label class="kb-field"><span>Batas tingkat 1 (Rp)</span>
+        <input type="text" inputmode="numeric" data-kb2="batas1" value="100000000" /></label>
+      <label class="kb-field"><span>Komisi tingkat 2: % di atas batas</span>
+        <input type="text" inputmode="numeric" data-kb2="persen2" value="10" /></label>
+      <label class="kb-field"><span>Gaji per jam (Rp)</span>
+        <input type="text" inputmode="numeric" data-kb2="gaji-jam" value="50000" /></label>
+      <label class="kb-field"><span>Jam per minggu</span>
+        <input type="text" inputmode="numeric" data-kb2="jam-minggu" value="40" /></label>
+      <label class="kb-field"><span>Kunjungan / leads</span>
+        <input type="text" inputmode="numeric" data-kb2="kunjungan" value="10000" /></label>
+      <label class="kb-field"><span>Konversi / order</span>
+        <input type="text" inputmode="numeric" data-kb2="konversi" value="250" /></label>
+      <label class="kb-field"><span>Pendapatan (Rp)</span>
+        <input type="text" inputmode="numeric" data-kb2="pendapatan" value="62500000" /></label>
+    </div>
+    <p class="kb-hasil" data-kb2-hasil aria-live="polite"></p>
+    <p class="kb-note">Komisi bertingkat bersifat progresif: porsi omzet di tiap tingkat kena persen tingkat itu (bukan seluruh omzet kena persen tertinggi). Gaji tahunan = per jam × jam/minggu × 52 minggu, sebelum pajak/potongan.</p>
+  </section>
 </div>
 
 <style>
@@ -191,6 +217,8 @@ const bidang = [
     breakEven, labaPada, roiPersen, metrikIklan, marginDariMarkup,
     hargaDariMargin, parseAngkaID, formatRupiah, formatPersen, formatAngka,
   } from '../../lib/kalkulator-bisnis.ts';
+  import { komisiBertingkat, gajiJamKeTahunan, gajiTahunanKeJam,
+    conversionRate, revenuePer } from '../../lib/wave-f-modes.ts';
 
   const root = document.querySelector<HTMLElement>('[data-tool="kalkulator-bisnis"]');
   if (root) {
@@ -370,8 +398,31 @@ const bidang = [
     $<HTMLInputElement>('[data-kb-markup]').addEventListener('input', perbaruiRoiMargin);
     $<HTMLInputElement>('[data-kb-margin-biaya]').addEventListener('input', perbaruiRoiMargin);
 
+    function perbaruiKb2() {
+      const ambil = (k: string) =>
+        parseAngkaID($<HTMLInputElement>(`[data-kb2="${k}"]`).value) ?? 0;
+      const omzet = ambil('omzet'), batas1 = ambil('batas1');
+      const komisi = komisiBertingkat(omzet, [
+        { batas: 0, persen: ambil('persen1') },
+        { batas: batas1, persen: ambil('persen2') },
+      ]);
+      const tahunan = gajiJamKeTahunan(ambil('gaji-jam'), ambil('jam-minggu') || 40);
+      const cr = conversionRate(ambil('konversi'), ambil('kunjungan'));
+      $('[data-kb2-hasil]').innerHTML =
+        `Komisi bertingkat: <strong>${formatRupiah(komisi.total)}</strong>`
+        + ` (${komisi.rincian.map((r) => `${formatRupiah(r.sampai - r.dari)} × ${r.persen}%`).join(' + ') || '—'})`
+        + ` · Gaji ${formatRupiah(ambil('gaji-jam'))}/jam ≈ <strong>${formatRupiah(tahunan)}/tahun</strong>`
+        + ` (${formatRupiah(tahunan / 12)}/bulan; baliknya ${formatRupiah(gajiTahunanKeJam(tahunan, ambil('jam-minggu') || 40))}/jam)`
+        + ` · Conversion rate <strong>${formatPersen(cr)}</strong>`
+        + ` · Revenue/kunjungan ${formatRupiah(revenuePer(ambil('pendapatan'), ambil('kunjungan')))}`
+        + ` · Revenue/order ${formatRupiah(revenuePer(ambil('pendapatan'), ambil('konversi')))}.`;
+    }
+    root.querySelectorAll<HTMLInputElement>('[data-kb2]').forEach((el) =>
+      el.addEventListener('input', perbaruiKb2));
+
     perbaruiBep();
     perbaruiIklan();
     perbaruiRoiMargin();
+    perbaruiKb2();
   }
 </script>

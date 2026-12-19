@@ -42,6 +42,8 @@ export interface Layer {
 }
 
 export interface Penyesuaian {
+  /** Eksposur -100..100 dipetakan -2..+2 EV (faktor 2^EV). */
+  eksposur: number;
   /** Persen delta -100..100 (0 = asli). */
   kecerahan: number;
   kontras: number;
@@ -53,12 +55,36 @@ export interface Penyesuaian {
   /** Persen 0..100. */
   grayscale: number;
   sepia: number;
+  /** -100..100: saturasi adaptif (warna kusam naik lebih banyak). */
+  vibrance: number;
+  /** -100..100: dingin (biru) .. hangat (kuning/merah). */
+  temperatur: number;
+  /** -100..100: hijau .. magenta. */
+  tint: number;
+  /** -100..100: area terang saja. */
+  highlight: number;
+  /** -100..100: area gelap saja. */
+  bayangan: number;
+  /** -100..100: negatif melembutkan, positif menajamkan (unsharp). */
+  ketajaman: number;
+  /** -100..100: positif menggelapkan tepi, negatif menerangkan. */
+  vignette: number;
 }
 
 export const PENYESUAIAN_NOL: Penyesuaian = {
-  kecerahan: 0, kontras: 0, saturasi: 0, rona: 0,
-  blur: 0, grayscale: 0, sepia: 0,
+  eksposur: 0, kecerahan: 0, kontras: 0, saturasi: 0, rona: 0,
+  blur: 0, grayscale: 0, sepia: 0, vibrance: 0, temperatur: 0,
+  tint: 0, highlight: 0, bayangan: 0, ketajaman: 0, vignette: 0,
 };
+
+/** 12 slider adjust utama (Wave F): eksposur, kecerahan, kontras,
+ *  saturasi, vibrance, temperatur, tint, highlight, bayangan,
+ *  ketajaman, blur, vignette. Rona/grayscale/sepia = efek kreatif. */
+export const SLIDER_ADJUST_12 = [
+  'eksposur', 'kecerahan', 'kontras', 'saturasi', 'vibrance',
+  'temperatur', 'tint', 'highlight', 'bayangan', 'ketajaman',
+  'blur', 'vignette',
+] as const;
 
 /** Keadaan yang masuk snapshot undo/redo. Foto dasar sendiri tidak
  *  ikut: memuat foto baru mereset riwayat (dinyatakan di UI). */
@@ -101,7 +127,79 @@ export function stringFilter(p: Penyesuaian, skala = 1): string {
 }
 
 export function penyesuaianBerubah(p: Penyesuaian): boolean {
-  return stringFilter(p) !== 'none';
+  return stringFilter(p) !== 'none' || penyesuaianPikselBerubah(p);
+}
+
+export function penyesuaianPikselBerubah(p: Penyesuaian): boolean {
+  return [p.eksposur, p.vibrance, p.temperatur, p.tint, p.highlight,
+    p.bayangan, p.ketajaman, p.vignette].some((v) => (v ?? 0) !== 0);
+}
+
+/**
+ * Terapkan penyesuaian piksel (di luar ctx.filter) langsung ke
+ * buffer RGBA: eksposur EV, vibrance adaptif, temperatur/tint,
+ * highlight/bayangan berbobot luminansi, vignette radial, dan
+ * ketajaman unsharp 3x3 (negatif = lembut). Murni & diuji Node.
+ * Pratinjau diperkecil + ekspor resolusi penuh memakai fungsi sama.
+ */
+export function terapkanPenyesuaianPiksel(
+  data: Uint8ClampedArray, w: number, h: number, p: Penyesuaian,
+): void {
+  if (!penyesuaianPikselBerubah(p) || w < 1 || h < 1) return;
+  const ev = Math.pow(2, jepit(p.eksposur ?? 0, -100, 100) / 50);
+  const vib = jepit(p.vibrance ?? 0, -100, 100) / 100;
+  const temp = jepit(p.temperatur ?? 0, -100, 100) / 100;
+  const tint = jepit(p.tint ?? 0, -100, 100) / 100;
+  const hi = jepit(p.highlight ?? 0, -100, 100) / 100;
+  const sh = jepit(p.bayangan ?? 0, -100, 100) / 100;
+  const vig = jepit(p.vignette ?? 0, -100, 100) / 100;
+  const cx = w / 2, cy = h / 2;
+  const maksJarak = Math.hypot(cx, cy) || 1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      let r = data[i] * ev, g = data[i + 1] * ev, b = data[i + 2] * ev;
+      // Temperatur/tint: geser kanal berlawanan.
+      r += temp * 28; b -= temp * 28;
+      g -= tint * 22; r += tint * 11; b += tint * 11;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      // Highlight/bayangan berbobot posisi luminansi.
+      const wHi = Math.max(0, (lum / 255 - 0.45) / 0.55);
+      const wSh = Math.max(0, (0.55 - lum / 255) / 0.55);
+      const geser = hi * 70 * wHi * wHi + sh * 70 * wSh * wSh;
+      r += geser; g += geser; b += geser;
+      // Vibrance: dorong dari rata-rata, lebih kuat saat kusam.
+      if (vib !== 0) {
+        const rata = (r + g + b) / 3;
+        const jenuh = Math.max(r, g, b) - Math.min(r, g, b);
+        const faktor = 1 + vib * (1 - Math.min(1, jenuh / 180));
+        r = rata + (r - rata) * faktor;
+        g = rata + (g - rata) * faktor;
+        b = rata + (b - rata) * faktor;
+      }
+      if (vig !== 0) {
+        const d = Math.hypot(x - cx, y - cy) / maksJarak;
+        const f = 1 - vig * 0.75 * d * d;
+        r *= f; g *= f; b *= f;
+      }
+      data[i] = r; data[i + 1] = g; data[i + 2] = b;
+    }
+  }
+  const tajam = jepit(p.ketajaman ?? 0, -100, 100) / 100;
+  if (tajam !== 0 && w > 2 && h > 2) {
+    const asli = new Uint8ClampedArray(data);
+    const k = tajam * 0.9;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const tetangga = (asli[i - 4 + c] + asli[i + 4 + c]
+            + asli[i - w * 4 + c] + asli[i + w * 4 + c]) / 4;
+          data[i + c] = asli[i + c] + k * (asli[i + c] - tetangga);
+        }
+      }
+    }
+  }
 }
 
 /** Dimensi sesudah cap sisi terpanjang; tidak pernah memperbesar. */

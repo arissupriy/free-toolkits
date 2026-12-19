@@ -69,33 +69,45 @@ export function buildSitemapXml(site, pages) {
 
 // Format llmstxt.org: H1, blockquote ringkasan, paragraf pengantar, lalu satu
 // seksi H2 per kategori berisi daftar tautan "- [Judul](url): deskripsi",
-// ditutup seksi "Optional" untuk sumber sekunder.
-export function buildLlmsTxt(site, cats) {
+// ditutup seksi "Optional" untuk sumber sekunder. llms.txt = versi ringkas
+// (kalimat pertama deskripsi) yang menunjuk llms-full.txt; llms-full.txt =
+// deskripsi penuh registry. Keduanya dibangkitkan dari registry yang sama
+// dengan sitemap, jadi tidak pernah basi terhadap katalog.
+export function buildLlmsTxt(site, cats, { full = false } = {}) {
   const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
+  const shortDesc = (s) => {
+    const t = oneLine(s);
+    const first = t.split(/(?<=[.!?])\s+/)[0] ?? t;
+    return first.length > 200 ? `${first.slice(0, 197).trimEnd()}…` : first;
+  };
   const total = cats.reduce((n, c) => n + c.tools.length, 0);
   const lines = [
     '# free-toolkits',
     '',
     `> Kumpulan ${total} alat web gratis yang berjalan client-side di browser — tanpa unggah dan tanpa akun. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
     '',
-    'Setiap tautan di bawah membuka halaman alat yang bersangkutan. Deskripsi diringkas dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs.',
+    full
+      ? 'Versi lengkap: deskripsi penuh setiap alat dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs. Versi ringkasnya ada di llms.txt.'
+      : `Setiap tautan di bawah membuka halaman alat yang bersangkutan, dengan deskripsi ringkas dari registry yang sama dengan sitemap. Deskripsi penuh semua ${total} alat ada di [llms-full.txt](${site}/llms-full.txt).`,
     '',
   ];
   for (const c of cats) {
     lines.push(`## ${c.name}`, '');
     for (const t of c.tools) {
-      lines.push(`- [${t.title}](${site}/tools/${t.slug}/): ${oneLine(t.description)}`);
+      lines.push(`- [${t.title}](${site}/tools/${t.slug}/): ${full ? oneLine(t.description) : shortDesc(t.description)}`);
     }
     lines.push('');
   }
   lines.push(
     '## Optional',
     '',
+    ...(full ? [] : [`- [llms-full.txt](${site}/llms-full.txt): Deskripsi penuh semua ${total} alat dalam satu berkas.`]),
     `- [Sitemap](${site}/sitemap.xml): Peta situs lengkap format XML untuk mesin pencari.`,
     `- [Tentang](${site}/tentang/): Tentang free-toolkits dan pembuatnya, Aris Supriyanto.`,
     `- [Kontak](${site}/kontak/): Kanal kontak pembuat (GitHub, LinkedIn, X).`,
     `- [FAQ](${site}/faq/): Pertanyaan yang sering diajukan.`,
     `- [Kebijakan Privasi](${site}/privasi/): Zero-upload, tanpa akun, tanpa pelacak.`,
+    `- [Pusat Privasi](${site}/pusat-privasi/): Dasbor data lokal di perangkat pengguna, hapus semua, status offline, kemampuan browser.`,
     `- [Syarat Penggunaan](${site}/syarat/): Syarat memakai free-toolkits.`,
     '',
   );
@@ -170,8 +182,10 @@ function main() {
   const pages = [
     { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '1.0' },
     ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8' })),
-    ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: '0.7' })),
-    ...['tentang', 'kontak', 'faq', 'privasi', 'syarat'].map((slug) => ({
+    // Prioritas bertingkat: tool unggulan (flag hero di registry) 0.9,
+    // tool biasa 0.7 — satu daftar kurasi, diturunkan dari registry.
+    ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: t.hero ? '0.9' : '0.7' })),
+    ...['tentang', 'kontak', 'faq', 'privasi', 'pusat-privasi', 'syarat'].map((slug) => ({
       path: `/${slug}/`,
       lastmod: fileDate(`src/pages/${slug}/index.astro`),
       changefreq: 'monthly',
@@ -182,8 +196,9 @@ function main() {
   writeFileSync(join(root, 'public/sitemap.xml'), buildSitemapXml(site, pages));
   writeFileSync(join(root, 'public/robots.txt'), buildRobotsTxt(site));
   writeFileSync(join(root, 'public/llms.txt'), buildLlmsTxt(site, cats));
+  writeFileSync(join(root, 'public/llms-full.txt'), buildLlmsTxt(site, cats, { full: true }));
 
-  console.log(`sitemap.xml: 1 beranda + ${cats.length} kategori + ${tools.length} tool + 5 halaman informasi; robots.txt + llms.txt dibangkitkan dari ${site}`);
+  console.log(`sitemap.xml: 1 beranda + ${cats.length} kategori + ${tools.length} tool + 6 halaman informasi; robots.txt + llms.txt + llms-full.txt dibangkitkan dari ${site}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

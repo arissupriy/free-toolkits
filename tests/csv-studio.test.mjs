@@ -275,3 +275,38 @@ test('SAMPLE_CSV: delimiter ; terdeteksi, profil & pembersihan masuk akal', () =
   const agg = groupAggregate(table.rows, 2, 6, 'sum');
   assert.equal(agg[0].key, 'Minuman');
 });
+
+import { splitColumn, mergeColumns, findReplace, renameColumn, pieSlices, CHART_TYPES, AGGREGATE_OPS } from '../src/lib/csv-studio.ts';
+test('Wave F: chart 6x5 + operasi kolom', () => {
+  const tabel = { headers: ['Kota', 'Nama Lengkap', 'Total'],
+    rows: [['Solo', 'Budi Santoso', '100'], ['Solo', 'Ani Wijaya', '300'], ['Jakarta', 'Citra Lestari', '200']] };
+  test('6 tipe grafik, 5 agregasi termasuk min/max', () => {
+    assert.equal(CHART_TYPES.length, 6);
+    assert.deepEqual(AGGREGATE_OPS, ['count', 'sum', 'avg', 'min', 'max']);
+    const min = groupAggregate(tabel.rows, 0, 2, 'min', {});
+    assert.equal(min.find((x) => x.key === 'Solo').value, 100);
+    const max = groupAggregate(tabel.rows, 0, 2, 'max', {});
+    assert.equal(max.find((x) => x.key === 'Solo').value, 300);
+  });
+  test('split lalu merge kolom bolak-balik', () => {
+    const pecah = splitColumn(tabel, 1, ' ');
+    assert.deepEqual(pecah.headers, ['Kota', 'Nama Lengkap 1', 'Nama Lengkap 2', 'Total']);
+    assert.equal(pecah.rows[0][1], 'Budi');
+    const gabung = mergeColumns(pecah, 1, 2, ' ', 'Nama Lengkap');
+    assert.deepEqual(gabung.headers, tabel.headers);
+    assert.equal(gabung.rows[0][1], 'Budi Santoso');
+  });
+  test('find-replace teks + regex + pola rusak berlabel', () => {
+    assert.equal(findReplace(tabel, 0, 'Solo', 'Surakarta').rows[0][0], 'Surakarta');
+    assert.equal(findReplace(tabel, 1, '\\s+', '-').changed, 0);
+    assert.equal(findReplace(tabel, 1, '\\s+', '-', true).rows[0][1], 'Budi-Santoso');
+    assert.throws(() => findReplace(tabel, 0, '(', 'x', true), /tidak sah/);
+  });
+  test('rename + pie slices persen dan sudut', () => {
+    assert.equal(renameColumn(tabel, 2, 'Total (Rp)').headers[2], 'Total (Rp)');
+    const s = pieSlices([{ label: 'A', value: 75 }, { label: 'B', value: 25 }, { label: 'C', value: -5 }]);
+    assert.equal(s.length, 2);
+    assert.equal(s[0].pct, 75);
+    assert.ok(Math.abs(s[1].endAngle - (Math.PI * 1.5)) < 1e-9);
+  });
+});

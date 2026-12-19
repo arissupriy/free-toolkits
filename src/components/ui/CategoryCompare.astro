@@ -1,0 +1,90 @@
+---
+// Tabel perbandingan per kategori: free-toolkits vs layanan berbasis unggah
+// secara umum. Kejujuran (pola riset Gelombang F): kolom kanan adalah
+// gambaran UMUM layanan unggah — bukan klaim tentang merek tertentu, tanpa
+// harga/fitur kompetitor yang tidak terverifikasi — dan diberi label serta
+// tanggal. Kolom kiri terverifikasi dari arsitektur situs ini (CSP
+// connect-src 'self', tanpa analitik/akun; lihat /pusat-privasi/).
+interface Props { category: string; count: number }
+const { category, count } = Astro.props;
+
+// Satu baris khas per kategori: contoh data sensitif yang lazim diproses.
+const KHAS: Record<string, [string, string, string]> = {
+  'Gambar & Grafik': ['Foto pribadi & lokasi (EXIF)', 'Foto dan metadata lokasinya tidak pernah meninggalkan perangkat; penghapusan EXIF terjadi lokal.', 'Foto beserta EXIF-nya terkirim ke server; penghapusan metadata bergantung pada kebijakan penyedia.'],
+  'Dokumen & PDF': ['Dokumen sensitif (KTP, kontrak, ijazah)', 'Dokumen tidak diunggah sama sekali — penggabungan, edit, dan tanda tangan terjadi di browsermu.', 'Salinan dokumen berada di server pihak lain selama pemrosesan, dengan masa simpan mengikuti kebijakan mereka.'],
+  'Audio, Video & Media Lokal': ['Rekaman & video pribadi', 'Media diproses WebCodecs/Web Audio di perangkat; tidak ada unggahan sebesar apa pun berkasnya.', 'Video/audio harus diunggah dulu — lama, memakai kuota, dan salinannya ada di server.'],
+  'Arsip, File, Biner & CSV': ['Data CSV & arsip berisi data usaha', 'Parsing dan ekstraksi lokal, termasuk CSV besar yang di-streaming di Worker.', 'Isi arsip/CSV terkirim utuh ke server untuk dibaca di sana.'],
+  'Developer, Kode & Format Data': ['Kode & data berisi rahasia (token, PII di log)', 'Regex, JSON, dan log yang kamu tempel tidak meninggalkan browser.', 'Teks yang ditempel dikirim ke server penyedia untuk diproses.'],
+  'Kriptografi, Keamanan & Privasi': ['Kata sandi & kunci yang diuji', 'Hashing/enkripsi lokal — kata sandi yang kamu uji tidak pernah dikirim ke mana pun.', 'Mengirim kata sandi/kunci ke server untuk diuji adalah risiko itu sendiri, apa pun janjinya.'],
+  'Audit Keamanan Defensif & AppSec': ['Header, konfigurasi & temuan audit', 'Artefak audit dianalisis lokal; tidak ada data target yang dikirim keluar.', 'Artefak audit terkirim ke server pihak ketiga.'],
+  'Lab Keamanan': ['Latihan pentest', 'Dunia target sepenuhnya virtual di halaman — tidak menyentuh jaringan nyata sama sekali.', 'Lab berbasis server menjalankan target di infrastruktur penyedia, umumnya berbayar/berakun.'],
+  'Manipulasi Teks & Penulisan': ['Naskah & dokumen pribadi', 'Teks diproses lokal; draft autosave hanya di perangkatmu.', 'Teks terkirim ke server untuk dihitung/diubah.'],
+  'Desain, CSS, Warna & SVG': ['Aset desain & logo klien', 'Aset tidak diunggah; ekspor langsung dari browser.', 'Aset klien terkirim ke server penyedia.'],
+  'Jaringan, Sistem & DevOps': ['Konfigurasi & alamat internal', 'Perhitungan subnet/konfigurasi lokal; pengecualian terbuka hanya pemeriksa keterjangkauan yang menghubungi alamat pilihanmu sendiri.', 'Konfigurasi yang ditempel terkirim ke server.'],
+  'Matematika, Statistik & Konversi': ['Data angka penelitian/usaha', 'Perhitungan lokal dengan langkah yang ditampilkan.', 'Data terkirim untuk dihitung di server.'],
+  'Keuangan, Bisnis & Produktivitas': ['Angka keuangan usaha', 'Angka tidak meninggalkan perangkat; tidak ada akun yang mengikatnya ke identitasmu.', 'Angka keuangan terkirim dan umumnya terikat akun.'],
+  'Kalkulator Gaji, Pajak & UMKM': ['Gaji & data karyawan', 'Perhitungan memakai dataset resmi bertanggal yang dibekukan di situs; data gaji tidak dikirim.', 'Data gaji terkirim ke server; sumber tarif sering tidak dinyatakan.'],
+  'Karier & Administrasi Indonesia': ['CV & dokumen lamaran', 'CV dibuat lokal; tidak ada salinan di server kami karena tidak ada server pemroses.', 'CV — berisi nama, kontak, riwayat — tersimpan di server penyedia, umumnya terikat akun.'],
+  'Islami & Budaya': ['Lokasi untuk jadwal sholat/kiblat', 'Lokasi dihitung di perangkat; tidak dikirim untuk dilacak.', 'Layanan berbasis server menerima lokasi untuk menjawab.'],
+  'Tes Perangkat & Ketik': ['Kamera, mikrofon & sensor', 'Izin hanya diminta saat kamu menekan tombol tes; hasilnya tidak dikirim.', 'Hasil tes perangkat terkirim ke server penyedia.'],
+  'Acak, Permainan & Kreator Sosial': ['Nama siswa/peserta undian', 'Daftar nama tersimpan hanya di perangkat guru/panitia; hasil undian CSPRNG dapat diaudit caranya.', 'Daftar nama terkirim ke server; keacakan di server tidak bisa kamu periksa.'],
+};
+const khas = KHAS[category];
+const rows: [string, string, string][] = [
+  ...(khas ? [khas] : []),
+  ['Ke mana berkas & datamu pergi',
+    'Tetap di perangkatmu. CSP situs (connect-src \'self\') membuat browsermu sendiri memblokir koneksi keluar dari halaman tool — bisa kamu buktikan di DevTools > Network.',
+    'Dikirim ke server penyedia untuk diproses di sana — itulah definisi layanan berbasis unggah.'],
+  ['Akun & pendaftaran',
+    `Tidak ada akun sama sekali; ${count} tool kategori ini langsung bisa dipakai.`,
+    'Umumnya akun diminta untuk batas penuh, riwayat, atau fitur lanjutan.'],
+  ['Biaya & batas pakai',
+    'Gratis tanpa kuota harian; batasnya kemampuan perangkatmu dan dinyatakan jujur per tool.',
+    'Umumnya ada batas gratis (ukuran berkas, jumlah per hari) dan fitur penuh berbayar.'],
+  ['Tanpa koneksi (offline)',
+    'Halaman yang pernah dibuka tersimpan di cache perangkat dan banyak tool tetap jalan offline.',
+    'Tidak bisa — pemrosesan terjadi di server, jadi koneksi wajib ada.'],
+  ['Pelacakan',
+    'Tanpa skrip analitik, tanpa cookie pelacak. Data lokalmu terlihat dan bisa dihapus di Pusat Privasi.',
+    'Bergantung kebijakan tiap penyedia; analitik dan cookie pihak ketiga adalah hal yang umum.'],
+];
+---
+<section class="mt-12" data-reveal aria-label={`Perbandingan ${category} dengan layanan berbasis unggah`}>
+  <h2 class="text-xl font-semibold tracking-tight">Dibanding layanan berbasis unggah</h2>
+  <p class="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
+    Kolom kanan adalah gambaran <strong class="text-ink">umum</strong> layanan yang memproses
+    berkas di server mereka — bukan klaim tentang merek tertentu — disusun
+    <time datetime="2026-12-19">19 Desember 2026</time>. Kolom kiri terverifikasi dari
+    arsitektur situs ini; buktinya bisa kamu periksa sendiri di{' '}
+    <a href="/pusat-privasi/" class="font-medium text-ink underline underline-offset-4">Pusat Privasi</a>.
+  </p>
+  <div class="cc-tabel mt-5">
+    <div class="cc-baris cc-kepala" aria-hidden="true">
+      <span></span><span>free-toolkits (di perangkatmu)</span><span>Layanan unggah (umum)</span>
+    </div>
+    {rows.map(([label, kiri, kanan]) => (
+      <div class="cc-baris">
+        <h3 class="cc-label">{label}</h3>
+        <p class="cc-sel cc-kiri"><span class="cc-sisi">free-toolkits</span>{kiri}</p>
+        <p class="cc-sel"><span class="cc-sisi">Layanan unggah (umum)</span>{kanan}</p>
+      </div>
+    ))}
+  </div>
+</section>
+<style>
+  .cc-tabel { border: 1px solid var(--border-hairline); border-radius: 1.25rem; overflow: hidden; background: var(--bg-surface); }
+  .cc-baris { display: grid; grid-template-columns: 1fr; gap: .45rem; padding: 1rem 1.1rem; }
+  .cc-baris + .cc-baris { border-top: 1px solid var(--border-hairline); }
+  .cc-kepala { display: none; }
+  .cc-label { font-size: .95rem; font-weight: 650; margin: 0; }
+  .cc-sel { margin: 0; font-size: .9rem; line-height: 1.6; color: var(--text-muted); }
+  .cc-kiri { color: var(--text-ink); }
+  .cc-sisi { display: block; font-size: .72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--text-muted); margin-bottom: .2rem; }
+  @media (min-width: 768px) {
+    .cc-baris { grid-template-columns: 11rem 1fr 1fr; gap: 1.1rem; }
+    .cc-kepala { display: grid; font-size: .78rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .05em; color: var(--text-muted); background: var(--bg-elevated, var(--bg-surface)); }
+    .cc-sisi { display: none; }
+  }
+</style>

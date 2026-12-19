@@ -208,3 +208,39 @@ describe('Riwayat undo/redo snapshot', () => {
     assert.equal(salinKeadaan(keadaan()).rotasi, 0);
   });
 });
+
+import { SLIDER_ADJUST_12, terapkanPenyesuaianPiksel } from '../src/lib/photo-editor.ts';
+describe('Wave F: 12 slider adjust + piksel', () => {
+  it('daftar 12 slider sesuai laporan', () => {
+    assert.equal(SLIDER_ADJUST_12.length, 12);
+    assert.ok(SLIDER_ADJUST_12.includes('vibrance'));
+    assert.ok(SLIDER_ADJUST_12.includes('vignette'));
+  });
+  it('eksposur +100 menggandakan 4x (2 EV), temperatur menghangatkan', () => {
+    const d = new Uint8ClampedArray([50, 50, 50, 255]);
+    terapkanPenyesuaianPiksel(d, 1, 1, { ...PENYESUAIAN_NOL, eksposur: 100 });
+    assert.equal(d[0], 200);
+    const t = new Uint8ClampedArray([100, 100, 100, 255]);
+    terapkanPenyesuaianPiksel(t, 1, 1, { ...PENYESUAIAN_NOL, temperatur: 100 });
+    assert.ok(t[0] > 100 && t[2] < 100);
+  });
+  it('vignette menggelapkan sudut lebih dari tengah; nol = utuh', () => {
+    const w = 9, h = 9;
+    const d = new Uint8ClampedArray(w * h * 4).fill(200);
+    for (let i = 3; i < d.length; i += 4) d[i] = 255;
+    terapkanPenyesuaianPiksel(d, w, h, { ...PENYESUAIAN_NOL, vignette: 100 });
+    assert.ok(d[0] < d[(4 * w + 4) * 4]);
+    const e = new Uint8ClampedArray([10, 20, 30, 255]);
+    terapkanPenyesuaianPiksel(e, 1, 1, PENYESUAIAN_NOL);
+    assert.deepEqual([...e], [10, 20, 30, 255]);
+  });
+  it('ketajaman menaikkan kontras tepi', () => {
+    const w = 5, h = 5;
+    const d = new Uint8ClampedArray(w * h * 4).fill(100);
+    for (let i = 3; i < d.length; i += 4) d[i] = 255;
+    const tengah = (2 * w + 2) * 4;
+    d[tengah] = d[tengah + 1] = d[tengah + 2] = 200;
+    terapkanPenyesuaianPiksel(d, w, h, { ...PENYESUAIAN_NOL, ketajaman: 100 });
+    assert.ok(d[tengah] > 200);
+  });
+});

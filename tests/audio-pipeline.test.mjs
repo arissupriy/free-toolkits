@@ -225,3 +225,16 @@ describe('format.ts — format/parse dua arah', () => {
     assert.equal(parseClock('01:99.000'), null);
   });
 });
+
+import { resampleChannels } from '../src/lib/audio-pipeline/wav.ts';
+it('Wave F: WAV 8/24-bit + resample', () => {
+  const ch = [new Float32Array([0, 0.5, -0.5, 1])];
+  const w8 = encodeWav({ channels: ch, sampleRate: 8000, bitDepth: 8 });
+  assert.equal(w8.byteLength, 44 + 4);
+  assert.equal(new DataView(w8).getUint16(34, true), 8);
+  const w24 = encodeWav({ channels: ch, sampleRate: 48000, bitDepth: 24 });
+  assert.equal(w24.byteLength, 44 + 12);
+  assert.equal(new DataView(w24).getUint32(24, true), 48000);
+  const turun = resampleChannels([new Float32Array(4800)], 48000, 16000);
+  assert.equal(turun[0].length, 1600);
+});

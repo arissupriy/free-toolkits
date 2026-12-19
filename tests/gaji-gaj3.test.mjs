@@ -166,7 +166,7 @@ test('registry GAJ-3: 246 tool / 18 kategori, slip-gaji keywords=tags FAQ 5 SEO 
   assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
   assert.deepEqual(
     registry.filter((t) => t.category === CAT).map((t) => t.slug),
-    ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik'],
+    ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-ppn', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik'],
   );
   const t = bySlug.get('slip-gaji');
   assert.deepEqual(t.keywords, t.tags);

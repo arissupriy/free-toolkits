@@ -101,7 +101,7 @@ test('tarif kustom mengubah hasil + terlabel; preset dari dataset', () => {
 test('registry GAJ-2: 246 tool / 18 kategori, gaji-bersih keywords=tags FAQ 5 SEO spec', () => {
   assert.equal(registry.length, jumlahTool(), 'total tool dinamis dari registry');
   assert.equal(new Set(registry.map((t) => t.category)).size, jumlahKategori(), 'kategori dinamis dari registry');
-  assert.deepEqual(registry.filter((t) => t.category === CAT).map((t) => t.slug), ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik']);
+  assert.deepEqual(registry.filter((t) => t.category === CAT).map((t) => t.slug), ['bphtb-pbb', 'gaji-bersih', 'harga-jual-umkm', 'kalkulator-lembur', 'kalkulator-pesangon', 'kalkulator-ppn', 'kalkulator-thr', 'kwitansi-umkm', 'pajak-kendaraan', 'pajak-umkm', 'patungan', 'simulasi-kpr', 'slip-gaji', 'token-listrik']);
   const t = bySlug.get('gaji-bersih');
   assert.deepEqual(t.keywords, t.tags);
   assert.deepEqual(t.keywords, [

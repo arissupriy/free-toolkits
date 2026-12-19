@@ -67,6 +67,8 @@ import MedCard from '../media/MedCard.astro';
     </p>
     <p class="med-warn" data-swr-warn30 hidden>Sudah 30 menit merekam. Hasil ditahan di memori perangkat — pertimbangkan berhenti dan mengunduh, rekaman berhenti otomatis pada 60 menit.</p>
     <p class="med-msg" data-swr-msg role="status"></p>
+    <label class="med-field"><span class="med-field-label">Hitung mundur sebelum merekam</span><span class="med-field-box"><select class="med-field-input" data-swr-countdown><option value="0">Tanpa hitung mundur</option><option value="3" selected>3 detik</option><option value="5">5 detik</option><option value="10">10 detik</option></select></span></label>
+    <p class="swr-countdown" data-swr-countdown-angka aria-live="assertive" hidden></p>
     <button type="button" class="swr-record" data-swr-record>● Rekam</button>
     <div class="swr-controls" data-swr-controls hidden>
       <button type="button" class="med-btn swr-control" data-swr-pause hidden>Jeda</button>
@@ -116,6 +118,7 @@ import MedCard from '../media/MedCard.astro';
   .swr-control { flex: 1 1 8rem; min-height: 52px; font-size: 15.5px; }
   .swr-download { display: flex; align-items: center; justify-content: center; min-height: 56px; text-decoration: none; margin-bottom: 0.6rem; }
   .swr-readout { font-family: var(--font-mono); font-size: 13px; word-break: break-all; }
+  .swr-countdown { font-size: 4.5rem; font-weight: 900; text-align: center; margin: .4rem 0; line-height: 1; }
 </style>
 
 <style is:global>
@@ -505,9 +508,28 @@ import MedCard from '../media/MedCard.astro';
       result.hidden = false;
     }
 
+    let hitungMundurTimer: number | undefined;
+    async function denganHitungMundur(mulai: () => void) {
+      const detik = Number(($('[data-swr-countdown]') as HTMLSelectElement).value) || 0;
+      if (!detik) { mulai(); return; }
+      const angka = $('[data-swr-countdown-angka]') as HTMLElement;
+      recordBtn.disabled = true;
+      for (let sisa = detik; sisa > 0; sisa--) {
+        angka.hidden = false;
+        angka.textContent = String(sisa);
+        setStatus(`Mulai merekam dalam ${sisa}…`);
+        await new Promise<void>((r) => {
+          hitungMundurTimer = window.setTimeout(r, 1000);
+        });
+      }
+      angka.hidden = true;
+      recordBtn.disabled = false;
+      mulai();
+    }
+
     recordBtn.addEventListener('click', async () => {
       if (phase === 'preview') {
-        startRecording();
+        void denganHitungMundur(startRecording);
         return;
       }
       if (phase !== 'idle') return;
@@ -522,7 +544,7 @@ import MedCard from '../media/MedCard.astro';
         return;
       }
       if (mode === 'audio') {
-        startRecording();
+        void denganHitungMundur(startRecording);
       } else {
         phase = 'preview';
         recordBtn.disabled = false;

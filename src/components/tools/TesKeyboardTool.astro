@@ -101,6 +101,7 @@ const KELILING = 2 * Math.PI * 42;
           <div><dt>code · key · keyCode</dt><dd class="kb-mono" data-kb-terakhir-detail>tekan tombol apa pun</dd></div>
           <div><dt>Tekan bersamaan terbaca</dt><dd data-kb-bersamaan>0 (maks 0)</dd></div>
           <div><dt>Total tekanan</dt><dd data-kb-total-tekan>0</dd></div>
+          <div><dt>Inspector event</dt><dd class="kb-mono" data-kb-inspector>location · modifier · repeat · jeda tampil di sini</dd></div>
         </dl>
       </div>
       <p class="fin-note">“Tekan bersamaan terbaca” adalah indikasi kasar NKRO: jumlah tombol yang benar-benar sampai ke browser saat ditahan bersamaan. Browser/OS dapat membatasinya, jadi ini bukan klaim NKRO resmi. <code>keyCode</code> adalah nilai legacy yang dilabeli apa adanya; pemetaan memakai <code>KeyboardEvent.code</code> (posisi fisik).</p>
@@ -384,6 +385,8 @@ const KELILING = 2 * Math.PI * 42;
     let mode: 'teruji' | 'heatmap' = 'teruji';
     let sesi: SesiKeyboard = buatSesiKeyboard(layoutId);
     let terakhir: { code: string; key: string; keyCode: number } | null = null;
+    let inspectorTeks = '';
+    let tekanSebelumnyaPada = 0;
     let riwayat: EntriRiwayat[] = bacaRiwayat(localStorage, SLUG);
     let kartuRaf = 0;
 
@@ -572,6 +575,8 @@ const KELILING = 2 * Math.PI * 42;
         terakhirEl.textContent = terakhir
           ? labelTombol(layout, terakhir.code) : '—';
       }
+      const inspectorEl = $('[data-kb-inspector]');
+      if (inspectorEl && inspectorTeks) inspectorEl.textContent = inspectorTeks;
       const detailEl = $('[data-kb-terakhir-detail]');
       if (detailEl) {
         detailEl.textContent = terakhir
@@ -696,6 +701,17 @@ const KELILING = 2 * Math.PI * 42;
         && (CEGAH.has(e.code) || /^F\d{1,2}$/.test(e.code))) {
         e.preventDefault();
       }
+      const lokasi = ['standar', 'kiri', 'kanan', 'numpad'][e.location] ?? String(e.location);
+      const mods = [
+        e.ctrlKey && 'Ctrl', e.shiftKey && 'Shift', e.altKey && 'Alt',
+        e.metaKey && 'Meta', e.getModifierState?.('CapsLock') && 'CapsLock',
+      ].filter(Boolean).join('+') || 'tanpa modifier';
+      const sekarang = performance.now();
+      const jeda = tekanSebelumnyaPada
+        ? `${Math.round(sekarang - tekanSebelumnyaPada)} ms dari tekan sebelumnya`
+        : 'tekan pertama';
+      if (!e.repeat) tekanSebelumnyaPada = sekarang;
+      inspectorTeks = `location ${e.location} (${lokasi}) · ${mods}${e.repeat ? ' · repeat (auto-repeat OS)' : ''} · ${jeda}`;
       tekan(e.code, e.key, e.keyCode, { repeat: e.repeat, sumber: 'fisik' });
     }, { signal: ac.signal });
     document.addEventListener('keyup', (e) => {

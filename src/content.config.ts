@@ -45,6 +45,9 @@ const tools = defineCollection({
       dropLabel: z.string().optional(),
     }).optional(),
     component: z.string(),
+    // Tool unggulan (hero): satu flag registry dipakai prioritas sitemap
+    // bertingkat (0.9 vs 0.7) — daftar kurasi, bukan angka tanam.
+    hero: z.boolean().default(false),
     keywords: z.array(z.string()).default([]),
     // Delta P-2 ekspansi: tags mengalir ke t.data agar palet SiteNav
     // melihatnya (62 entri lama tag-only). Pencarian memakai union

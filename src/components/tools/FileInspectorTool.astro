@@ -1,0 +1,263 @@
+---
+// file-inspector (Wave F): agregator satu-drop — jatuhkan berkas
+// apa pun, lihat tipe magic bytes, ukuran, SHA-256, hex 512 byte,
+// entropi, statistik/pratinjau teks, dimensi gambar, info PDF,
+// daftar isi arsip ZIP, dan rute ke tool spesialis.
+// Zero-upload: semua dibaca lokal. Cap jujur: hash dilewati
+// >256 MB, analisis teks 16 MB pertama, info PDF maks 100 MB.
+import UniversalDropzone from '../ui/UniversalDropzone.astro';
+---
+<div class="fi-root" data-file-tool="file-inspector">
+  <p class="fi-note"><strong>Berkas tidak diunggah dan tidak disimpan.</strong> Jatuhkan satu berkas apa pun untuk melihat identitasnya: tipe dari magic bytes
+    (bukan sekadar ekstensi), ukuran, hash SHA-256, hex dump, dan pratinjau —
+    lalu lanjut ke tool spesialis yang cocok. Cap berlabel: hash dilewati bila
+    berkas &gt;256 MB, analisis teks memakai 16 MB pertama, hex 512 byte pertama,
+    info PDF maks 100 MB.</p>
+
+  <UniversalDropzone id="fi-file" multiple={false}
+    label="Jatuhkan berkas apa pun di sini, klik untuk memilih, atau tempel (Ctrl+V)" />
+  <div class="fi-aksi">
+    <button type="button" class="fi-btn" data-fi-contoh>Coba contoh (CSV penjualan)</button>
+    <button type="button" class="fi-btn" data-fi-salin disabled>Salin ringkasan</button>
+  </div>
+  <p class="fi-status" data-fi-status role="status" aria-live="polite">Belum ada berkas. Contoh CSV siap dicoba tanpa berkas sendiri.</p>
+
+  <div class="fi-kartu" data-fi-kartu hidden>
+    <h3 data-fi-nama></h3>
+    <dl class="fi-dl" data-fi-dl></dl>
+    <p class="fi-warn" data-fi-warn role="alert" hidden></p>
+    <div data-fi-detail></div>
+    <h4>Hex dump (512 byte pertama)</h4>
+    <pre class="fi-hex" data-fi-hex tabindex="0" aria-label="Hex dump 512 byte pertama"></pre>
+    <div data-fi-teks-wrap hidden>
+      <h4>Pratinjau teks</h4>
+      <pre class="fi-teks" data-fi-teks tabindex="0" aria-label="Pratinjau teks"></pre>
+    </div>
+    <h4>Lanjut ke tool spesialis</h4>
+    <div class="fi-rute" data-fi-rute></div>
+  </div>
+</div>
+
+<style>
+  .fi-root { display: flex; flex-direction: column; gap: .9rem; min-width: 0; color: var(--text-ink); }
+  .fi-root [hidden] { display: none !important; }
+  .fi-note { margin: 0; line-height: 1.6; color: var(--text-muted); }
+  .fi-aksi { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .fi-btn { min-height: 48px; padding: .55rem 1.1rem; border-radius: 999px;
+    border: 1.5px solid var(--line); background: var(--bg-surface);
+    color: var(--text-ink); font: inherit; font-weight: 700; cursor: pointer;
+    touch-action: manipulation; }
+  .fi-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .fi-status { margin: 0; line-height: 1.55; color: var(--text-muted); }
+  .fi-kartu { border: 1.5px solid var(--line); border-radius: 20px; padding: 1.1rem;
+    background: var(--bg-surface); display: flex; flex-direction: column; gap: .7rem;
+    min-width: 0; animation: fi-masuk .25s ease both; }
+  @keyframes fi-masuk { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .fi-kartu { animation: none; } }
+  .fi-kartu h3 { margin: 0; overflow-wrap: anywhere; }
+  .fi-kartu h4 { margin: .4rem 0 0; }
+  .fi-dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .6rem; }
+  .fi-root :global(.fi-item) { border: 1px solid var(--line); border-radius: 14px; padding: .65rem .8rem; min-width: 0; }
+  .fi-root :global(.fi-item dt) { font-size: .82rem; font-weight: 800; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--text-muted); }
+  .fi-root :global(.fi-item dd) { margin: .2rem 0 0; font-weight: 700; line-height: 1.5;
+    overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .fi-warn { margin: 0; border: 1.5px solid #d97706; border-radius: 12px; padding: .65rem .85rem;
+    line-height: 1.55; font-weight: 700;
+    background: color-mix(in srgb, #d97706 12%, var(--bg-surface)); }
+  .fi-hex, .fi-teks { margin: 0; overflow: auto; max-height: 320px; border-radius: 14px;
+    border: 1px solid var(--line); padding: .8rem; font-size: .82rem; line-height: 1.55;
+    background: var(--bg-canvas, var(--mist)); color: var(--text-ink); white-space: pre; }
+  .fi-teks { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .fi-root :global(.fi-arsip) { margin: 0; padding-left: 1.2rem; line-height: 1.7;
+    max-height: 260px; overflow: auto; overflow-wrap: anywhere; }
+  .fi-rute { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .fi-root :global(.fi-rute a) { display: inline-flex; align-items: center; min-height: 48px;
+    padding: .5rem 1rem; border-radius: 999px; border: 1.5px solid var(--btn);
+    color: var(--btn); font-weight: 800; text-decoration: none; touch-action: manipulation; }
+  .fi-root :global(.fi-thumb) { max-width: 100%; max-height: 260px; border-radius: 14px;
+    border: 1px solid var(--line); display: block; }
+</style>
+
+<script>
+  import {
+    CAP_HASH_BYTES, CAP_PDF_BYTES, CAP_TEKS_BYTES,
+    deteksiMagic, entropi, formatUkuran, hexDump, ruteSpesialis,
+    statistikTeks,
+  } from '../../lib/file-inspector.ts';
+  import { bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
+
+  function initFileInspector() {
+    const root = document.querySelector<HTMLElement>('[data-file-tool="file-inspector"]');
+    if (!root || root.dataset.bound) return;
+    root.dataset.bound = '1';
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const statusEl = $('[data-fi-status]');
+    let ringkasan = '';
+    let urlThumb: string | null = null;
+
+    async function periksa(file: File) {
+      statusEl.textContent = `Memeriksa ${file.name} secara lokal…`;
+      const kepala = new Uint8Array(
+        await file.slice(0, 65536).arrayBuffer());
+      const { format, ekstensiCocok } = deteksiMagic(kepala, file.name);
+      const sampelTeks = new Uint8Array(
+        await file.slice(0, Math.min(file.size, CAP_TEKS_BYTES)).arrayBuffer());
+      const stat = statistikTeks(sampelTeks);
+      const baris: Array<[string, string]> = [
+        ['Tipe terdeteksi', format
+          ? `${format.name} (${format.mime})` : 'Tidak dikenal dari magic bytes'],
+        ['Ukuran', `${formatUkuran(file.size)} (${file.size.toLocaleString('id-ID')} byte)`],
+        ['Tipe dari browser', file.type || '(kosong)'],
+        ['Terakhir diubah', file.lastModified
+          ? new Date(file.lastModified).toLocaleString('id-ID') : '(tidak diketahui)'],
+        ['Entropi sampel', `${entropi(kepala).toFixed(2).replace('.', ',')} bit/byte (8 = acak/terkompresi)`],
+      ];
+      if (stat.terlihatTeks) {
+        baris.push(['Statistik teks',
+          `${stat.karakter.toLocaleString('id-ID')} karakter · ${stat.kata.toLocaleString('id-ID')} kata · ${stat.baris.toLocaleString('id-ID')} baris`
+          + (file.size > CAP_TEKS_BYTES ? ' (16 MB pertama)' : '')]);
+      }
+
+      // Hash SHA-256 dengan cap jujur.
+      let hashTeks = 'dilewati — berkas >256 MB (cap berlabel)';
+      if (file.size <= CAP_HASH_BYTES) {
+        try {
+          const digest = await crypto.subtle.digest(
+            'SHA-256', await file.arrayBuffer());
+          hashTeks = [...new Uint8Array(digest)]
+            .map((b) => b.toString(16).padStart(2, '0')).join('');
+        } catch { hashTeks = 'gagal dihitung browser ini'; }
+      }
+      baris.push(['SHA-256', hashTeks]);
+
+      const dl = $('[data-fi-dl]');
+      dl.replaceChildren(...baris.map(([k, v]) => {
+        const item = document.createElement('div');
+        item.className = 'fi-item';
+        const dt = document.createElement('dt'); dt.textContent = k;
+        const dd = document.createElement('dd'); dd.textContent = v;
+        item.append(dt, dd);
+        return item;
+      }));
+      $('[data-fi-nama]').textContent = file.name;
+      const warn = $('[data-fi-warn]');
+      if (ekstensiCocok === false && format) {
+        warn.hidden = false;
+        warn.textContent = `Ekstensi berkas tidak cocok dengan isi sebenarnya (${format.name}). Hati-hati: berkas menyamar adalah pola umum malware — jangan dibuka dengan aplikasi yang salah.`;
+      } else warn.hidden = true;
+
+      $('[data-fi-hex]').textContent = hexDump(kepala);
+      const teksWrap = $('[data-fi-teks-wrap]');
+      if (stat.terlihatTeks) {
+        teksWrap.hidden = false;
+        $('[data-fi-teks]').textContent =
+          new TextDecoder().decode(sampelTeks.subarray(0, 4000))
+          + (file.size > 4000 ? '\n… (pratinjau dipotong)' : '');
+      } else teksWrap.hidden = true;
+
+      // Detail per jenis: gambar / PDF / arsip ZIP.
+      const detail = $('[data-fi-detail]');
+      detail.replaceChildren();
+      if (urlThumb) { URL.revokeObjectURL(urlThumb); urlThumb = null; }
+      const tambahDetail = (judul: string, isi: string) => {
+        const h = document.createElement('h4'); h.textContent = judul;
+        const p = document.createElement('p');
+        p.className = 'fi-note'; p.textContent = isi;
+        detail.append(h, p);
+      };
+      if (format && ['png', 'jpeg', 'gif', 'webp', 'bmp', 'avif'].includes(format.id)) {
+        try {
+          const bmp = await createImageBitmap(file);
+          tambahDetail('Dimensi gambar',
+            `${bmp.width.toLocaleString('id-ID')} × ${bmp.height.toLocaleString('id-ID')} px · `
+            + `${(bmp.width * bmp.height / 1e6).toFixed(2).replace('.', ',')} MP`);
+          bmp.close();
+          urlThumb = URL.createObjectURL(file);
+          const img = document.createElement('img');
+          img.className = 'fi-thumb'; img.src = urlThumb;
+          img.alt = `Pratinjau ${file.name}`;
+          detail.append(img);
+        } catch {
+          tambahDetail('Dimensi gambar', 'Browser tidak bisa mendecode gambar ini untuk dimensi/pratinjau.');
+        }
+      } else if (format?.id === 'pdf') {
+        if (file.size > CAP_PDF_BYTES) {
+          tambahDetail('Info PDF', 'Dilewati — berkas >100 MB (cap berlabel). Buka di PDF Inspector Pro.');
+        } else {
+          try {
+            const { openPdf } = await import('../../lib/pdf-pipeline/pdfjs-renderer.ts');
+            const dibuka = await openPdf(await file.arrayBuffer());
+            const meta = await dibuka.doc.getMetadata().catch(() => null);
+            const info = (meta?.info ?? {}) as Record<string, unknown>;
+            tambahDetail('Info PDF',
+              `${dibuka.doc.numPages} halaman`
+              + (info.Title ? ` · judul: ${String(info.Title)}` : '')
+              + (info.Author ? ` · penulis: ${String(info.Author)}` : ''));
+            await dibuka.destroy();
+          } catch {
+            tambahDetail('Info PDF', 'PDF tidak bisa dibuka (terenkripsi/rusak). Coba Unlock PDF atau PDF Inspector Pro.');
+          }
+        }
+      } else if (format?.id === 'zip') {
+        try {
+          const [{ listZipEntries }, { blobByteSource }] = await Promise.all([
+            import('../../lib/file-pipeline/zip-listing.ts'),
+            import('../../lib/file-pipeline/types.ts'),
+          ]);
+          const entri = await listZipEntries(blobByteSource(file), { maxEntries: 5000 });
+          const h = document.createElement('h4');
+          h.textContent = `Isi arsip (${entri.length} entri)`;
+          const ul = document.createElement('ul');
+          ul.className = 'fi-arsip';
+          for (const e of entri.slice(0, 100)) {
+            const li = document.createElement('li');
+            li.textContent = `${e.name} — ${formatUkuran(e.uncompressedSize)}`;
+            ul.append(li);
+          }
+          if (entri.length > 100) {
+            const li = document.createElement('li');
+            li.textContent = `… dan ${entri.length - 100} entri lain (buka di ZIP Extractor).`;
+            ul.append(li);
+          }
+          detail.append(h, ul);
+        } catch (e) {
+          tambahDetail('Isi arsip',
+            e instanceof Error ? e.message : 'Daftar isi arsip gagal dibaca.');
+        }
+      }
+
+      const rute = ruteSpesialis(format?.id ?? null, stat.terlihatTeks, file.name);
+      $('[data-fi-rute]').replaceChildren(...rute.map((r) => {
+        const a = document.createElement('a');
+        a.href = `/tools/${r.slug}/`;
+        a.textContent = r.label;
+        return a;
+      }));
+      ringkasan = [
+        `File Inspector — ${file.name}`,
+        ...baris.map(([k, v]) => `${k}: ${v}`),
+        'Diperiksa lokal di browser, berkas tidak diunggah.',
+      ].join('\n');
+      ($('[data-fi-salin]') as HTMLButtonElement).disabled = false;
+      $('[data-fi-kartu]').hidden = false;
+      statusEl.textContent = `Selesai: ${file.name} teridentifikasi sebagai ${format?.name ?? (stat.terlihatTeks ? 'teks polos (tanpa magic bytes — CSV/TXT/JSON sejenis)' : 'tipe tidak dikenal')}. Semua pemeriksaan lokal, berkas tidak diunggah/disimpan.`;
+    }
+
+    bindSingleDropzone(root, 'fi-file', (f) => void periksa(f));
+    $('[data-fi-contoh]').addEventListener('click', () => {
+      const csv = 'Produk;Kota;Total\nKopi Arabika;Yogyakarta;1.020.000\nGula Aren;Solo;570.000\n';
+      void periksa(new File([csv], 'contoh-penjualan.csv', { type: 'text/csv' }));
+    });
+    $('[data-fi-salin]').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(ringkasan);
+        statusEl.textContent = 'Ringkasan tersalin ke clipboard.';
+      } catch {
+        statusEl.textContent = 'Clipboard tidak tersedia di browser ini.';
+      }
+    });
+  }
+  initFileInspector();
+  document.addEventListener('astro:page-load', initFileInspector);
+</script>

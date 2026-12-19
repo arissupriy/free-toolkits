@@ -543,7 +543,9 @@ export function numericValues(rows: string[][], col: number, opts: NumberOptions
   return out;
 }
 
-export type AggregateOp = 'sum' | 'avg' | 'count';
+export type AggregateOp = 'sum' | 'avg' | 'count' | 'min' | 'max';
+
+export const AGGREGATE_OPS: AggregateOp[] = ['count', 'sum', 'avg', 'min', 'max'];
 
 export interface AggregateRow {
   key: string;
@@ -559,16 +561,18 @@ export function groupAggregate(
   op: AggregateOp,
   opts: NumberOptions = {},
 ): AggregateRow[] {
-  const groups = new Map<string, { sum: number; count: number; rows: number }>();
+  const groups = new Map<string, { sum: number; count: number; rows: number; min: number; max: number }>();
   for (const r of rows) {
     const key = (r[groupCol] ?? '').trim() || '(kosong)';
-    const g = groups.get(key) ?? { sum: 0, count: 0, rows: 0 };
+    const g = groups.get(key) ?? { sum: 0, count: 0, rows: 0, min: Infinity, max: -Infinity };
     g.rows++;
     if (valueCol !== null) {
       const n = parseNumber(r[valueCol] ?? '', opts);
       if (n !== null) {
         g.sum += n;
         g.count++;
+        g.min = Math.min(g.min, n);
+        g.max = Math.max(g.max, n);
       }
     }
     groups.set(key, g);
@@ -577,7 +581,11 @@ export function groupAggregate(
     .map(([key, g]) => ({
       key,
       count: g.rows,
-      value: op === 'count' ? g.rows : op === 'avg' ? (g.count ? g.sum / g.count : 0) : g.sum,
+      value: op === 'count' ? g.rows
+        : op === 'avg' ? (g.count ? g.sum / g.count : 0)
+        : op === 'min' ? (g.count ? g.min : 0)
+        : op === 'max' ? (g.count ? g.max : 0)
+        : g.sum,
     }))
     .sort((a, b) => b.value - a.value || a.key.localeCompare(b.key));
 }
@@ -627,6 +635,117 @@ export function summarize(table: CsvTable, profiles: ColumnProfile[]): string {
     lines.push(line);
   }
   return lines.join('\n');
+}
+
+// ---------- Kolom: split / merge / find-replace / rename (Wave F) ----------
+
+/** Pecah satu kolom menjadi beberapa kolom pada pemisah teks. */
+export function splitColumn(
+  table: CsvTable, col: number, separator: string,
+): CleanResult {
+  if (!separator || col < 0 || col >= table.headers.length) {
+    return { ...table, changed: 0 };
+  }
+  const parts = table.rows.map((r) => (r[col] ?? '').split(separator));
+  const lebar = Math.max(1, ...parts.map((x) => x.length));
+  if (lebar < 2) return { ...table, changed: 0 };
+  const nama = table.headers[col];
+  const headers = [
+    ...table.headers.slice(0, col),
+    ...Array.from({ length: lebar }, (_, i) => `${nama} ${i + 1}`),
+    ...table.headers.slice(col + 1),
+  ];
+  const rows = table.rows.map((r, ri) => [
+    ...r.slice(0, col),
+    ...Array.from({ length: lebar }, (_, i) => parts[ri][i] ?? ''),
+    ...r.slice(col + 1),
+  ]);
+  return { headers, rows, changed: rows.length };
+}
+
+/** Gabung dua kolom menjadi satu dengan pemisah; kolom kedua hilang. */
+export function mergeColumns(
+  table: CsvTable, colA: number, colB: number, separator = ' ',
+  newName?: string,
+): CleanResult {
+  if (colA === colB || colA < 0 || colB < 0
+    || colA >= table.headers.length || colB >= table.headers.length) {
+    return { ...table, changed: 0 };
+  }
+  const headers = table.headers
+    .map((h, i) => (i === colA ? (newName?.trim() || `${table.headers[colA]} ${table.headers[colB]}`) : h))
+    .filter((_, i) => i !== colB);
+  const rows = table.rows.map((r) => r
+    .map((c, i) => (i === colA
+      ? [r[colA] ?? '', r[colB] ?? ''].filter((x) => x !== '').join(separator)
+      : c))
+    .filter((_, i) => i !== colB));
+  return { headers, rows, changed: rows.length };
+}
+
+/** Cari-ganti teks atau regex di satu kolom (atau semua bila col null).
+ *  Regex tidak sah melempar Error berlabel, bukan diam. */
+export function findReplace(
+  table: CsvTable, col: number | null, find: string, replace: string,
+  useRegex = false,
+): CleanResult {
+  if (!find) return { ...table, changed: 0 };
+  let re: RegExp;
+  try {
+    re = useRegex ? new RegExp(find, 'g')
+      : new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+  } catch {
+    throw new Error(`Pola regex tidak sah: ${find}`);
+  }
+  let changed = 0;
+  const rows = table.rows.map((r) => r.map((c, i) => {
+    if (col !== null && i !== col) return c;
+    const baru = c.replace(re, replace);
+    if (baru !== c) changed++;
+    return baru;
+  }));
+  return { headers: table.headers, rows, changed };
+}
+
+export function renameColumn(
+  table: CsvTable, col: number, newName: string,
+): CleanResult {
+  const nama = newName.trim();
+  if (!nama || col < 0 || col >= table.headers.length
+    || table.headers[col] === nama) return { ...table, changed: 0 };
+  const headers = table.headers.map((h, i) => (i === col ? nama : h));
+  return { headers, rows: table.rows, changed: 1 };
+}
+
+/** 6 tipe grafik CSV Studio (Wave F). */
+export const CHART_TYPES = [
+  'batang', 'garis', 'area', 'scatter', 'pie', 'histogram',
+] as const;
+export type ChartType = (typeof CHART_TYPES)[number];
+
+export interface PieSlice {
+  label: string; value: number; pct: number;
+  startAngle: number; endAngle: number;
+}
+
+/** Irisan pie/donut dari seri label-nilai (nilai negatif dibuang,
+ *  dinyatakan pemanggil). Sudut radian mulai -90 derajat. */
+export function pieSlices(
+  items: Array<{ label: string; value: number }>,
+): PieSlice[] {
+  const positif = items.filter((i) => i.value > 0);
+  const total = positif.reduce((a, i) => a + i.value, 0);
+  if (!total) return [];
+  let sudut = -Math.PI / 2;
+  return positif.map((i) => {
+    const lebar = (i.value / total) * Math.PI * 2;
+    const slice = {
+      label: i.label, value: i.value, pct: (i.value / total) * 100,
+      startAngle: sudut, endAngle: sudut + lebar,
+    };
+    sudut += lebar;
+    return slice;
+  });
 }
 
 // ---------- Data contoh: penjualan UMKM (delimiter ;, angka format ID) ----------

@@ -4,6 +4,18 @@
 // subpath fill-rule="evenodd". Satu glyph khusus per slug; slug tak dikenal
 // memakai GLYPH_FALLBACK. Mengikuti skill svg-web-asset-generator (live area 2..22).
 export const GLYPHS: Record<string, string> = {
+  'file-inspector': '<path fill-rule="evenodd" d="M6 2.5h8L19 7v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4.5A2 2 0 0 1 6 2.5Zm7 1.8V8h3.7Z"/><circle cx="11" cy="13.5" r="3.4" fill-opacity=".55"/><path d="m13.4 16 3 3-1.5 1.5-3-3Z"/>',
+  'gif-frame-extractor': '<rect x="2.5" y="6" width="13" height="12" rx="2" fill-opacity=".4"/><rect x="7" y="3.5" width="13" height="12" rx="2" fill-opacity=".65"/><path d="M11 7.5v6l5-3Z"/>',
+  'placeholder-image-generator': '<path fill-rule="evenodd" d="M4 4h16a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 4 4Zm2 2.5v11h12v-11Z"/><path d="m6 15.5 4.5-4 3 2.6L16.5 11 18 12.5v3H6Z" fill-opacity=".55"/>',
+  'metronome-dtmf': '<path d="M12 2.5 6 21.5h12Z" fill-opacity=".4"/><rect x="10.9" y="5" width="2.2" height="11" rx="1.1" transform="rotate(18 12 16)"/><circle cx="12" cy="19.5" r="2.2"/>',
+  'image-viewer-dimensions': '<rect x="3" y="5" width="18" height="14" rx="2.5" fill-opacity=".4"/><circle cx="9" cy="10" r="2"/><path d="m5 17 5-4.5 3.5 3L17 12l2 2.2V17Z"/><circle cx="17.5" cy="17.5" r="3.2"/><path d="M19.8 19.8 22 22l-1.4 1.4-2.2-2.2Z"/>',
+  'xml-yaml-formatter': '<path d="M9.5 4.5 4 10.3a2 2 0 0 0 0 3.4l5.5 5.8 2-1.7L7.3 12l4.2-4.8Z"/><rect x="11" y="5" width="2" height="14" rx="1" transform="rotate(16 12 12)"/><path d="m15.5 8 5 3.2-5 3.2Z" fill-opacity=".55"/>',
+  'developer-reference-suite': '<path fill-rule="evenodd" d="M5 3h13a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 4.5v2h11v-2Zm0 4.5v2h11v-2Zm0 4.5v2h7v-2Z"/><rect x="3" y="3" width="3" height="18" rx="1.5"/>',
+  'secret-random-generator': '<rect x="3" y="10" width="18" height="11" rx="2.5"/><path d="M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10h-2.6V7.5a1.9 1.9 0 0 0-3.8 0V10Z"/><circle cx="12" cy="15" r="2.1" fill-opacity=".45"/>',
+  'kalkulator-ppn': '<path fill-rule="evenodd" d="M6 2.5h12v19l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4Z"/><circle cx="9.2" cy="8" r="1.7"/><circle cx="14.8" cy="13.5" r="1.7"/><rect x="8" y="13.8" width="8" height="1.9" rx=".95" transform="rotate(-38 12 14.75)"/>',
+  'math-sekolah-suite': '<rect x="3" y="3.5" width="18" height="13" rx="2.5" fill-opacity=".4"/><path d="M6.5 13.5 10 7l2.6 4.4L15 8.6l2.5 4.9h-2.2l-1-2-1.7 2.3L10 9.9 8.4 13.5Z"/><rect x="9.5" y="18.6" width="5" height="2" rx="1"/>',
+  'foto-profil-frame-caption': '<circle cx="12" cy="12" r="9.5" fill-opacity=".4"/><circle cx="12" cy="10" r="3.6"/><path d="M5.8 18.6c1.4-3 3.7-4.4 6.2-4.4s4.8 1.4 6.2 4.4a9.5 9.5 0 0 1-12.4 0Z"/>',
+  'pdf-reader-annotator': '<path fill-rule="evenodd" d="M6 2.5h8l4 4v15H6V2.5Zm7.4 1.4v3h3Z"/><rect x="8.4" y="10.6" width="7.2" height="2.6" rx="1.3" fill-opacity=".55"/><path d="m15.5 21.5 4.6-4.6 1.7 1.7-4.6 4.6-2.3.6Z"/>',
   'design-css-bundle': '<circle cx="8.5" cy="8.5" r="5.5"/><rect x="12.5" y="12.5" width="8.5" height="8.5" rx="2.5" fill-opacity=".55"/><path d="M15 3.5 20.5 8 15 12.5Z" fill-opacity=".8"/>',
   'dokumen-ke-pdf-lanjutan': '<path fill-rule="evenodd" d="M6 2.5h8l4 4v15H6V2.5Zm7.4 1.4v3h3Z"/><rect x="8.4" y="11" width="7.2" height="1.8" rx="0.9"/><rect x="8.4" y="14.6" width="7.2" height="1.8" rx="0.9" fill-opacity=".6"/><rect x="8.4" y="18.2" width="4.4" height="1.8" rx="0.9" fill-opacity=".35"/>',
   'video-suite-lanjutan': '<rect x="3" y="5" width="18" height="14" rx="3" fill-opacity=".45"/><path d="M9 9.2 13.5 12 9 14.8Z"/><path d="M14 9.2 18.5 12 14 14.8Z" fill-opacity=".6"/>',

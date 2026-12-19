@@ -50,3 +50,18 @@ describe('markdown-client (#53, pure path)', () => {
     assert.match(doc, /&lt;script&gt;/);
   });
 });
+
+import { blokirGambarRemote } from '../src/lib/dev-pipeline/markdown-client.ts';
+describe('Wave F: gambar remote', () => {
+  it('diblokir, lokal/data utuh', () => {
+  const html = '<p><img src="https://tracker.example/pixel.gif" alt="p">'
+    + '<img src="//cdn.example/a.png"><img src="/lokal.png">'
+    + '<img src="data:image/png;base64,AAA"></p>';
+  const { html: hasil, diblokir } = blokirGambarRemote(html);
+  assert.equal(diblokir, 2);
+  assert.doesNotMatch(hasil, /tracker\.example|cdn\.example/);
+  assert.match(hasil, /gambar remote diblokir demi privasi/);
+  assert.match(hasil, /\/lokal\.png/);
+  assert.match(hasil, /data:image\/png/);
+});
+});

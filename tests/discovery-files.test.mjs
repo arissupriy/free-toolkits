@@ -103,8 +103,8 @@ function sitemapEntries() {
 }
 const gitDate = (rel) => execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' }).trim();
 
-test('sitemap: jumlah URL tetap 1 beranda + kategori + semua tool + 5 halaman informasi', () => {
-  assert.equal(sitemapEntries().length, 1 + categories.length + slugs.length + 5);
+test('sitemap: jumlah URL tetap 1 beranda + kategori + semua tool + 6 halaman informasi', () => {
+  assert.equal(sitemapEntries().length, 1 + categories.length + slugs.length + 6);
 });
 
 test('sitemap: lastmod tool = tanggal commit git berkas JSON-nya (3 sampel lintas era)', () => {
@@ -164,4 +164,35 @@ test('buildLlmsTxt: struktur fixture kecil sesuai format (H1, blockquote, H2, da
   const lines = txt.split('\n');
   assert.equal(lines[0], '# free-toolkits');
   assert.ok(txt.includes('- [Tool Satu](https://contoh.invalid/tools/tool-satu/): Deskripsi satu baris.'));
+});
+
+test('llms-full.txt: deskripsi penuh semua tool tepat sekali; llms.txt ringkas menunjuk ke sana', () => {
+  const full = readFileSync(join(root, 'public/llms-full.txt'), 'utf8');
+  const short = readFileSync(join(root, 'public/llms.txt'), 'utf8');
+  const toolLinks = [...full.matchAll(/^- \[(.+)\]\((https:\/\/[^\s)]+)\): (.+)$/gm)]
+    .filter((m) => m[2].includes('/tools/'));
+  assert.equal(toolLinks.length, slugs.length, 'llms-full harus memuat semua tool');
+  assert.equal(new Set(toolLinks.map((m) => m[2])).size, slugs.length, 'setiap tool tepat sekali di llms-full');
+  // Deskripsi penuh registry benar-benar hadir (sampel tool berdeskripsi panjang).
+  const longTool = registry.reduce((a, b) => (b.description.length > a.description.length ? b : a));
+  assert.ok(full.includes(longTool.description.replace(/\s+/g, ' ').trim()),
+    'deskripsi penuh tool terpanjang harus utuh di llms-full');
+  assert.ok(full.length > short.length, 'llms-full harus lebih panjang dari llms ringkas');
+  assert.ok(short.includes(`${site}/llms-full.txt`), 'llms.txt harus menunjuk llms-full.txt');
+  // Angka total di kedua berkas diturunkan dari registry, bukan tanam.
+  assert.ok(short.includes(`${slugs.length} alat`), 'total di llms.txt harus = registry');
+  assert.ok(full.includes(`${slugs.length} alat`), 'total di llms-full.txt harus = registry');
+});
+
+test('sitemap: prioritas bertingkat — hero registry 0.9, tool biasa 0.7', () => {
+  const xml = readFileSync(join(root, 'public/sitemap.xml'), 'utf8');
+  const prio = new Map([...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>[^<]+<\/lastmod><changefreq>[^<]+<\/changefreq><priority>([^<]+)<\/priority><\/url>/g)]
+    .map((m) => [m[1], m[2]]));
+  const heroes = registry.filter((t) => t.hero);
+  assert.ok(heroes.length >= 9, 'daftar hero tidak boleh kosong/menyusut diam-diam');
+  for (const t of registry) {
+    assert.equal(prio.get(`${site}/tools/${t.slug}/`), t.hero ? '0.9' : '0.7',
+      `prioritas ${t.slug} harus mengikuti flag hero`);
+  }
+  assert.equal(prio.get(`${site}/`), '1.0', 'beranda tetap 1.0');
 });

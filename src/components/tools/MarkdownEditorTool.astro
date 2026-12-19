@@ -13,6 +13,20 @@ import CodePane from '../dev/CodePane.astro';
       <button type="button" class="md-tool" data-insert="quote" title="Kutipan" aria-label="Kutipan"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 5C6 6.5 4 9.5 4 14v5h6v-7H6.8c.3-2 1.2-3.4 2.7-4.2z"/><path d="M20 5c-3.5 1.5-5.5 4.5-5.5 9v5h6v-7h-3.2c.3-2 1.2-3.4 2.7-4.2z"/></svg></button>
       <button type="button" class="md-tool" data-insert="table" title="Sisipkan tabel" aria-label="Sisipkan tabel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 10v10"/><path d="M15 10v10"/></svg></button>
   </div>
+  <div class="md-autosave" data-md-autosave-bar>
+    <p data-md-autosave-status role="status">Draft tersimpan otomatis di perangkat ini (localStorage) untuk pemulihan; tidak diunggah. Gambar remote diblokir di pratinjau demi privasi.</p>
+    <label class="md-toggle">
+      <input type="checkbox" data-md-izinkan-remote />
+      <span>Izinkan gambar remote di HTML ekspor/salin (pratinjau tetap diblokir CSP situs)</span>
+    </label>
+    <button type="button" class="md-hapus-draft" data-md-hapus-draft>Hapus draft tersimpan</button>
+  </div>
+  <div class="md-pulih" data-md-pulih hidden>
+    <p><strong>Draft tersimpan ditemukan</strong> <span data-md-pulih-info></span></p>
+    <button type="button" class="md-hapus-draft" data-md-pulihkan>Pulihkan draft</button>
+    <button type="button" class="md-hapus-draft" data-md-buang>Buang draft</button>
+  </div>
+  <p class="md-remote-note" data-md-remote-note role="status" hidden></p>
   <div class="dev-grid">
     <section aria-label="Editor Markdown">
       <CodePane id="md-input" label="Markdown" placeholder="Tulis Markdown di sini — GFM: tabel, task list, code block" rows={14} />
@@ -52,6 +66,19 @@ import CodePane from '../dev/CodePane.astro';
   .md-tool:active { transform: scale(0.92); }
   .md-tool:focus-visible { outline: 2px solid var(--btn, #0071e3); outline-offset: -2px; }
   .md-primary { min-height: 52px; }
+  .md-autosave, .md-pulih { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center;
+    border: 1px solid var(--border-hairline, #d2d2d7); border-radius: 14px;
+    padding: .7rem .9rem; margin-bottom: .8rem; background: var(--bg-surface, #fff);
+    color: var(--ink-2, #424245); line-height: 1.55; font-size: .92rem; }
+  .md-autosave p, .md-pulih p { margin: 0; flex: 1 1 240px; }
+  .md-pulih[hidden], .md-remote-note[hidden] { display: none; }
+  .md-toggle { display: inline-flex; gap: .5rem; align-items: center; min-height: 48px; cursor: pointer; }
+  .md-toggle input { width: 24px; height: 24px; accent-color: var(--btn, #0071e3); flex: none; }
+  .md-hapus-draft { min-height: 48px; padding: .5rem 1rem; border-radius: 999px;
+    border: 1.5px solid var(--border-hairline, #d2d2d7); background: transparent;
+    color: inherit; font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  .md-remote-note { border: 1.5px solid #d97706; border-radius: 12px; padding: .6rem .85rem;
+    margin: 0 0 .8rem; line-height: 1.55; font-weight: 600; }
   .md-preview { padding: 0.75rem 1rem; border-radius: 12px; background: var(--color-surface, #f5f5f7); color: var(--color-ink, #1d1d1f); line-height: 1.6; overflow: auto; max-height: 480px; }
   :global(.dark) .md-preview { background: #1c1c1e; color: #f5f5f7; }
   /* Tipografi pratinjau — konten disuntik runtime (innerHTML), jadi :global wajib. */
@@ -70,7 +97,7 @@ import CodePane from '../dev/CodePane.astro';
 </style>
 <script>
   import { initCodePane, renderCodeViewer, copyText, downloadText, formatBytesId } from '../../lib/dev-pipeline/workspace';
-  import { renderMarkdown, buildExportHtml } from '../../lib/dev-pipeline/markdown-client';
+  import { renderMarkdownInfo, buildExportHtml } from '../../lib/dev-pipeline/markdown-client';
 
   const SAMPLE = [
     '# Catatan Rilis',
@@ -119,6 +146,12 @@ import CodePane from '../dev/CodePane.astro';
     const dlBtn = root.querySelector<HTMLButtonElement>('#md-download')!;
     let view: 'preview' | 'raw' = 'preview';
     let lastHtml = '';
+    let lastInput = '';
+    const KUNCI_DRAFT = 'free.markdown-draft';
+    let draftMenunggu: { teks: string; disimpanPada: number } | null = null;
+    let timerDraft: ReturnType<typeof setTimeout> | null = null;
+    const izinkanRemote = () =>
+      root.querySelector<HTMLInputElement>('[data-md-izinkan-remote]')!.checked;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     function setStatus(kind: 'idle' | 'ok', text: string) {
@@ -138,7 +171,15 @@ import CodePane from '../dev/CodePane.astro';
         lastHtml = '';
         return;
       }
-      lastHtml = renderMarkdown(input);
+      lastInput = input;
+      // Pratinjau selalu memblokir gambar remote; opt-in hanya ekspor.
+      const hasilRender = renderMarkdownInfo(input);
+      lastHtml = hasilRender.html;
+      const note = root.querySelector<HTMLElement>('[data-md-remote-note]')!;
+      if (hasilRender.gambarDiblokir > 0) {
+        note.hidden = false;
+        note.textContent = `${hasilRender.gambarDiblokir} gambar remote diblokir di pratinjau demi privasi (server gambar tidak diberi tahu kamu membuka dokumen ini). Centang opt-in di atas bila HTML ekspor/salin boleh memuatnya.`;
+      } else note.hidden = true;
       empty.hidden = true;
       if (view === 'preview') {
         preview.innerHTML = lastHtml;
@@ -161,6 +202,17 @@ import CodePane from '../dev/CodePane.astro';
     function schedule(input: string) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => render(input), 150);
+      if (!draftMenunggu && input !== SAMPLE) {
+        if (timerDraft) clearTimeout(timerDraft);
+        timerDraft = setTimeout(() => {
+          try {
+            localStorage.setItem(KUNCI_DRAFT, JSON.stringify(
+              { teks: input, disimpanPada: Date.now() }));
+            root.querySelector<HTMLElement>('[data-md-autosave-status]')!.textContent =
+              `Draft tersimpan lokal ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} di perangkat ini; tidak diunggah. Hapus kapan pun dengan tombol di samping.`;
+          } catch { /* localStorage penuh/tidak tersedia */ }
+        }, 600);
+      }
     }
 
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
@@ -191,13 +243,51 @@ import CodePane from '../dev/CodePane.astro';
       });
     }
     copyBtn.addEventListener('click', async () => {
-      if (await copyText(lastHtml)) {
+      const htmlSalin = izinkanRemote()
+        ? renderMarkdownInfo(lastInput, { izinkanRemote: true }).html : lastHtml;
+      if (await copyText(htmlSalin)) {
         const old = copyBtn.textContent;
         copyBtn.textContent = 'Tersalin';
         setTimeout(() => { copyBtn.textContent = old; }, 1200);
       }
     });
-    dlBtn.addEventListener('click', () => downloadText('dokumen.html', buildExportHtml('Dokumen Markdown', lastHtml), 'text/html'));
+    dlBtn.addEventListener('click', () => {
+      const htmlEkspor = izinkanRemote()
+        ? renderMarkdownInfo(lastInput, { izinkanRemote: true }).html : lastHtml;
+      downloadText('dokumen.html', buildExportHtml('Dokumen Markdown', htmlEkspor), 'text/html');
+    });
+    root.querySelector('[data-md-izinkan-remote]')!.addEventListener('change', () => render(pane.getValue()));
+    root.querySelector('[data-md-hapus-draft]')!.addEventListener('click', () => {
+      try { localStorage.removeItem(KUNCI_DRAFT); } catch { /* abaikan */ }
+      draftMenunggu = null;
+      root.querySelector<HTMLElement>('[data-md-pulih]')!.hidden = true;
+      root.querySelector<HTMLElement>('[data-md-autosave-status]')!.textContent =
+        'Draft tersimpan dihapus dari perangkat ini.';
+    });
+    root.querySelector('[data-md-buang]')!.addEventListener('click', () => {
+      try { localStorage.removeItem(KUNCI_DRAFT); } catch { /* abaikan */ }
+      draftMenunggu = null;
+      root.querySelector<HTMLElement>('[data-md-pulih]')!.hidden = true;
+    });
+    root.querySelector('[data-md-pulihkan]')!.addEventListener('click', () => {
+      if (!draftMenunggu) return;
+      const teks = draftMenunggu.teks;
+      draftMenunggu = null;
+      root.querySelector<HTMLElement>('[data-md-pulih]')!.hidden = true;
+      pane.setValue(teks);
+    });
+    try {
+      const mentah = localStorage.getItem(KUNCI_DRAFT);
+      if (mentah) {
+        const draft = JSON.parse(mentah) as { teks?: string; disimpanPada?: number };
+        if (draft.teks && draft.teks !== SAMPLE) {
+          draftMenunggu = { teks: draft.teks, disimpanPada: draft.disimpanPada ?? 0 };
+          root.querySelector<HTMLElement>('[data-md-pulih-info]')!.textContent =
+            `(${draft.teks.length.toLocaleString('id-ID')} karakter, tersimpan ${new Date(draftMenunggu.disimpanPada).toLocaleString('id-ID')}). Selama belum dipilih, autosave tidak menimpanya.`;
+          root.querySelector<HTMLElement>('[data-md-pulih]')!.hidden = false;
+        }
+      }
+    } catch { /* draft rusak diabaikan */ }
     pane.setValue(SAMPLE);
   }
   initMarkdownEditor();

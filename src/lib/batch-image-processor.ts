@@ -57,3 +57,35 @@ export function formatBytes(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace('.', ',')} KB`;
   return `${(n / 1024 / 1024).toFixed(2).replace('.', ',')} MB`;
 }
+
+/** Kotak crop tengah untuk rasio target (lebar/tinggi), Wave F. */
+export function kotakCropTengah(
+  w: number, h: number, rasio: number,
+): { x: number; y: number; w: number; h: number } {
+  if (!rasio || rasio <= 0) return { x: 0, y: 0, w, h };
+  if (w / h > rasio) {
+    const cw = Math.round(h * rasio);
+    return { x: Math.round((w - cw) / 2), y: 0, w: cw, h };
+  }
+  const ch = Math.round(w / rasio);
+  return { x: 0, y: Math.round((h - ch) / 2), w, h: ch };
+}
+
+/** Dimensi sesudah crop rasio + putar 90/270 (sisi bertukar). */
+export function dimensiTransform(
+  w: number, h: number, putar: number, rasio: number,
+): { w: number; h: number } {
+  const crop = kotakCropTengah(w, h, rasio);
+  return putar % 180 === 0
+    ? { w: crop.w, h: crop.h }
+    : { w: crop.h, h: crop.w };
+}
+
+export const RASIO_CROP: Array<{ id: string; label: string; rasio: number }> = [
+  { id: 'asli', label: 'Rasio asli', rasio: 0 },
+  { id: '1-1', label: '1:1', rasio: 1 },
+  { id: '4-5', label: '4:5', rasio: 4 / 5 },
+  { id: '3-2', label: '3:2', rasio: 3 / 2 },
+  { id: '16-9', label: '16:9', rasio: 16 / 9 },
+  { id: '9-16', label: '9:16', rasio: 9 / 16 },
+];

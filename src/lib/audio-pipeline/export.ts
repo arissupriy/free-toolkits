@@ -3,15 +3,23 @@
 // Output({format, target: BufferTarget}), EncodedAudioPacketSource(codec),
 // output.addAudioTrack(source), EncodedPacket.fromEncodedChunk(chunk, meta?),
 // source.add(packet, meta), output.start()/finalize(), target.buffer.
-import { encodeWav } from './wav.ts';
+import { encodeWav, resampleChannels } from './wav.ts';
 import type { AudioBufferLike } from './decode.ts';
 
 export class WebCodecsExportError extends Error { constructor(m: string){ super(m); this.name='WebCodecsExportError'; } }
 
-export function bufferToWavBlob(buffer: AudioBufferLike): Blob {
-  const channels: Float32Array[] = [];
+export function bufferToWavBlob(
+  buffer: AudioBufferLike,
+  opts: { bitDepth?: 8 | 16 | 24; sampleRate?: number } = {},
+): Blob {
+  let channels: Float32Array[] = [];
   for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
-  return new Blob([encodeWav({ channels, sampleRate: buffer.sampleRate })], { type: 'audio/wav' });
+  const sampleRate = opts.sampleRate && opts.sampleRate > 0
+    ? opts.sampleRate : buffer.sampleRate;
+  channels = resampleChannels(channels, buffer.sampleRate, sampleRate);
+  return new Blob([encodeWav({
+    channels, sampleRate, bitDepth: opts.bitDepth ?? 16,
+  })], { type: 'audio/wav' });
 }
 function floatToInt16(v: number): number { const c = Math.max(-1, Math.min(1, v)); return c < 0 ? Math.round(c*32768) : Math.round(c*32767); }
 

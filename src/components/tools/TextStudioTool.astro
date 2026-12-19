@@ -2,7 +2,7 @@
  // text-studio (Wave E): satu workspace operasi teks — baris,
  // ekstrak, kata/frasa berulang, whitespace visual, smart quotes.
 import EditorChrome from '../ui/EditorChrome.astro';
-const modes = [['baris', 'Baris', '☰'], ['ekstrak', 'Ekstrak', '⌖'], ['berulang', 'Berulang', '↻'], ['whitespace', 'Whitespace', '·¶'], ['quotes', 'Kutip', '“”']];
+const modes = [['baris', 'Baris', '☰'], ['ekstrak', 'Ekstrak', '⌖'], ['berulang', 'Berulang', '↻'], ['whitespace', 'Whitespace', '·¶'], ['quotes', 'Kutip', '“”'], ['bersih', 'Bersih', '✦']];
 const ops = [['urut-az', 'Urut A→Z'], ['urut-za', 'Urut Z→A'], ['urut-panjang', 'Terpendek dulu'], ['acak', 'Acak'], ['balik', 'Balik urutan'], ['unik', 'Baris unik'], ['hapus-kosong', 'Hapus kosong'], ['trim', 'Trim tiap baris']];
 const contoh = `Promo akhir tahun di @tokokita! #promo #diskon #promo
 Hubungi 0812-3456-7890 atau +62 813 1111 2222
@@ -26,6 +26,12 @@ nasi goreng enak juga butuh kecap yang pas`;
     <section data-editor-region="stage" aria-label="Teks masuk dan hasil">
       <div class="ed-optionsbar" role="group" aria-label="Operasi baris" data-tx-ops>
         {ops.map(([v, l]) => <button type="button" class="tx-chip" data-tx-op={v}>{l}</button>)}
+      </div>
+      <div class="ed-optionsbar" role="group" aria-label="Operasi bersih" data-tx-bersih-ops hidden>
+        <button type="button" class="tx-chip" data-tx-bersih="strip-html">Strip HTML</button>
+        <button type="button" class="tx-chip" data-tx-bersih="rot13">ROT13</button>
+        <button type="button" class="tx-chip" data-tx-bersih="nomor">Tambah nomor baris</button>
+        <button type="button" class="tx-chip" data-tx-bersih="hapus-nomor">Hapus nomor baris</button>
       </div>
       <div class="ed-optionsbar" role="group" aria-label="Operasi kutip" data-tx-quote-ops hidden>
         <button type="button" class="tx-chip" data-tx-quote="smart">Kutip lengkung “…”</button>
@@ -81,13 +87,14 @@ nasi goreng enak juga butuh kecap yang pas`;
   .tx-root :focus-visible{outline:3px solid #0284c7;outline-offset:2px}
 </style>
 <script>
+  import { rot13, stripHtml, tambahNomorBaris, hapusNomorBaris } from '../../lib/wave-f-modes.ts';
   import { operasiBaris, ekstrak, kataBerulang, frasaBerulang, visualWhitespace, smartQuotes, luruskanQuotes, statistikTeks, type OperasiBaris } from '../../lib/text-studio.ts';
   const root = document.querySelector<HTMLElement>('[data-tool="text-studio"]');
   if (root) {
     const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
     const masuk = $<HTMLTextAreaElement>('[data-tx-masuk]');
     const status = (p: string) => { $('[data-tx-status]').textContent = p; };
-    type Mode = 'baris' | 'ekstrak' | 'berulang' | 'whitespace' | 'quotes';
+    type Mode = 'baris' | 'ekstrak' | 'berulang' | 'whitespace' | 'quotes' | 'bersih';
     let mode: Mode = 'baris';
     let hasilTeks = masuk.value;
 
@@ -119,6 +126,7 @@ nasi goreng enak juga butuh kecap yang pas`;
       statistik();
       $('[data-tx-ops]').hidden = mode !== 'baris';
       $('[data-tx-quote-ops]').hidden = mode !== 'quotes';
+      $('[data-tx-bersih-ops]').hidden = mode !== 'bersih';
       const teks = masuk.value;
       if (mode === 'baris') tampil('Hasil — pilih operasi di atas', teks);
       else if (mode === 'ekstrak') {
@@ -137,6 +145,8 @@ nasi goreng enak juga butuh kecap yang pas`;
         tampil('Kata & frasa berulang',
           `KATA (≥2×):\n${kata.slice(0, 30).map((f) => `${f.jumlah}×  ${f.item}`).join('\n') || '—'}\n\nFRASA:\n${frasa.map((f) => `${f.jumlah}×  ${f.item}`).join('\n') || '—'}`,
           kata.slice(0, 20).map((f) => `${f.item} (${f.jumlah}×)`));
+      } else if (mode === 'bersih') {
+        tampil('Hasil — pilih operasi bersih di atas (strip HTML / ROT13 / nomor baris)', teks);
       } else if (mode === 'whitespace') {
         tampil('Whitespace terlihat (· spasi, → tab, ¶ akhir baris, ⍽ NBSP)', visualWhitespace(teks));
       } else {
@@ -159,6 +169,18 @@ nasi goreng enak juga butuh kecap yang pas`;
       b.addEventListener('click', () => {
         tampil(b.dataset.txQuote === 'smart' ? 'Kutip lengkung' : 'Kutip lurus',
           b.dataset.txQuote === 'smart' ? smartQuotes(masuk.value) : luruskanQuotes(masuk.value));
+      }));
+    root.querySelectorAll<HTMLButtonElement>('[data-tx-bersih]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const op = b.dataset.txBersih;
+        const hasil = op === 'strip-html' ? stripHtml(masuk.value)
+          : op === 'rot13' ? rot13(masuk.value)
+          : op === 'nomor' ? tambahNomorBaris(masuk.value)
+          : hapusNomorBaris(masuk.value);
+        tampil(`Hasil — ${b.textContent}`, hasil);
+        status(op === 'rot13'
+          ? 'ROT13 adalah sandi mainan (bukan enkripsi aman) — terapkan lagi untuk membalik.'
+          : 'Hasil siap: Terapkan untuk menjadikannya teks baru, atau salin/unduh.');
       }));
     masuk.addEventListener('input', jalankanMode);
     $<HTMLInputElement>('[data-tx-frasa]').addEventListener('input', (e) => {

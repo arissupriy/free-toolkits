@@ -26,6 +26,16 @@ import CodePane from '../dev/CodePane.astro';
         <label class="dev-check"><input type="checkbox" id="rx-replace-toggle" /> Mode Replace — ganti match dengan pola pengganti ($1, $2, …)</label>
         <input id="rx-replace" aria-label="Teks pengganti hasil replace" type="text" class="field-input w-full font-mono mt-2" value="[$1 di $2]" spellcheck="false" autocomplete="off" hidden />
       </div>
+      <div class="dev-field mt-3" role="group" aria-label="Escape, split, extract">
+        <label class="dev-pane-label" for="rx-escape">Escape teks literal menjadi pola</label>
+        <input id="rx-escape" type="text" class="field-input w-full font-mono" placeholder="mis. harga Rp1.000 (promo) — titik/kurung di-escape" spellcheck="false" autocomplete="off" />
+        <div class="dev-actions">
+          <button type="button" class="btn btn-ghost text-sm" data-rx-escape-pakai>Escape &amp; pakai sebagai pola</button>
+          <button type="button" class="btn btn-ghost text-sm" data-rx-split>Split teks uji dengan pola</button>
+          <button type="button" class="btn btn-ghost text-sm" data-rx-extract>Extract match (grup 1 bila ada)</button>
+        </div>
+        <pre id="rx-mode-hasil" class="rx-highlight" hidden aria-label="Hasil escape split extract"></pre>
+      </div>
       <div class="mt-3">
         <CodePane id="rx-input" label="Teks uji" placeholder="Tempel teks untuk diuji polanya di sini" rows={8} />
       </div>
@@ -90,12 +100,14 @@ import CodePane from '../dev/CodePane.astro';
   .dev-flags label { display: inline-flex; align-items: center; gap: 0.35rem; font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.875rem; cursor: pointer; }
   .dev-flag-hint { font-family: system-ui, sans-serif; color: var(--color-muted, #6e6e73); font-size: 0.8rem; }
   .dev-check { display: flex; align-items: center; gap: 0.5rem; font-size: 0.9rem; cursor: pointer; }
-  .rx-cheatsheet summary { cursor: pointer; font-weight: 600; }
+  .rx-cheatsheet summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; min-height: 44px; }
+  [data-rx-escape-pakai], [data-rx-split], [data-rx-extract] { min-height: 48px; }
 </style>
 <script>
   import { initCodePane, renderCodeViewer, copyText } from '../../lib/dev-pipeline/workspace';
   import { runJsRegex, runRe2Regex, REDOS_MESSAGE } from '../../lib/dev-pipeline/regex-client';
   import type { RegexMatch } from '../../lib/dev-pipeline/regex-engine';
+  import { regexEscape, regexSplit, regexExtract } from '../../lib/wave-f-modes.ts';
 
   const SAMPLE = 'Hubungi ara@contoh.id atau budi@kerja.co untuk info.\nTagihan #INV-2026-0042 jatuh tempo 15 Jan 2026.';
 
@@ -261,6 +273,33 @@ import CodePane from '../dev/CodePane.astro';
         replaceCopy.textContent = 'Tersalin';
         setTimeout(() => { replaceCopy.textContent = old; }, 1200);
       }
+    });
+    const modeHasil = root.querySelector<HTMLElement>('#rx-mode-hasil')!;
+    const tampilMode = (teks: string) => {
+      modeHasil.hidden = false;
+      modeHasil.textContent = teks;
+    };
+    root.querySelector('[data-rx-escape-pakai]')!.addEventListener('click', () => {
+      const literal = root.querySelector<HTMLInputElement>('#rx-escape')!.value;
+      if (!literal) { tampilMode('Isi teks literal dulu untuk di-escape.'); return; }
+      patternInput.value = regexEscape(literal);
+      tampilMode(`Pola hasil escape: ${patternInput.value}`);
+      schedule(pane.getValue());
+    });
+    root.querySelector('[data-rx-split]')!.addEventListener('click', () => {
+      try {
+        const bagian = regexSplit(pane.getValue(), patternInput.value, flags());
+        tampilMode(`Split menghasilkan ${bagian.length} bagian:\n`
+          + bagian.map((b, i) => `${i + 1}. ${JSON.stringify(b)}`).join('\n'));
+      } catch (e) { tampilMode(e instanceof Error ? e.message : 'Pola tidak sah.'); }
+    });
+    root.querySelector('[data-rx-extract]')!.addEventListener('click', () => {
+      try {
+        const hasil = regexExtract(pane.getValue(), patternInput.value, flags());
+        tampilMode(hasil.length
+          ? `Extract ${hasil.length} hasil:\n` + hasil.map((b, i) => `${i + 1}. ${b}`).join('\n')
+          : 'Tidak ada match untuk diekstrak.');
+      } catch (e) { tampilMode(e instanceof Error ? e.message : 'Pola tidak sah.'); }
     });
     pane.setValue(SAMPLE);
   }
