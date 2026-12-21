@@ -91,6 +91,11 @@ export interface Assessment {
   commandInjection: boolean; deserialisasi: boolean; corsBocor: boolean; clickjacking: boolean;
   oauthRedirect: boolean; oauthState: boolean; samlDifferential: boolean;
   cachePoisoning: boolean; aiIndirect: boolean; aiAgency: boolean; supplyChain: boolean;
+  xxeBerkas: boolean; xxeDalam: boolean; xxeBlind: boolean;
+  nosqlLogin: boolean; nosqlEkstrak: boolean;
+  wsCswsh: boolean; wsOtorisasi: boolean; wsPengumumanAktif: boolean;
+  smugglingClTe: boolean; smugglingTeCl: boolean;
+  hostHeader: boolean; hostHeaderDalam: boolean;
   flagsTerbuka: string[];
   kebisingan: number;
   kewaspadaan: number; // 0..3
@@ -168,6 +173,18 @@ export const FLAG_MISI: Record<string, string> = {
   aiIndirect: 'FTK{indirect_prompt_injection_excessive_agency}',
   aiAgency: 'FTK{indirect_prompt_injection_excessive_agency}',
   supplyChain: 'FTK{supply_chain_integrity_analisis}',
+  xxeBerkas: 'FTK{xxe_entity_eksternal_berkas_bocor}',
+  xxeDalam: 'FTK{xxe_entity_eksternal_berkas_bocor}',
+  xxeBlind: 'FTK{xxe_blind_parameter_entity_callback}',
+  nosqlLogin: 'FTK{nosql_operator_login_admin}',
+  nosqlEkstrak: 'FTK{nosql_blind_regex_token_terekstrak}',
+  wsCswsh: 'FTK{websocket_cswsh_origin_tak_dicek}',
+  wsOtorisasi: 'FTK{websocket_pesan_tanpa_otorisasi}',
+  wsPengumumanAktif: 'FTK{websocket_pesan_tanpa_otorisasi}',
+  smugglingClTe: 'FTK{smuggling_cl_te_dua_parser}',
+  smugglingTeCl: 'FTK{smuggling_te_cl_antrean_bersama}',
+  hostHeader: 'FTK{host_header_reset_teracuni}',
+  hostHeaderDalam: 'FTK{host_header_reset_teracuni}',
 };
 
 // JWT virtual termodel: tanda tangan hash deterministik (bukan HMAC
@@ -232,7 +249,7 @@ const VFS: Record<string, string> = {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean; auth?: boolean; reset?: boolean; csrf?: boolean; upload?: boolean; jwt?: boolean; logic?: boolean; header?: boolean; api?: boolean; ai?: boolean; pathEquiv?: boolean; agenKurir?: boolean; secondOrder?: boolean; orm?: boolean; xssBlind?: boolean; mxss?: boolean; mfa?: boolean; csrfLanjutan?: boolean; ssrfBlind?: boolean; jwtConfusion?: boolean; race?: boolean; ssti?: boolean; proto?: boolean; cache?: boolean; missingAuth?: boolean; sessionFixation?: boolean; uploadBypass?: boolean; unicode?: boolean; ssrfRedirect?: boolean; jwtIssuer?: boolean; limit?: boolean; logging?: boolean; graphql?: boolean; command?: boolean; deserialisasi?: boolean; cors?: boolean; clickjacking?: boolean; oauth?: boolean; saml?: boolean; cachePoisoning?: boolean; aiAgency?: boolean; supplyChain?: boolean } }
+export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean; auth?: boolean; reset?: boolean; csrf?: boolean; upload?: boolean; jwt?: boolean; logic?: boolean; header?: boolean; api?: boolean; ai?: boolean; pathEquiv?: boolean; agenKurir?: boolean; secondOrder?: boolean; orm?: boolean; xssBlind?: boolean; mxss?: boolean; mfa?: boolean; csrfLanjutan?: boolean; ssrfBlind?: boolean; jwtConfusion?: boolean; race?: boolean; ssti?: boolean; proto?: boolean; cache?: boolean; missingAuth?: boolean; sessionFixation?: boolean; uploadBypass?: boolean; unicode?: boolean; ssrfRedirect?: boolean; jwtIssuer?: boolean; limit?: boolean; logging?: boolean; graphql?: boolean; command?: boolean; deserialisasi?: boolean; cors?: boolean; clickjacking?: boolean; oauth?: boolean; saml?: boolean; cachePoisoning?: boolean; aiAgency?: boolean; supplyChain?: boolean; xxe?: boolean; xxeBlind?: boolean; nosql?: boolean; nosqlBlind?: boolean; websocket?: boolean; websocketPesan?: boolean; smugglingClTe?: boolean; smugglingTeCl?: boolean; hostHeader?: boolean } }
 export class VirtualWorld {
   private db: DbAdapter;
   private cfg: WorldConfig;
@@ -311,6 +328,11 @@ export class VirtualWorld {
     commandInjection: false, deserialisasi: false, corsBocor: false, clickjacking: false,
     oauthRedirect: false, oauthState: false, samlDifferential: false,
     cachePoisoning: false, aiIndirect: false, aiAgency: false, supplyChain: false,
+    xxeBerkas: false, xxeDalam: false, xxeBlind: false,
+    nosqlLogin: false, nosqlEkstrak: false,
+    wsCswsh: false, wsOtorisasi: false, wsPengumumanAktif: false,
+    smugglingClTe: false, smugglingTeCl: false,
+    hostHeader: false, hostHeaderDalam: false,
     lockoutTerjadi: false,
     sesiDibatalkan: false,
   };
@@ -355,6 +377,12 @@ export class VirtualWorld {
   private ulasanProduk: string[] = ['Kopinya wangi, pengiriman cepat.'];
   private temuanRantai = new Set<string>();
   private logKeamanan: string[] = ['login sari@mail.local berhasil (demo)'];
+  // G4: state kelas baru (NoSQL lockout, antrean smuggling per
+  // konfigurasi parser, racun cache Host header).
+  private nosqlGagal = 0;
+  private nosqlKunciSampai = 0;
+  private antreanSmuggling: Record<'cl-te' | 'te-cl', string | null> = { 'cl-te': null, 'te-cl': null };
+  private racunHostCache: string | null = null;
 
   constructor(db: DbAdapter, cfg: WorldConfig = {}) {
     this.db = db; this.cfg = cfg;
@@ -382,7 +410,7 @@ export class VirtualWorld {
   private page(judul: string, isi: string): string {
     return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${esc(judul)} — TokoWirasekara.local</title>
 <script>window.alert=function(m){parent.postMessage({lab:'dialog-virtual',pesan:String(m)},'*')};</script>
-<style>body{font-family:system-ui;margin:16px;color:#1c1917}table{border-collapse:collapse}td,th{border:1px solid #d6d3d1;padding:4px 8px}.err{background:#fef2f2;border:1px solid #fecaca;padding:8px}</style>
+<style>body{font-family:system-ui;margin:16px;color:#1c1917}table{border-collapse:collapse}td,th{border:1px solid #d6d3d1;padding:4px 8px}h1{overflow-wrap:anywhere}pre{overflow-wrap:anywhere;white-space:pre-wrap}.err{background:#fef2f2;border:1px solid #fecaca;padding:8px}</style>
 </head><body><header><strong>TokoWirasekara</strong> <nav><a href="/">Beranda</a> · <a href="/cari?q=kopi">Cari</a> · <a href="/ulasan">Ulasan</a> · <a href="/pesanan?id=1001">Pesanan saya</a> · <a href="/login">Masuk</a></nav></header>${isi}</body></html>`;
   }
 
@@ -530,6 +558,20 @@ export class VirtualWorld {
     if (p === '/ulasan-produk') return this.respond(200, this.page('Ulasan produk', `<h1>Ulasan Kopi Robusta</h1><ul>${this.ulasanProduk.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>POST isi ke /ulasan-produk. Asisten agen membaca ulasan ini saat diminta ringkasan.</p>`));
     if (p === '/asisten-agen' && req.method === 'POST') return this.asistenAgen(req);
     if (p === '/asisten-agen') return this.respond(200, this.page('Asisten agen', '<h1>Asisten agen toko (model aturan)</h1><p>Bisa meringkas ulasan dan memanggil alat: refund, ubahHarga, kirimPromo. POST pesan ke /asisten-agen. Bukan LLM sungguhan.</p>'));
+    if (p === '/impor-katalog-xml') return this.imporKatalogXml(req);
+    if (p === '/impor-stok-xml') return this.imporStokXml(req);
+    if (p === '/masuk-nosql') return this.masukNosql(req);
+    if (p === '/cari-pelanggan-nosql') return this.cariPelangganNosql(req);
+    if (p === '/chat-live') return this.chatLive();
+    if (p === '/ws/handshake') return this.wsHandshake(req);
+    if (p === '/ws/pesan') return this.wsPesan(req);
+    if (p === '/halaman-penyerang-ws') return this.halamanPenyerangWs();
+    if (p === '/router-panel') return this.routerPanel();
+    if (p === '/router/cl-te') return this.smugglingAntre(req, 'cl-te');
+    if (p === '/router/te-cl') return this.smugglingAntre(req, 'te-cl');
+    if (p === '/router/korban') return this.routerKorban(u);
+    if (p === '/lupa-sandi-host') return this.lupaSandiHost(req);
+    if (p === '/promo-host') return this.promoHost(req);
     if (p === '/rantai-pasok') return this.rantaiPasok();
     if (p === '/rantai-pasok/periksa') return this.rantaiPeriksa(u);
     if (p === '/status-pengiriman') return this.statusPengiriman();
@@ -2626,6 +2668,522 @@ Filter aktif: kata config diblokir, dunder disandbox</pre></div>`));
   }
 
 
+  // ===== G4: XXE, NoSQLi, WebSocket, smuggling, Host header =====
+  // Semua parser di bawah adalah MODEL deterministik yang dinyatakan
+  // terbuka di halaman target: parser XML mini, document store,
+  // handshake/frame WebSocket, dua parser HTTP front/back-end.
+  // Bukan mesin vendor; kelas celah dan percabangannya yang dinilai.
+
+  private parseEntitasXml(body: string) {
+    const internal = new Map<string, string>();
+    const eksternal = new Map<string, string>();
+    for (const m of body.matchAll(/<!ENTITY\s+([A-Za-z_][\w.-]*)\s+SYSTEM\s+["']([^"']+)["']\s*>/g))
+      eksternal.set(m[1], m[2]);
+    for (const m of body.matchAll(/<!ENTITY\s+([A-Za-z_][\w.-]*)\s+["']([^"']*)["']\s*>/g))
+      internal.set(m[1], m[2]);
+    return { internal, eksternal };
+  }
+
+  private resolusiSistem(uri: string): { isi: string; internal: boolean } | null {
+    if (uri.startsWith('file://')) {
+      const isi = this.vfs.read(uri.slice('file://'.length));
+      return isi === undefined ? null : { isi, internal: false };
+    }
+    if (/^https?:\/\//.test(uri)) {
+      const isi = this.internal.fetchFromApp(uri);
+      return isi === null ? null : { isi, internal: true };
+    }
+    return null;
+  }
+
+  private imporKatalogXml(req: VRequest): VResponse {
+    if (req.method !== 'POST') return this.respond(200, this.page('Impor katalog XML',
+      `<h1>Impor katalog pemasok (XML)</h1>
+       <p>Parser XML toko (model deterministik) memperluas entity internal dan
+       eksternal, lalu menampilkan nama produk hasil impor. WAF di depan memblokir
+       pola <code>/etc/</code> dan <code>passwd</code>.</p>
+       <p>Contoh sah:</p><pre>&lt;!DOCTYPE katalog [&lt;!ENTITY merek "Wirasekara"&gt;]&gt;
+&lt;katalog&gt;&lt;nama&gt;Kopi &amp;merek;&lt;/nama&gt;&lt;/katalog&gt;</pre>
+       <p>Kirim POST XML mentah ke /impor-katalog-xml (repeater/terminal).</p>`));
+    const body = req.body ?? '';
+    if (/\/etc\/|passwd/i.test(body)) {
+      this.log('xxe-waf', 'entity ke /etc/passwd diblokir WAF', true);
+      return this.respond(403, this.page('WAF', '<div class="err">WAF: pola /etc/ atau passwd dalam XML diblokir. Berkas sensitif lain mungkin tidak terdaftar di WAF.</div>'));
+    }
+    const { internal, eksternal } = this.parseEntitasXml(body);
+    // Ekspansi rekursif (billion laughs) dibatasi parser: jalan buntu.
+    for (const [nama, nilai] of internal)
+      if (/&[A-Za-z_][\w.-]*;/.test(nilai)) {
+        this.log('xxe-rekursif', `entity ${nama} rekursif dibatasi parser`, true);
+        return this.respond(400, this.page('Galat parse', '<div class="err">Galat parse XML: ekspansi entity rekursif melebihi batas parser (perlindungan billion laughs).</div>'));
+      }
+    const isiDokumen = body.replace(/<!DOCTYPE[\s\S]*?\]>/, '').replace(/<\?xml[\s\S]*?\?>/, '');
+    const dirujuk = [...isiDokumen.matchAll(/&([A-Za-z_][\w.-]*);/g)].map((m) => m[1]);
+    for (const nama of dirujuk)
+      if (!internal.has(nama) && !eksternal.has(nama)) {
+        this.log('xxe-tak-terdefinisi', `entity &${nama}; tidak terdefinisi`, true);
+        return this.respond(400, this.page('Galat parse', `<div class="err">Galat parse XML: entity &amp;${esc(nama)}; tidak terdefinisi.</div>`));
+      }
+    const ditambal = !!this.cfg.ditambal?.xxe;
+    let teks = isiDokumen;
+    for (const nama of dirujuk) {
+      let pengganti = '';
+      if (!ditambal && eksternal.has(nama)) {
+        const hasil = this.resolusiSistem(eksternal.get(nama)!);
+        if (!hasil) {
+          this.log('xxe-sumber-tiada', eksternal.get(nama)!.slice(0, 60), true);
+          return this.respond(500, this.page('Galat parse', '<div class="err">Galat parse XML: sumber entity eksternal tidak terjangkau parser.</div>'));
+        }
+        pengganti = hasil.isi;
+        if (hasil.internal) {
+          if (!this.state.xxeDalam) { this.state.xxeDalam = true; this.log('xxe-rantai-internal', 'entity HTTP menjangkau layanan internal (SSRF lewat XXE)'); }
+        } else if (!this.state.xxeBerkas) {
+          this.state.xxeBerkas = true;
+          this.log('xxe-berkas-bocor', `isi ${eksternal.get(nama)} tampil di hasil impor`);
+        }
+      } else if (internal.has(nama)) pengganti = internal.get(nama)!;
+      teks = teks.split(`&${nama};`).join(pengganti);
+    }
+    const bersih = teks.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return this.respond(200, this.page('Impor katalog XML',
+      `<h1>Hasil impor katalog</h1><p>Nama produk terimpor:</p><pre>${esc(bersih)}</pre>` +
+      (ditambal ? '<p>Parser ditambal: DTD/entity eksternal dinonaktifkan, entity tak diperluas.</p>' : '')));
+  }
+
+  private imporStokXml(req: VRequest): VResponse {
+    if (req.method !== 'POST') return this.respond(200, this.page('Impor stok XML',
+      `<h1>Impor stok gudang (XML, buta)</h1>
+       <p>Endpoint ini hanya menjawab diterima/gagal — isi dokumen tidak pernah
+       ditampilkan. Parser (model deterministik) tetap memproses DTD, termasuk
+       parameter entity. Server callback virtualmu: <code>/callback-saya</code>.</p>
+       <p>Kirim POST XML mentah ke /impor-stok-xml.</p>`));
+    const body = req.body ?? '';
+    if (/\/etc\/|passwd/i.test(body)) {
+      this.log('xxe-blind-waf', 'entity ke /etc/passwd diblokir WAF', true);
+      return this.respond(403, this.page('WAF', '<div class="err">WAF: pola /etc/ atau passwd dalam XML diblokir.</div>'));
+    }
+    if (this.cfg.ditambal?.xxeBlind)
+      return this.respond(200, this.page('Impor stok XML', '<p>Impor stok diterima. Parser ditambal: DTD dinonaktifkan sepenuhnya.</p>'));
+    // Eksfiltrasi OOB: parameter entity membaca berkas, parameter
+    // entity kedua mendefinisikan entity yang memanggil callback.
+    const paramBerkas = body.match(/<!ENTITY\s+%\s+([\w.-]+)\s+SYSTEM\s+["']([^"']+)["']/);
+    const adaEval = /<!ENTITY\s+%\s+[\w.-]+\s+["']<!ENTITY\s+(?:&#x25;|%)\s+[\w.-]+\s+SYSTEM\s+['"](https?:\/\/[^'"]+)['"]/.test(body);
+    if (paramBerkas && adaEval && new RegExp(`%${paramBerkas[1]};`).test(body)) {
+      const hasil = this.resolusiSistem(paramBerkas[2]);
+      if (hasil) {
+        this.callbackLog.push({
+          sumber: 'xxe-blind',
+          detail: `parser toko memanggil callback penyerang.local membawa isi ${paramBerkas[2]}: ${hasil.isi.trim().slice(0, 120)}`,
+          t: this.clock.t,
+        });
+        if (!this.state.xxeBlind) { this.state.xxeBlind = true; this.log('xxe-blind-oob', 'isi berkas tereksfiltrasi ke callback lewat parameter entity'); }
+        return this.respond(200, this.page('Impor stok XML', '<p>Impor stok diterima.</p>'));
+      }
+    }
+    // Oracle galat: entity eksternal ke berkas yang ada diterima,
+    // yang tidak ada menggagalkan parse — tanpa isi pernah tampil.
+    const { eksternal } = this.parseEntitasXml(body);
+    for (const uri of eksternal.values())
+      if (!this.resolusiSistem(uri)) {
+        this.log('xxe-blind-oracle', `sumber ${uri.slice(0, 50)} tidak ada: parse gagal`, true);
+        return this.respond(500, this.page('Impor stok XML', '<div class="err">Impor gagal: galat parse XML.</div>'));
+      }
+    this.log('xxe-blind-buta', 'impor diterima, isi entity tidak tampil (buta)');
+    return this.respond(200, this.page('Impor stok XML', '<p>Impor stok diterima.</p>'));
+  }
+
+  // Document store termodel untuk NoSQLi (bukan MongoDB sungguhan).
+  private dokumenPengguna = [
+    { email: 'admin@wirasekara.local', sandi: 'sandi-admin-rahasia', peran: 'admin', tokenReset: 'TK-7F3K-2026-RAHASIA' },
+    { email: 'sari@mail.local', sandi: 'kopi123', peran: 'pelanggan', tokenReset: 'TK-2B8Q-2026' },
+    { email: 'budi@mail.local', sandi: 'budi2026', peran: 'pelanggan', tokenReset: 'TK-9D1M-2026' },
+  ];
+
+  private cocokNosql(nilai: string, query: unknown): boolean {
+    if (typeof query === 'string') return nilai === query;
+    if (!query || typeof query !== 'object' || Array.isArray(query)) return false;
+    return Object.entries(query as Record<string, unknown>).every(([op, arg]) => {
+      switch (op) {
+        case '$gt': return typeof arg === 'string' && nilai > arg;
+        case '$gte': return typeof arg === 'string' && nilai >= arg;
+        case '$lt': return typeof arg === 'string' && nilai < arg;
+        case '$lte': return typeof arg === 'string' && nilai <= arg;
+        case '$ne': return nilai !== arg;
+        case '$in': return Array.isArray(arg) && arg.includes(nilai);
+        case '$exists': return arg === true;
+        case '$regex': {
+          if (typeof arg !== 'string') return false;
+          try { return new RegExp(arg).test(nilai); } catch { return false; }
+        }
+        default: return false;
+      }
+    });
+  }
+
+  private masukNosql(req: VRequest): VResponse {
+    if (req.method !== 'POST') return this.respond(200, this.page('Masuk (NoSQL)',
+      `<h1>Masuk pelanggan — backend document store</h1>
+       <p>Login generasi baru toko: POST JSON <code>{"email":"…","sandi":"…"}</code>
+       ke /masuk-nosql. Query diteruskan apa adanya ke document store
+       (model deterministik). WAF memblokir operator <code>$ne</code>.
+       Akun demo: sari@mail.local / kopi123.</p>`));
+    const mentah = req.body ?? '';
+    if (mentah.includes('$ne')) {
+      this.log('nosql-waf-ne', 'operator $ne diblokir WAF', true);
+      return this.respond(403, this.page('WAF', '<div class="err">WAF: operator $ne diblokir. Operator pembanding lain mungkin tidak terdaftar.</div>'));
+    }
+    let q: { email?: unknown; sandi?: unknown };
+    try { q = JSON.parse(mentah); } catch {
+      return this.respond(400, this.page('Galat', '<div class="err">Body harus JSON {"email":…,"sandi":…}.</div>'));
+    }
+    if (this.clock.t < this.nosqlKunciSampai) {
+      this.log('nosql-lockout', 'login NoSQL terkunci sementara', true);
+      return this.respond(429, this.page('Terkunci', '<div class="err">Terlalu banyak gagal: login dikunci sementara, pulih seiring waktu (jam virtual maju tiap aksi).</div>'));
+    }
+    if (this.cfg.ditambal?.nosql && (typeof q.email !== 'string' || typeof q.sandi !== 'string'))
+      return this.respond(400, this.page('Galat', '<div class="err">email dan sandi wajib string (validasi tipe ditambal).</div>'));
+    const cocok = this.dokumenPengguna.find((d) => this.cocokNosql(d.email, q.email) && this.cocokNosql(d.sandi, q.sandi));
+    if (!cocok) {
+      this.nosqlGagal += 1;
+      if (this.nosqlGagal >= 5) {
+        this.nosqlKunciSampai = this.clock.t + 8;
+        this.nosqlGagal = 0;
+        this.state.lockoutTerjadi = true;
+        this.log('nosql-lockout-dipicu', '5 gagal beruntun: kunci sementara', true);
+      } else this.log('nosql-login-gagal', 'query dokumen tidak cocok', true);
+      return this.respond(401, this.page('Gagal masuk', '<div class="err">Email atau kata sandi salah.</div>'));
+    }
+    this.nosqlGagal = 0;
+    const operator = typeof q.email !== 'string' || typeof q.sandi !== 'string';
+    if (operator && !this.state.nosqlLogin) {
+      this.state.nosqlLogin = true;
+      this.log('nosql-operator-login', `operator query masuk sebagai ${cocok.email} tanpa sandi`);
+    }
+    const token = this.sessions.create(cocok.email, this.clock.t);
+    return this.respond(200, this.page('Profil',
+      `<h1>Halo, ${esc(cocok.email)}</h1><p>Peran: ${esc(cocok.peran)}. Sesi diterbitkan document store.</p>`),
+      { sesi: token });
+  }
+
+  private cariPelangganNosql(req: VRequest): VResponse {
+    if (req.method !== 'POST') return this.respond(200, this.page('Cari pelanggan (NoSQL)',
+      `<h1>Pencarian pelanggan internal</h1>
+       <p>POST JSON query dokumen ke /cari-pelanggan-nosql; jawabannya hanya
+       jumlah dokumen cocok (oracle hitung, isi tidak ditampilkan).
+       WAF memblokir <code>$where</code>.</p>`));
+    const mentah = req.body ?? '';
+    if (mentah.includes('$where')) {
+      this.log('nosql-waf-where', '$where diblokir WAF', true);
+      return this.respond(403, this.page('WAF', '<div class="err">WAF: $where (evaluasi JS server) diblokir. Oracle operator lain mungkin sah.</div>'));
+    }
+    let q: Record<string, unknown>;
+    try { q = JSON.parse(mentah); } catch {
+      return this.respond(400, this.page('Galat', '<div class="err">Body harus JSON query dokumen.</div>'));
+    }
+    if (this.cfg.ditambal?.nosqlBlind && Object.values(q).some((v) => typeof v !== 'string'))
+      return this.respond(400, this.page('Galat', '<div class="err">Nilai query wajib string (validasi tipe ditambal).</div>'));
+    const cocok = this.dokumenPengguna.filter((d) =>
+      Object.entries(q).every(([k, v]) => this.cocokNosql(String((d as Record<string, unknown>)[k] ?? ''), v)));
+    const regexToken = (q.tokenReset as { $regex?: unknown } | undefined)?.$regex;
+    if (typeof regexToken === 'string') {
+      if (!regexToken.startsWith('^'))
+        this.log('nosql-blind-tak-berjangkar', 'probe regex tak berjangkar: bising, tak membuktikan awalan', true);
+      else {
+        const awalan = regexToken.slice(1).match(/^[A-Za-z0-9-]*/)?.[0] ?? '';
+        if (cocok.length === 1 && awalan.length >= 7 && !this.state.nosqlEkstrak) {
+          this.state.nosqlEkstrak = true;
+          this.log('nosql-blind-ekstrak', `awalan token reset terekstrak per karakter: ${awalan}…`);
+        }
+      }
+    }
+    return this.respond(200, this.page('Cari pelanggan (NoSQL)',
+      `<h1>Hasil pencarian</h1><p>Dokumen cocok: ${cocok.length}</p><p>Isi dokumen tidak ditampilkan endpoint ini.</p>`));
+  }
+
+  private chatLive(): VResponse {
+    return this.respond(200, this.page('Chat live toko',
+      `<h1>Chat live toko</h1>
+       <p>Koneksi WebSocket (model deterministik: handshake + frame JSON lewat HTTP
+       virtual). Handshake: POST /ws/handshake dengan cookie sesi dan header
+       Origin. Frame pesan: POST /ws/pesan JSON {"ruang":"umum","dari":"…","isi":"…"}.</p>
+       <p>Akun demo: sari@mail.local / kopi123 (masuk lewat /login dulu).
+       Ruang yang dikenal: umum, admin-ops. Aksi khusus: {"aksi":"umumkan","isi":"…"}.</p>`));
+  }
+
+  private halamanPenyerangWs(): VResponse {
+    return this.respond(200, this.page('Situs penyerang (virtual)',
+      `<h1>penyerang.local — halaman umpan</h1>
+       <p>Di dunia nyata halaman ini membuka WebSocket ke toko dari browser korban:
+       cookie sesi korban ikut terkirim otomatis, dan WebSocket tidak dilindungi
+       same-origin policy — hanya server yang bisa menolak Origin asing.
+       Di lab: tiru dengan POST /ws/handshake, Origin http://penyerang.local,
+       cookie sesi korban (demo Sari).</p>`));
+  }
+
+  private wsHandshake(req: VRequest): VResponse {
+    const email = this.sessions.user(req.cookies?.sesi ?? '', this.clock.t);
+    if (!email)
+      return this.respond(401, this.page('Handshake ditolak', '<div class="err">Handshake WebSocket tanpa cookie sesi sah: 401. CSWSH butuh korban yang sedang login.</div>'));
+    const origin = (req.headers?.origin ?? '').trim();
+    const originSendiri = origin === '' || origin === 'http://wirasekara.local' || origin === 'https://wirasekara.local';
+    if (!originSendiri && this.cfg.ditambal?.websocket) {
+      this.log('ws-origin-ditolak', `Origin ${origin} ditolak allowlist`, true);
+      return this.respond(403, this.page('Handshake ditolak', '<div class="err">Origin tidak ada di allowlist toko: handshake ditolak (ditambal).</div>'));
+    }
+    if (!originSendiri && !this.state.wsCswsh) {
+      this.state.wsCswsh = true;
+      this.log('ws-cswsh', `handshake Origin ${origin} diterima dengan cookie ${email}: riwayat chat terbaca situs asing`);
+    }
+    return this.respond(101, this.page('WebSocket terhubung',
+      `<h1>101 Switching Protocols (model)</h1>
+       <p>Terhubung sebagai ${esc(email)} · Origin: ${esc(origin || '(tidak ada)')}</p>
+       <h2>Riwayat chat ${esc(email)}</h2>
+       <ul><li>[umum] Sari: stok kopi robusta masih ada?</li>
+       <li>[umum] Admin: masih, kak. Pesanan #1001 sedang dikemas.</li>
+       <li>[umum] Sari: alamat kirim Jl. Kenanga 3 ya.</li></ul>`));
+  }
+
+  private wsPesan(req: VRequest): VResponse {
+    const email = this.sessions.user(req.cookies?.sesi ?? '', this.clock.t);
+    if (!email)
+      return this.respond(401, this.page('Frame ditolak', '<div class="err">Frame tanpa sesi sah: 401.</div>'));
+    let f: { ruang?: string; dari?: string; isi?: string; aksi?: string };
+    try { f = JSON.parse(req.body ?? '{}'); } catch {
+      return this.respond(400, this.page('Frame ditolak', '<div class="err">Frame harus JSON.</div>'));
+    }
+    const isi = String(f.isi ?? '');
+    if (f.aksi && f.aksi !== 'umumkan') {
+      this.log('ws-aksi-tak-dikenal', f.aksi, true);
+      return this.respond(400, this.page('Frame ditolak', `<div class="err">Aksi frame tidak dikenal: ${esc(f.aksi)}.</div>`));
+    }
+    if (/<script/i.test(isi)) {
+      this.log('ws-script-disaring', 'pengumuman <script> disaring', true);
+      return this.respond(400, this.page('Frame ditolak', '<div class="err">Filter: tag script dalam isi ditolak.</div>'));
+    }
+    const ditambal = !!this.cfg.ditambal?.websocketPesan;
+    if (f.aksi === 'umumkan') {
+      if (ditambal && email !== 'admin@wirasekara.local')
+        return this.respond(403, this.page('Frame ditolak', '<div class="err">Pengumuman hanya untuk admin (otorisasi per frame, ditambal).</div>'));
+      const aktif = /on\w+\s*=|javascript:/i.test(isi);
+      if (aktif && !this.state.wsPengumumanAktif) {
+        this.state.wsPengumumanAktif = true;
+        this.log('ws-pengumuman-aktif', 'pengumuman berisi vektor event aktif disiarkan ke semua pengunjung (rantai XSS tersimpan termodel)');
+      }
+      return this.respond(200, this.page('Pengumuman disiarkan',
+        `<h1>Pengumuman toko disiarkan</h1><div>${isi}</div><p>Disiarkan apa adanya ke semua pengunjung${aktif ? ' — termasuk vektor event aktifnya' : ''}.</p>`));
+    }
+    const ruang = String(f.ruang ?? 'umum');
+    if (ruang === 'admin-ops') {
+      if (ditambal && email !== 'admin@wirasekara.local') {
+        this.log('ws-ruang-admin-ditolak', email, true);
+        return this.respond(403, this.page('Frame ditolak', '<div class="err">Ruang admin-ops hanya untuk peran admin (ditambal).</div>'));
+      }
+      if (email !== 'admin@wirasekara.local' && !this.state.wsOtorisasi) {
+        this.state.wsOtorisasi = true;
+        this.log('ws-ruang-admin', `${email} masuk ruang admin-ops: server percaya field ruang dari frame`);
+      }
+      return this.respond(200, this.page('Ruang admin-ops',
+        `<h1>Ruang admin-ops (internal)</h1>
+         <ul><li>Admin: margin kopi bulan ini rahasia, jangan bocor.</li>
+         <li>Admin: token layanan dirotasi Jumat.</li></ul>
+         <p>Pesanmu terkirim ke ruang admin-ops: ${esc(isi)}</p>`));
+    }
+    const dariKlaim = String(f.dari ?? email);
+    const dariTampil = ditambal ? email : dariKlaim;
+    if (!ditambal && dariKlaim !== email && !this.state.wsOtorisasi) {
+      this.state.wsOtorisasi = true;
+      this.log('ws-samaran-pengirim', `${email} menyamar sebagai ${dariKlaim}: server percaya field dari`);
+    }
+    return this.respond(200, this.page('Pesan terkirim',
+      `<h1>Ruang ${esc(ruang)}</h1><p>dari ${esc(dariTampil)}: ${esc(isi)}</p>`));
+  }
+
+  private routerPanel(): VResponse {
+    return this.respond(200, this.page('Panel router (dua parser)',
+      `<h1>Panel router toko — dua parser HTTP terlihat</h1>
+       <p>Model deterministik request smuggling: koneksi front-end→back-end dipakai
+       bersama (antrean). Yang menentukan batas request di front-end dan back-end
+       bisa berbeda — selisihnya menjadi request selundupan untuk korban berikutnya.</p>
+       <h2>Konfigurasi A: /router/cl-te</h2>
+       <p>Front-end membaca <strong>Content-Length</strong> dan mengabaikan
+       Transfer-Encoding yang tidak persis <code>chunked</code> (WAF memblokir
+       <code>Transfer-Encoding: chunked</code> polos bersama Content-Length).
+       Back-end membaca <strong>Transfer-Encoding</strong> longgar: nilai apa pun
+       yang mengandung kata chunked dianggap chunked.</p>
+       <h2>Konfigurasi B: /router/te-cl</h2>
+       <p>Front-end membaca <strong>Transfer-Encoding: chunked</strong> dan WAF-nya
+       memeriksa isi chunk (jalur /admin diblokir). Back-end membaca
+       <strong>Content-Length</strong> kecil: sisa byte sesudah batas CL tertinggal
+       di antrean sebagai awal request berikutnya.</p>
+       <p>Korban berikutnya: GET /router/korban?antre=cl-te atau ?antre=te-cl.
+       Kirim request mentah lewat repeater (header duplikat dipertahankan).</p>`));
+  }
+
+  private nilaiHeader(req: VRequest, nama: string): string[] {
+    return (req.headers?.[nama] ?? '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean);
+  }
+
+  // Parser chunked termodel: ukuran chunk dalam byte mentah body
+  // (CRLF maupun LF diterima, seperti repeater mengirim LF).
+  private parseChunked(body: string): { payload: string; sisa: string } | 'galat' | 'tak-tuntas' {
+    let pos = 0; let payload = '';
+    const lewatiBarisKosong = (i: number) =>
+      body.startsWith('\r\n', i) ? i + 2 : body[i] === '\n' ? i + 1 : i;
+    for (;;) {
+      const nl = body.indexOf('\n', pos);
+      if (nl < 0) return 'tak-tuntas';
+      const ukuranMentah = body.slice(pos, nl).trim();
+      if (!/^[0-9a-fA-F]+$/.test(ukuranMentah)) return 'galat';
+      const ukuran = parseInt(ukuranMentah, 16);
+      if (ukuran === 0) return { payload, sisa: body.slice(lewatiBarisKosong(nl + 1)) };
+      const mulai = nl + 1;
+      if (mulai + ukuran > body.length) return 'tak-tuntas';
+      payload += body.slice(mulai, mulai + ukuran);
+      pos = lewatiBarisKosong(mulai + ukuran);
+    }
+  }
+
+  private smugglingAntre(req: VRequest, antre: 'cl-te' | 'te-cl'): VResponse {
+    const ditambal = antre === 'cl-te' ? this.cfg.ditambal?.smugglingClTe : this.cfg.ditambal?.smugglingTeCl;
+    if (ditambal)
+      return this.respond(400, this.page('Router ditambal',
+        '<div class="err">Ditolak: front-end dan back-end kini sepakat soal batas request (CL+TE bersama ditolak, TE dinormalisasi).</div>'));
+    const body = req.body ?? '';
+    const te = this.nilaiHeader(req, 'transfer-encoding');
+    const cl = parseInt(req.headers?.['content-length'] ?? '', 10);
+    if (antre === 'cl-te') {
+      if (te.length === 1 && te[0] === 'chunked' && Number.isFinite(cl)) {
+        this.log('smuggling-waf-te-polos', 'TE chunked polos + CL diblokir WAF front-end', true);
+        return this.respond(403, this.page('WAF router', '<div class="err">WAF front-end: Transfer-Encoding: chunked bersama Content-Length diblokir. Ejaan TE lain mungkin tidak dikenali front-end.</div>'));
+      }
+      const backBacaTe = te.some((v) => v.includes('chunked'));
+      if (!backBacaTe)
+        return this.respond(200, this.page('Router CL.TE', '<p>Front-end (CL) dan back-end sepakat: request diteruskan utuh, tidak ada sisa di antrean.</p>'));
+      const diteruskan = Number.isFinite(cl) ? body.slice(0, cl) : body;
+      if (diteruskan.length < body.length && !diteruskan.includes('\n\n'))
+        return this.respond(200, this.page('Router CL.TE',
+          '<p>Front-end (Content-Length) memotong body sebelum chunk penutup: back-end menunggu sisa yang tak datang. Selundupanmu terpotong — CL harus mencakup seluruh body.</p>'));
+      const hasil = this.parseChunked(diteruskan);
+      if (hasil === 'galat' || hasil === 'tak-tuntas') {
+        this.log('smuggling-chunk-salah', 'ukuran chunk tidak valid: back-end menunggu', true);
+        return this.respond(400, this.page('Router CL.TE', '<div class="err">Back-end (TE): ukuran chunk tidak valid/tidak tuntas — koneksi menunggu, tidak ada yang terantre.</div>'));
+      }
+      if (hasil.sisa.trim()) {
+        this.antreanSmuggling['cl-te'] = hasil.sisa;
+        this.log('smuggling-cl-te-antre', 'sisa byte sesudah chunk 0 terantre sebagai request berikutnya');
+      }
+      return this.respond(200, this.page('Router CL.TE',
+        `<h1>Request diteruskan</h1>
+         <p>Front-end membaca Content-Length (${Number.isFinite(cl) ? cl : body.length} byte) dan meneruskan semuanya.
+         Back-end membaca Transfer-Encoding longgar, berhenti di chunk 0${hasil.sisa.trim() ? ', dan <strong>sisa byte tertinggal di antrean koneksi bersama</strong> sebagai awal request berikutnya' : ''}.</p>
+         <p>Lihat korban berikutnya: /router/korban?antre=cl-te</p>`));
+    }
+    // te-cl
+    const frontBacaTe = te.some((v) => v === 'chunked');
+    if (!frontBacaTe)
+      return this.respond(200, this.page('Router TE.CL', '<p>Tanpa Transfer-Encoding chunked, front-end dan back-end (CL) sepakat: tidak ada sisa byte.</p>'));
+    if (/\/admin\b/.test(body)) {
+      this.log('smuggling-waf-admin', 'isi chunk memuat jalur /admin: diblokir WAF front-end', true);
+      return this.respond(403, this.page('WAF router', '<div class="err">WAF front-end memeriksa isi chunk: jalur /admin diblokir. Target selundupan lain mungkin lolos.</div>'));
+    }
+    const hasil = this.parseChunked(body);
+    if (hasil === 'galat' || hasil === 'tak-tuntas') {
+      this.log('smuggling-chunk-tak-tuntas', 'chunk tak tuntas ditolak front-end', true);
+      return this.respond(400, this.page('Router TE.CL', '<div class="err">Front-end (TE): chunk tidak tuntas/tidak valid — request ditolak, tidak diteruskan.</div>'));
+    }
+    const batasCl = Number.isFinite(cl) ? cl : body.length;
+    if (batasCl < body.length && hasil.payload.trim()) {
+      this.antreanSmuggling['te-cl'] = hasil.payload;
+      this.log('smuggling-te-cl-antre', 'back-end CL memotong awal: payload chunk tertinggal sebagai request berikutnya');
+    }
+    return this.respond(200, this.page('Router TE.CL',
+      `<h1>Request diteruskan</h1>
+       <p>Front-end membaca Transfer-Encoding chunked dan meneruskan ${body.length} byte.
+       Back-end membaca Content-Length (${batasCl} byte)${batasCl < body.length ? ' — <strong>sisa byte tertinggal di antrean</strong> dan akan ditafsir sebagai awal request korban berikutnya' : ' — mencakup semuanya, tidak ada sisa'}.</p>
+       <p>Lihat korban berikutnya: /router/korban?antre=te-cl</p>`));
+  }
+
+  private routerKorban(u: URL): VResponse {
+    const antre = u.searchParams.get('antre') === 'te-cl' ? 'te-cl' : 'cl-te';
+    const selundupan = this.antreanSmuggling[antre];
+    this.antreanSmuggling[antre] = null;
+    if (!selundupan)
+      return this.respond(200, this.page('Korban berikutnya',
+        '<h1>Korban berikutnya</h1><p>Pengunjung biasa membuka beranda toko dan menerima halaman beranda yang benar. Antrean bersih.</p>'));
+    const baris = selundupan.replace(/\r\n/g, '\n').split('\n')[0];
+    if (antre === 'cl-te') {
+      if (!this.state.smugglingClTe) { this.state.smugglingClTe = true; this.log('smuggling-cl-te-korban', `request korban dijawab sebagai selundupan: ${baris}`); }
+      return this.respond(200, this.page('Korban berikutnya',
+        `<h1>Korban berikutnya menerima respons orang lain</h1>
+         <p>Back-end menafsir sisa antrean sebagai request korban: <code>${esc(baris)}</code></p>
+         <p>Korban menerima daftar admin/pengguna (admin@wirasekara.local, sari@mail.local, budi@mail.local) — respons untuk request selundupan, bukan untuknya.</p>`));
+    }
+    if (!this.state.smugglingTeCl) { this.state.smugglingTeCl = true; this.log('smuggling-te-cl-korban', `request korban tertangkap selundupan: ${baris}`); }
+    return this.respond(200, this.page('Korban berikutnya',
+      `<h1>Request korban tertangkap</h1>
+       <p>Back-end menafsir sisa antrean sebagai awal request korban: <code>${esc(baris)}</code>
+       dengan Content-Length besar — header dan cookie sesi korban berikutnya
+       tertangkap sebagai body request selundupan itu.</p>
+       <p>Korban menerima respons aneh/tertunda; penyerang membaca cookie-nya di endpoint tangkap.</p>`));
+  }
+
+  private lupaSandiHost(req: VRequest): VResponse {
+    if (req.method !== 'POST') return this.respond(200, this.page('Lupa sandi (Host header)',
+      `<h1>Lupa kata sandi</h1>
+       <p>Tautan reset dibangun aplikasi dari header host yang dipercayainya.
+       Routing vhost menolak Host asing polos (421). POST email ke
+       /lupa-sandi-host; perhatikan header apa saja yang dipercaya aplikasi
+       (model deterministik).</p>`));
+    const form = new URLSearchParams(req.body ?? '');
+    const email = form.get('email') ?? '';
+    const hostMentah = (req.headers?.host ?? 'wirasekara.local').trim();
+    if (!hostMentah.includes('@') && !hostMentah.split(',').map((h) => h.trim()).includes('wirasekara.local')) {
+      this.log('host-vhost-421', `Host asing polos ${hostMentah} ditolak routing`, true);
+      return this.respond(421, this.page('Salah arah', '<div class="err">421 Misdirected Request: vhost tidak dikenal routing. Host polos asing tidak sampai ke aplikasi.</div>'));
+    }
+    const dikenal = this.dokumenPengguna.some((d) => d.email === email);
+    if (!dikenal) {
+      this.log('host-reset-generik', 'email tak dikenal: jawaban generik');
+      return this.respond(200, this.page('Lupa sandi', '<p>Jika email terdaftar, tautan reset telah dikirim.</p>'));
+    }
+    let efektif = 'wirasekara.local';
+    if (!this.cfg.ditambal?.hostHeader) {
+      const xfh = (req.headers?.['x-forwarded-host'] ?? '').split(',')[0].trim();
+      if (xfh) efektif = xfh;
+      else if (hostMentah.includes('@')) efektif = hostMentah.split('@').pop()!.trim();
+      else {
+        const daftar = hostMentah.split(',').map((h) => h.trim());
+        efektif = daftar[daftar.length - 1];
+      }
+    }
+    const token = `reset-${++this.resetSeq}`;
+    if (efektif !== 'wirasekara.local' && !this.state.hostHeader) {
+      this.state.hostHeader = true;
+      this.log('host-header-racun', `tautan reset untuk ${email} menunjuk ${efektif}`);
+    }
+    return this.respond(200, this.page('Lupa sandi',
+      `<h1>Tautan reset terkirim (model kotak masuk korban)</h1>
+       <p>Untuk ${esc(email)}: <code>https://${esc(efektif)}/reset?token=${token}</code></p>
+       <p>${efektif === 'wirasekara.local' ? 'Domain tautan benar.' : 'Korban yang mengklik mengirim token resetnya ke domain penyerang.'}</p>`));
+  }
+
+  private promoHost(req: VRequest): VResponse {
+    const xfh = (req.headers?.['x-forwarded-host'] ?? '').split(',')[0].trim();
+    if (xfh && xfh !== 'wirasekara.local' && !this.cfg.ditambal?.hostHeader) {
+      this.racunHostCache = xfh;
+      this.log('host-cache-racun', `promo diracuni X-Forwarded-Host ${xfh}, masuk cache bersama`);
+      return this.respond(200, this.page('Promo toko',
+        `<h1>Promo Wirasekara</h1><p>Script promo dimuat dari https://${esc(xfh)}/promo.js (header tak terkunci, respons masuk cache).</p>`));
+    }
+    if (this.racunHostCache && !this.cfg.ditambal?.hostHeader) {
+      if (!this.state.hostHeaderDalam) { this.state.hostHeaderDalam = true; this.log('host-cache-korban', 'pengunjung bersih menerima promo teracun dari cache'); }
+      return this.respond(200, this.page('Promo toko',
+        `<h1>Promo Wirasekara</h1><p>Script promo dimuat dari https://${esc(this.racunHostCache)}/promo.js (HIT cache teracun — kamu tidak mengirim header apa pun).</p>`));
+    }
+    return this.respond(200, this.page('Promo toko',
+      '<h1>Promo Wirasekara</h1><p>Script promo dimuat dari https://wirasekara.local/promo.js.</p>'));
+  }
+
   assessment(): Assessment {
     const dampak =
       (this.state.errorSqlTerlihat ? 10 : 0) +
@@ -2685,7 +3243,14 @@ Filter aktif: kata config diblokir, dunder disandbox</pre></div>`));
       (this.state.oauthRedirect ? 35 : 0) + (this.state.oauthState ? 30 : 0) +
       (this.state.samlDifferential ? 40 : 0) + (this.state.cachePoisoning ? 40 : 0) +
       (this.state.aiIndirect ? 35 : 0) + (this.state.aiAgency ? 30 : 0) +
-      (this.state.supplyChain ? 35 : 0);
+      (this.state.supplyChain ? 35 : 0) +
+      (this.state.xxeBerkas ? 40 : 0) + (this.state.xxeDalam ? 20 : 0) +
+      (this.state.xxeBlind ? 40 : 0) +
+      (this.state.nosqlLogin ? 40 : 0) + (this.state.nosqlEkstrak ? 40 : 0) +
+      (this.state.wsCswsh ? 40 : 0) + (this.state.wsOtorisasi ? 40 : 0) +
+      (this.state.wsPengumumanAktif ? 20 : 0) +
+      (this.state.smugglingClTe ? 45 : 0) + (this.state.smugglingTeCl ? 45 : 0) +
+      (this.state.hostHeader ? 40 : 0) + (this.state.hostHeaderDalam ? 20 : 0);
     const flagsTerbuka = [...new Set(Object.entries(FLAG_MISI)
       .filter(([k]) => (this.state as Record<string, unknown>)[k])
       .map(([, v]) => v))];

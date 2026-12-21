@@ -102,7 +102,7 @@ export function runCommand(world: VirtualWorld, line: string, history: string[])
                 const [ck, ...cv] = pair.trim().split('=');
                 if (ck) cookies[ck] = cv.join('=');
               }
-            } else headers[k] = v;
+            } else headers[k] = headers[k] ? headers[k] + ', ' + v : v; // duplikat dipertahankan (TE/Host ganda)
           }
         } else if (a === '-d') {
           body = rest[++i] ?? '';

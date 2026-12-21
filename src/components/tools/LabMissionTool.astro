@@ -440,11 +440,14 @@ const misiJson = JSON.stringify(MISI_BY_SLUG[slug]).replace(/</g, '\\u003c');
     const k = e.target.closest('[data-preset]')?.dataset.preset;
     if (k) $('raw').value = PRESET[k];
   });
-  async function kirimRepeater(paralel) {
-    tandaiAksi();
-    const raw = $('raw').value;
-    const [head, body] = raw.split(/\n\s*\n/);
-    const lines = head.split('\n');
+  // Parse request mentah repeater: body adalah SELURUH isi sesudah
+  // baris kosong pertama (request selundupan memuat baris kosongnya
+  // sendiri), header duplikat dipertahankan digabung ", ".
+  function parseRawRequest(raw) {
+    const pisah = raw.match(/\r?\n\r?\n/);
+    const head = pisah ? raw.slice(0, pisah.index) : raw;
+    const body = pisah ? raw.slice(pisah.index + pisah[0].length) : undefined;
+    const lines = head.split(/\r?\n/);
     const [method, path] = lines[0].split(/\s+/);
     const headers = {}; const ck = { ...cookies };
     for (const l of lines.slice(1)) {
@@ -453,8 +456,13 @@ const misiJson = JSON.stringify(MISI_BY_SLUG[slug]).replace(/</g, '\\u003c');
       if (k === 'cookie') for (const pair of v.split(';')) {
         const [a, ...b] = pair.trim().split('=');
         if (a && b.join('=')) ck[a] = b.join('=');
-      } else headers[k] = v;
+      } else headers[k] = headers[k] ? headers[k] + ', ' + v : v;
     }
+    return { method, path, headers, body, ck };
+  }
+  async function kirimRepeater(paralel) {
+    tandaiAksi();
+    const { method, path, headers, body, ck } = parseRawRequest($('raw').value);
     const request = { method, url: 'http://wirasekara.local' + path, headers, body, cookies: ck };
     if (paralel) {
       const r = await call({ type: 'parallel', request, jumlah: 5 });
@@ -471,19 +479,7 @@ const misiJson = JSON.stringify(MISI_BY_SLUG[slug]).replace(/</g, '\\u003c');
   $('send-paralel').addEventListener('click', () => kirimRepeater(true));
   $('send').addEventListener('click', async () => {
     tandaiAksi();
-    const raw = $('raw').value;
-    const [head, body] = raw.split(/\n\s*\n/);
-    const lines = head.split('\n');
-    const [method, path] = lines[0].split(/\s+/);
-    const headers = {}; const ck = { ...cookies };
-    for (const l of lines.slice(1)) {
-      const i = l.indexOf(':'); if (i < 0) continue;
-      const k = l.slice(0, i).trim().toLowerCase(), v = l.slice(i + 1).trim();
-      if (k === 'cookie') for (const pair of v.split(';')) {
-        const [a, ...b] = pair.trim().split('=');
-        if (a && b.join('=')) ck[a] = b.join('=');
-      } else headers[k] = v;
-    }
+    const { method, path, headers, body, ck } = parseRawRequest($('raw').value);
     const r = await call({ type: 'request', request: { method, url: 'http://wirasekara.local' + path, headers, body, cookies: ck } });
     Object.assign(cookies, r.response.setCookies);
     urlTerakhir = 'http://wirasekara.local' + path;

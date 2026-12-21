@@ -76,6 +76,12 @@ export function detectDrop(name: string, bytes: Uint8Array, mime = ''): DropResu
       S('json-csv', 'Konversi CSV ⇄ JSON'), S('csv-merger', 'Gabung beberapa CSV'),
     ] };
   }
+  if (ascii(bytes, 0, 4) === 'glTF' || e === 'glb' || e === 'gltf' || e === 'stl' || e === 'obj') {
+    return { kind: 'model-3d', label: 'Model 3D', suggestions: [
+      S('viewer-model-3d', 'Buka & periksa model GLB/glTF/STL/OBJ'),
+      S('file-inspector', 'Periksa isi & jenis berkas'),
+    ] };
+  }
   if (e === 'json' || head.trimStart().startsWith('{') || head.trimStart().startsWith('[')) {
     return { kind: 'json', label: 'Data JSON', suggestions: [
       S('json-format', 'Format & validasi JSON'), S('json-csv', 'JSON ke CSV'),

@@ -4,6 +4,7 @@
 // subpath fill-rule="evenodd". Satu glyph khusus per slug; slug tak dikenal
 // memakai GLYPH_FALLBACK. Mengikuti skill svg-web-asset-generator (live area 2..22).
 export const GLYPHS: Record<string, string> = {
+  'viewer-model-3d': '<path d="m12 2.8 8.2 4.7L12 12.2 3.8 7.5Z"/><path d="M3.8 9.3 12 14v8.2L3.8 17.5Z" fill-opacity=".55"/><path d="M20.2 9.3 12 14v8.2l8.2-4.7Z" fill-opacity=".8"/>',
   'editor-excel-xlsx': '<rect x="3" y="4" width="18" height="16" rx="2" fill-opacity=".4"/><rect x="3" y="4" width="18" height="4.4" rx="2"/><rect x="9" y="10.6" width="4.6" height="3.4" rx=".8"/><path d="m15.8 21.4 4.4-4.4 1.6 1.6-4.4 4.4-2.2.6Z"/>',
   'pratinjau-docx': '<path fill-rule="evenodd" d="M6 2.5h8l4 4v15H6V2.5Zm7.4 1.4v3h3Z"/><path d="m8.2 10.4 1.3 4.4 1.5-4.4 1.5 4.4 1.3-4.4h2l-2.3 6.8h-2L10.5 14l-1 3.2h-2l-2.3-6.8Z" fill-opacity=".6"/>',
   'file-inspector': '<path fill-rule="evenodd" d="M6 2.5h8L19 7v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4.5A2 2 0 0 1 6 2.5Zm7 1.8V8h3.7Z"/><circle cx="11" cy="13.5" r="3.4" fill-opacity=".55"/><path d="m13.4 16 3 3-1.5 1.5-3-3Z"/>',
