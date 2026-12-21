@@ -78,6 +78,7 @@ export function detectDrop(name: string, bytes: Uint8Array, mime = ''): DropResu
   }
   if (ascii(bytes, 0, 4) === 'glTF' || e === 'glb' || e === 'gltf' || e === 'stl' || e === 'obj') {
     return { kind: 'model-3d', label: 'Model 3D', suggestions: [
+      S('studio-3d', 'Edit & render model di Studio 3D'),
       S('viewer-model-3d', 'Buka & periksa model GLB/glTF/STL/OBJ'),
       S('file-inspector', 'Periksa isi & jenis berkas'),
     ] };
