@@ -78,7 +78,7 @@ test('sitemap + llms.txt: total dan lastmod beranda segar', () => {
   const llms = dist('llms.txt');
   assert.ok(llms.includes(`Kumpulan ${total} alat web gratis`), 'llms.txt total tidak sinkron');
   const sitemap = dist('sitemap.xml');
-  const home = sitemap.match(/<loc>https:\/\/arc\.ai\.id\/<\/loc><lastmod>([\d-]+)<\/lastmod>/);
+  const home = sitemap.match(/<loc>https:\/\/arc\.ai\.id\/<\/loc>(?:<xhtml:link[^>]*\/>)*<lastmod>([\d-]+)<\/lastmod>/);
   assert.ok(home, 'beranda tidak ada di sitemap');
   const newest = [...sitemap.matchAll(/<lastmod>([\d-]+)<\/lastmod>/g)].map((m) => m[1]).sort().at(-1);
   assert.equal(home[1], newest, 'lastmod beranda lebih tua dari halaman terbaru');

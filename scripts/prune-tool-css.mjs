@@ -80,19 +80,25 @@ for (const file of readdirSync(toolsDir).filter((f) => f.endsWith('.json'))) {
     ...chromeNames,
     ...componentGraph(join(SRC, 'components/tools', compFile)),
   ]);
-  const pagePath = join(DIST, 'tools', slug, 'index.html');
-  if (!existsSync(pagePath)) {
-    console.error(`prune-tool-css: halaman dist tidak ada: ${slug}`);
-    process.exit(1);
+  // Halaman ID selalu ada; halaman EN ada bila overlay tools-en/<slug>.json ada.
+  const pagePaths = [join(DIST, 'tools', slug, 'index.html')];
+  if (existsSync(join(SRC, 'content/tools-en', `${slug}.json`))) {
+    pagePaths.push(join(DIST, 'en/tools', slug, 'index.html'));
   }
-  const html = readFileSync(pagePath, 'utf8');
-  const out = html.replace(/<link rel="stylesheet" href="\/_astro\/([^"]+)\.css">/g, (tag, name) => {
-    const base = name.split('.')[0];
-    const keep = allowed.has(base)
-      || (!allComponentNames.has(base) && base !== 'xterm');
-    if (!keep) prunedLinks += 1;
-    return keep ? tag : '';
-  });
-  if (out !== html) { writeFileSync(pagePath, out); prunedPages += 1; }
+  for (const pagePath of pagePaths) {
+    if (!existsSync(pagePath)) {
+      console.error(`prune-tool-css: halaman dist tidak ada: ${pagePath}`);
+      process.exit(1);
+    }
+    const html = readFileSync(pagePath, 'utf8');
+    const out = html.replace(/<link rel="stylesheet" href="\/_astro\/([^"]+)\.css">/g, (tag, name) => {
+      const base = name.split('.')[0];
+      const keep = allowed.has(base)
+        || (!allComponentNames.has(base) && base !== 'xterm');
+      if (!keep) prunedLinks += 1;
+      return keep ? tag : '';
+    });
+    if (out !== html) { writeFileSync(pagePath, out); prunedPages += 1; }
+  }
 }
 console.log(`prune-tool-css: ${prunedLinks} tautan CSS dipangkas dari ${prunedPages} halaman tool`);

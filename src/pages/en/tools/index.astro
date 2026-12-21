@@ -1,0 +1,81 @@
+---
+// Mega-indeks Inggris: semua tool ber-overlay EN tergrup per kategori.
+import { getCollection } from 'astro:content';
+import '../../../styles/global.css';
+import SiteNav from '../../../components/ui/SiteNav.astro';
+import SiteFooter from '../../../components/ui/SiteFooter.astro';
+import ToolCard, { type ToolCardData } from '../../../components/ui/ToolCard.astro';
+import RevealObserver from '../../../components/ui/RevealObserver.astro';
+import ThemeInit from '../../../components/ui/ThemeInit.astro';
+import SidebarInit from '../../../components/ui/SidebarInit.astro';
+import SideBar from '../../../components/ui/SideBar.astro';
+import NavProgress from '../../../components/ui/NavProgress.astro';
+import { ClientRouter } from 'astro:transitions';
+import PwaHead from '../../../components/ui/PwaHead.astro';
+import JobDock from '../../../components/ui/JobDock.astro';
+import SeoHead from '../../../components/ui/SeoHead.astro';
+import { BRAND } from '../../../lib/site';
+import { engineLabel } from '../../../lib/categories';
+import { TOOL_EN, CATEGORY_EN } from '../../../lib/i18n';
+import { collectionJsonLd, breadcrumbJsonLd } from '../../../lib/seo';
+
+const allTools = await getCollection('tools');
+const tools = allTools.filter((t) => TOOL_EN.has(t.id));
+const cats = new Map<string, ToolCardData[]>();
+for (const t of tools) {
+  const name = CATEGORY_EN[t.data.category]?.name ?? t.data.category;
+  if (!cats.has(name)) cats.set(name, []);
+  cats.get(name)!.push({
+    slug: t.id,
+    title: TOOL_EN.get(t.id)!.title,
+    description: TOOL_EN.get(t.id)!.description,
+    category: name,
+    engine: engineLabel(t.data),
+  });
+}
+for (const items of cats.values()) items.sort((a, b) => a.title.localeCompare(b.title));
+const desc = `All ${tools.length} free web tools available in English so far, grouped by category — every one runs entirely in your browser with no uploads and no account. The full catalog of ${allTools.length} tools is being translated in stages.`;
+const jsonLd = [
+  ...collectionJsonLd({
+    name: 'All Tools', description: desc, path: '/en/tools/', locale: 'en',
+    tools: tools.map((t) => ({ name: TOOL_EN.get(t.id)!.title, path: `/en/tools/${t.id}/` })),
+  }),
+  breadcrumbJsonLd([{ name: 'Home', path: '/en/' }, { name: 'All Tools', path: '/en/tools/' }]),
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
+    <SidebarInit />
+    <SeoHead title={`All Tools — ${BRAND}`} description={desc} path="/en/tools/" jsonLd={jsonLd} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <PwaHead />
+    <script>document.documentElement.classList.add('js');</script>
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+    <SiteNav />
+    <SideBar />
+    <NavProgress />
+    <main id="konten" tabindex="-1" class="mx-auto max-w-6xl px-4 pb-20 sm:px-5" transition:name="page-main">
+      <h1 class="pt-8 text-3xl font-semibold tracking-tight">All Tools</h1>
+      <p class="mt-2 max-w-3xl leading-relaxed text-muted">{desc}</p>
+      {[...cats.entries()].map(([name, items]) => (
+        <section class="pt-10">
+          <h2 class="text-xl font-semibold tracking-tight">{name}</h2>
+          <p class="mt-0.5 font-mono text-xs text-muted">{items.length} tools</p>
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((t) => <ToolCard tool={t} width="w-full" />)}
+          </div>
+        </section>
+      ))}
+    </main>
+    <SiteFooter />
+    <RevealObserver />
+    <JobDock />
+  </body>
+</html>

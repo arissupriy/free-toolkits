@@ -1,0 +1,109 @@
+---
+// Halaman kategori Inggris: hanya kategori dengan ≥1 tool ber-overlay EN.
+import { getCollection } from 'astro:content';
+import '../../../styles/global.css';
+import SiteNav from '../../../components/ui/SiteNav.astro';
+import SiteFooter from '../../../components/ui/SiteFooter.astro';
+import ToolCard, { type ToolCardData } from '../../../components/ui/ToolCard.astro';
+import RevealObserver from '../../../components/ui/RevealObserver.astro';
+import ThemeInit from '../../../components/ui/ThemeInit.astro';
+import SidebarInit from '../../../components/ui/SidebarInit.astro';
+import SideBar from '../../../components/ui/SideBar.astro';
+import NavProgress from '../../../components/ui/NavProgress.astro';
+import { ClientRouter } from 'astro:transitions';
+import PwaHead from '../../../components/ui/PwaHead.astro';
+import JobDock from '../../../components/ui/JobDock.astro';
+import SeoHead from '../../../components/ui/SeoHead.astro';
+import { BRAND } from '../../../lib/site';
+import { engineLabel, categorySlug } from '../../../lib/categories';
+import { TOOL_EN, CATEGORY_EN } from '../../../lib/i18n';
+import { CATEGORY_INTROS_EN } from '../../../lib/category-intros-en';
+import { breadcrumbJsonLd, collectionJsonLd } from '../../../lib/seo';
+
+export async function getStaticPaths() {
+  const tools = await getCollection('tools');
+  const cats = new Map<string, ToolCardData[]>();
+  for (const t of tools) {
+    if (!TOOL_EN.has(t.id)) continue;
+    if (!cats.has(t.data.category)) cats.set(t.data.category, []);
+    cats.get(t.data.category)!.push({
+      slug: t.id,
+      title: TOOL_EN.get(t.id)!.title,
+      description: TOOL_EN.get(t.id)!.description,
+      category: CATEGORY_EN[t.data.category]?.name ?? t.data.category,
+      engine: engineLabel(t.data),
+    });
+  }
+  const totals = new Map<string, number>();
+  for (const t of tools) totals.set(t.data.category, (totals.get(t.data.category) ?? 0) + 1);
+  return [...cats.entries()].map(([idName, items]) => ({
+    params: { slug: CATEGORY_EN[idName].slug },
+    props: { idName, total: totals.get(idName) ?? items.length, items: items.sort((a, b) => a.title.localeCompare(b.title)) },
+  }));
+}
+
+const { idName, items, total } = Astro.props;
+const name = CATEGORY_EN[idName].name;
+const path = Astro.url.pathname;
+const intros = (CATEGORY_INTROS_EN[idName] ?? [`{n} free ${name} tools that run entirely in your browser — no uploads, no account.`])
+  .map((t) => t.replaceAll('{n}', String(total)));
+const desc = intros[0];
+const shortIntro = intros[0].split(/(?<=[.!?])\s+/)[0] ?? intros[0];
+const jsonLd = [
+  ...collectionJsonLd({
+    name, description: desc, path, locale: 'en',
+    tools: items.map((t) => ({ name: t.title, path: `/en/tools/${t.slug}/` })),
+  }),
+  breadcrumbJsonLd([
+    { name: 'Home', path: '/en/' },
+    { name: 'Categories', path: '/en/#categories' },
+    { name, path },
+  ]),
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
+    <SidebarInit />
+    <SeoHead title={`${name} — ${BRAND}`} description={desc} path={path} jsonLd={jsonLd} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <PwaHead />
+    <script>document.documentElement.classList.add('js');</script>
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+    <SiteNav />
+    <SideBar />
+    <NavProgress />
+    <main id="konten" tabindex="-1" class="mx-auto max-w-6xl px-4 pb-20 sm:px-5" transition:name="page-main">
+      <nav aria-label="breadcrumb" class="mt-1 text-[13px] text-muted">
+        <ol class="flex items-center gap-1">
+          <li><a href="/en/" class="inline-flex min-h-[44px] items-center hover:underline">Home</a></li>
+          <li aria-hidden="true">›</li>
+          <li aria-current="page" class="font-medium text-ink">{name}</li>
+        </ol>
+      </nav>
+      <h1 class="text-3xl font-semibold tracking-tight">{name}</h1>
+      <p class="mt-2 line-clamp-2 max-w-3xl leading-relaxed text-muted">{shortIntro}</p>
+      <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((t) => <ToolCard tool={t} width="w-full" />)}
+      </div>
+      <section class="mt-12" data-reveal aria-label="About this category">
+        <h2 class="text-xl font-semibold tracking-tight">About this category</h2>
+        {intros.map((p) => <p class="mt-3 max-w-3xl leading-relaxed text-ink-2">{p}</p>)}
+        <p class="mt-3 max-w-3xl leading-relaxed text-ink-2">
+          More tools in this category are available now in the
+          <a href={`/kategori/${categorySlug(idName)}/`} class="font-medium text-accent-brand underline underline-offset-4">Indonesian catalog</a>
+          and are being translated in stages.
+        </p>
+      </section>
+    </main>
+    <SiteFooter />
+    <RevealObserver />
+    <JobDock />
+  </body>
+</html>

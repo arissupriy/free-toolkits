@@ -1,0 +1,230 @@
+---
+// Beranda Inggris (i18n bertahap Part 1): hanya tool ber-overlay EN,
+// hitungan dinamis dari overlay, tautan ke katalog Indonesia untuk
+// sisanya — jujur bahwa terjemahan berjalan bertahap.
+import { getCollection } from 'astro:content';
+import '../../styles/global.css';
+import SiteNav from '../../components/ui/SiteNav.astro';
+import SiteFooter from '../../components/ui/SiteFooter.astro';
+import PrivacyBadge from '../../components/ui/PrivacyBadge.astro';
+import ToolCard, { type ToolCardData } from '../../components/ui/ToolCard.astro';
+import ToolSquircle from '../../components/ui/ToolSquircle.astro';
+import SpotlightDecor from '../../components/ui/SpotlightDecor.astro';
+import RevealObserver from '../../components/ui/RevealObserver.astro';
+import ThemeInit from '../../components/ui/ThemeInit.astro';
+import SidebarInit from '../../components/ui/SidebarInit.astro';
+import SideBar from '../../components/ui/SideBar.astro';
+import NavProgress from '../../components/ui/NavProgress.astro';
+import { ClientRouter } from 'astro:transitions';
+import PwaHead from '../../components/ui/PwaHead.astro';
+import JobDock from '../../components/ui/JobDock.astro';
+import SeoHead from '../../components/ui/SeoHead.astro';
+import { BRAND, metaDescription } from '../../lib/site';
+import { websiteJsonLd } from '../../lib/seo';
+import { toolGradient, engineLabel } from '../../lib/categories';
+import { TOOL_EN, CATEGORY_EN } from '../../lib/i18n';
+import { TOP_SLUGS } from '../../lib/top-tools';
+import { GLYPHS, GLYPH_FALLBACK } from '../../lib/glyphs';
+
+const allTools = await getCollection('tools');
+const tools = allTools.filter((t) => TOOL_EN.has(t.id));
+const toCard = (t: (typeof tools)[number]): ToolCardData => ({
+  slug: t.id,
+  title: TOOL_EN.get(t.id)!.title,
+  description: TOOL_EN.get(t.id)!.description,
+  category: CATEGORY_EN[t.data.category]?.name ?? t.data.category,
+  engine: engineLabel(t.data),
+});
+const bySlug = new Map(tools.map((t) => [t.id, t]));
+
+const categories: { name: string; idName: string; slug: string; items: ToolCardData[] }[] = [];
+for (const t of tools) {
+  let cat = categories.find((c) => c.idName === t.data.category);
+  if (!cat) {
+    cat = { name: CATEGORY_EN[t.data.category]?.name ?? t.data.category, idName: t.data.category, slug: CATEGORY_EN[t.data.category]?.slug ?? '', items: [] };
+    categories.push(cat);
+  }
+  cat.items.push(toCard(t));
+}
+categories.forEach((c) => c.items.sort((a, b) => a.title.localeCompare(b.title)));
+
+const spotlight = ['image-compressor', 'json-format', 'exif-stripper']
+  .map((s) => bySlug.get(s))
+  .filter((t): t is (typeof tools)[number] => Boolean(t))
+  .map((t) => ({ ...toCard(t), grad: toolGradient(t.id, t.data.category), glyph: GLYPHS[t.id] ?? GLYPH_FALLBACK }));
+
+const homeDescription = `${tools.length} free web tools that run entirely in your browser: images, PDF, JSON, passwords, and QR codes. Zero uploads — your files never leave your device. More tools are being translated from Indonesian in stages.`;
+const topTools = TOP_SLUGS.map((s) => bySlug.get(s)).filter((t): t is (typeof tools)[number] => Boolean(t)).map(toCard);
+const quickActions: [string, string][] = [
+  ['Compress a photo', 'image-compressor'],
+  ['Merge PDFs', 'merge-pdf'],
+  ['Remove photo location data (EXIF)', 'exif-stripper'],
+  ['Make a QR code', 'qr-code-generator'],
+  ['Format JSON', 'json-format'],
+  ['Convert image format', 'image-format-converter'],
+  ['Generate a strong password', 'password-generator'],
+  ['Resize images in bulk', 'bulk-image-resizer'],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ThemeInit />
+    <SidebarInit />
+    <SeoHead
+      title={`${BRAND} — 100% client-side web tools`}
+      description={homeDescription}
+      path="/en/"
+      jsonLd={websiteJsonLd(metaDescription(homeDescription, 'en'), 'en')}
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <PwaHead />
+    <script>document.documentElement.classList.add('js');</script>
+    <ClientRouter />
+  </head>
+  <body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+    <SiteNav />
+    <SideBar />
+    <NavProgress />
+    <main id="konten" tabindex="-1" class="mx-auto max-w-6xl px-4 sm:px-5" transition:name="page-main">
+      <h1 class="sr-only">free-toolkits — 100% client-side web tools, free with no uploads</h1>
+
+      <section class="pt-7" aria-label="Quick actions">
+        <h2 class="text-xl font-semibold tracking-tight">What do you need to do?</h2>
+        <p class="mt-1 text-sm text-muted">The most searched tasks — straight to the tool, no uploads.</p>
+        <ul class="qa-grid mt-4">
+          {quickActions.filter(([, slug]) => bySlug.has(slug)).map(([label, slug]) => (
+            <li>
+              <a href={`/en/tools/${slug}/`} class="qa-chip">
+                <span>{label}</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="pt-7" aria-label="Featured tools">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {spotlight.map((s) => (
+            <a href={`/en/tools/${s.slug}/`} class="card-lift group relative flex min-h-[168px] flex-col justify-between overflow-hidden rounded-3xl p-5 text-white"
+              style={`background:linear-gradient(135deg, ${s.grad[0]}, ${s.grad[1]})`}>
+              <SpotlightDecor slug={s.slug} />
+              <span class="relative inline-flex h-12 w-12 items-center justify-center rounded-[22%] bg-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]">
+                <svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" set:html={s.glyph}></svg>
+              </span>
+              <span class="relative">
+                <span class="mt-4 block text-lg font-semibold leading-snug tracking-tight">{s.title}</span>
+                <span class="mt-1 line-clamp-2 block text-[13px] leading-relaxed text-white/85">{s.description}</span>
+                <span class="mt-3 inline-flex items-center gap-1 text-[13px] font-medium">
+                  Open tool
+                  <svg class="transition-transform duration-150 group-hover:translate-x-0.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                </span>
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      {topTools.length > 0 && (
+        <section class="pt-10">
+          <h2 class="text-xl font-semibold tracking-tight">Most Used</h2>
+          <p class="mt-1 text-sm text-muted">Essential utilities, one tap away.</p>
+          <ol class="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {topTools.map((t, i) => (
+              <li>
+                <article class="card-lift group relative flex items-center gap-3 rounded-2xl border border-hairline bg-surface p-3">
+                  <span class="w-6 shrink-0 text-center font-mono text-sm font-semibold text-muted">{i + 1}</span>
+                  <ToolSquircle slug={t.slug} category={t.category} size={40} />
+                  <span class="min-w-0 flex-1">
+                    <a href={`/en/tools/${t.slug}/`} class="tool-top-link block truncate text-sm font-semibold text-ink">{t.title}</a>
+                    <span class="mt-0.5 block text-xs text-muted">{t.category}</span>
+                  </span>
+                  <span class="engine-badge">{t.engine}</span>
+                </article>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <div id="categories" class="scroll-mt-32">
+        {categories.map((cat) => (
+          <section id={`shelf-${cat.slug}`} class="scroll-mt-32 pt-10">
+            <div class="flex items-end justify-between gap-3">
+              <div>
+                <h2 class="text-xl font-semibold tracking-tight">{cat.name}</h2>
+                <p class="mt-0.5 font-mono text-xs text-muted">{cat.items.length} tools</p>
+              </div>
+              <a href={`/en/categories/${cat.slug}/`} class="shelf-more">See all</a>
+            </div>
+            <div class="shelf mt-4">
+              {cat.items.map((t) => <ToolCard tool={t} />)}
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section class="mt-14 rounded-3xl border border-hairline bg-surface p-6 sm:p-8" data-reveal>
+        <h2 class="max-w-2xl text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">
+          Your files never leave your device.
+        </h2>
+        <p class="mt-4 max-w-2xl leading-relaxed text-muted">
+          This is not a promise — it is the architecture. Every tool runs in your browser,
+          and this site's security policy (CSP) blocks all outgoing connections, so the
+          browser itself prevents any upload. Check DevTools &gt; Network: not a single
+          request carries your file out.
+        </p>
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <PrivacyBadge />
+          <a href="/en/privacy/" class="shelf-more inline-flex min-h-[44px] items-center">Read the privacy policy</a>
+        </div>
+        <div class="mt-9 grid grid-cols-1 gap-8 sm:grid-cols-3">
+          <div>
+            <h3 class="text-[15px] font-semibold">Processed locally, always</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">There is no processing server behind this site. The page you opened is the only place your file exists.</p>
+          </div>
+          <div>
+            <h3 class="text-[15px] font-semibold">No account, no cost</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">Every tool is free and ready to use. No sign-up, no paywall for core features.</p>
+          </div>
+          <div>
+            <h3 class="text-[15px] font-semibold">Fast because it is close</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-muted">Processing uses Web Workers and WebAssembly on your device — no queue, no waiting for uploads.</p>
+          </div>
+        </div>
+      </section>
+      <p class="pb-4 pt-8 text-center font-mono text-xs text-muted">
+        {tools.length} tools in English so far · {allTools.length} total — the rest are being translated in stages from the <a href="/" class="underline underline-offset-4">Indonesian catalog</a>
+      </p>
+    </main>
+    <SiteFooter />
+    <RevealObserver />
+    <JobDock />
+    <style>
+      .tool-top-link::after { content: ""; position: absolute; inset: 0; border-radius: 1rem; }
+      .qa-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; list-style: none; margin: 0; padding: 0; }
+      @media (min-width: 768px) { .qa-grid { grid-template-columns: repeat(3, 1fr); } }
+      @media (min-width: 1024px) { .qa-grid { grid-template-columns: repeat(4, 1fr); } }
+      .qa-chip {
+        display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+        min-height: 52px; padding: .65rem .95rem; border-radius: 1rem;
+        border: 1px solid var(--border-hairline); background: var(--bg-surface);
+        color: var(--text-ink); font-size: .9rem; font-weight: 550; text-decoration: none;
+        transition: border-color 0.16s, transform 0.16s; touch-action: manipulation;
+      }
+      .qa-chip:hover { border-color: var(--accent-brand); }
+      .qa-chip:active { transform: scale(0.98); }
+      .qa-chip svg { flex: none; color: var(--text-muted); }
+      .shelf-more {
+        border-radius: 999px; padding: 0.4rem 0.9rem; font-size: 13px; font-weight: 500; cursor: pointer;
+        color: var(--accent-brand); border: 1px solid var(--border-hairline); background: var(--bg-surface);
+        transition: border-color 0.16s;
+      }
+      .shelf-more:hover { border-color: var(--accent-brand); }
+    </style>
+  </body>
+</html>

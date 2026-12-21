@@ -64,7 +64,11 @@ test('sitemap dist: prioritas hero 0.9 mengikuti flag registry', { skip: !distAd
   const xml = readFileSync(join(DIST, 'sitemap.xml'), 'utf8');
   const heroes = registry.filter((t) => t.hero);
   assert.ok(heroes.length >= 9, 'hero tidak boleh menyusut diam-diam');
-  // +1: mega-indeks /tools/ juga prioritas 0.9 (chunk 3 Gelombang G).
-  assert.equal([...xml.matchAll(/<priority>0\.9<\/priority>/g)].length, heroes.length + 1,
-    'jumlah prioritas 0.9 = flag hero registry + mega-indeks');
+  // +1 mega-indeks ID; EN: mega-indeks EN + hero yang sudah punya overlay EN.
+  const enSlugs = new Set(readdirSync(join(root, 'src/content/tools-en'))
+    .filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')));
+  const enHeroes = heroes.filter((t) => enSlugs.has(t.slug)).length;
+  assert.equal([...xml.matchAll(/<priority>0\.9<\/priority>/g)].length,
+    heroes.length + 1 + enHeroes + 1,
+    'jumlah prioritas 0.9 = hero ID + mega ID + hero EN + mega EN');
 });

@@ -18,6 +18,10 @@ import JobDock from '../components/ui/JobDock.astro';
 import SeoHead from '../components/ui/SeoHead.astro';
 import { BRAND } from '../lib/site';
 import { categorySlug } from '../lib/categories';
+import { localeOf, chrome, CATEGORY_EN } from '../lib/i18n';
+const locale = localeOf(Astro.url.pathname);
+const en = locale === 'en';
+const c = chrome(locale);
 import { breadcrumbJsonLd, faqJsonLd, softwareApplicationJsonLd, type FaqItem } from '../lib/seo';
 interface Props {
   title: string;
@@ -44,13 +48,15 @@ const seoTitle = seoTitleRaw?.replace(new RegExp(`\\s*\\|\\s*${BRAND}$`), '');
 // di bawah workspace (permintaan pemilik 2026-12-07: fokus ke tool dulu).
 const shortDesc = description.split(/(?<=[.!?])\s+/)[0] ?? description;
 const catSlug = categorySlug(category);
+const catName = en ? (CATEGORY_EN[category]?.name ?? category) : category;
+const catHref = en ? `/en/categories/${CATEGORY_EN[category]?.slug}/` : `/kategori/${catSlug}/`;
 const path = Astro.url.pathname;
 const faqLd = faqJsonLd(faq);
 const jsonLd = [
-  softwareApplicationJsonLd({ name: title, description, category, path }),
+  softwareApplicationJsonLd({ name: title, description, category: catName, path, locale }),
   breadcrumbJsonLd([
-    { name: 'Beranda', path: '/' },
-    { name: category, path: `/kategori/${catSlug}/` },
+    { name: c.home, path: en ? '/en/' : '/' },
+    { name: catName, path: catHref },
     { name: title, path },
   ]),
   // FAQPage hanya bila tool mendeklarasikan FAQ (Delta P-1);
@@ -59,7 +65,7 @@ const jsonLd = [
 ];
 ---
 <!doctype html>
-<html lang="id">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -83,9 +89,9 @@ const jsonLd = [
           lengkap tetap di bawah workspace (aturan 2026-12-07). */}
       <nav aria-label="breadcrumb" class:list={['text-[13px] text-muted', compactEditor ? 'mt-0 max-sm:hidden' : 'mt-1']}>
         <ol class="flex items-center gap-1">
-          <li class="shrink-0"><a href="/" class:list={['inline-flex items-center hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>Beranda</a></li>
+          <li class="shrink-0"><a href={en ? '/en/' : '/'} class:list={['inline-flex items-center hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{c.home}</a></li>
           <li aria-hidden="true" class="shrink-0">›</li>
-          <li class="min-w-0"><a href={`/kategori/${catSlug}/`} class:list={['flex items-center truncate hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{category}</a></li>
+          <li class="min-w-0"><a href={catHref} class:list={['flex items-center truncate hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{catName}</a></li>
           <li aria-hidden="true" class="hidden shrink-0 sm:block">›</li>
           <li aria-current="page" class="hidden min-w-0 truncate font-medium text-ink sm:block">{title}</li>
         </ol>
@@ -100,9 +106,9 @@ const jsonLd = [
       </div>
       <div class:list={['flex flex-wrap items-center gap-2', compactEditor ? 'mt-1.5' : 'mt-2']}>
         <PrivacyBadge />
-        {engine && <span class="engine-badge">Engine {engine}</span>}
+        {engine && <span class="engine-badge">{en ? 'Engine' : 'Engine'} {engine}</span>}
       </div>
-      {!compactEditor && slug && <OfflineBar slug={slug} title={title} />}
+      {!compactEditor && slug && !en && <OfflineBar slug={slug} title={title} />}
       <!-- data-nosnippet: label UI workspace bukan bahan cuplikan pencarian;
            cuplikan harus dari meta description registry. -->
       <section class:list={[compactEditor
@@ -111,17 +117,17 @@ const jsonLd = [
         <h2 class="sr-only">Workspace {title}</h2>
         <slot />
       </section>
-      {compactEditor && slug && <OfflineBar slug={slug} title={title} />}
+      {compactEditor && slug && !en && <OfflineBar slug={slug} title={title} />}
       <p id="tool-live" class="sr-only" role="status" aria-live="polite"></p>
 
-      <section class="mt-12" data-reveal aria-label="Tentang tool ini">
-        <h2 class="text-xl font-semibold tracking-tight">Tentang tool ini</h2>
+      <section class="mt-12" data-reveal aria-label={c.aboutTool}>
+        <h2 class="text-xl font-semibold tracking-tight">{c.aboutTool}</h2>
         <p class="mt-3 max-w-3xl leading-relaxed text-ink-2">{description}</p>
       </section>
 
       {related.length > 0 && (
         <section class="mt-12" data-reveal>
-          <h2 class="text-xl font-semibold tracking-tight">Alat Terkait</h2>
+          <h2 class="text-xl font-semibold tracking-tight">{c.relatedTools}</h2>
           <div class="shelf mt-4">
             {related.map((t) => <ToolCard tool={t} />)}
           </div>
@@ -132,7 +138,7 @@ const jsonLd = [
           ("1Pilih file PDF. 2Pilih..." di hasil Google 2026-12-16). */}
       {howTo.length > 0 && (
         <section class="mt-12" data-reveal data-nosnippet>
-          <h2 class="text-xl font-semibold tracking-tight">Cara pakai</h2>
+          <h2 class="text-xl font-semibold tracking-tight">{c.howToUse}</h2>
           <ol class="mt-4 space-y-3.5">
             {howTo.map((step, i) => (
               <li class="flex gap-3.5">
@@ -144,8 +150,8 @@ const jsonLd = [
         </section>
       )}
       {faq.length > 0 && (
-        <section class="mt-12" data-reveal aria-label="Pertanyaan yang sering diajukan">
-          <h2 class="text-xl font-semibold tracking-tight">Pertanyaan yang sering diajukan</h2>
+        <section class="mt-12" data-reveal aria-label={c.faqHeading}>
+          <h2 class="text-xl font-semibold tracking-tight">{c.faqHeading}</h2>
           <div class="mt-4 max-w-3xl space-y-3">
             {faq.map((item) => (
               <details class="faq-item overflow-hidden rounded-2xl border border-hairline bg-elevated">
@@ -159,7 +165,7 @@ const jsonLd = [
           </div>
         </section>
       )}
-      <p class="mt-12 text-sm text-muted">Kategori: {category}</p>
+      <p class="mt-12 text-sm text-muted">{en ? 'Category' : 'Kategori'}: {catName}</p>
     </main>
     <SiteFooter />
     <RevealObserver />
@@ -210,7 +216,7 @@ const jsonLd = [
             if (now - last < 4000) return;
             last = now;
             live.textContent = '';
-            requestAnimationFrame(() => { live.textContent = `Hasil ${title} diperbarui.`; });
+            requestAnimationFrame(() => { live.textContent = location.pathname.startsWith('/en/') ? `${title} results updated.` : `Hasil ${title} diperbarui.`; });
           }, 900);
         }).observe(ws, { childList: true, subtree: true, characterData: true });
       }

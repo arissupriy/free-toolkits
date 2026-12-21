@@ -1,0 +1,58 @@
+---
+// Halaman tool Inggris (i18n bertahap): hanya slug ber-overlay EN.
+// Konten SEO dari overlay; workspace komponen yang sama dengan prop
+// locale="en". Peta komponen tumbuh per part bersama overlay-nya.
+import { getCollection } from 'astro:content';
+import ToolLayout from '../../../layouts/ToolLayout.astro';
+import { engineLabel } from '../../../lib/categories';
+import { TOOL_EN, CATEGORY_EN } from '../../../lib/i18n';
+import type { ToolCardData } from '../../../components/ui/ToolCard.astro';
+
+export async function getStaticPaths() {
+  const tools = await getCollection('tools');
+  return tools
+    .filter((entry) => TOOL_EN.has(entry.id))
+    .map((entry) => ({ params: { slug: entry.id }, props: { entry, tools } }));
+}
+const { entry, tools } = Astro.props;
+const en = TOOL_EN.get(entry.id)!;
+const toolModules = import.meta.glob('../../../components/tools/*.astro');
+const COMPONENT_FILES: Record<string, string> = {
+  'json-format': 'JsonFormatTool.astro',
+  'password-generator': 'PasswordGeneratorTool.astro',
+  'qr-code-generator': 'QrCodeGeneratorTool.astro',
+  'sha256-hash': 'Sha256Tool.astro',
+};
+const imageConfig = (entry.data as any).image;
+const pdfConfig = (entry.data as any).pdf;
+const compFile = imageConfig ? 'GenericImageTool.astro' : pdfConfig ? 'PdfTool.astro' : COMPONENT_FILES[entry.data.component];
+const ToolComponent: any = compFile ? (await toolModules[`../../../components/tools/${compFile}`]()).default : null;
+
+// Tool terkait: sesama kategori yang sudah berbahasa Inggris.
+const related: ToolCardData[] = tools
+  .filter((t) => t.id !== entry.id && t.data.category === entry.data.category && TOOL_EN.has(t.id))
+  .slice(0, 8)
+  .map((t) => ({
+    slug: t.id,
+    title: TOOL_EN.get(t.id)!.title,
+    description: TOOL_EN.get(t.id)!.description,
+    category: CATEGORY_EN[t.data.category]?.name ?? t.data.category,
+    engine: engineLabel(t.data),
+  }));
+---
+<ToolLayout
+  title={en.title}
+  seoTitle={en.seoTitle}
+  description={en.description}
+  category={entry.data.category}
+  howTo={en.howTo}
+  faq={en.faq}
+  icon={entry.id}
+  slug={entry.id}
+  engine={engineLabel(entry.data)}
+  related={related}
+>
+  {ToolComponent
+    ? <ToolComponent config={imageConfig ?? pdfConfig} slug={entry.id} title={en.title} locale="en" fieldLabels={en.fieldLabels} dropLabel={en.dropLabel} />
+    : <p>Tool component not available yet.</p>}
+</ToolLayout>

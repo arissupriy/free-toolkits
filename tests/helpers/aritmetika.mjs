@@ -2,7 +2,8 @@
 // gelombang 1): total tool/kategori/sitemap/build TIDAK pernah hardcoded
 // di tes — selalu diturunkan dari registry src/content/tools + dist.
 // Hubungan yang diasersikan tes:
-//   sitemap = tool + kategori + beranda + mega-indeks /tools/ + 7 halaman informasi
+//   sitemap = ID (tool + kategori + beranda + mega-indeks + 7 info)
+//             + EN (tool overlay + kategori EN terisi + beranda + mega + 5 info)
 //   html build = sitemap + 404
 //   llms.txt menyebut "<jumlah tool> alat"
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -38,8 +39,28 @@ export const HALAMAN_INFORMASI = 7;
 /** Mega-indeks /tools/ (chunk 3 Gelombang G): 1 halaman indeks semua tool. */
 export const MEGA_INDEKS = 1;
 
-/** Jumlah <loc> sitemap: tool + kategori + beranda + mega-indeks + halaman informasi. */
-export const sitemapDiharapkan = () => jumlahTool() + jumlahKategori() + 1 + MEGA_INDEKS + HALAMAN_INFORMASI;
+/** Overlay EN (i18n bertahap 2026-12-22): slug tool yang sudah berbahasa Inggris. */
+export const slugEn = () =>
+  readdirSync(join(root, 'src/content/tools-en')).filter((f) => f.endsWith('.json'))
+    .map((f) => f.replace(/\.json$/, ''));
+
+/** Kategori yang punya minimal satu tool EN (halaman /en/categories/ terisi). */
+export const jumlahKategoriEn = () => {
+  const en = new Set(slugEn());
+  return new Set(
+    berkasRegistry()
+      .filter((f) => en.has(f.replace(/\.json$/, '')))
+      .map((f) => JSON.parse(readFileSync(join(root, 'src/content/tools', f), 'utf8')).category),
+  ).size;
+};
+
+/** Halaman informasi EN: about/contact/faq/privacy/terms (pusat-privasi+benchmark menyusul). */
+export const HALAMAN_INFORMASI_EN = 5;
+
+/** Jumlah <loc> sitemap: ID + EN, dinamis dari registry + overlay. */
+export const sitemapDiharapkan = () =>
+  jumlahTool() + jumlahKategori() + 1 + MEGA_INDEKS + HALAMAN_INFORMASI
+  + slugEn().length + jumlahKategoriEn() + 1 + MEGA_INDEKS + HALAMAN_INFORMASI_EN;
 
 /** Jumlah berkas HTML build yang diharapkan: sitemap + halaman 404. */
 export const htmlDiharapkan = () => sitemapDiharapkan() + 1;

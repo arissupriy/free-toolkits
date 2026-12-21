@@ -17,15 +17,15 @@ export function breadcrumbJsonLd(items: Crumb[]) {
   };
 }
 
-export function websiteJsonLd(description?: string) {
+export function websiteJsonLd(description?: string, locale: 'id' | 'en' = 'id') {
   return [
     {
       '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: BRAND,
       ...(description ? { description } : {}),
-      url: SITE,
-      inLanguage: 'id',
+      url: locale === 'en' ? `${SITE}/en/` : SITE,
+      inLanguage: locale,
       author: { '@type': 'Person', name: MAKER.name, sameAs: [MAKER.github, MAKER.linkedin] },
     },
     {
@@ -37,12 +37,12 @@ export function websiteJsonLd(description?: string) {
       applicationCategory: 'UtilitiesApplication',
       operatingSystem: 'Web browser',
       offers: { '@type': 'Offer', price: '0' },
-      inLanguage: 'id',
+      inLanguage: locale,
     },
   ];
 }
 
-export function softwareApplicationJsonLd(opts: { name: string; description: string; category: string; path: string }) {
+export function softwareApplicationJsonLd(opts: { name: string; description: string; category: string; path: string; locale?: 'id' | 'en' }) {
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -52,11 +52,11 @@ export function softwareApplicationJsonLd(opts: { name: string; description: str
     applicationCategory: opts.category,
     operatingSystem: 'Web browser',
     offers: { '@type': 'Offer', price: '0' },
-    inLanguage: 'id',
+    inLanguage: opts.locale ?? 'id',
   };
 }
 
-export function collectionJsonLd(opts: { name: string; description: string; path: string; tools: { name: string; path: string }[] }) {
+export function collectionJsonLd(opts: { name: string; description: string; path: string; tools: { name: string; path: string }[]; locale?: 'id' | 'en' }) {
   return [
     {
       '@context': 'https://schema.org',
@@ -109,7 +109,7 @@ export function personJsonLd() {
   };
 }
 
-export function infoPageJsonLd(opts: { name: string; description: string; path: string; type?: string }) {
+export function infoPageJsonLd(opts: { name: string; description: string; path: string; type?: string; locale?: 'id' | 'en' }) {
   return [
     {
       '@context': 'https://schema.org',
@@ -117,12 +117,12 @@ export function infoPageJsonLd(opts: { name: string; description: string; path: 
       name: opts.name,
       description: opts.description,
       url: canonicalUrl(opts.path),
-      inLanguage: 'id',
+      inLanguage: opts.locale ?? 'id',
       isPartOf: { '@type': 'WebSite', name: BRAND, url: SITE },
       author: { '@type': 'Person', name: MAKER.name, sameAs: [MAKER.github, MAKER.linkedin] },
     },
     breadcrumbJsonLd([
-      { name: 'Beranda', path: '/' },
+      { name: opts.locale === 'en' ? 'Home' : 'Beranda', path: opts.locale === 'en' ? '/en/' : '/' },
       { name: opts.name, path: opts.path },
     ]),
   ];

@@ -50,9 +50,19 @@ const DESCRIPTION_SUFFIXES = [
   ' Gratis.',
 ];
 
-export function metaDescription(text: string): string {
+const DESCRIPTION_SUFFIXES_EN = [
+  ' Free, no account, and no uploads — everything runs on your device.',
+  ' Free with no uploads — processed on your device.',
+  ' Free, no account, no uploads.',
+  ' Free, no account.',
+  ' Processed locally on your device.',
+  ' Right in your browser.',
+  ' Free.',
+];
+
+export function metaDescription(text: string, locale: 'id' | 'en' = 'id'): string {
   // Zero-upload tanpa syarat: semua tool lokal, sufiks selalu jujur.
-  const suffixes = DESCRIPTION_SUFFIXES;
+  const suffixes = locale === 'en' ? DESCRIPTION_SUFFIXES_EN : DESCRIPTION_SUFFIXES;
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length > 160) {
     // Utamakan batas kalimat utuh <=160 (cuplikan tidak berakhir "…"
@@ -66,7 +76,7 @@ export function metaDescription(text: string): string {
       // tetap di kisaran 140–160, bukan cuplikan 119–139 karakter.
       // Sufiks yang klaimnya sudah disebut cuplikan dilewati (anti dobel
       // "Gratis, tanpa akun. Gratis, tanpa akun, …").
-      const klaim = ['gratis', 'tanpa akun', 'tanpa unggah', 'di perangkatmu'];
+      const klaim = locale === 'en' ? ['free', 'no account', 'no uploads', 'on your device'] : ['gratis', 'tanpa akun', 'tanpa unggah', 'di perangkatmu'];
       for (const s of suffixes) {
         const dobel = klaim.some(
           (k) => base.toLowerCase().includes(k) && s.toLowerCase().includes(k),

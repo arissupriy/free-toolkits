@@ -53,7 +53,10 @@ test('wiring FAQ: skema faq + ToolLayout kondisional + diteruskan [slug]', () =>
   assert.match(layout, /faqJsonLd\(faq\)/);
   assert.match(layout, /faq\.length > 0/);
   assert.match(layout, /<details/);
-  assert.match(layout, /Pertanyaan yang sering diajukan/);
+  assert.match(layout, /c\.faqHeading/);
+  const i18n = readFileSync(join(root, 'src/lib/i18n.ts'), 'utf8');
+  assert.match(i18n, /Pertanyaan yang sering diajukan/);
+  assert.match(i18n, /Frequently asked questions/);
   const page = readFileSync(join(root, 'src/pages/tools/[slug].astro'), 'utf8');
   assert.match(page, /faq=\{entry\.data\.faq\}/);
 });

@@ -58,10 +58,15 @@ export function buildSitemapXml(site, pages) {
   const esc = (s) => s.replace(/&/g, '&amp;');
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
   ];
   for (const p of pages) {
-    lines.push(`  <url><loc>${esc(site + p.path)}</loc><lastmod>${p.lastmod}</lastmod><changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`);
+    // Pasangan hreflang (i18n bertahap): alternate id/en/x-default hanya
+    // untuk halaman yang benar-benar punya pasangan.
+    const alt = p.alt
+      ? `<xhtml:link rel="alternate" hreflang="id" href="${esc(site + p.alt.id)}"/><xhtml:link rel="alternate" hreflang="en" href="${esc(site + p.alt.en)}"/><xhtml:link rel="alternate" hreflang="x-default" href="${esc(site + p.alt.id)}"/>`
+      : '';
+    lines.push(`  <url><loc>${esc(site + p.path)}</loc>${alt}<lastmod>${p.lastmod}</lastmod><changefreq>${p.changefreq}</changefreq><priority>${p.priority}</priority></url>`);
   }
   lines.push('</urlset>', '');
   return lines.join('\n');
@@ -181,18 +186,47 @@ function main() {
     ...c.tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)),
   ].sort().at(-1);
 
+  // i18n bertahap: overlay EN + peta kategori EN dari lib/i18n.ts.
+  const enDir = join(root, 'src/content/tools-en');
+  let enSlugs = [];
+  try { enSlugs = readdirSync(enDir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')); } catch { /* belum ada */ }
+  const enSet = new Set(enSlugs);
+  const i18nTs = readFileSync(join(root, 'src/lib/i18n.ts'), 'utf8');
+  const catEn = {};
+  for (const m of i18nTs.matchAll(/'([^']+)': \{ name: '[^']+', slug: '([^']+)' \}/g)) catEn[m[1]] = m[2];
+  const enCats = cats.filter((c) => c.tools.some((t) => enSet.has(t.slug)));
+  const enDate = (slug) => fileDate(`src/content/tools-en/${slug}.json`);
+  const infoPairs = [['tentang','about'],['kontak','contact'],['faq','faq'],['privasi','privacy'],['syarat','terms']];
+
   const pages = [
-    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '0.9' },
-    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '1.0' },
-    ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8' })),
+    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
+    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
+    { path: '/en/', lastmod: [fileDate('src/pages/en/index.astro'), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
+    { path: '/en/tools/', lastmod: [fileDate('src/pages/en/tools/index.astro'), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
+    ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8',
+      ...(enCats.includes(c) ? { alt: { id: `/kategori/${c.slug}/`, en: `/en/categories/${catEn[c.name]}/` } } : {}) })),
+    ...enCats.map((c) => ({ path: `/en/categories/${catEn[c.name]}/`, lastmod: [fileDate('src/pages/en/categories/[slug].astro'), ...c.tools.filter((t) => enSet.has(t.slug)).map((t) => enDate(t.slug))].sort().at(-1), changefreq: 'weekly', priority: '0.8', alt: { id: `/kategori/${c.slug}/`, en: `/en/categories/${catEn[c.name]}/` } })),
     // Prioritas bertingkat: tool unggulan (flag hero di registry) 0.9,
     // tool biasa 0.7 — satu daftar kurasi, diturunkan dari registry.
-    ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: t.hero ? '0.9' : '0.7' })),
-    ...['tentang', 'kontak', 'faq', 'privasi', 'pusat-privasi', 'syarat', 'benchmark'].map((slug) => ({
-      path: `/${slug}/`,
-      lastmod: fileDate(`src/pages/${slug}/index.astro`),
+    ...tools.map((t) => ({ path: `/tools/${t.slug}/`, lastmod: fileDate(`src/content/tools/${t.slug}.json`), changefreq: 'weekly', priority: t.hero ? '0.9' : '0.7',
+      ...(enSet.has(t.slug) ? { alt: { id: `/tools/${t.slug}/`, en: `/en/tools/${t.slug}/` } } : {}) })),
+    ...tools.filter((t) => enSet.has(t.slug)).map((t) => ({ path: `/en/tools/${t.slug}/`, lastmod: enDate(t.slug), changefreq: 'weekly', priority: t.hero ? '0.9' : '0.7', alt: { id: `/tools/${t.slug}/`, en: `/en/tools/${t.slug}/` } })),
+    ...['tentang', 'kontak', 'faq', 'privasi', 'pusat-privasi', 'syarat', 'benchmark'].map((slug) => {
+      const pair = infoPairs.find(([id]) => id === slug);
+      return {
+        path: `/${slug}/`,
+        lastmod: fileDate(`src/pages/${slug}/index.astro`),
+        changefreq: 'monthly',
+        priority: '0.5',
+        ...(pair ? { alt: { id: `/${slug}/`, en: `/en/${pair[1]}/` } } : {}),
+      };
+    }),
+    ...infoPairs.map(([id, en]) => ({
+      path: `/en/${en}/`,
+      lastmod: fileDate(`src/content/info-en/${en}.md`),
       changefreq: 'monthly',
       priority: '0.5',
+      alt: { id: `/${id}/`, en: `/en/${en}/` },
     })),
   ];
 
@@ -201,7 +235,7 @@ function main() {
   writeFileSync(join(root, 'public/llms.txt'), buildLlmsTxt(site, cats));
   writeFileSync(join(root, 'public/llms-full.txt'), buildLlmsTxt(site, cats, { full: true }));
 
-  console.log(`sitemap.xml: 1 beranda + 1 mega-indeks + ${cats.length} kategori + ${tools.length} tool + 7 halaman informasi; robots.txt + llms.txt + llms-full.txt dibangkitkan dari ${site}`);
+  console.log(`sitemap.xml: 1 beranda + 1 mega-indeks + ${cats.length} kategori + ${tools.length} tool + 7 halaman informasi + EN (${enSlugs.length} tool, ${enCats.length} kategori, beranda/mega-indeks/${infoPairs.length} info); robots.txt + llms.txt + llms-full.txt dibangkitkan dari ${site}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

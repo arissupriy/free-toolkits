@@ -24,6 +24,9 @@ const toolsDir = join(root, 'src/content/tools');
 const slugs = readdirSync(toolsDir).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, '')).sort();
 const registry = slugs.map((slug) => ({ slug, ...JSON.parse(readFileSync(join(toolsDir, `${slug}.json`), 'utf8')) }));
 const categories = [...new Set(registry.map((t) => t.category))];
+// i18n bertahap: overlay EN menentukan URL Inggris di sitemap.
+const enSlugs = readdirSync(join(root, 'src/content/tools-en')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
+const enCats = [...new Set(registry.filter((t) => enSlugs.includes(t.slug)).map((t) => t.category))];
 
 before(() => {
   execFileSync('node', ['scripts/generate-sitemap.mjs'], { cwd: root, stdio: 'pipe' });
@@ -98,13 +101,15 @@ test('buildRobotsTxt memakai domain dari argumen (satu sumber: SITE)', () => {
 
 function sitemapEntries() {
   const xml = readFileSync(join(root, 'public/sitemap.xml'), 'utf8');
-  return [...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>([^<]+)<\/lastmod>/g)]
+  return [...xml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<xhtml:link[^>]*\/>)*<lastmod>([^<]+)<\/lastmod>/g)]
     .map((m) => ({ loc: m[1], lastmod: m[2] }));
 }
 const gitDate = (rel) => execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' }).trim();
 
-test('sitemap: jumlah URL tetap 1 beranda + 1 mega-indeks + kategori + semua tool + 7 halaman informasi', () => {
-  assert.equal(sitemapEntries().length, 1 + 1 + categories.length + slugs.length + 7);
+test('sitemap: jumlah URL = ID (beranda+mega+kategori+tool+7 info) + EN (beranda+mega+kategori EN+tool EN+5 info)', () => {
+  assert.equal(sitemapEntries().length,
+    1 + 1 + categories.length + slugs.length + 7
+    + 1 + 1 + enCats.length + enSlugs.length + 5);
   assert.ok(sitemapEntries().some((e) => e.loc === `${site}/tools/`), 'mega-indeks /tools/ harus ada di sitemap');
 });
 
@@ -140,7 +145,7 @@ test('sitemap: lastmod beranda = commit terakhir index.astro ATAU JSON tool mana
   const home = entries.get(`${site}/`);
   assert.ok(home >= gitDate('src/pages/index.astro'), `beranda ${home} < index.astro`);
   const newestTool = [...entries.entries()]
-    .filter(([loc]) => loc.includes('/tools/')).map(([, d]) => d).sort().at(-1);
+    .filter(([loc]) => loc.includes('/tools/') && !loc.includes('/en/')).map(([, d]) => d).sort().at(-1);
   assert.ok(home >= newestTool, `beranda ${home} < tool terbaru ${newestTool}`);
 });
 
@@ -192,7 +197,7 @@ test('llms-full.txt: deskripsi penuh semua tool tepat sekali; llms.txt ringkas m
 
 test('sitemap: prioritas bertingkat — hero registry 0.9, tool biasa 0.7', () => {
   const xml = readFileSync(join(root, 'public/sitemap.xml'), 'utf8');
-  const prio = new Map([...xml.matchAll(/<url><loc>([^<]+)<\/loc><lastmod>[^<]+<\/lastmod><changefreq>[^<]+<\/changefreq><priority>([^<]+)<\/priority><\/url>/g)]
+  const prio = new Map([...xml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<xhtml:link[^>]*\/>)*<lastmod>[^<]+<\/lastmod><changefreq>[^<]+<\/changefreq><priority>([^<]+)<\/priority><\/url>/g)]
     .map((m) => [m[1], m[2]]));
   const heroes = registry.filter((t) => t.hero);
   assert.ok(heroes.length >= 9, 'daftar hero tidak boleh kosong/menyusut diam-diam');

@@ -11,8 +11,391 @@ import BeforeAfterSlider from '../ui/BeforeAfterSlider.astro';
 import ThumbSlider from '../design/ThumbSlider.astro';
 import BottomSheet from '../design/BottomSheet.astro';
 import { WATERMARK_POSITIONS } from '../../lib/image-pipeline/preview';
-interface Props { config: Record<string, any>; slug?: string; title?: string }
-const { config, slug = '', title = '' } = Astro.props;
+interface Props { config: Record<string, any>; slug?: string; title?: string; locale?: 'id' | 'en'; fieldLabels?: Record<string, string>; dropLabel?: string }
+const { config, slug = '', title = '', locale = 'id', fieldLabels, dropLabel } = Astro.props;
+const en = locale === 'en';
+// Kamus Inggris workspace (locale='en'); kunci = string Indonesia sumber.
+const EN: Record<string, string> = {
+  " Arah disesuaikan: BMP → PNG.": " Direction adjusted: BMP → PNG.",
+  " Arah disesuaikan: → BMP.": " Direction adjusted: → BMP.",
+  " · maks {0} warna · perkiraan penuh ±{1} (asli {2})": " · max {0} colors · estimated full ±{1} (original {2})",
+  " · perkiraan hasil penuh ±{0} (asli {1})": " · estimated full result ±{0} (original {1})",
+  "0 metadata tersisa pada berkas bersih": "0 metadata left in the clean file",
+  "150 cetak rumahan": "150 home printing",
+  "300 cetak tajam": "300 sharp printing",
+  "600 arsip": "600 archive",
+  "72 layar": "72 screen",
+  "7 layer dalam .ico": "7 layers in the .ico",
+  "Aktif secara bawaan": "On by default",
+  "Aktif: ubah satu sisi, sisi lain mengikuti rasio asli": "On: change one side, the other follows the original ratio",
+  "Area bergaris merah adalah sisa yang tidak habis dibagi ukuran sel dan tidak menjadi sprite utuh.": "The red-hatched area is the leftover that does not divide evenly into cells and does not become a whole sprite.",
+  "Area transparan & latar": "Transparent area & background",
+  "Asli": "Original",
+  "Atlas sprite": "Sprite atlas",
+  "Atur & lihat hidup": "Adjust & see it live",
+  "Atur DPI, periksa ukuran cetak, lalu tekan Proses untuk menerapkan.": "Set the DPI, check the print size, then press Process to apply.",
+  "Atur kolase": "Arrange collage",
+  "Atur sprite": "Arrange sprites",
+  "BMP menjadi PNG": "BMP to PNG",
+  "BMP menyimpan piksel nyaris mentah. Estimasi dari dimensi; hasil akhir dapat berbeda beberapa byte. Konversi berjalan otomatis di bawah.": "BMP stores pixels almost raw. Estimate from dimensions; the final result may differ by a few bytes. Conversion runs automatically below.",
+  "BMP tidak terkompresi: berkasnya bisa jauh lebih besar daripada PNG/JPG. Estimasi tampil di panggung setelah gambar dipilih.": "BMP is uncompressed: the file can be far larger than PNG/JPG. The estimate appears on stage after you choose an image.",
+  "Balik horizontal": "Flip horizontal",
+  "Balik vertikal": "Flip vertical",
+  "Bandingkan semua format pada kartu ukuran di panel pengaturan; ketuk format untuk menerapkannya.": "Compare all formats on the size cards in the settings panel; tap a format to apply it.",
+  "Baris karakter": "Character rows",
+  "Baru satu gambar — tambah minimal 2 gambar agar menjadi kolase. Nomor slot di pratinjau sama dengan nomor urutan.": "Only one image so far — add at least 2 images to make a collage. Slot numbers in the preview match the order numbers.",
+  "Baru satu sprite — tambah minimal 2 sprite agar menjadi sheet. Nomor frame di pratinjau sama dengan nomor urutan dan nama sprite-N di atlas.": "Only one sprite so far — add at least 2 sprites to make a sheet. Frame numbers in the preview match the order numbers and the sprite-N names in the atlas.",
+  "Base64 ter-decode, tetapi byte awalnya bukan PNG/JPG/GIF/WebP/BMP. Periksa apakah string terpotong atau bukan gambar.": "Base64 decoded, but its first bytes are not PNG/JPG/GIF/WebP/BMP. Check whether the string is truncated or not an image.",
+  "Beberapa": "Several",
+  "Belum valid: padding Base64 tidak lengkap atau string terpotong di tengah.": "Not valid yet: Base64 padding is incomplete or the string is truncated in the middle.",
+  "Belum valid: string mengandung karakter di luar alfabet Base64 atau terlalu pendek.": "Not valid yet: the string contains characters outside the Base64 alphabet or is too short.",
+  "Berkas .ico dibuat otomatis": "The .ico file is created automatically",
+  "Berkas dalam paket": "Files in the pack",
+  "Berkas diproses": "Files processed",
+  "Berkas pulih: {0} ({1}). Untuk memproses ulang, pilih berkas lagi.": "Recovered file: {0} ({1}). To process again, choose the file again.",
+  "Berkas siap": "File ready",
+  "Browser menolak akses clipboard. Tempel manual dengan Ctrl+V / tekan lama lalu Tempel.": "The browser denied clipboard access. Paste manually with Ctrl+V / long-press then Paste.",
+  "Butuh ±{0} × {1} px": "Needs ±{0} × {1} px",
+  "Contoh warna dominan pada pratinjau terkuantisasi:": "Sample dominant colors in the quantized preview:",
+  "Cukup piksel": "Enough pixels",
+  "Cukup untuk cetak rumahan": "Good enough for home printing",
+  "DPI harus antara 1 dan 10000.": "DPI must be between 1 and 10000.",
+  "DPI horizontal": "Horizontal DPI",
+  "DPI horizontal (X)": "Horizontal DPI (X)",
+  "DPI kustom": "Custom DPI",
+  "DPI terpasang": "Embedded DPI",
+  "DPI tidak tertanam — asumsi layar 96 DPI": "No DPI embedded — assuming 96 DPI screen",
+  "DPI vertikal": "Vertical DPI",
+  "DPI vertikal (Y)": "Vertical DPI (Y)",
+  "Dibatalkan.": "Cancelled.",
+  "Diff metadata (sebelum → sesudah)": "Metadata diff (before → after)",
+  "Dimensi": "Dimensions",
+  "Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Kurangi sprite atau perkecil sumbernya.": "Export dimensions exceed ±16,384 px on one side: some browsers reject a canvas that large. Reduce the sprites or shrink the sources.",
+  "Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Perkecil target atau kurangi gambar.": "Export dimensions exceed ±16,384 px on one side: some browsers reject a canvas that large. Shrink the target or reduce the images.",
+  "Dimensi piksel": "Pixel dimensions",
+  "Ekspansi": "Expansion",
+  "Ekspor CSS/JSON": "Export CSS/JSON",
+  "Estimasi BMP tanpa kompresi": "Uncompressed BMP estimate",
+  "Field metadata": "Metadata fields",
+  "Field metadata sebelum": "Metadata fields before",
+  "Field metadata sesudah": "Metadata fields after",
+  "Format": "Format",
+  "Format terpilih": "Selected format",
+  "Foto yang diperiksa": "Photo being inspected",
+  "GPS tidak ada": "No GPS",
+  "Gagal": "Failed",
+  "Gagal membuat ZIP: ": "Failed to create ZIP: ",
+  "Gagal: ": "Failed: ",
+  "Gambar sumber ASCII": "ASCII source image",
+  "Gambar terdeteksi": "Detected image",
+  "Geser handle di gambar untuk membandingkan": "Drag the handle on the image to compare",
+  "Grid": "Grid",
+  "Hanya metadata DPI yang berubah; jumlah piksel gambar tetap sama.": "Only the DPI metadata changes; the image pixel count stays the same.",
+  "Hasil": "Result",
+  "Hasil dipulihkan dari pekerjaan latar.": "Result restored from a background job.",
+  "Hasil ekspor {0} × {1} px": "Export result {0} × {1} px",
+  "Hasil {0}": "Result {0}",
+  "Hasil {0}% lebih besar dari asli — format/kualitas ini memang lebih berat.": "Result is {0}% larger than the original — this format/quality is simply heavier.",
+  "Hemat": "Saved",
+  "Horizontal": "Horizontal",
+  "Info densitas": "Density info",
+  "Invert aktif": "Invert on",
+  "Invert mati": "Invert off",
+  "Isi paket unduhan": "Download pack contents",
+  "Jarak {0} px": "Gap {0} px",
+  "Jatuhkan file di sini, klik untuk memilih, atau tempel (Ctrl+V)": "Drop files here, click to choose, or paste (Ctrl+V)",
+  "Jumlah warna": "Color count",
+  "Ketinggian": "Altitude",
+  "Keterbacaan ikon kecil": "Small icon readability",
+  "Ketuk putar": "Tap to rotate",
+  "Ketuk swatch = salin HEX": "Tap a swatch = copy HEX",
+  "Ketuk untuk memilih {0} lalu bertukar posisi": "Tap to select {0}, then swap positions",
+  "Ketuk untuk menerapkan": "Tap to apply",
+  "Ketuk untuk mengaktifkan": "Tap to turn on",
+  "Kolom karakter": "Character columns",
+  "Komposisi kolase": "Collage composition",
+  "Kontrol filter aktif": "Active filter controls",
+  "Kontrol pratinjau ASCII": "ASCII preview controls",
+  "Koordinat GPS": "GPS coordinates",
+  "Kualitas {0}%": "Quality {0}%",
+  "Kuantisasi warna PNG": "PNG color quantization",
+  "Kunci mati = target persis (gambar bisa teregang). Kotak biru di panggung menunjukkan proporsi target.": "Lock off = exact target (the image may stretch). The blue box on stage shows the target proportions.",
+  "Kunci rasio": "Lock ratio",
+  "Kurangi": "Decrease",
+  "Latar {0}": "Background {0}",
+  "Layar utama": "Home screen",
+  "Layer di dalam ICO — ukuran asli di papan catur": "Layers inside the ICO — actual size on a checkerboard",
+  "Layer tampil ukuran asli, ketuk untuk unduh PNG": "Layers show at actual size, tap to download PNG",
+  "Layer ukuran": "Size layers",
+  "Lebar": "Width",
+  "Lebar asli": "Original width",
+  "Lebar target (px)": "Target width (px)",
+  "Lebih cocok untuk layar": "Better suited to screen",
+  "Lembut": "Soft",
+  "Lihat papan catur": "View checkerboard",
+  "Lihat warna latar": "View background color",
+  "Luruskan": "Straighten",
+  "Maks {0} warna": "Max {0} colors",
+  "Mati: lebar dan tinggi persis seperti diisi": "Off: width and height exactly as entered",
+  "Membaca direktori ICO…": "Reading ICO directory…",
+  "Memproses di latar — {0} — {1}%": "Processing in background — {0} — {1}%",
+  "Memproses…": "Processing…",
+  "Memuat pratinjau…": "Loading preview…",
+  "Menghitung area transparan…": "Computing transparent area…",
+  "Menghitung dimensi ekspor…": "Computing export dimensions…",
+  "Menghitung dimensi…": "Computing dimensions…",
+  "Menghitung sprite…": "Counting sprites…",
+  "Menghitung ukuran tile…": "Computing tile size…",
+  "Menunggu string valid": "Waiting for a valid string",
+  "Menyiapkan pratinjau…": "Preparing preview…",
+  "Metadata saja, piksel utuh": "Metadata only, pixels intact",
+  "Mockup pemakaian favicon": "Favicon usage mockup",
+  "Mode normal": "Normal mode",
+  "Mode ubin aktif": "Tile mode on",
+  "Nama layer": "Layer names",
+  "Opasitas {0}%": "Opacity {0}%",
+  "Orientasi baru": "New orientation",
+  "PNG mengompresi data BMP tanpa kehilangan piksel; ukuran hasil biasanya turun tajam. Konversi berjalan otomatis di bawah.": "PNG compresses BMP data without losing pixels; the result size usually drops sharply. Conversion runs automatically below.",
+  "Pakai warna": "Use color",
+  "Palet lebih kecil = berkas lebih ringan": "A smaller palette = a lighter file",
+  "Palet siap pakai": "Ready-to-use palette",
+  "Panjang Base64": "Base64 length",
+  "Pengaturan": "Settings",
+  "Perbesar teks ASCII": "Enlarge ASCII text",
+  "Periksa & unduh": "Review & download",
+  "Periksa tangga 16–256 px di papan catur": "Check the 16–256 px ladder on the checkerboard",
+  "Periksa ukuran 16–32 px: detail halus biasanya hilang di sana. Berkas .ico dibuat otomatis di bawah tangga ini.": "Check the 16–32 px sizes: fine detail usually disappears there. The .ico file is created automatically below this ladder.",
+  "Perkecil teks ASCII": "Shrink ASCII text",
+  "Perkiraan hasil": "Estimated result",
+  "Perkiraan hemat {0}% dari ukuran asli.": "Estimated saving {0}% of the original size.",
+  "Peta posisi sprite": "Sprite position map",
+  "Peta potongan": "Cut map",
+  "Peta sprite": "Sprite map",
+  "Pilih berkas .ico": "Choose an .ico file",
+  "Pilih file dulu.": "Choose a file first.",
+  "Pilih gambar": "Choose an image",
+  "Pilih gambar persegi": "Choose a square image",
+  "Pilih gambar untuk melihat ukuran cetak pada DPI ini.": "Choose an image to see the print size at this DPI.",
+  "Pindahkan {0} ke atas": "Move {0} up",
+  "Pindahkan {0} ke bawah": "Move {0} down",
+  "Posisi watermark": "Watermark position",
+  "Posisi {0}": "Position {0}",
+  "Pratinjau ASCII hidup — gerakkan slider lebar atau balik untuk memperbarui; tekan Proses untuk berkas teks resolusi penuh.": "Live ASCII preview — move the width or invert slider to update; press Process for the full-resolution text file.",
+  "Pratinjau dari salinan diperkecil — tekan Proses untuk hasil resolusi penuh.": "Preview from a downscaled copy — press Process for the full-resolution result.",
+  "Pratinjau dilewati untuk berkas sebesar ini — tekan Proses untuk hasil akhir.": "Preview skipped for a file this large — press Process for the final result.",
+  "Pratinjau hasil": "Result preview",
+  "Pratinjau hidup": "Live preview",
+  "Pratinjau menampilkan berkas pertama; pengaturan yang sama diterapkan ke seluruh batch saat Proses.": "The preview shows the first file; the same settings apply to the whole batch on Process.",
+  "Pratinjau tidak tersedia ({0}) — Proses tetap bisa dijalankan.": "Preview unavailable ({0}) — Process can still run.",
+  "Pratinjau — tekan Proses untuk hasil akhir.": "Preview — press Process for the final result.",
+  "Preset": "Preset",
+  "Preset DPI": "DPI preset",
+  "Preset dari fotomu": "Presets from your photo",
+  "Preset filter": "Filter presets",
+  "Progres pemrosesan gambar": "Image processing progress",
+  "Proporsi kertas pada {0} DPI": "Paper proportions at {0} DPI",
+  "Proses": "Process",
+  "Proses & unduh": "Process & download",
+  "Putar": "Rotate",
+  "Putar {0}°": "Rotate {0}°",
+  "Rasio asli tiap berkas dijaga": "Each file’s original ratio is kept",
+  "Rasio tiap gambar dijaga utuh; jarak di antara slot terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.": "Each image’s ratio is kept intact; the gap between slots is filled with the background color. Slot numbers in the preview match the order numbers — drag, tap-swap, or use the arrows to swap positions.",
+  "Reset semua filter": "Reset all filters",
+  "Ringkasan hasil": "Result summary",
+  "Salin": "Copy",
+  "Salin <img>": "Copy <img>",
+  "Salin CSS background": "Copy CSS background",
+  "Salin CSS sprite": "Copy sprite CSS",
+  "Salin CSS variables": "Copy CSS variables",
+  "Salin HTML favicon": "Copy favicon HTML",
+  "Salin JSON metadata": "Copy metadata JSON",
+  "Salin JSON palet": "Copy palette JSON",
+  "Salin atlas JSON": "Copy atlas JSON",
+  "Salin isi berkas": "Copy file contents",
+  "Salin koordinat": "Copy coordinates",
+  "Salin teks ASCII": "Copy ASCII text",
+  "Salin teks dari tombol di atas pane": "Copy the text from the button above the pane",
+  "Salin warna {0}": "Copy color {0}",
+  "Satu watermark per gambar": "One watermark per image",
+  "Sebelum {0} → Sesudah (pratinjau) {1}": "Before {0} → After (preview) {1}",
+  "Sebelum {0} → Sesudah {1}": "Before {0} → After {1}",
+  "Sebelum — bermetadata": "Before — with metadata",
+  "Segmen dihapus": "Segments removed",
+  "Sel lebih besar dari gambar: tidak ada sprite utuh. Perkecil ukuran sel sampai muat.": "The cell is larger than the image: there are no whole sprites. Shrink the cell size until it fits.",
+  "Sel sangat banyak: grid digambar sebagai garis potong tanpa nomor; jumlah sprite persis pada chip di atas. Area bergaris merah adalah sisa tepi.": "Very many cells: the grid is drawn as cut lines without numbers; the exact sprite count is on the chip above. The red-hatched area is the leftover edge.",
+  "Sel {0} × {1} px": "Cell {0} × {1} px",
+  "Selama slider digerakkan pratinjau memakai aproksimasi CSS; hasil Wasm diterapkan saat slider dilepas. Sharpen hanya terlihat pada hasil Wasm.": "While sliders move the preview uses a CSS approximation; the Wasm result applies when the slider is released. Sharpen only shows in the Wasm result.",
+  "Selesai": "Done",
+  "Selesai. Semua diproses lokal di browser kamu.": "Done. Everything was processed locally in your browser.",
+  "Semua ukuran dalam paket — ukuran asli di papan catur": "All sizes in the pack — actual size on a checkerboard",
+  "Seret {0} untuk mengubah urutan": "Drag {0} to reorder",
+  "Seret, ketuk-tukar, atau pakai panah": "Drag, tap-swap, or use the arrows",
+  "Sesudah — bersih": "After — clean",
+  "Setiap gambar dipangkas tengah (cover) ke sel persegi; sel kosong terakhir terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.": "Each image is center-cropped (cover) into a square cell; the last empty cells are filled with the background color. Slot numbers in the preview match the order numbers — drag, tap-swap, or use the arrows to swap positions.",
+  "Setelah Proses, kartu hasil membaca kembali DPI dari berkas keluaran sebagai konfirmasi.": "After Process, the result card reads the DPI back from the output file as confirmation.",
+  "Siap cetak tajam": "Ready for sharp printing",
+  "Sisa tepi {0} px horizontal": "Leftover edge {0} px horizontal",
+  "Sisa tepi {0} px kanan · {1} px bawah": "Leftover edge {0} px right · {1} px bottom",
+  "Sisa tepi {0} px vertikal": "Leftover edge {0} px vertical",
+  "Slider sebelum/sesudah tidak dipulihkan untuk berkas sebesar ini — hasil unduhan tetap tersedia di bawah. Pilih berkas lagi untuk memproses ulang.": "The before/after slider is not restored for a file this large — the download result is still available below. Choose the file again to reprocess.",
+  "Sprite berjajar rata atas; tinggi sheet mengikuti sprite tertinggi, ruang di bawah sprite yang lebih pendek {0}. Nomor frame + chip x di pratinjau adalah koordinat atlas.json — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.": "Sprites line up top-aligned; sheet height follows the tallest sprite, and the space below shorter sprites {0}. Frame numbers + x chips in the preview are the atlas.json coordinates — drag, tap-swap, or use the arrows to swap positions.",
+  "String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.": "A valid string decodes instantly and enters the queue. .b64/.txt files can also be chosen above.",
+  "Sumber {0} × {1} px": "Source {0} × {1} px",
+  "Sumber → ASCII": "Source → ASCII",
+  "Tambah": "Increase",
+  "Tangga ukuran ICO — ukuran asli di papan catur": "ICO size ladder — actual size on a checkerboard",
+  "Tanpa balik horizontal": "No horizontal flip",
+  "Tanpa balik vertikal": "No vertical flip",
+  "Tanpa tombol Proses dan tanpa unggah: semua berjalan lokal di browser kamu.": "No Process button and no upload: everything runs locally in your browser.",
+  "Target berkas pertama {0} × {1} px": "First file target {0} × {1} px",
+  "Target persis semua berkas": "Exact target for all files",
+  "Target resize batch": "Batch resize target",
+  "Tempel Base64": "Paste Base64",
+  "Tempel atau pilih berkas": "Paste or choose a file",
+  "Tempel dari clipboard": "Paste from clipboard",
+  "Tempel string Base64 gambar": "Paste an image Base64 string",
+  "Tersalin": "Copied",
+  "Thumbnail gambar sumber": "Source image thumbnail",
+  "Tidak": "No",
+  "Tidak ada info densitas; browser mengasumsikan 96 DPI.": "No density info; the browser assumes 96 DPI.",
+  "Tidak ada metadata EXIF/XMP/komentar pada berkas ini — tidak ada yang perlu dihapus.": "No EXIF/XMP/comment metadata in this file — nothing needs removing.",
+  "Tile persis {0} × {1} px": "Exact tile {0} × {1} px",
+  "Tinggi": "Height",
+  "Tinggi asli": "Original height",
+  "Tinggi target (px)": "Target height (px)",
+  "Tipe gambar": "Image type",
+  "Total keluaran": "Total output",
+  "Ukuran": "Size",
+  "Ukuran asli": "Original size",
+  "Ukuran bersih": "Clean size",
+  "Ukuran cetak @{0} DPI": "Print size @{0} DPI",
+  "Ukuran hasil": "Result size",
+  "Ukuran per format": "Size per format",
+  "Ukuran per format (pratinjau diperkecil)": "Size per format (downscaled preview)",
+  "Ukuran sebelum → sesudah": "Size before → after",
+  "Ukuran sel persegi (px)": "Square cell size (px)",
+  "Ukuran {0}% lebar": "Size {0}% of width",
+  "Unduh pratinjau ikon {0} piksel": "Download {0} pixel icon preview",
+  "Unduh semua (.zip)": "Download all (.zip)",
+  "Unduh {0}": "Download {0}",
+  "Unduh {0}, {1}": "Download {0}, {1}",
+  "Urutan kolase": "Collage order",
+  "Urutan sprite": "Sprite order",
+  "Valid: {0} {1} terdeteksi. Pratinjau diperbarui.": "Valid: {0} {1} detected. Preview updated.",
+  "Valid: {0} {1} × {2} px · {3}. Pratinjau diperbarui.": "Valid: {0} {1} × {2} px · {3}. Preview updated.",
+  "Vertikal": "Vertical",
+  "Warna preset": "Preset colors",
+  "Watermark batch": "Batch watermark",
+  "Ya": "Yes",
+  "ZIP semua layer dibuat otomatis": "A ZIP of all layers is created automatically",
+  "\\n… (tampilan dipotong; salin/unduh berisi {0} karakter penuh)": "\\n… (display truncated; copy/download contains the full {0} characters)",
+  "ada → terhapus": "present → removed",
+  "berkas bukan gambar yang dapat didekode": "the file is not a decodable image",
+  "bottom-center": "bottom center",
+  "bottom-left": "bottom left",
+  "bottom-right": "bottom right",
+  "center": "center",
+  "center-left": "middle left",
+  "center-right": "middle right",
+  "data:image/png;base64,iVBORw0KGgo… atau string Base64 mentah": "data:image/png;base64,iVBORw0KGgo… or a raw Base64 string",
+  "kesalahan tidak dikenal": "unknown error",
+  "menghitung dimensi…": "computing dimensions…",
+  "menghitung…": "computing…",
+  "terisi hitam (JPEG tidak punya transparansi)": "is filled black (JPEG has no transparency)",
+  "tetap transparan": "stays transparent",
+  "tidak ada": "none",
+  "tidak didukung": "not supported",
+  "top-center": "top center",
+  "top-left": "top left",
+  "top-right": "top right",
+  "{0} baris × {1} kolom": "{0} rows × {1} columns",
+  "{0} berkas": "{0} files",
+  "{0} berkas hasil": "{0} result files",
+  "{0} berukuran {1} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?": "{0} is {1} megapixels (>100 MP) and could exhaust RAM. Continue?",
+  "{0} berukuran {1} megapiksel (>100 MP): pratinjau dilewati demi RAM; konfirmasi tetap diminta saat Proses.": "{0} is {1} megapixels (>100 MP): preview skipped to save RAM; confirmation is still asked on Process.",
+  "{0} bukan file BMP — arah \"Ke PNG\" hanya untuk berkas BMP. Pilih kartu \"Ke BMP\" untuk mengonversi berkas ini.": "{0} is not a BMP file — the \"To PNG\" direction is only for BMP files. Choose the \"To BMP\" card to convert this file.",
+  "{0} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.": "{0} is over 100 MP: preview skipped to save RAM; the confirmation gate still applies on Process.",
+  "{0} file dipilih — memproses otomatis…": "{0} files chosen — processing automatically…",
+  "{0} file siap diproses.": "{0} files ready to process.",
+  "{0} gambar": "{0} images",
+  "{0} karakter": "{0} characters",
+  "{0} kolom": "{0} columns",
+  "{0} kolom × {1} baris": "{0} columns × {1} rows",
+  "{0} layer": "{0} layers",
+  "{0} sprite": "{0} sprites",
+  "{0} sudah BMP — arah \"Ke BMP\" tidak mengubah apa-apa. Pilih kartu \"Ke PNG\" untuk mengonversinya.": "{0} is already BMP — the \"To BMP\" direction changes nothing. Choose the \"To PNG\" card to convert it.",
+  "{0} terpilih — ketuk gambar lain untuk bertukar posisi": "{0} selected — tap another image to swap positions",
+  "{0} tersalin": "{0} copied",
+  "{0} warna": "{0} colors",
+  "{0} · ketuk unduh PNG": "{0} · tap to download PNG",
+  "{0} · layer BMP, PNG-nya di ZIP otomatis": "{0} · BMP layer, its PNG is in the automatic ZIP",
+  "{0} · tersimpan lokal dari browser": "{0} · saved locally from the browser",
+  "{0} · {1} pratinjau": "{0} · {1} preview",
+  "{0} · {1}% area · ketuk untuk salin": "{0} · {1}% of area · tap to copy",
+  "{0} × {1} = {2} sprite utuh": "{0} × {1} = {2} whole sprites",
+  "{0} × {1} karakter ASCII": "{0} × {1} ASCII characters",
+  "{0} × {1} px pada {2} DPI → cetak {3} × {4} cm": "{0} × {1} px at {2} DPI → prints {3} × {4} cm",
+  "{0} × {1} · ukuran asli": "{0} × {1} · actual size",
+  "{0} × {1} · ukuran asli, geser": "{0} × {1} · actual size, scroll",
+  "{0} → terhapus": "{0} → removed",
+  "{0}% piksel transparan": "{0}% transparent pixels",
+  "{0}: magic bytes tidak cocok dengan tipe file (ditolak demi keamanan).": "{0}: magic bytes do not match the file type (rejected for safety).",
+  "■ Data gambar asli {0}": "■ Original image data {0}",
+  "▨ Overhead Base64 +{0}%": "▨ Base64 overhead +{0}%",
+  "Kamera & berkas": "Camera & file",
+  "Eksposur": "Exposure",
+  "Lokasi GPS": "GPS location",
+  "Linimasa": "Timeline",
+  "Lainnya": "Other",
+  "Merek kamera": "Camera make",
+  "Model kamera": "Camera model",
+  "Perangkat lunak": "Software",
+  "Fotografer": "Photographer",
+  "Hak cipta": "Copyright",
+  "Orientasi": "Orientation",
+  "Resolusi X": "X resolution",
+  "Resolusi Y": "Y resolution",
+  "Satuan resolusi": "Resolution unit",
+  "Versi EXIF": "EXIF version",
+  "Lebar piksel": "Pixel width",
+  "Tinggi piksel": "Pixel height",
+  "Diubah": "Modified",
+  "Diambil (asli)": "Taken (original)",
+  "Didigitalkan": "Digitized",
+  "Lintang (ref)": "Latitude (ref)",
+  "Lintang": "Latitude",
+  "Bujur (ref)": "Longitude (ref)",
+  "Bujur": "Longitude",
+  "Ketinggian (ref)": "Altitude (ref)",
+  "Waktu eksposur": "Exposure time",
+  "Bukaan (f-number)": "Aperture (f-number)",
+  "Program eksposur": "Exposure program",
+  "Jenis sensitivitas": "Sensitivity type",
+  "Kecepatan rana (APEX)": "Shutter speed (APEX)",
+  "Bukaan (APEX)": "Aperture (APEX)",
+  "Kompensasi eksposur": "Exposure compensation",
+  "Mode metering": "Metering mode",
+  "Sumber cahaya": "Light source",
+  "Panjang fokal": "Focal length",
+  "Fokal setara 35mm": "35mm-equivalent focal",
+  "Mode eksposur": "Exposure mode",
+  "Jenis adegan": "Scene type",
+  "Ruang warna": "Color space",
+  "Metode sensing": "Sensing method",
+  "Deskripsi gambar": "Image description",
+  "Paket XML (XMP)": "XML packet (XMP)",
+  "Panggung ini tetap tampil; hasil otomatis muncul di bawahnya — tidak perlu menekan Proses.": "This stage stays visible; the automatic result appears below it — no need to press Process.",
+  "Hasil otomatis di bawah — tidak perlu menekan Proses.": "Automatic result below — no need to press Process.",
+  "Nomor pada grid adalah urutan tile hasil. Area bergaris merah adalah sisa piksel yang tidak habis dibagi dan tidak masuk tile mana pun.": "Numbers on the grid are the result tile order. The red-hatched area is leftover pixels that do not divide evenly and belong to no tile.",
+  "Nomor pada grid adalah urutan tile hasil; unduh satu per satu atau semuanya sebagai ZIP.": "Numbers on the grid are the result tile order; download one by one or all as a ZIP.",
+  "Arah konversi tidak cocok dengan berkas; belum ada yang diproses.": "The conversion direction does not match the file; nothing has been processed yet.",
+  "Bertambah": "Grew",
+  "Isi ICO, tanpa menebak": "ICO contents, no guessing",
+  "Satu gambar, tujuh ukuran": "One image, seven sizes",
+  "PNG/JPG menjadi BMP tanpa kompresi": "PNG/JPG to uncompressed BMP",
+  "BMP menjadi PNG yang ringkas": "BMP to compact PNG",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 const uid = 'img-' + Math.random().toString(36).slice(2, 9);
 // RETRO-7 (R-14): tool berjalan otomatis saat berkas dipilih —
 // tanpa tombol Proses; hasilnya panel visual, bukan dump <pre>.
@@ -57,7 +440,35 @@ const STAGE_COPY: Record<string, [string, string]> = {
   'image-to-base64': ['Overhead Base64 terlihat', 'Panjang string, ekspansi +33%, dan cuplikan siap pakai dihitung hidup.'],
   'base64-to-image': ['Tempel string, gambar muncul', 'Base64 valid langsung ter-decode; format dan dimensi terdeteksi sebagai chip.'],
 };
-const stageCopy = STAGE_COPY[slug] ?? ['Panggung pratinjau', 'Pilih berkas untuk melihat hasil hidup di sini.'];
+const STAGE_COPY_EN: Record<string, [string, string]> = {
+  'image-compressor': ['See the savings before you download', 'Choose an image, move the quality slider, then compare before/after right on the image.'],
+  'png-compressor': ['Palette shrinks, image stays readable', 'Move the color count to see quantization and the estimated size live.'],
+  'image-format-converter': ['Compare formats before you choose', 'PNG, JPG, WebP, and AVIF sizes are computed from the same preview.'],
+  'bulk-image-resizer': ['Target size visible on the image', 'Set width/height or a preset; the target box and batch dimensions update live.'],
+  'image-filters': ['Presets from your own photo', 'Preset thumbnails use the image you chose; sliders drive the preview in real time.'],
+  'batch-watermark': ['Watermark exactly in position', 'Tap the position grid, set text and opacity, then see the result before the batch runs.'],
+  'image-rotator': ['Rotate and flip with one tap', 'Large icon buttons drive orientation; new dimensions read out before download.'],
+  'png-transparency-bg': ['Transparency you can see, not guess', 'Compare the checkerboard with your background color and see the transparent share.'],
+  'image-splitter': ['Cut lines before the image is cut', 'Rows and columns draw a numbered grid right over the source.'],
+  'sprite-slicer': ['Sprite cells mapped before slicing', 'Cell size, sprite count, and leftover edges are marked clearly.'],
+  'sprite-sheet-generator': ['Arrange the atlas like arranging cards', 'Order sprites, set padding, and check the position map before downloading.'],
+  'image-collage': ['Collage composes as you choose', 'Layout, gap, background, and image order form a live composition.'],
+  'favicon-generator': ['Icon tested in tab and home screen', 'Every favicon size and usage mockup shows before the pack downloads.'],
+  'png-to-ico': ['The real ICO size ladder', 'Previews from 16 to 256 pixels show icon readability at each size.'],
+  'ico-to-png': ['ICO contents unpacked as a gallery', 'Every size layer shows labeled and downloads individually.'],
+  'bmp-converter': ['Conversion direction without misreading', 'Format/dimension badge, two direction cards, honest estimate, then automatic conversion.'],
+  'color-palette-extractor': ['Dominant colors ready to use', 'Move the color count, tap a swatch to copy HEX, then export the palette.'],
+  'ascii-art-generator': ['Photo becomes characters live', 'Character width and invert drive the ASCII panel; zoom and copy from the stage.'],
+  'exif-viewer': ['Metadata read as a report', 'Camera, exposure, GPS, and timeline grouped as human cards.'],
+  'exif-stripper': ['Proof of clean, not just a promise', 'Removed metadata is struck through one by one and the result shows zero remaining.'],
+  'dpi-inspector': ['Print verdict at a glance', 'DPI, dimensions, and adequacy for common print sizes as indicators.'],
+  'dpi-setter': ['DPI changes, pixels do not', 'Presets and the paper calculator show the metadata impact honestly.'],
+  'image-to-base64': ['Base64 overhead made visible', 'String length, +33% expansion, and a ready snippet computed live.'],
+  'base64-to-image': ['Paste a string, image appears', 'Valid Base64 decodes instantly; format and dimensions detected as chips.'],
+};
+const stageCopy = en
+  ? (STAGE_COPY_EN[slug] ?? ['Preview stage', 'Choose a file to see the live result here.'])
+  : (STAGE_COPY[slug] ?? ['Panggung pratinjau', 'Pilih berkas untuk melihat hasil hidup di sini.']);
 const OPTION_LABELS: Record<string, string> = {
   'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/avif': 'AVIF',
   horizontal: 'Horizontal', vertical: 'Vertikal', grid: 'Grid',
@@ -68,7 +479,25 @@ const OPTION_LABELS: Record<string, string> = {
   'maks-1600': 'Maks 1600 px', 'maks-1280': 'Maks 1280 px',
   'maks-1080': 'Maks 1080 px', 'maks-800': 'Maks 800 px',
 };
-const optionLabel = (value: string) => OPTION_LABELS[value] ?? value;
+const OPTION_LABELS_EN: Record<string, string> = {
+  'image/jpeg': 'JPG', 'image/png': 'PNG', 'image/webp': 'WebP', 'image/avif': 'AVIF',
+  horizontal: 'Horizontal', vertical: 'Vertical', grid: 'Grid',
+  grayscale: 'Grayscale', sepia: 'Sepia', invert: 'Invert', '': 'Normal',
+  bmp: 'To BMP', png: 'To PNG',
+  asli: 'Original size', 'maks-3840': 'Max 3840 px (4K)',
+  'maks-2560': 'Max 2560 px', 'maks-1920': 'Max 1920 px (Full HD)',
+  'maks-1600': 'Max 1600 px', 'maks-1280': 'Max 1280 px',
+  'maks-1080': 'Max 1080 px', 'maks-800': 'Max 800 px',
+};
+const optionLabel = (value: string, fieldName?: string) =>
+  fieldLabels?.[`${fieldName}:${value}`] ?? (en ? OPTION_LABELS_EN : OPTION_LABELS)[value] ?? value;
+const fl = (f: any) => fieldLabels?.[f.name] ?? f.label;
+const WATERMARK_LABELS_EN: Record<string, string> = {
+  'top-left': 'Top left', 'top-center': 'Top center', 'top-right': 'Top right',
+  'center-left': 'Middle left', center: 'Center', 'center-right': 'Middle right',
+  'bottom-left': 'Bottom left', 'bottom-center': 'Bottom center', 'bottom-right': 'Bottom right',
+};
+const wmLabel = (p: { value: string; label: string }) => (en ? (WATERMARK_LABELS_EN[p.value] ?? p.label) : p.label);
 const NUMBER_PRESETS: Record<string, number[]> = {
   'bulk-image-resizer:width': [800, 1024, 1920],
   'image-splitter:rows': [2, 3, 4], 'image-splitter:cols': [2, 3, 4],
@@ -85,77 +514,77 @@ const FILTER_PRESETS = [
   { label: 'Lembut', values: { brightness: 10, contrast: -15, saturation: -10, blur: 1, sharpen: 0, mode: '' } },
 ];
 ---
-<section class="imgtool" data-config={JSON.stringify(config)} data-slug={slug} data-title={title}>
+<section class="imgtool" data-config={JSON.stringify(config)} data-slug={slug} data-title={title} data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="img-workspace">
     <div class="img-rail">
       <div class="img-controls">
-        <FileQueue prefix={uid} accept={config.accept ?? 'image/*'} />
+        <FileQueue prefix={uid} accept={config.accept ?? 'image/*'} label={dropLabel ?? tr('Jatuhkan file di sini, klik untuk memilih, atau tempel (Ctrl+V)')} />
         <div class="restored-chip" hidden></div>
         {slug === 'base64-to-image' && (
           <div class="tool-panel b64-paste-panel">
             <div class="panel-head">
-              <h3>Tempel Base64</h3>
-              <button type="button" class="dsg-chip b64-clipboard">Tempel dari clipboard</button>
+              <h3>{tr('Tempel Base64')}</h3>
+              <button type="button" class="dsg-chip b64-clipboard">{tr('Tempel dari clipboard')}</button>
             </div>
-            <textarea class="b64-input" rows="7" spellcheck="false" aria-label="Tempel string Base64 gambar" placeholder="data:image/png;base64,iVBORw0KGgo… atau string Base64 mentah"></textarea>
-            <p class="b64-status" role="status">String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.</p>
+            <textarea class="b64-input" rows="7" spellcheck="false" aria-label={tr('Tempel string Base64 gambar')} placeholder={tr('data:image/png;base64,iVBORw0KGgo… atau string Base64 mentah')}></textarea>
+            <p class="b64-status" role="status">{tr('String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.')}</p>
           </div>
         )}
         {(slug === 'ico-to-png' || slug === 'png-to-ico') && (
           <div class="tool-panel">
-            <div class="panel-head"><h3>{slug === 'ico-to-png' ? 'Isi ICO, tanpa menebak' : 'Satu gambar, tujuh ukuran'}</h3></div>
+            <div class="panel-head"><h3>{tr(slug === 'ico-to-png' ? 'Isi ICO, tanpa menebak' : 'Satu gambar, tujuh ukuran')}</h3></div>
             <ol class="stage-steps auto-steps">
-              <li><strong>1</strong><span>{slug === 'ico-to-png' ? 'Pilih berkas .ico' : 'Pilih gambar persegi'}</span></li>
-              <li><strong>2</strong><span>{slug === 'ico-to-png' ? 'Layer tampil ukuran asli, ketuk untuk unduh PNG' : 'Periksa tangga 16–256 px di papan catur'}</span></li>
-              <li><strong>3</strong><span>{slug === 'ico-to-png' ? 'ZIP semua layer dibuat otomatis' : 'Berkas .ico dibuat otomatis'}</span></li>
+              <li><strong>1</strong><span>{tr(slug === 'ico-to-png' ? 'Pilih berkas .ico' : 'Pilih gambar persegi')}</span></li>
+              <li><strong>2</strong><span>{tr(slug === 'ico-to-png' ? 'Layer tampil ukuran asli, ketuk untuk unduh PNG' : 'Periksa tangga 16–256 px di papan catur')}</span></li>
+              <li><strong>3</strong><span>{tr(slug === 'ico-to-png' ? 'ZIP semua layer dibuat otomatis' : 'Berkas .ico dibuat otomatis')}</span></li>
             </ol>
-            <p class="field-note">Tanpa tombol Proses dan tanpa unggah: semua berjalan lokal di browser kamu.</p>
+            <p class="field-note">{tr('Tanpa tombol Proses dan tanpa unggah: semua berjalan lokal di browser kamu.')}</p>
           </div>
         )}
         {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
           <div class="tool-panel reorder-panel" hidden>
             <div class="panel-head">
-              <h3>{slug === 'image-collage' ? 'Urutan kolase' : 'Urutan sprite'}</h3>
-              <span class="panel-hint">Seret, ketuk-tukar, atau pakai panah</span>
+              <h3>{tr(slug === 'image-collage' ? 'Urutan kolase' : 'Urutan sprite')}</h3>
+              <span class="panel-hint">{tr('Seret, ketuk-tukar, atau pakai panah')}</span>
             </div>
             <ol class="reorder-list"></ol>
           </div>
         )}
         {config.fields?.length > 0 && (
           <div class="fields" role="group" aria-labelledby={uid + '-settings'}>
-            <h3 class="fields-title" id={uid + '-settings'}>Pengaturan</h3>
+            <h3 class="fields-title" id={uid + '-settings'}>{tr('Pengaturan')}</h3>
             {slug === 'image-filters' && (
               <div class="field-block">
-                <div class="panel-head"><span class="field-block-label">Preset dari fotomu</span><span class="panel-hint">Ketuk untuk menerapkan</span></div>
-                <div class="filter-presets" role="group" aria-label="Preset filter">
+                <div class="panel-head"><span class="field-block-label">{tr('Preset dari fotomu')}</span><span class="panel-hint">{tr('Ketuk untuk menerapkan')}</span></div>
+                <div class="filter-presets" role="group" aria-label={tr('Preset filter')}>
                   {FILTER_PRESETS.map((p) => (
                     <button type="button" class="filter-preset" data-preset={JSON.stringify(p.values)} data-preset-label={p.label} aria-pressed={String(p.label === 'Normal')}>
                       <span class="filter-thumb"><img alt="" hidden /></span>
-                      <span>{p.label}</span>
+                      <span>{tr(p.label)}</span>
                     </button>
                   ))}
                 </div>
-                <p class="field-note">Selama slider digerakkan pratinjau memakai aproksimasi CSS; hasil Wasm diterapkan saat slider dilepas. Sharpen hanya terlihat pada hasil Wasm.</p>
+                <p class="field-note">{tr('Selama slider digerakkan pratinjau memakai aproksimasi CSS; hasil Wasm diterapkan saat slider dilepas. Sharpen hanya terlihat pada hasil Wasm.')}</p>
               </div>
             )}
             {config.fields.map((f: any) => {
               const ov = sliderOverride(f);
               if (slug === 'batch-watermark' && f.name === 'position') return (
                 <div class="field-block">
-                  <span class="field-block-label">{f.label}</span>
+                  <span class="field-block-label">{fl(f)}</span>
                   <input type="hidden" name="position" value={f.def ?? 'bottom-right'} />
-                  <div class="pos-grid" role="group" aria-label="Posisi watermark">
+                  <div class="pos-grid" role="group" aria-label={tr('Posisi watermark')}>
                     {WATERMARK_POSITIONS.map((p) => (
-                      <button type="button" class="dsg-chip pos-chip" data-pos={p.value} aria-label={p.label} aria-pressed={String((f.def ?? 'bottom-right') === p.value)}><span aria-hidden="true"></span>{p.label}</button>
+                      <button type="button" class="dsg-chip pos-chip" data-pos={p.value} aria-label={wmLabel(p)} aria-pressed={String((f.def ?? 'bottom-right') === p.value)}><span aria-hidden="true"></span>{wmLabel(p)}</button>
                     ))}
                   </div>
                 </div>
               );
               if (ov) return (
                 <div class="field-block">
-                  <ThumbSlider label={f.label} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
+                  <ThumbSlider label={fl(f)} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
                   {NUMBER_PRESETS[`${slug}:${f.name}`] && (
-                    <div class="preset-row" role="group" aria-label={`Preset ${f.label}`}>
+                    <div class="preset-row" role="group" aria-label={`${tr('Preset')} ${fl(f)}`}>
                       {NUMBER_PRESETS[`${slug}:${f.name}`].map((v) => (
                         <button type="button" class="dsg-chip" data-number-preset={f.name} data-number-value={v} aria-pressed={String(Number(f.def) === v)}>{v} px</button>
                       ))}
@@ -165,48 +594,48 @@ const FILTER_PRESETS = [
               );
               if (slug === 'dpi-setter' && f.name === 'dpi') return (
                 <div class="field-block">
-                  <span class="field-block-label">{f.label}</span>
-                  <div class="preset-row" role="group" aria-label="Preset DPI">
+                  <span class="field-block-label">{fl(f)}</span>
+                  <div class="preset-row" role="group" aria-label={tr('Preset DPI')}>
                     {[72, 150, 300, 600].map((d) => (
                       <button type="button" class="dsg-chip" data-dpi-chip={d} aria-pressed={String(Number(f.def) === d)}>{d} DPI</button>
                     ))}
                   </div>
                   <label class="field field-stack">
-                    <span>DPI kustom</span>
+                    <span>{tr('DPI kustom')}</span>
                     <input type="number" name="dpi" min="1" max="10000" step="1" value={f.def} inputmode="numeric" />
                   </label>
                   <div class="dpi-paper-wrap" hidden>
                     <div class="dpi-paper" aria-hidden="true"></div>
                   </div>
-                  <p class="dpi-calc" role="status">Pilih gambar untuk melihat ukuran cetak pada DPI ini.</p>
-                  <p class="field-note">Hanya metadata DPI yang berubah; jumlah piksel gambar tetap sama.</p>
+                  <p class="dpi-calc" role="status">{tr('Pilih gambar untuk melihat ukuran cetak pada DPI ini.')}</p>
+                  <p class="field-note">{tr('Hanya metadata DPI yang berubah; jumlah piksel gambar tetap sama.')}</p>
                 </div>
               );
               if (f.type === 'range') return (
                 <div class="field-block">
-                  <ThumbSlider label={f.label} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : slug === 'image-rotator' && f.name === 'angle' ? '°' : ''} />
+                  <ThumbSlider label={fl(f)} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : slug === 'image-rotator' && f.name === 'angle' ? '°' : ''} />
                   {slug === 'image-rotator' && f.name === 'angle' && (
-                    <div class="tap-row" role="group" aria-label="Ketuk putar">
-                      <button type="button" class="tap-btn" data-rotate-step="-90">↺ Putar −90°</button>
-                      <button type="button" class="tap-btn" data-rotate-set="0">Luruskan 0°</button>
-                      <button type="button" class="tap-btn" data-rotate-step="90">Putar +90° ↻</button>
+                    <div class="tap-row" role="group" aria-label={tr('Ketuk putar')}>
+                      <button type="button" class="tap-btn" data-rotate-step="-90">↺ {tr('Putar')} −90°</button>
+                      <button type="button" class="tap-btn" data-rotate-set="0">{tr('Luruskan')} 0°</button>
+                      <button type="button" class="tap-btn" data-rotate-step="90">{tr('Putar')} +90° ↻</button>
                     </div>
                   )}
                 </div>
               );
               if (f.type === 'select') return (
                 <div class="field-block">
-                  <span class="field-block-label">{f.label}</span>
+                  <span class="field-block-label">{fl(f)}</span>
                   <select class="choice-source" name={f.name} tabindex="-1" aria-hidden="true" hidden>
-                    {(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{optionLabel(o)}</option>)}
+                    {(f.options ?? []).map((o: string) => <option value={o} selected={String(f.def) === o}>{optionLabel(o, f.name)}</option>)}
                   </select>
-                  <div class:list={['choice-grid', slug === 'bmp-converter' && 'choice-cards', slug === 'image-collage' && f.name === 'layout' && 'layout-choices']} role="group" aria-label={f.label}>
+                  <div class:list={['choice-grid', slug === 'bmp-converter' && 'choice-cards', slug === 'image-collage' && f.name === 'layout' && 'layout-choices']} role="group" aria-label={fl(f)}>
                     {(f.options ?? []).map((o: string) => (
                       <button type="button" class="choice-chip" data-choice-for={f.name} data-choice-value={o} aria-pressed={String(String(f.def) === o)}>
                         {slug === 'image-collage' && f.name === 'layout' && <span class:list={['layout-glyph', `layout-${o}`]} aria-hidden="true"><i></i><i></i><i></i><i></i></span>}
                         {slug === 'bmp-converter' && <span class="direction-glyph" aria-hidden="true">{o === 'bmp' ? 'PNG/JPG → BMP' : 'BMP → PNG'}</span>}
-                        <span>{optionLabel(o)}</span>
-                        {slug === 'bmp-converter' && <small>{o === 'bmp' ? 'PNG/JPG menjadi BMP tanpa kompresi' : 'BMP menjadi PNG yang ringkas'}</small>}
+                        <span>{optionLabel(o, f.name)}</span>
+                        {slug === 'bmp-converter' && <small>{tr(o === 'bmp' ? 'PNG/JPG menjadi BMP tanpa kompresi' : 'BMP menjadi PNG yang ringkas')}</small>}
                       </button>
                     ))}
                   </div>
@@ -214,20 +643,20 @@ const FILTER_PRESETS = [
               );
               if (f.type === 'checkbox') return (
                 <label class="toggle-field">
-                  <span class="toggle-copy"><strong>{f.label}</strong><small>{f.def === true ? 'Aktif secara bawaan' : 'Ketuk untuk mengaktifkan'}</small></span>
+                  <span class="toggle-copy"><strong>{fl(f)}</strong><small>{tr(f.def === true ? 'Aktif secara bawaan' : 'Ketuk untuk mengaktifkan')}</small></span>
                   <span class="switch"><input type="checkbox" name={f.name} checked={f.def === true} /><i aria-hidden="true"></i></span>
                 </label>
               );
               if (f.type === 'number') return (
                 <div class="field-block">
-                  <label class="field-block-label" for={uid + '-' + f.name}>{f.label}</label>
+                  <label class="field-block-label" for={uid + '-' + f.name}>{fl(f)}</label>
                   <div class="stepper">
-                    <button type="button" data-step-for={f.name} data-step-dir="-1" aria-label={`Kurangi ${f.label}`}>−</button>
+                    <button type="button" data-step-for={f.name} data-step-dir="-1" aria-label={`${tr('Kurangi')} ${fl(f)}`}>−</button>
                     <input id={uid + '-' + f.name} type="number" name={f.name} value={f.def ?? ''} min={f.min} max={f.max} step={f.step ?? 1} inputmode="numeric" />
-                    <button type="button" data-step-for={f.name} data-step-dir="1" aria-label={`Tambah ${f.label}`}>+</button>
+                    <button type="button" data-step-for={f.name} data-step-dir="1" aria-label={`${tr('Tambah')} ${fl(f)}`}>+</button>
                   </div>
                   {NUMBER_PRESETS[`${slug}:${f.name}`] && (
-                    <div class="preset-row" role="group" aria-label={`Preset ${f.label}`}>
+                    <div class="preset-row" role="group" aria-label={`${tr('Preset')} ${fl(f)}`}>
                       {NUMBER_PRESETS[`${slug}:${f.name}`].map((v) => (
                         <button type="button" class="dsg-chip" data-number-preset={f.name} data-number-value={v} aria-pressed={String(Number(f.def) === v)}>{v}{slug === 'bulk-image-resizer' ? ' px' : ''}</button>
                       ))}
@@ -237,15 +666,15 @@ const FILTER_PRESETS = [
               );
               if (f.type === 'color') return (
                 <div class="field-block">
-                  <span class="field-block-label">{f.label}</span>
+                  <span class="field-block-label">{fl(f)}</span>
                   <div class="color-field">
                     <label class="color-well">
-                      <input type="color" name={f.name} value={f.def ?? '#ffffff'} aria-label={f.label} />
+                      <input type="color" name={f.name} value={f.def ?? '#ffffff'} aria-label={fl(f)} />
                       <span data-color-value>{String(f.def ?? '#ffffff').toUpperCase()}</span>
                     </label>
-                    <div class="color-presets" role="group" aria-label="Warna preset">
+                    <div class="color-presets" role="group" aria-label={tr('Warna preset')}>
                       {COLOR_PRESETS.map((c) => (
-                        <button type="button" class="color-preset" data-color-for={f.name} data-color-value={c} style={`--swatch:${c}`} aria-label={`Pakai warna ${c}`} aria-pressed={String(String(f.def).toLowerCase() === c)}></button>
+                        <button type="button" class="color-preset" data-color-for={f.name} data-color-value={c} style={`--swatch:${c}`} aria-label={`${tr('Pakai warna')} ${c}`} aria-pressed={String(String(f.def).toLowerCase() === c)}></button>
                       ))}
                     </div>
                   </div>
@@ -253,33 +682,33 @@ const FILTER_PRESETS = [
               );
               return (
                 <label class="field field-stack">
-                  <span>{f.label}</span>
+                  <span>{fl(f)}</span>
                   <input type="text" name={f.name} value={f.def ?? ''} />
                 </label>
               );
             })}
             {slug === 'image-format-converter' && (
               <div class="field-block format-chips-block" hidden>
-                <span class="field-block-label">Ukuran per format (pratinjau diperkecil)</span>
-                <div class="format-chips" role="group" aria-label="Ukuran per format"></div>
+                <span class="field-block-label">{tr('Ukuran per format (pratinjau diperkecil)')}</span>
+                <div class="format-chips" role="group" aria-label={tr('Ukuran per format')}></div>
               </div>
             )}
             {slug === 'bulk-image-resizer' && (
               <>
                 <label class="toggle-field">
-                  <span class="toggle-copy"><strong>Kunci rasio</strong><small class="aspect-lock-note">Aktif: ubah satu sisi, sisi lain mengikuti rasio asli</small></span>
-                  <span class="switch"><input type="checkbox" class="aspect-lock" checked aria-label="Kunci rasio" /><i aria-hidden="true"></i></span>
+                  <span class="toggle-copy"><strong>{tr('Kunci rasio')}</strong><small class="aspect-lock-note">{tr('Aktif: ubah satu sisi, sisi lain mengikuti rasio asli')}</small></span>
+                  <span class="switch"><input type="checkbox" class="aspect-lock" checked aria-label={tr('Kunci rasio')} /><i aria-hidden="true"></i></span>
                 </label>
-                <p class="field-note">Kunci mati = target persis (gambar bisa teregang). Kotak biru di panggung menunjukkan proporsi target.</p>
+                <p class="field-note">{tr('Kunci mati = target persis (gambar bisa teregang). Kotak biru di panggung menunjukkan proporsi target.')}</p>
               </>
             )}
             {slug === 'bmp-converter' && (
-              <p class="field-note">BMP tidak terkompresi: berkasnya bisa jauh lebih besar daripada PNG/JPG. Estimasi tampil di panggung setelah gambar dipilih.</p>
+              <p class="field-note">{tr('BMP tidak terkompresi: berkasnya bisa jauh lebih besar daripada PNG/JPG. Estimasi tampil di panggung setelah gambar dipilih.')}</p>
             )}
           </div>
         )}
         {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
-          <BottomSheet title={slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite'}>
+          <BottomSheet title={tr(slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite')}>
             <div class="arrange-sheet-body"></div>
           </BottomSheet>
         )}
@@ -289,21 +718,21 @@ const FILTER_PRESETS = [
           {!isAutoRun && (
             <button type="button" class="run">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-              <span>Proses</span>
+              <span>{tr('Proses')}</span>
             </button>
           )}
           {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
             <button type="button" class:list={['arrange-atur', slug === 'image-collage' && 'collage-atur']}>
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
-              <span>{slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite'}</span>
+              <span>{tr(slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite')}</span>
             </button>
           )}
           <button type="button" class="zipall" hidden>
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-            <span>Unduh semua (.zip)</span>
+            <span>{tr('Unduh semua (.zip)')}</span>
           </button>
         </div>
-        <ProgressCancel prefix={uid} label="Progres pemrosesan gambar" />
+        <ProgressCancel prefix={uid} label={tr('Progres pemrosesan gambar')} />
         <p class="status" role="status"></p>
       </div>
     </div>
@@ -316,26 +745,26 @@ const FILTER_PRESETS = [
         <h3>{stageCopy[0]}</h3>
         <p>{stageCopy[1]}</p>
         <ol class="stage-steps">
-          <li><strong>1</strong><span>{slug === 'base64-to-image' ? 'Tempel atau pilih berkas' : 'Pilih gambar'}</span></li>
-          <li><strong>2</strong><span>Atur & lihat hidup</span></li>
-          <li><strong>3</strong><span>{isAutoRun ? 'Periksa & unduh' : 'Proses & unduh'}</span></li>
+          <li><strong>1</strong><span>{tr(slug === 'base64-to-image' ? 'Tempel atau pilih berkas' : 'Pilih gambar')}</span></li>
+          <li><strong>2</strong><span>{tr('Atur & lihat hidup')}</span></li>
+          <li><strong>3</strong><span>{tr(isAutoRun ? 'Periksa & unduh' : 'Proses & unduh')}</span></li>
         </ol>
       </div>
       <div class="preview" hidden>
         <div class="preview-head">
-          <span class="preview-title">Pratinjau hidup</span>
+          <span class="preview-title">{tr('Pratinjau hidup')}</span>
           <span class="preview-readout" role="status"></span>
         </div>
         <div class="preview-frame">
-          <img class="preview-img" alt="Pratinjau hasil" hidden />
+          <img class="preview-img" alt={tr('Pratinjau hasil')} hidden />
           <BeforeAfterSlider id={uid + '-ba'} />
           <div class="preview-overlay" aria-hidden="true" hidden></div>
         </div>
         {slug === 'ascii-art-generator' && (
-          <div class="ascii-tools" role="group" aria-label="Kontrol pratinjau ASCII">
-            <button type="button" class="dsg-chip" data-ascii-zoom="-1" aria-label="Perkecil teks ASCII">A−</button>
-            <button type="button" class="dsg-chip" data-ascii-zoom="1" aria-label="Perbesar teks ASCII">A+</button>
-            <button type="button" class="dsg-chip ascii-copy">Salin teks ASCII</button>
+          <div class="ascii-tools" role="group" aria-label={tr('Kontrol pratinjau ASCII')}>
+            <button type="button" class="dsg-chip" data-ascii-zoom="-1" aria-label={tr('Perkecil teks ASCII')}>A−</button>
+            <button type="button" class="dsg-chip" data-ascii-zoom="1" aria-label={tr('Perbesar teks ASCII')}>A+</button>
+            <button type="button" class="dsg-chip ascii-copy">{tr('Salin teks ASCII')}</button>
           </div>
         )}
         <pre class="preview-text" hidden></pre>
@@ -344,7 +773,7 @@ const FILTER_PRESETS = [
         <p class="preview-note"></p>
       </div>
       <div class="ba-placeholder" hidden></div>
-      <ResultSummary prefix={uid} title="Ringkasan hasil" />
+      <ResultSummary prefix={uid} title={tr('Ringkasan hasil')} />
       <div class="meta"></div>
       <div class="outputs"></div>
     </div>
@@ -749,6 +1178,67 @@ const FILTER_PRESETS = [
   function initImgTool(root: HTMLElement) {
     if (root.dataset.bound) return;
     root.dataset.bound = '1';
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const isEn = root.dataset.locale === 'en';
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const nf = isEn ? 'en-US' : 'id-ID';
+    // Nilai EXIF dari lib retro7: satuan/orientasi diterjemahkan di sini.
+    const trExifValue = (x: string) => !isEn ? x : x
+      .replace(/ detik$/, ' s')
+      .replace('Terbalik 180°', 'Upside down 180°')
+      .replace('Putar 90° CW', 'Rotate 90° CW')
+      .replace('Putar 90° CCW', 'Rotate 90° CCW');
+    if (isEn) {
+      // String statis komponen bersama tanpa prop locale (FileQueue/
+      // ProgressCancel/BeforeAfterSlider/BottomSheet/ThumbSlider):
+      // dialihkan di DOM; markup SSR tetap ID.
+      const fqMeta = root.querySelector('[data-fq-meta]');
+      if (fqMeta) fqMeta.textContent = 'No files in the queue yet.';
+      const progText = root.querySelector('[data-progress-text]');
+      if (progText) progText.textContent = 'Preparing…';
+      const progCancel = root.querySelector('[data-progress-cancel]');
+      if (progCancel) progCancel.textContent = 'Cancel';
+      const baAfter = root.querySelector('.ba-label-after'); if (baAfter) baAfter.textContent = 'After';
+      const baBefore = root.querySelector('.ba-label-before'); if (baBefore) baBefore.textContent = 'Before';
+      root.querySelector('.ba-before')?.setAttribute('alt', 'Before');
+      root.querySelector('.ba-after')?.setAttribute('alt', 'After');
+      root.querySelector('.ba input[type=range]')?.setAttribute('aria-label', 'Drag the before/after comparison');
+      root.querySelector('[data-sheet-close]')?.setAttribute('aria-label', 'Close panel');
+      root.querySelectorAll<HTMLInputElement>('[data-thumb-slider] [data-num]').forEach((n) => {
+        const l = n.getAttribute('aria-label');
+        if (l) n.setAttribute('aria-label', l.replace(/ \(angka\)$/, ' (number)'));
+      });
+      // Antrean berkas dirender lib ui-helpers: teks dinamisnya
+      // (status/Hapus/meta) diterjemahkan via observer terbatas.
+      const fq = root.querySelector('[data-file-queue]');
+      if (fq) {
+        const statusMap: Record<string, string> = { siap: 'ready', proses: 'processing', selesai: 'done', gagal: 'failed' };
+        const fixQueue = () => {
+          fq.querySelectorAll('.fq-meta').forEach((m) => {
+            const t = m.textContent ?? '';
+            const fixed = t.replace(/ · (siap|proses|selesai|gagal)(?= ·|$)/, (_, w) => ` · ${statusMap[w]}`);
+            if (fixed !== t) m.textContent = fixed;
+          });
+          fq.querySelectorAll<HTMLButtonElement>('.fq-item button').forEach((b) => {
+            if (b.textContent === 'Hapus') b.textContent = 'Remove';
+            const l = b.getAttribute('aria-label');
+            if (l) b.setAttribute('aria-label', l
+              .replace(/^Hapus (.+) dari antrean$/, 'Remove $1 from queue')
+              .replace(/^Pindahkan (.+) ke atas \(lebih dulu diproses\)$/, 'Move $1 up (processed earlier)')
+              .replace(/^Pindahkan (.+) ke bawah \(lebih akhir diproses\)$/, 'Move $1 down (processed later)'));
+          });
+          const meta = fq.querySelector('[data-fq-meta]');
+          if (meta) {
+            const t = meta.textContent ?? '';
+            const fixed = t === 'Belum ada file dalam antrean.' ? 'No files in the queue yet.'
+              : t.replace(/^(\d+) file · total /, '$1 files · total ');
+            if (fixed !== t) meta.textContent = fixed;
+          }
+        };
+        new MutationObserver(fixQueue).observe(fq, { childList: true, subtree: true, characterData: true });
+      }
+    }
     const config = JSON.parse(root.dataset.config || '{}');
     const runBtn = root.querySelector<HTMLButtonElement>('.run'); // null pada tool auto-run RETRO-7
     const zipBtn = root.querySelector<HTMLButtonElement>('.zipall')!;
@@ -859,14 +1349,14 @@ const FILTER_PRESETS = [
       }
       const widthLabel = root.querySelector<HTMLInputElement>('.fields [name="width"]')
         ?.closest('.field-block')?.querySelector('.field-block-label');
-      if (widthLabel) widthLabel.textContent = layout === 'grid' ? 'Ukuran sel persegi (px)' : 'Lebar target (px)';
+      if (widthLabel) widthLabel.textContent = tr(layout === 'grid' ? 'Ukuran sel persegi (px)' : 'Lebar target (px)');
       const heightLabel = root.querySelector<HTMLInputElement>('.fields [name="height"]')
         ?.closest('.field-block')?.querySelector('.field-block-label');
-      if (heightLabel) heightLabel.textContent = 'Tinggi target (px)';
+      if (heightLabel) heightLabel.textContent = tr('Tinggi target (px)');
     }
     function insightCard(title: string): HTMLElement {
       const card = el('section', 'insight-card');
-      card.append(el('h4', 'insight-title', title));
+      card.append(el('h4', 'insight-title', tr(title)));
       return card;
     }
     function chipRow(values: string[]): HTMLElement {
@@ -875,6 +1365,7 @@ const FILTER_PRESETS = [
       return row;
     }
     function sizeMeter(original: number, result: number, resultLabel = 'Hasil'): HTMLElement {
+      resultLabel = tr(resultLabel);
       const wrap = el('div', 'size-meter');
       const max = Math.max(original, result, 1);
       const row = (label: string, bytes: number, cls: string) => {
@@ -886,10 +1377,10 @@ const FILTER_PRESETS = [
         r.append(el('span', '', label), track, el('strong', '', kb(bytes)));
         return r;
       };
-      wrap.append(row('Asli', original, 'original'), row(resultLabel, result, result <= original ? 'good' : ''));
+      wrap.append(row(tr('Asli'), original, 'original'), row(resultLabel, result, result <= original ? 'good' : ''));
       if (original > 0) {
         const pct = Math.round((1 - result / original) * 100);
-        wrap.append(el('p', 'insight-note', pct >= 0 ? `Perkiraan hemat ${pct}% dari ukuran asli.` : `Hasil ${Math.abs(pct)}% lebih besar dari asli — format/kualitas ini memang lebih berat.`));
+        wrap.append(el('p', 'insight-note', pct >= 0 ? fmt('Perkiraan hemat {0}% dari ukuran asli.', pct) : fmt('Hasil {0}% lebih besar dari asli — format/kualitas ini memang lebih berat.', Math.abs(pct))));
       }
       return wrap;
     }
@@ -1033,7 +1524,7 @@ const FILTER_PRESETS = [
           cell.append(el('b', '', String(i + 1)));
           // Chip koordinat hanya bila frame cukup lebar untuk membacanya.
           if (frame.w / geo.width > 0.14) {
-            cell.append(el('span', 'overlay-frame-x', `x ${frame.x.toLocaleString('id-ID')}`));
+            cell.append(el('span', 'overlay-frame-x', `x ${frame.x.toLocaleString(nf)}`));
           }
           overlayEl.append(cell);
         });
@@ -1135,7 +1626,7 @@ const FILTER_PRESETS = [
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'swatch';
-          btn.setAttribute('aria-label', `Salin warna ${c.hex}`);
+          btn.setAttribute('aria-label', fmt('Salin warna {0}', c.hex));
           const i = document.createElement('i');
           i.style.background = c.hex;
           const rgb = Array.isArray(c.rgb) ? `RGB ${c.rgb.join(', ')}` : String(c.rgb ?? '');
@@ -1144,13 +1635,13 @@ const FILTER_PRESETS = [
           fill.style.width = `${Math.max(2, Number(c.share || 0) * 100)}%`;
           fill.style.background = c.hex;
           bar.append(fill);
-          btn.append(i, el('strong', '', String(c.hex).toUpperCase()), bar, el('small', '', `${rgb} · ${(Number(c.share || 0) * 100).toFixed(1)}% area · ketuk untuk salin`));
+          btn.append(i, el('strong', '', String(c.hex).toUpperCase()), bar, el('small', '', fmt('{0} · {1}% area · ketuk untuk salin', rgb, (Number(c.share || 0) * 100).toFixed(1))));
           btn.addEventListener('click', () => void copyText(String(c.hex).toUpperCase(), btn as unknown as HTMLButtonElement));
           box.append(btn);
         }
         target.append(box);
         const actions = el('div', 'palette-actions');
-        const css = meta.colors.map((c: any, i: number) => `  --warna-${i + 1}: ${String(c.hex).toUpperCase()};`).join('\n');
+        const css = meta.colors.map((c: any, i: number) => `  --${isEn ? 'color' : 'warna'}-${i + 1}: ${String(c.hex).toUpperCase()};`).join('\n');
         actions.append(
           copyBtn('Salin CSS variables', () => `:root {\n${css}\n}`),
           copyBtn('Salin JSON palet', () => JSON.stringify(meta.colors, null, 2)),
@@ -1167,12 +1658,12 @@ const FILTER_PRESETS = [
         cleanBytes: 'Ukuran bersih', hasDensity: 'Info densitas', xDpi: 'DPI horizontal', yDpi: 'DPI vertikal',
       };
       const formatValue = (key: string, value: any): string => {
-        if (Array.isArray(value)) return value.map((v) => typeof v === 'object' ? Object.entries(v).map(([k, v2]) => `${labels[k] ?? k}: ${v2}`).join(', ') : String(v)).join(' · ');
-        if (value && typeof value === 'object') return Object.entries(value).map(([k, v]) => `${labels[k] ?? k}: ${formatValue(k, v)}`).join(' · ');
-        if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+        if (Array.isArray(value)) return value.map((v) => typeof v === 'object' ? Object.entries(v).map(([k, v2]) => `${tr(labels[k] ?? k)}: ${v2}`).join(', ') : String(v)).join(' · ');
+        if (value && typeof value === 'object') return Object.entries(value).map(([k, v]) => `${tr(labels[k] ?? k)}: ${formatValue(k, v)}`).join(' · ');
+        if (typeof value === 'boolean') return tr(value ? 'Ya' : 'Tidak');
         if (/bytes/i.test(key) && typeof value === 'number') return kb(value);
-        if ((key === 'width' || key === 'height' || key.endsWith('Width') || key.endsWith('Height')) && typeof value === 'number') return `${value.toLocaleString('id-ID')} px`;
-        if (typeof value === 'number') return value.toLocaleString('id-ID');
+        if ((key === 'width' || key === 'height' || key.endsWith('Width') || key.endsWith('Height')) && typeof value === 'number') return `${value.toLocaleString(nf)} px`;
+        if (typeof value === 'number') return value.toLocaleString(nf);
         return String(value);
       };
       const entries = Object.entries(meta).filter(([, v]) => v !== null && v !== undefined && v !== '');
@@ -1180,13 +1671,13 @@ const FILTER_PRESETS = [
       const dl = el('dl', 'meta-cards');
       if (typeof meta.width === 'number' && typeof meta.height === 'number') {
         const card = el('div', 'meta-card');
-        card.append(el('dt', '', 'Dimensi'), el('dd', '', `${meta.width.toLocaleString('id-ID')} × ${meta.height.toLocaleString('id-ID')} px`));
+        card.append(el('dt', '', tr('Dimensi')), el('dd', '', `${meta.width.toLocaleString(nf)} × ${meta.height.toLocaleString(nf)} px`));
         dl.append(card);
       }
       for (const [key, value] of entries) {
         if (key === 'width' || key === 'height') continue;
         const card = el('div', 'meta-card');
-        card.append(el('dt', '', labels[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2')), el('dd', '', formatValue(key, value)));
+        card.append(el('dt', '', tr(labels[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2'))), el('dd', '', formatValue(key, value)));
         dl.append(card);
       }
       target.append(dl);
@@ -1238,7 +1729,7 @@ const FILTER_PRESETS = [
       const first = files[0];
       if (!first) return;
       const opts = readOptions();
-      readoutEl.textContent = 'Menyiapkan pratinjau…';
+      readoutEl.textContent = tr('Menyiapkan pratinjau…');
       try {
         let payloads: Uint8Array[];
         let previewOpts: Record<string, unknown>;
@@ -1254,10 +1745,10 @@ const FILTER_PRESETS = [
           const bmps: ImageBitmap[] = [];
           for (const f of files) {
             const bmp = await createImageBitmap(f).catch(() => null);
-            if (!bmp) { bmps.forEach((b) => b.close()); throw new Error('berkas bukan gambar yang dapat didekode'); }
+            if (!bmp) { bmps.forEach((b) => b.close()); throw new Error(tr('berkas bukan gambar yang dapat didekode')); }
             if ((bmp.width * bmp.height) / 1e6 > 100) {
               bmps.forEach((b) => b.close()); bmp.close();
-              previewNote.textContent = `${f.name} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.`;
+              previewNote.textContent = fmt('{0} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.', f.name);
               readoutEl.textContent = ''; return;
             }
             bmps.push(bmp);
@@ -1281,8 +1772,8 @@ const FILTER_PRESETS = [
           const parts: Uint8Array[] = [];
           for (const f of files) {
             const d = await downscaled(f);
-            if (!d) throw new Error('berkas bukan gambar yang dapat didekode');
-            if (d.mp > 100) { previewNote.textContent = `${f.name} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.`; readoutEl.textContent = ''; return; }
+            if (!d) throw new Error(tr('berkas bukan gambar yang dapat didekode'));
+            if (d.mp > 100) { previewNote.textContent = fmt('{0} di atas 100 MP: pratinjau dilewati demi RAM; gerbang konfirmasi tetap berlaku saat Proses.', f.name); readoutEl.textContent = ''; return; }
             if (!parts.length) { factor = d.factor; previewCanvas = d.canvas; }
             parts.push(new Uint8Array(await (await d.canvas.convertToBlob({ type: 'image/png' })).arrayBuffer()));
           }
@@ -1300,11 +1791,11 @@ const FILTER_PRESETS = [
           if (!d) {
             // Bukan gambar terdekode (teks Base64, ICO): pratinjau dari
             // payload asli hanya bila kecil, agar tidak membintangi pool.
-            if (first.size > 2 * 1024 * 1024) { readoutEl.textContent = ''; previewNote.textContent = 'Pratinjau dilewati untuk berkas sebesar ini — tekan Proses untuk hasil akhir.'; return; }
+            if (first.size > 2 * 1024 * 1024) { readoutEl.textContent = ''; previewNote.textContent = tr('Pratinjau dilewati untuk berkas sebesar ini — tekan Proses untuk hasil akhir.'); return; }
             payloads = [await fileBytes(first)];
             previewOpts = { ...opts };
           } else {
-            if (d.mp > 100) { previewNote.textContent = `${first.name} berukuran ${d.mp.toFixed(0)} megapiksel (>100 MP): pratinjau dilewati demi RAM; konfirmasi tetap diminta saat Proses.`; readoutEl.textContent = ''; return; }
+            if (d.mp > 100) { previewNote.textContent = fmt('{0} berukuran {1} megapiksel (>100 MP): pratinjau dilewati demi RAM; konfirmasi tetap diminta saat Proses.', first.name, d.mp.toFixed(0)); readoutEl.textContent = ''; return; }
             factor = d.factor;
             previewCanvas = d.canvas;
             previewOpts = scaleOptionsForPreview(opts, factor);
@@ -1326,7 +1817,7 @@ const FILTER_PRESETS = [
       } catch (e) {
         if ((e as Error).name === 'AbortError' || gen !== previewGen) return;
         readoutEl.textContent = '';
-        previewNote.textContent = `Pratinjau tidak tersedia (${(e as Error).message}) — Proses tetap bisa dijalankan.`;
+        previewNote.textContent = fmt('Pratinjau tidak tersedia ({0}) — Proses tetap bisa dijalankan.', (e as Error).message);
       }
     }
 
@@ -1340,7 +1831,7 @@ const FILTER_PRESETS = [
         if (downloadable && thumbUrl) {
           (tile as HTMLAnchorElement).href = thumbUrl;
           (tile as HTMLAnchorElement).download = `icon-${size}.png`;
-          tile.setAttribute('aria-label', `Unduh pratinjau ikon ${size} piksel`);
+          tile.setAttribute('aria-label', fmt('Unduh pratinjau ikon {0} piksel', size));
         }
         if (thumbUrl) {
           const img = document.createElement('img');
@@ -1364,7 +1855,7 @@ const FILTER_PRESETS = [
             tile.append(img);
           }
         }
-        tile.append(el('small', '', trueSize && size > 256 ? `${size} × ${size} · ukuran asli, geser` : `${size} × ${size}`));
+        tile.append(el('small', '', trueSize && size > 256 ? fmt('{0} × {1} · ukuran asli, geser', size, size) : `${size} × ${size}`));
         gallery.append(tile);
       }
       card.append(gallery);
@@ -1400,7 +1891,7 @@ const FILTER_PRESETS = [
         chip.append(dot, document.createTextNode(hex.toUpperCase()));
         strip.append(chip);
       });
-      card.append(el('p', 'insight-note', 'Contoh warna dominan pada pratinjau terkuantisasi:'), strip);
+      card.append(el('p', 'insight-note', tr('Contoh warna dominan pada pratinjau terkuantisasi:')), strip);
     }
     // RETRO-14 transparansi: papan catur menampilkan SUMBER (area bening
     // terlihat), warna latar menampilkan BA sebelum/sesudah hasil ekspor.
@@ -1439,36 +1930,36 @@ const FILTER_PRESETS = [
       const opts = readOptions();
       const cards: HTMLElement[] = [];
       const sourceChips = [
-        files.length > 1 ? `${files.length} berkas` : files[0].name,
+        files.length > 1 ? fmt('{0} berkas', files.length) : files[0].name,
         kb(files.reduce((a, f) => a + f.size, 0)),
         ...(sourceDims ? [`${sourceDims.w} × ${sourceDims.h} px`] : []),
       ];
       if (slug === 'image-compressor' && blob) {
         const card = insightCard('Ukuran sebelum → sesudah');
         card.append(sizeMeter(files[0].size, estimateFullBytes(blob.size, factor), 'Perkiraan hasil'));
-        card.append(chipRow([`Kualitas ${opts.quality}%`, String(opts.format).replace('image/', '').toUpperCase(), 'Geser handle di gambar untuk membandingkan']));
+        card.append(chipRow([fmt('Kualitas {0}%', opts.quality), String(opts.format).replace('image/', '').toUpperCase(), tr('Geser handle di gambar untuk membandingkan')]));
         cards.push(card);
       } else if (slug === 'png-compressor' && blob) {
         const card = insightCard('Kuantisasi warna PNG');
         card.append(sizeMeter(files[0].size, estimateFullBytes(blob.size, factor), 'Perkiraan hasil'));
-        card.append(chipRow([`Maks ${opts.colors} warna`, 'Palet lebih kecil = berkas lebih ringan']));
+        card.append(chipRow([fmt('Maks {0} warna', opts.colors), tr('Palet lebih kecil = berkas lebih ringan')]));
         cards.push(card);
         void appendSampledPalette(card);
       } else if (slug === 'image-format-converter' && blob) {
         const card = insightCard('Format terpilih');
         card.append(sizeMeter(files[0].size, estimateFullBytes(blob.size, factor), String(opts.format).replace('image/', '').toUpperCase()));
-        card.append(el('p', 'insight-note', 'Bandingkan semua format pada kartu ukuran di panel pengaturan; ketuk format untuk menerapkannya.'));
+        card.append(el('p', 'insight-note', tr('Bandingkan semua format pada kartu ukuran di panel pengaturan; ketuk format untuk menerapkannya.')));
         cards.push(card);
       } else if (slug === 'bulk-image-resizer') {
         const target = targetDims(opts);
         const card = insightCard('Target resize batch');
-        if (target) card.append(chipRow([`Target berkas pertama ${target.w} × ${target.h} px`, Number(opts.width) && Number(opts.height) ? 'Target persis semua berkas' : 'Rasio asli tiap berkas dijaga']));
+        if (target) card.append(chipRow([fmt('Target berkas pertama {0} × {1} px', target.w, target.h), tr(Number(opts.width) && Number(opts.height) ? 'Target persis semua berkas' : 'Rasio asli tiap berkas dijaga')]));
         const list = el('ul', 'batch-dims');
         files.forEach((f) => {
           const dims = fileDims.get(f.name + ':' + f.size);
           const own = dims ? targetDimsFor(dims, Number(opts.width) || 0, Number(opts.height) || 0) : null;
           const li = el('li', '');
-          li.append(el('span', '', f.name), el('strong', '', dims && own ? `${dims.w}×${dims.h} → ${own.w}×${own.h}` : 'menghitung…'));
+          li.append(el('span', '', f.name), el('strong', '', dims && own ? `${dims.w}×${dims.h} → ${own.w}×${own.h}` : tr('menghitung…')));
           list.append(li);
         });
         card.append(list);
@@ -1477,27 +1968,27 @@ const FILTER_PRESETS = [
         const card = insightCard('Kontrol filter aktif');
         card.append(chipRow([
           `Brightness ${opts.brightness}`, `Contrast ${opts.contrast}`, `Saturation ${opts.saturation}`,
-          `Blur ${opts.blur}`, `Sharpen ${opts.sharpen}`, opts.mode ? String(opts.mode) : 'Mode normal',
+          `Blur ${opts.blur}`, `Sharpen ${opts.sharpen}`, opts.mode ? String(opts.mode) : tr('Mode normal'),
         ]));
         const reset = copyBtn('Reset semua filter', () => '');
-        reset.textContent = 'Reset semua filter';
+        reset.textContent = tr('Reset semua filter');
         reset.onclick = () => root.querySelector<HTMLButtonElement>('[data-preset-label="Normal"]')?.click();
         const actions = el('div', 'insight-actions'); actions.append(reset); card.append(actions);
         cards.push(card);
       } else if (slug === 'batch-watermark') {
         const card = insightCard('Watermark batch');
         card.append(chipRow([
-          `${files.length} gambar`, `Posisi ${String(opts.position).replace('-', ' ')}`,
-          `Opasitas ${Math.round(Number(opts.opacity || 0) * 100)}%`, `Ukuran ${opts.size}% lebar`,
-          opts.tile ? 'Mode ubin aktif' : 'Satu watermark per gambar',
+          fmt('{0} gambar', files.length), fmt('Posisi {0}', tr(String(opts.position))),
+          fmt('Opasitas {0}%', Math.round(Number(opts.opacity || 0) * 100)), fmt('Ukuran {0}% lebar', opts.size),
+          tr(opts.tile ? 'Mode ubin aktif' : 'Satu watermark per gambar'),
         ]));
-        card.append(el('p', 'insight-note', 'Pratinjau menampilkan berkas pertama; pengaturan yang sama diterapkan ke seluruh batch saat Proses.'));
+        card.append(el('p', 'insight-note', tr('Pratinjau menampilkan berkas pertama; pengaturan yang sama diterapkan ke seluruh batch saat Proses.')));
         cards.push(card);
       } else if (slug === 'image-rotator') {
         const card = insightCard('Orientasi baru');
         const rd = sourceDims ? rotatedDims(sourceDims.w, sourceDims.h, Number(opts.angle) || 0) : null;
-        const dims = rd ? `${rd.w} × ${rd.h} px` : 'menghitung dimensi…';
-        card.append(chipRow([`Putar ${opts.angle}°`, opts.flipH ? 'Balik horizontal' : 'Tanpa balik horizontal', opts.flipV ? 'Balik vertikal' : 'Tanpa balik vertikal', `Hasil ${dims}`]));
+        const dims = rd ? `${rd.w} × ${rd.h} px` : tr('menghitung dimensi…');
+        card.append(chipRow([fmt('Putar {0}°', opts.angle), tr(opts.flipH ? 'Balik horizontal' : 'Tanpa balik horizontal'), tr(opts.flipV ? 'Balik vertikal' : 'Tanpa balik vertikal'), fmt('Hasil {0}', dims)]));
         cards.push(card);
       } else if (slug === 'png-transparency-bg') {
         if (previewCanvas && alphaPct === null) {
@@ -1511,15 +2002,15 @@ const FILTER_PRESETS = [
         }
         const card = insightCard('Area transparan & latar');
         card.append(chipRow([
-          alphaPct === null ? 'Menghitung area transparan…' : `${alphaPct}% piksel transparan`,
-          `Latar ${String(opts.background).toUpperCase()}`,
+          alphaPct === null ? tr('Menghitung area transparan…') : fmt('{0}% piksel transparan', alphaPct),
+          fmt('Latar {0}', String(opts.background).toUpperCase()),
         ]));
         const actions = el('div', 'insight-actions');
         const checkerBtn = document.createElement('button');
-        checkerBtn.type = 'button'; checkerBtn.className = 'dsg-chip'; checkerBtn.textContent = 'Lihat papan catur';
+        checkerBtn.type = 'button'; checkerBtn.className = 'dsg-chip'; checkerBtn.textContent = tr('Lihat papan catur');
         checkerBtn.setAttribute('aria-pressed', String(transparencyMode === 'checker'));
         const colorBtn = document.createElement('button');
-        colorBtn.type = 'button'; colorBtn.className = 'dsg-chip'; colorBtn.textContent = 'Lihat warna latar';
+        colorBtn.type = 'button'; colorBtn.className = 'dsg-chip'; colorBtn.textContent = tr('Lihat warna latar');
         colorBtn.setAttribute('aria-pressed', String(transparencyMode === 'color'));
         checkerBtn.onclick = () => { transparencyMode = 'checker'; applyTransparencyMode(); renderToolInsight(out, blob, factor); };
         colorBtn.onclick = () => { transparencyMode = 'color'; applyTransparencyMode(); renderToolInsight(out, blob, factor); };
@@ -1532,13 +2023,13 @@ const FILTER_PRESETS = [
         const g = sourceDims ? splitGeometry(sourceDims.w, sourceDims.h, rows, cols) : null;
         const card = insightCard('Peta potongan');
         card.append(chipRow([
-          `${rows} baris × ${cols} kolom`, `${rows * cols} tile`,
-          ...(g ? [`Tile persis ${g.tileW} × ${g.tileH} px`] : ['Menghitung ukuran tile…']),
-          ...(g && (g.remX || g.remY) ? [`Sisa tepi ${g.remX} px kanan · ${g.remY} px bawah`] : []),
+          fmt('{0} baris × {1} kolom', rows, cols), `${rows * cols} tile`,
+          ...(g ? [fmt('Tile persis {0} × {1} px', g.tileW, g.tileH)] : [tr('Menghitung ukuran tile…')]),
+          ...(g && (g.remX || g.remY) ? [fmt('Sisa tepi {0} px kanan · {1} px bawah', g.remX, g.remY)] : []),
         ]));
-        card.append(el('p', 'insight-note', g && (g.remX || g.remY)
+        card.append(el('p', 'insight-note', tr(g && (g.remX || g.remY)
           ? 'Nomor pada grid adalah urutan tile hasil. Area bergaris merah adalah sisa piksel yang tidak habis dibagi dan tidak masuk tile mana pun.'
-          : 'Nomor pada grid adalah urutan tile hasil; unduh satu per satu atau semuanya sebagai ZIP.'));
+          : 'Nomor pada grid adalah urutan tile hasil; unduh satu per satu atau semuanya sebagai ZIP.')));
         cards.push(card);
       } else if (slug === 'sprite-slicer') {
         const cw = clampCell(Number(opts.cellWidth) || 64);
@@ -1546,15 +2037,15 @@ const FILTER_PRESETS = [
         const g = sourceDims ? sliceGeometry(sourceDims.w, sourceDims.h, cw, ch) : null;
         const card = insightCard('Peta sprite');
         card.append(chipRow([
-          `Sel ${cw} × ${ch} px`,
-          ...(g ? [`${g.cols} × ${g.rows} = ${g.count} sprite utuh`, `Sisa tepi ${g.remX} px horizontal`, `Sisa tepi ${g.remY} px vertikal`] : ['Menghitung sprite…']),
+          fmt('Sel {0} × {1} px', cw, ch),
+          ...(g ? [fmt('{0} × {1} = {2} sprite utuh', g.cols, g.rows, g.count), fmt('Sisa tepi {0} px horizontal', g.remX), fmt('Sisa tepi {0} px vertikal', g.remY)] : [tr('Menghitung sprite…')]),
         ]));
         if (g && g.count === 0) {
-          card.append(el('p', 'insight-note', 'Sel lebih besar dari gambar: tidak ada sprite utuh. Perkecil ukuran sel sampai muat.'));
+          card.append(el('p', 'insight-note', tr('Sel lebih besar dari gambar: tidak ada sprite utuh. Perkecil ukuran sel sampai muat.')));
         } else if (g && g.count > 576) {
-          card.append(el('p', 'insight-note', 'Sel sangat banyak: grid digambar sebagai garis potong tanpa nomor; jumlah sprite persis pada chip di atas. Area bergaris merah adalah sisa tepi.'));
+          card.append(el('p', 'insight-note', tr('Sel sangat banyak: grid digambar sebagai garis potong tanpa nomor; jumlah sprite persis pada chip di atas. Area bergaris merah adalah sisa tepi.')));
         } else if (g && (g.remX || g.remY)) {
-          card.append(el('p', 'insight-note', 'Area bergaris merah adalah sisa yang tidak habis dibagi ukuran sel dan tidak menjadi sprite utuh.'));
+          card.append(el('p', 'insight-note', tr('Area bergaris merah adalah sisa yang tidak habis dibagi ukuran sel dan tidak menjadi sprite utuh.')));
         }
         cards.push(card);
       } else if (slug === 'sprite-sheet-generator') {
@@ -1567,8 +2058,8 @@ const FILTER_PRESETS = [
           : null;
         const card = insightCard('Atlas sprite');
         card.append(chipRow([
-          `${files.length} sprite`, `Padding ${opts.padding} px`,
-          ...(geo ? [`Hasil ekspor ${geo.width.toLocaleString('id-ID')} × ${geo.height.toLocaleString('id-ID')} px`] : ['Menghitung dimensi ekspor…']),
+          fmt('{0} sprite', files.length), `Padding ${opts.padding} px`,
+          ...(geo ? [fmt('Hasil ekspor {0} × {1} px', geo.width.toLocaleString(nf), geo.height.toLocaleString(nf))] : [tr('Menghitung dimensi ekspor…')]),
           String(opts.format).replace('image/', '').toUpperCase(),
         ]));
         if (geo) {
@@ -1577,49 +2068,49 @@ const FILTER_PRESETS = [
             const fr = geo.frames[i];
             const li = el('li', '');
             li.append(el('span', '', `${i + 1}. ${f.name}`),
-              el('strong', '', `x ${fr.x.toLocaleString('id-ID')} · y ${fr.y} · ${fr.w.toLocaleString('id-ID')} × ${fr.h.toLocaleString('id-ID')}`));
+              el('strong', '', `x ${fr.x.toLocaleString(nf)} · y ${fr.y} · ${fr.w.toLocaleString(nf)} × ${fr.h.toLocaleString(nf)}`));
             list.append(li);
           });
           card.append(list);
         }
         card.append(el('p', 'insight-note', files.length < 2
-          ? 'Baru satu sprite — tambah minimal 2 sprite agar menjadi sheet. Nomor frame di pratinjau sama dengan nomor urutan dan nama sprite-N di atlas.'
-          : `Sprite berjajar rata atas; tinggi sheet mengikuti sprite tertinggi, ruang di bawah sprite yang lebih pendek ${opts.format === 'image/jpeg' ? 'terisi hitam (JPEG tidak punya transparansi)' : 'tetap transparan'}. Nomor frame + chip x di pratinjau adalah koordinat atlas.json — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.`));
+          ? tr('Baru satu sprite — tambah minimal 2 sprite agar menjadi sheet. Nomor frame di pratinjau sama dengan nomor urutan dan nama sprite-N di atlas.')
+          : fmt('Sprite berjajar rata atas; tinggi sheet mengikuti sprite tertinggi, ruang di bawah sprite yang lebih pendek {0}. Nomor frame + chip x di pratinjau adalah koordinat atlas.json — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.', tr(opts.format === 'image/jpeg' ? 'terisi hitam (JPEG tidak punya transparansi)' : 'tetap transparan'))));
         if (geo && (geo.width > 16384 || geo.height > 16384)) {
-          card.append(el('p', 'insight-note', 'Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Kurangi sprite atau perkecil sumbernya.'));
+          card.append(el('p', 'insight-note', tr('Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Kurangi sprite atau perkecil sumbernya.')));
         }
         cards.push(card);
       } else if (slug === 'image-collage') {
         syncCollageFields();
         const layout = collageLayoutOf(opts.layout);
-        const layoutLabel = layout === 'horizontal' ? 'Horizontal' : layout === 'vertical' ? 'Vertikal' : 'Grid';
+        const layoutLabel = tr(layout === 'horizontal' ? 'Horizontal' : layout === 'vertical' ? 'Vertikal' : 'Grid');
         const sizes = files.map((f) => fileDims.get(f.name + ':' + f.size));
         const geo = sizes.every(Boolean)
           ? collageGeometry(sizes as Array<{ w: number; h: number }>, layout, Number(opts.gap), Number(opts.width), Number(opts.height))
           : null;
         const card = insightCard('Komposisi kolase');
         card.append(chipRow([
-          `${files.length} gambar`, `Layout ${layoutLabel}`, `Jarak ${opts.gap} px`,
-          ...(layout === 'grid' && geo ? [`${geo.cols} kolom × ${geo.rows} baris`] : []),
-          ...(geo ? [`Hasil ekspor ${geo.width.toLocaleString('id-ID')} × ${geo.height.toLocaleString('id-ID')} px`] : ['Menghitung dimensi ekspor…']),
+          fmt('{0} gambar', files.length), `Layout ${layoutLabel}`, fmt('Jarak {0} px', opts.gap),
+          ...(layout === 'grid' && geo ? [fmt('{0} kolom × {1} baris', geo.cols, geo.rows)] : []),
+          ...(geo ? [fmt('Hasil ekspor {0} × {1} px', geo.width.toLocaleString(nf), geo.height.toLocaleString(nf))] : [tr('Menghitung dimensi ekspor…')]),
         ]));
         if (geo) {
           const list = el('ul', 'batch-dims');
           files.forEach((f, i) => {
             const li = el('li', '');
             li.append(el('span', '', `${i + 1}. ${f.name}`),
-              el('strong', '', `slot ${geo.slots[i].w.toLocaleString('id-ID')} × ${geo.slots[i].h.toLocaleString('id-ID')} px`));
+              el('strong', '', `slot ${geo.slots[i].w.toLocaleString(nf)} × ${geo.slots[i].h.toLocaleString(nf)} px`));
             list.append(li);
           });
           card.append(list);
         }
-        card.append(el('p', 'insight-note', files.length < 2
+        card.append(el('p', 'insight-note', tr(files.length < 2
           ? 'Baru satu gambar — tambah minimal 2 gambar agar menjadi kolase. Nomor slot di pratinjau sama dengan nomor urutan.'
           : layout === 'grid'
             ? 'Setiap gambar dipangkas tengah (cover) ke sel persegi; sel kosong terakhir terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.'
-            : 'Rasio tiap gambar dijaga utuh; jarak di antara slot terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.'));
+            : 'Rasio tiap gambar dijaga utuh; jarak di antara slot terisi warna latar. Nomor slot di pratinjau sama dengan nomor urutan — seret, ketuk-tukar, atau pakai panah untuk menukar posisi.')));
         if (geo && (geo.width > 16384 || geo.height > 16384)) {
-          card.append(el('p', 'insight-note', 'Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Perkecil target atau kurangi gambar.'));
+          card.append(el('p', 'insight-note', tr('Dimensi ekspor melewati ±16.384 px di satu sisi: sebagian browser menolak canvas sebesar itu. Perkecil target atau kurangi gambar.')));
         }
         cards.push(card);
       } else if (slug === 'favicon-generator') {
@@ -1633,7 +2124,7 @@ const FILTER_PRESETS = [
         browser.append(tab, el('div', 'browser-url', 'arc.ai.id'));
         const phone = el('div', 'phone-mock');
         if (thumbUrl) { const img = document.createElement('img'); img.src = thumbUrl; img.alt = ''; phone.append(img); }
-        phone.append(el('strong', '', appName), el('small', '', 'Layar utama'));
+        phone.append(el('strong', '', appName), el('small', '', tr('Layar utama')));
         mocks.append(browser, phone);
         card.append(mocks);
         const snippet = `<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">\n<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">\n<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">\n<link rel="manifest" href="/site.webmanifest">`;
@@ -1647,10 +2138,10 @@ const FILTER_PRESETS = [
         const card = insightCard('Keterbacaan ikon kecil');
         card.append(chipRow([
           formatLabel(files[0].type, files[0].name),
-          ...(sourceDims ? [`Sumber ${sourceDims.w} × ${sourceDims.h} px`] : []),
-          kb(files[0].size), '7 layer dalam .ico',
+          ...(sourceDims ? [fmt('Sumber {0} × {1} px', sourceDims.w, sourceDims.h)] : []),
+          kb(files[0].size), tr('7 layer dalam .ico'),
         ]));
-        card.append(el('p', 'insight-note', 'Periksa ukuran 16–32 px: detail halus biasanya hilang di sana. Berkas .ico dibuat otomatis di bawah tangga ini.'));
+        card.append(el('p', 'insight-note', tr('Periksa ukuran 16–32 px: detail halus biasanya hilang di sana. Berkas .ico dibuat otomatis di bawah tangga ini.')));
         cards.push(card);
       } else if (slug === 'ico-to-png') {
         const card = insightCard('Layer di dalam ICO — ukuran asli di papan catur');
@@ -1675,19 +2166,19 @@ const FILTER_PRESETS = [
               box.dataset.trueSize = String(entry.size);
               tile.append(box);
             }
-            tile.append(el('small', '', `${entry.size} × ${entry.size} · ukuran asli`), el('small', '', entry.png ? `${kb(entry.bytes)} · ketuk unduh PNG` : `${kb(entry.bytes)} · layer BMP, PNG-nya di ZIP otomatis`));
+            tile.append(el('small', '', fmt('{0} × {1} · ukuran asli', entry.size, entry.size)), el('small', '', entry.png ? fmt('{0} · ketuk unduh PNG', kb(entry.bytes)) : fmt('{0} · layer BMP, PNG-nya di ZIP otomatis', kb(entry.bytes))));
             gallery.append(tile);
           });
           card.append(gallery);
         } else {
-          card.append(el('p', 'insight-note', 'Membaca direktori ICO…'));
+          card.append(el('p', 'insight-note', tr('Membaca direktori ICO…')));
         }
         cards.push(card);
       } else if (slug === 'bmp-converter') {
-        const card = insightCard(opts.to === 'bmp' ? 'Estimasi BMP tanpa kompresi' : 'BMP menjadi PNG');
+        const card = insightCard(tr(opts.to === 'bmp' ? 'Estimasi BMP tanpa kompresi' : 'BMP menjadi PNG'));
         card.append(chipRow([
           formatLabel(files[0].type, files[0].name),
-          ...(sourceDims ? [`${sourceDims.w} × ${sourceDims.h} px`] : ['Menghitung dimensi…']),
+          ...(sourceDims ? [`${sourceDims.w} × ${sourceDims.h} px`] : [tr('Menghitung dimensi…')]),
           kb(files[0].size),
           opts.to === 'bmp' ? '→ BMP' : '→ PNG',
         ]));
@@ -1695,27 +2186,27 @@ const FILTER_PRESETS = [
           const estimate = 54 + sourceDims.w * sourceDims.h * 3;
           card.append(sizeMeter(files[0].size, estimate, 'Perkiraan BMP'));
         }
-        card.append(el('p', 'insight-note', opts.to === 'bmp'
+        card.append(el('p', 'insight-note', tr(opts.to === 'bmp'
           ? 'BMP menyimpan piksel nyaris mentah. Estimasi dari dimensi; hasil akhir dapat berbeda beberapa byte. Konversi berjalan otomatis di bawah.'
-          : 'PNG mengompresi data BMP tanpa kehilangan piksel; ukuran hasil biasanya turun tajam. Konversi berjalan otomatis di bawah.'));
+          : 'PNG mengompresi data BMP tanpa kehilangan piksel; ukuran hasil biasanya turun tajam. Konversi berjalan otomatis di bawah.')));
         cards.push(card);
       } else if (slug === 'color-palette-extractor') {
         const card = insightCard('Palet siap pakai');
-        card.append(chipRow([`${opts.count} warna`, 'Ketuk swatch = salin HEX', 'Ekspor CSS/JSON']));
+        card.append(chipRow([fmt('{0} warna', opts.count), tr('Ketuk swatch = salin HEX'), tr('Ekspor CSS/JSON')]));
         cards.push(card);
       } else if (slug === 'ascii-art-generator') {
         const card = insightCard('Sumber → ASCII');
         if (thumbUrl) {
           const img = document.createElement('img');
-          img.src = thumbUrl; img.alt = 'Gambar sumber ASCII'; img.className = 'r7-thumb';
+          img.src = thumbUrl; img.alt = tr('Gambar sumber ASCII'); img.className = 'r7-thumb';
           card.append(img);
         }
-        card.append(chipRow([`${opts.cols} kolom`, opts.invert ? 'Invert aktif' : 'Invert mati', 'Salin teks dari tombol di atas pane']));
+        card.append(chipRow([fmt('{0} kolom', opts.cols), tr(opts.invert ? 'Invert aktif' : 'Invert mati'), tr('Salin teks dari tombol di atas pane')]));
         cards.push(card);
       } else if (slug === 'base64-to-image') {
         const card = insightCard('Gambar terdeteksi');
         card.append(chipRow([
-          out?.mimeType ?? 'Menunggu string valid',
+          out?.mimeType ?? tr('Menunggu string valid'),
           ...(out?.meta?.width ? [`${out.meta.width} × ${out.meta.height} px`] : b64Dims ? [`${b64Dims.w} × ${b64Dims.h} px`] : []),
           ...(blob ? [kb(blob.size)] : []),
         ]));
@@ -1723,7 +2214,7 @@ const FILTER_PRESETS = [
       } else if (slug === 'dpi-setter') {
         const card = insightCard('Metadata saja, piksel utuh');
         card.append(chipRow(sourceChips));
-        card.append(el('p', 'insight-note', 'Setelah Proses, kartu hasil membaca kembali DPI dari berkas keluaran sebagai konfirmasi.'));
+        card.append(el('p', 'insight-note', tr('Setelah Proses, kartu hasil membaca kembali DPI dari berkas keluaran sebagai konfirmasi.')));
         cards.push(card);
       } else if (!isAutoRun) {
         const card = insightCard('Berkas siap');
@@ -1765,22 +2256,22 @@ const FILTER_PRESETS = [
       stageEmpty.hidden = true;
       previewEl.dataset.state = 'ready';
       previewEl.dataset.previewBytes = String(blob.size);
-      let readout = `${out.filename} · ${kb(blob.size)} pratinjau`;
+      let readout = fmt('{0} · {1} pratinjau', out.filename, kb(blob.size));
       if (slug === 'image-compressor') {
         const est = estimateFullBytes(blob.size, factor);
-        readout += ` · perkiraan hasil penuh ±${kb(est)} (asli ${kb(files[0].size)})`;
+        readout += fmt(' · perkiraan hasil penuh ±{0} (asli {1})', kb(est), kb(files[0].size));
       } else if (slug === 'png-compressor') {
-        readout += ` · maks ${opts.colors} warna · perkiraan penuh ±${kb(estimateFullBytes(blob.size, factor))} (asli ${kb(files[0].size)})`;
+        readout += fmt(' · maks {0} warna · perkiraan penuh ±{1} (asli {2})', opts.colors, kb(estimateFullBytes(blob.size, factor)), kb(files[0].size));
       }
       if (slug === 'ascii-art-generator' && out.meta?.cols) {
-        readout = `${out.meta.cols} × ${out.meta.rows} karakter ASCII`;
+        readout = fmt('{0} × {1} karakter ASCII', out.meta.cols, out.meta.rows);
       }
       readoutEl.textContent = readout;
-      previewNote.textContent = slug === 'ascii-art-generator'
+      previewNote.textContent = tr(slug === 'ascii-art-generator'
         ? 'Pratinjau ASCII hidup — gerakkan slider lebar atau balik untuk memperbarui; tekan Proses untuk berkas teks resolusi penuh.'
         : factor < 1
           ? 'Pratinjau dari salinan diperkecil — tekan Proses untuk hasil resolusi penuh.'
-          : 'Pratinjau — tekan Proses untuk hasil akhir.';
+          : 'Pratinjau — tekan Proses untuk hasil akhir.');
       // Meta dimensi saja adalah derau di panel pratinjau; warna/info lain tampil.
       const previewMetaKeys = out.meta ? Object.keys(out.meta).filter((k) => k !== 'width' && k !== 'height') : [];
       renderMeta(previewMeta, slug === 'ascii-art-generator' || slug === 'bulk-image-resizer' || !previewMetaKeys.length ? null : out.meta);
@@ -1801,7 +2292,7 @@ const FILTER_PRESETS = [
         if (config.showBeforeAfter && ba && files[0]) {
           previewImg.hidden = true;
           previewImg.style.transform = '';
-          setupBA(files[0], previewUrl, `Sebelum ${kb(files[0].size)} → Sesudah (pratinjau) ${kb(blob.size)}`);
+          setupBA(files[0], previewUrl, fmt('Sebelum {0} → Sesudah (pratinjau) {1}', kb(files[0].size), kb(blob.size)));
           applyTransparencyMode();
         } else {
           previewImg.style.filter = '';
@@ -1870,7 +2361,7 @@ const FILTER_PRESETS = [
         const fill = el('i', '');
         fill.style.width = blob ? `${Math.max(3, (blob.size / max) * 100)}%` : '0%';
         bar.append(fill);
-        btn.append(el('strong', '', label), bar, el('span', '', blob ? kb(blob.size) : 'tidak didukung'));
+        btn.append(el('strong', '', label), bar, el('span', '', blob ? kb(blob.size) : tr('tidak didukung')));
         btn.disabled = !blob;
         btn.addEventListener('click', () => {
           const sel = root.querySelector<HTMLSelectElement>('.fields [name="format"]');
@@ -1905,7 +2396,7 @@ const FILTER_PRESETS = [
         grip.type = 'button';
         grip.className = 'reorder-btn reorder-grip';
         grip.textContent = '⠿';
-        grip.setAttribute('aria-label', `Seret ${item.file.name} untuk mengubah urutan`);
+        grip.setAttribute('aria-label', fmt('Seret {0} untuk mengubah urutan', item.file.name));
         // RETRO-16: seret Pointer Events (design/drag.ts) — HTML5 DnD lama
         // tidak bekerja dengan sentuhan. Target = baris yang tengahnya
         // dilewati pointer; lepas = queue.move sekali.
@@ -1939,8 +2430,8 @@ const FILTER_PRESETS = [
         main.className = 'reorder-main';
         main.setAttribute('aria-pressed', String(item.id === swapSelectedId));
         main.setAttribute('aria-label', item.id === swapSelectedId
-          ? `${item.file.name} terpilih — ketuk gambar lain untuk bertukar posisi`
-          : `Ketuk untuk memilih ${item.file.name} lalu bertukar posisi`);
+          ? fmt('{0} terpilih — ketuk gambar lain untuk bertukar posisi', item.file.name)
+          : fmt('Ketuk untuk memilih {0} lalu bertukar posisi', item.file.name));
         main.append(img, el('span', 'reorder-name', `${index + 1}. ${item.file.name}`));
         main.onclick = () => {
           if (swapSelectedId === null || swapSelectedId === item.id) {
@@ -1958,12 +2449,12 @@ const FILTER_PRESETS = [
         const up = document.createElement('button');
         up.type = 'button'; up.className = 'reorder-btn'; up.textContent = '↑';
         up.disabled = index === 0;
-        up.setAttribute('aria-label', `Pindahkan ${item.file.name} ke atas`);
+        up.setAttribute('aria-label', fmt('Pindahkan {0} ke atas', item.file.name));
         up.onclick = () => queue.move(item.id, index - 1);
         const down = document.createElement('button');
         down.type = 'button'; down.className = 'reorder-btn'; down.textContent = '↓';
         down.disabled = index === queue.files.length - 1;
-        down.setAttribute('aria-label', `Pindahkan ${item.file.name} ke bawah`);
+        down.setAttribute('aria-label', fmt('Pindahkan {0} ke bawah', item.file.name));
         down.onclick = () => queue.move(item.id, index + 1);
         li.append(grip, main, up, down);
         reorderList.append(li);
@@ -1993,7 +2484,7 @@ const FILTER_PRESETS = [
       if (!b64Input || !b64Status) return;
       const raw = b64Input.value.trim();
       if (!raw) {
-        b64Status.textContent = 'String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.';
+        b64Status.textContent = tr('String valid langsung ter-decode dan masuk antrean. Berkas .b64/.txt juga bisa dipilih di atas.');
         b64Status.removeAttribute('data-kind');
         b64Dims = null;
         if (files.length) queue.clear();
@@ -2002,7 +2493,7 @@ const FILTER_PRESETS = [
       const match = raw.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/i);
       const payload = (match ? match[3] : raw).replace(/\s+/g, '');
       if (!/^[A-Za-z0-9+/=_-]+$/.test(payload) || payload.length < 16) {
-        b64Status.textContent = 'Belum valid: string mengandung karakter di luar alfabet Base64 atau terlalu pendek.';
+        b64Status.textContent = tr('Belum valid: string mengandung karakter di luar alfabet Base64 atau terlalu pendek.');
         b64Status.dataset.kind = 'error';
         return;
       }
@@ -2019,24 +2510,24 @@ const FILTER_PRESETS = [
         const found = signatures.find(([, , sig]) => sig.every((b, i) => bytes[i] === b))
           ?? (bytes[0] === 0x52 && bytes[8] === 0x57 ? ['image/webp', 'webp', []] as [string, string, number[]] : null);
         if (!found) {
-          b64Status.textContent = 'Base64 ter-decode, tetapi byte awalnya bukan PNG/JPG/GIF/WebP/BMP. Periksa apakah string terpotong atau bukan gambar.';
+          b64Status.textContent = tr('Base64 ter-decode, tetapi byte awalnya bukan PNG/JPG/GIF/WebP/BMP. Periksa apakah string terpotong atau bukan gambar.');
           b64Status.dataset.kind = 'error';
           return;
         }
         const text = match ? raw : `data:${found[0]};base64,${payload}`;
-        const file = new File([text], `tempelan.${found[1]}.b64`, { type: 'text/plain' });
-        b64Status.textContent = `Valid: ${found[0].replace('image/', '').toUpperCase()} ${kb(bytes.length)} terdeteksi. Pratinjau diperbarui.`;
+        const file = new File([text], `${isEn ? 'pasted' : 'tempelan'}.${found[1]}.b64`, { type: 'text/plain' });
+        b64Status.textContent = fmt('Valid: {0} {1} terdeteksi. Pratinjau diperbarui.', found[0].replace('image/', '').toUpperCase(), kb(bytes.length));
         b64Status.dataset.kind = 'ok';
         void createImageBitmap(new Blob([bytes], { type: found[0] })).then((bmp) => {
           b64Dims = { w: bmp.width, h: bmp.height };
-          b64Status.textContent = `Valid: ${found[0].replace('image/', '').toUpperCase()} ${bmp.width} × ${bmp.height} px · ${kb(bytes.length)}. Pratinjau diperbarui.`;
+          b64Status.textContent = fmt('Valid: {0} {1} × {2} px · {3}. Pratinjau diperbarui.', found[0].replace('image/', '').toUpperCase(), bmp.width, bmp.height, kb(bytes.length));
           bmp.close();
           if (files.length) renderToolInsight();
         }).catch(() => undefined);
         queue.clear();
         queue.addFiles([file]);
       } catch {
-        b64Status.textContent = 'Belum valid: padding Base64 tidak lengkap atau string terpotong di tengah.';
+        b64Status.textContent = tr('Belum valid: padding Base64 tidak lengkap atau string terpotong di tengah.');
         b64Status.dataset.kind = 'error';
       }
     }
@@ -2050,7 +2541,7 @@ const FILTER_PRESETS = [
         b64Input.value = await navigator.clipboard.readText();
         decodeBase64Input();
       } catch {
-        b64Status.textContent = 'Browser menolak akses clipboard. Tempel manual dengan Ctrl+V / tekan lama lalu Tempel.';
+        b64Status.textContent = tr('Browser menolak akses clipboard. Tempel manual dengan Ctrl+V / tekan lama lalu Tempel.');
         b64Status.dataset.kind = 'error';
         b64Input.focus();
       }
@@ -2090,25 +2581,25 @@ const FILTER_PRESETS = [
         if (dir && sel && sel.value !== dir) {
           sel.value = dir;
           syncChoiceChips();
-          bmpDirNote = dir === 'png' ? ' Arah disesuaikan: BMP → PNG.' : ' Arah disesuaikan: → BMP.';
+          bmpDirNote = tr(dir === 'png' ? ' Arah disesuaikan: BMP → PNG.' : ' Arah disesuaikan: → BMP.');
         }
       }
       statusEl.textContent = (isAutoRun
-        ? `${files.length} file dipilih — memproses otomatis…`
-        : `${files.length} file siap diproses.`) + bmpDirNote;
+        ? fmt('{0} file dipilih — memproses otomatis…', files.length)
+        : fmt('{0} file siap diproses.', files.length)) + bmpDirNote;
       // Thumbnail input segera saat berkas dipilih.
       previewEl.hidden = false;
       previewEl.dataset.state = 'loading';
       previewText.hidden = true;
       renderMeta(previewMeta, null);
       readoutEl.textContent = `${files[0].name} · ${kb(files[0].size)}`;
-      previewNote.textContent = keepPreview
+      previewNote.textContent = tr(keepPreview
         ? 'Panggung ini tetap tampil; hasil otomatis muncul di bawahnya — tidak perlu menekan Proses.'
         : isAutoRun
           ? 'Hasil otomatis di bawah — tidak perlu menekan Proses.'
           : slug === 'dpi-setter'
             ? 'Atur DPI, periksa ukuran cetak, lalu tekan Proses untuk menerapkan.'
-            : 'Memuat pratinjau…';
+            : 'Memuat pratinjau…');
       if (thumbUrl) URL.revokeObjectURL(thumbUrl);
       thumbUrl = null;
       if (files[0].type.startsWith('image/')) {
@@ -2155,9 +2646,9 @@ const FILTER_PRESETS = [
           if (autoTimer) clearTimeout(autoTimer);
           previewEl.dataset.state = 'ready';
           previewNote.textContent = to === 'png'
-            ? `${files[0].name} bukan file BMP — arah "Ke PNG" hanya untuk berkas BMP. Pilih kartu "Ke BMP" untuk mengonversi berkas ini.`
-            : `${files[0].name} sudah BMP — arah "Ke BMP" tidak mengubah apa-apa. Pilih kartu "Ke PNG" untuk mengonversinya.`;
-          statusEl.textContent = 'Arah konversi tidak cocok dengan berkas; belum ada yang diproses.';
+            ? fmt('{0} bukan file BMP — arah "Ke PNG" hanya untuk berkas BMP. Pilih kartu "Ke BMP" untuk mengonversi berkas ini.', files[0].name)
+            : fmt('{0} sudah BMP — arah "Ke BMP" tidak mengubah apa-apa. Pilih kartu "Ke PNG" untuk mengonversinya.', files[0].name);
+          statusEl.textContent = tr('Arah konversi tidak cocok dengan berkas; belum ada yang diproses.');
           return;
         }
       }
@@ -2182,15 +2673,15 @@ const FILTER_PRESETS = [
       root.querySelectorAll<HTMLButtonElement>('[data-dpi-chip]').forEach((b) =>
         b.setAttribute('aria-pressed', String(Number(b.dataset.dpiChip) === dpi)));
       if (!dpiDims) {
-        el.textContent = 'Pilih gambar untuk melihat ukuran cetak pada DPI ini.';
+        el.textContent = tr('Pilih gambar untuk melihat ukuran cetak pada DPI ini.');
         const wrap0 = root.querySelector<HTMLElement>('.dpi-paper-wrap');
         if (wrap0) wrap0.hidden = true;
         return;
       }
       const size = printSizeCm(dpiDims.w, dpiDims.h, dpi);
       el.textContent = size
-        ? `${dpiDims.w} × ${dpiDims.h} px pada ${dpi} DPI → cetak ${size.widthCm} × ${size.heightCm} cm`
-        : 'DPI harus antara 1 dan 10000.';
+        ? fmt('{0} × {1} px pada {2} DPI → cetak {3} × {4} cm', dpiDims.w, dpiDims.h, dpi, size.widthCm, size.heightCm)
+        : tr('DPI harus antara 1 dan 10000.');
       el.dataset.calc = size ? `${size.widthCm}x${size.heightCm}` : '';
       const wrap = root.querySelector<HTMLElement>('.dpi-paper-wrap');
       const paper = root.querySelector<HTMLElement>('.dpi-paper');
@@ -2235,9 +2726,9 @@ const FILTER_PRESETS = [
       }
       // Tombol beranak elemen (swatch palet) tidak boleh ditimpa textContent:
       // isinya hilang permanen. Umpan baliknya toast.
-      if (btn.children.length) { showToast(`${text} tersalin`); return; }
+      if (btn.children.length) { showToast(fmt('{0} tersalin', text)); return; }
       const old = btn.textContent;
-      btn.textContent = 'Tersalin';
+      btn.textContent = tr('Tersalin');
       setTimeout(() => { btn.textContent = old; }, 1400);
     }
     root.querySelectorAll<HTMLButtonElement>('[data-ascii-zoom]').forEach((btn) => {
@@ -2312,11 +2803,11 @@ const FILTER_PRESETS = [
         if (lock.checked) {
           if (wEl && hEl && Number(wEl.value) > 0) hEl.value = '0';
           else if (hEl) hEl.value = '0';
-          if (note) note.textContent = 'Aktif: ubah satu sisi, sisi lain mengikuti rasio asli';
+          if (note) note.textContent = tr('Aktif: ubah satu sisi, sisi lain mengikuti rasio asli');
         } else {
           const target = targetDims(readOptions());
           if (target && wEl && hEl) { wEl.value = String(target.w); hEl.value = String(target.h); }
-          if (note) note.textContent = 'Mati: lebar dan tinggi persis seperti diisi';
+          if (note) note.textContent = tr('Mati: lebar dan tinggi persis seperti diisi');
         }
         syncChoiceChips();
       }
@@ -2421,14 +2912,14 @@ const FILTER_PRESETS = [
       const dl = el('dl', 'r7-cards');
       for (const [k, v] of cards) {
         const card = el('div', 'r7-card');
-        card.append(el('dt', '', k), el('dd', '', v));
+        card.append(el('dt', '', tr(k)), el('dd', '', tr(v)));
         dl.append(card);
       }
       return dl;
     }
     function copyBtn(label: string, getText: () => string | Promise<string>): HTMLButtonElement {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'dsg-chip'; b.textContent = label;
+      b.type = 'button'; b.className = 'dsg-chip'; b.textContent = tr(label);
       b.addEventListener('click', async () => copyText(await getText(), b));
       return b;
     }
@@ -2437,10 +2928,10 @@ const FILTER_PRESETS = [
       cap.className = 'r7-actions';
       const a = document.createElement('a');
       a.href = url; a.download = name; a.className = 'r7-dl';
-      a.setAttribute('aria-label', `Unduh ${name}, ${kb(blob.size)}`);
+      a.setAttribute('aria-label', fmt('Unduh {0}, {1}', name, kb(blob.size)));
       a.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
       const copy = el('span', 'r7-dl-copy');
-      copy.append(el('strong', '', `Unduh ${name}`), el('small', '', `${kb(blob.size)} · tersimpan lokal dari browser`));
+      copy.append(el('strong', '', fmt('Unduh {0}', name)), el('small', '', fmt('{0} · tersimpan lokal dari browser', kb(blob.size))));
       a.append(copy);
       cap.append(a);
       if (extra) cap.append(extra);
@@ -2453,7 +2944,7 @@ const FILTER_PRESETS = [
         const hero = el('div', 'r7-hero');
         if (ctx?.thumbUrl) {
           const img = document.createElement('img');
-          img.src = ctx.thumbUrl; img.alt = 'Foto yang diperiksa';
+          img.src = ctx.thumbUrl; img.alt = tr('Foto yang diperiksa');
           hero.append(img);
         }
         const heroCards = el('div', '');
@@ -2484,11 +2975,11 @@ const FILTER_PRESETS = [
         for (const g of groupExifFields(displayFields)) {
           const sec = el('section', 'r7-group');
           sec.dataset.group = g.id;
-          sec.append(el('h4', '', g.title));
+          sec.append(el('h4', '', tr(g.title)));
           const dl = el('dl', 'r7-rows');
           for (const r of g.rows) {
             const row = el('div', 'r7-row');
-            row.append(el('dt', '', r.label), el('dd', '', r.value));
+            row.append(el('dt', '', tr(r.label)), el('dd', '', trExifValue(r.value)));
             dl.append(row);
           }
           sec.append(dl);
@@ -2513,19 +3004,19 @@ const FILTER_PRESETS = [
           cards.push(['Dimensi piksel', `${ctx.dims.w} × ${ctx.dims.h} px`]);
           const dpi = has ? meta.xDpi : 96;
           const size = printSizeCm(ctx.dims.w, ctx.dims.h, dpi);
-          if (size) cards.push([`Ukuran cetak @${Math.round(dpi)} DPI`, `${size.widthCm} × ${size.heightCm} cm`]);
+          if (size) cards.push([fmt('Ukuran cetak @{0} DPI', Math.round(dpi)), `${size.widthCm} × ${size.heightCm} cm`]);
         }
         fig.append(cardGrid(cards));
         const verdictDpi = has ? Number(meta.xDpi) : 96;
         const verdict = el('section', 'insight-card dpi-verdict');
-        verdict.append(el('h4', 'insight-title', has
+        verdict.append(el('h4', 'insight-title', tr(has
           ? verdictDpi >= 300 ? 'Siap cetak tajam' : verdictDpi >= 150 ? 'Cukup untuk cetak rumahan' : 'Lebih cocok untuk layar'
-          : 'DPI tidak tertanam — asumsi layar 96 DPI'));
+          : 'DPI tidak tertanam — asumsi layar 96 DPI')));
         const meter = el('div', 'dpi-meter');
         const needleEl = el('i', 'dpi-needle');
         needleEl.style.left = `${Math.max(0, Math.min(100, (verdictDpi / 600) * 100))}%`;
         meter.append(needleEl);
-        verdict.append(meter, chipRow(['72 layar', '150 cetak rumahan', '300 cetak tajam', '600 arsip']));
+        verdict.append(meter, chipRow([tr('72 layar'), tr('150 cetak rumahan'), tr('300 cetak tajam'), tr('600 arsip')]));
         if (ctx?.dims) {
           const table = el('div', 'print-table');
           const sizes: Array<[string, number, number]> = [['4R', 10.2, 15.2], ['A5', 14.8, 21], ['A4', 21, 29.7]];
@@ -2534,7 +3025,7 @@ const FILTER_PRESETS = [
             const neededH = Math.round(hCm / 2.54 * 300);
             const enough = ctx.dims.w >= neededW && ctx.dims.h >= neededH;
             const row = el('div', 'print-row');
-            row.append(el('span', '', `${label} @300 DPI`), el('strong', '', enough ? 'Cukup piksel' : `Butuh ±${neededW} × ${neededH} px`));
+            row.append(el('span', '', `${label} @300 DPI`), el('strong', '', enough ? tr('Cukup piksel') : fmt('Butuh ±{0} × {1} px', neededW, neededH)));
             table.append(row);
           }
           verdict.append(table);
@@ -2549,11 +3040,11 @@ const FILTER_PRESETS = [
             const scale = 220 / Math.max(size.widthCm, size.heightCm);
             paper.style.width = Math.max(64, Math.round(size.widthCm * scale)) + 'px';
             paper.style.height = Math.max(48, Math.round(size.heightCm * scale)) + 'px';
-            wrap.append(paper, el('span', 'r7-note', `Proporsi kertas pada ${Math.round(dpi)} DPI`));
+            wrap.append(paper, el('span', 'r7-note', fmt('Proporsi kertas pada {0} DPI', Math.round(dpi))));
             fig.append(wrap);
           }
         }
-        if (!has) fig.append(el('p', 'r7-note', meta.note ?? 'Tidak ada info densitas; browser mengasumsikan 96 DPI.'));
+        if (!has) fig.append(el('p', 'r7-note', meta.note ? tr(meta.note) : tr('Tidak ada info densitas; browser mengasumsikan 96 DPI.')));
         fig.append(downloadCap(name, blob, url));
         return fig;
       }
@@ -2567,12 +3058,12 @@ const FILTER_PRESETS = [
           f.append(im, cap);
           return f;
         };
-        if (ctx?.thumbUrl) pair.append(mkSide(ctx.thumbUrl, 'Sebelum — bermetadata'));
+        if (ctx?.thumbUrl) pair.append(mkSide(ctx.thumbUrl, tr('Sebelum — bermetadata')));
         pair.append(el('span', 'r7-arrow', '→'));
-        pair.append(mkSide(url, 'Sesudah — bersih'));
+        pair.append(mkSide(url, tr('Sesudah — bersih')));
         fig.append(pair);
         const proof = el('div', 'proof-banner');
-        proof.append(el('span', '', '✓'), el('strong', '', '0 metadata tersisa pada berkas bersih'));
+        proof.append(el('span', '', '✓'), el('strong', '', tr('0 metadata tersisa pada berkas bersih')));
         fig.append(proof);
         const d = stripDiff(meta, ctx?.beforeFields);
         fig.append(cardGrid([
@@ -2583,23 +3074,23 @@ const FILTER_PRESETS = [
           ['Hemat', `${kb(d.savedBytes)} (${d.savedPct}%)`],
         ]));
         const sec = el('section', 'r7-group');
-        sec.append(el('h4', '', 'Diff metadata (sebelum → sesudah)'));
+        sec.append(el('h4', '', tr('Diff metadata (sebelum → sesudah)')));
         const dl = el('dl', 'r7-rows');
         if (ctx?.beforeFields && Object.keys(ctx.beforeFields).length) {
           for (const [k, v] of Object.entries(ctx.beforeFields)) {
             const row = el('div', 'r7-row');
-            const dd = el('dd', 'r7-removed', `${formatExifValue(k, v)} → terhapus`);
-row.append(el('dt', '', exifLabel(k)), dd);
+            const dd = el('dd', 'r7-removed', fmt('{0} → terhapus', trExifValue(formatExifValue(k, v))));
+row.append(el('dt', '', tr(exifLabel(k))), dd);
             dl.append(row);
           }
         }
         for (const seg of d.removedSegments) {
           const row = el('div', 'r7-row');
-          row.append(el('dt', '', seg), el('dd', 'r7-removed', 'ada → terhapus'));
+          row.append(el('dt', '', seg), el('dd', 'r7-removed', tr('ada → terhapus')));
           dl.append(row);
         }
         if (!dl.children.length) {
-          sec.append(el('p', 'r7-note', 'Tidak ada metadata EXIF/XMP/komentar pada berkas ini — tidak ada yang perlu dihapus.'));
+          sec.append(el('p', 'r7-note', tr('Tidak ada metadata EXIF/XMP/komentar pada berkas ini — tidak ada yang perlu dihapus.')));
         } else sec.append(dl);
         fig.append(sec);
         fig.append(downloadCap(name, blob, url));
@@ -2609,7 +3100,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
         const fig = el('figure', 'r7-b64');
         if (ctx?.thumbUrl) {
           const img = document.createElement('img');
-          img.src = ctx.thumbUrl; img.alt = 'Thumbnail gambar sumber'; img.className = 'r7-thumb';
+          img.src = ctx.thumbUrl; img.alt = tr('Thumbnail gambar sumber'); img.className = 'r7-thumb';
           fig.append(img);
         }
         const dataUri = ctx?.dataUri ?? readOptions().dataUri === true;
@@ -2617,9 +3108,9 @@ row.append(el('dt', '', exifLabel(k)), dd);
         fig.append(cardGrid([
           ['Format', s.mime],
           ['Ukuran asli', kb(s.originalBytes)],
-          ['Panjang Base64', `${s.base64Length.toLocaleString('id-ID')} karakter`],
+          ['Panjang Base64', fmt('{0} karakter', s.base64Length.toLocaleString(nf))],
           ['Ekspansi', `+${s.expansionPct}%`],
-          ['Total keluaran', `${s.totalLength.toLocaleString('id-ID')} karakter${s.dataUri ? ' (data URI)' : ''}`],
+          ['Total keluaran', fmt('{0} karakter', s.totalLength.toLocaleString(nf)) + (s.dataUri ? ' (data URI)' : '')],
         ]));
         if (s.base64Length > 0) {
           const origPct = Math.round((s.originalBytes / s.base64Length) * 1000) / 10;
@@ -2629,8 +3120,8 @@ row.append(el('dt', '', exifLabel(k)), dd);
           bar.append(a, b);
           const legend = el('div', 'r7-legend');
           legend.append(
-            el('span', '', `■ Data gambar asli ${kb(s.originalBytes)}`),
-            el('span', '', `▨ Overhead Base64 +${s.expansionPct}%`),
+            el('span', '', fmt('■ Data gambar asli {0}', kb(s.originalBytes))),
+            el('span', '', fmt('▨ Overhead Base64 +{0}%', s.expansionPct)),
           );
           fig.append(bar, legend);
         }
@@ -2641,7 +3132,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
         const pre = el('pre', 'dsg-code-pre');
         blob.text().then((t) => {
           pre.textContent = t.length > 4000
-            ? t.slice(0, 4000) + `\n… (tampilan dipotong; salin/unduh berisi ${t.length.toLocaleString('id-ID')} karakter penuh)`
+            ? t.slice(0, 4000) + fmt('\n… (tampilan dipotong; salin/unduh berisi {0} karakter penuh)', t.length.toLocaleString(nf))
             : t;
         });
         pane.append(bar, pre);
@@ -2661,20 +3152,20 @@ row.append(el('dt', '', exifLabel(k)), dd);
       if (custom) return custom;
       const fig = document.createElement('figure');
       if (index > 0 || ['image-splitter', 'sprite-slicer'].includes(slug)) {
-        fig.append(el('span', 'output-badge', `${slug === 'sprite-slicer' ? 'Sprite' : slug === 'image-splitter' ? 'Tile' : 'Hasil'} ${index + 1}`));
+        fig.append(el('span', 'output-badge', `${slug === 'sprite-slicer' ? 'Sprite' : slug === 'image-splitter' ? 'Tile' : tr('Hasil')} ${index + 1}`));
       }
       const ext = name.includes('.') ? name.split('.').pop()!.toUpperCase() : mimeType;
       const stats = [ext, kb(blob.size)];
       if (meta?.width && meta?.height) stats.push(`${meta.width} × ${meta.height} px`);
-      if (meta?.layers) stats.push(`${meta.layers} layer`);
-      if (meta?.files) stats.push(`${meta.files} berkas`);
+      if (meta?.layers) stats.push(fmt('{0} layer', meta.layers));
+      if (meta?.files) stats.push(fmt('{0} berkas', meta.files));
       if (mimeType.startsWith('image/')) {
         const img = document.createElement('img'); img.src = url; img.alt = name; fig.append(img);
       } else if (mimeType.startsWith('text/') || mimeType === 'application/json') {
         const pre = document.createElement('pre');
         blob.text().then((t) => {
           pre.textContent = t.length > 4000
-            ? t.slice(0, 4000) + `\n… (tampilan dipotong; salin/unduh berisi ${t.length.toLocaleString('id-ID')} karakter penuh)`
+            ? t.slice(0, 4000) + fmt('\n… (tampilan dipotong; salin/unduh berisi {0} karakter penuh)', t.length.toLocaleString(nf))
             : t;
           if (name === 'atlas.json') {
             try {
@@ -2701,7 +3192,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
           ? meta.names
           : slug === 'favicon-generator'
             ? ['favicon.ico', 'favicon-16.png', 'favicon-32.png', 'favicon-48.png', 'apple-touch-icon.png', 'favicon-180.png', 'favicon-192.png', 'favicon-512.png', 'site.webmanifest']
-            : [`${meta?.files ?? 'Beberapa'} berkas hasil`];
+            : [fmt('{0} berkas hasil', meta?.files ?? tr('Beberapa'))];
         card.append(chipRow(contents.map(String)));
         fig.append(card);
       }
@@ -2751,22 +3242,22 @@ row.append(el('dt', '', exifLabel(k)), dd);
     zipBtn.addEventListener('click', async () => {
       try {
         const payloads = await Promise.all(outputs.map(async (o) => new Uint8Array(await o.blob.arrayBuffer())));
-        const res = await runImageJob({ tool: 'zip-create', engine: 'go', module: 'img-pro', payloads, options: { names: outputs.map((o) => o.name), outputName: 'hasil.zip' } });
+        const res = await runImageJob({ tool: 'zip-create', engine: 'go', module: 'img-pro', payloads, options: { names: outputs.map((o) => o.name), outputName: isEn ? 'results.zip' : 'hasil.zip' } });
         res.forEach((o) => addOutput(o, false));
-      } catch (e) { statusEl.textContent = 'Gagal membuat ZIP: ' + (e as Error).message; }
+      } catch (e) { statusEl.textContent = tr('Gagal membuat ZIP: ') + (e as Error).message; }
     });
 
     runBtn?.addEventListener('click', () => { void doRun(false); });
 
     async function doRun(auto: boolean) {
       if (running) { if (auto) autoPending = true; return; }
-      if (!files.length) { statusEl.textContent = 'Pilih file dulu.'; return; }
+      if (!files.length) { statusEl.textContent = tr('Pilih file dulu.'); return; }
       for (const f of files) {
         const head = new Uint8Array(await f.slice(0, 12).arrayBuffer());
-        if (!magicOk(f, head)) { statusEl.textContent = `${f.name}: magic bytes tidak cocok dengan tipe file (ditolak demi keamanan).`; return; }
+        if (!magicOk(f, head)) { statusEl.textContent = fmt('{0}: magic bytes tidak cocok dengan tipe file (ditolak demi keamanan).', f.name); return; }
         if (f.type.startsWith('image/')) {
           const bmp = await createImageBitmap(f).catch(() => null);
-          if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (!auto && mp > 100 && !confirm(`${f.name} berukuran ${mp.toFixed(0)} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?`)) return; }
+          if (bmp) { const mp = (bmp.width * bmp.height) / 1e6; bmp.close(); if (!auto && mp > 100 && !confirm(fmt('{0} berukuran {1} megapiksel (>100 MP) dan bisa menghabiskan RAM. Lanjutkan?', f.name, mp.toFixed(0)))) return; }
         }
       }
       scheduler.cancel();
@@ -2777,7 +3268,7 @@ row.append(el('dt', '', exifLabel(k)), dd);
       controller = new AbortController();
       running = true;
       if (runBtn) runBtn.disabled = true;
-      progress.show('Memproses…');
+      progress.show(tr('Memproses…'));
       const opts = readOptions();
       const items = queue.files;
       const job = slug ? registerJob(slug, toolTitle, pickRestoreInput(files.map((f) => ({ name: f.name, size: f.size, blob: f })))) : null;
@@ -2790,10 +3281,10 @@ row.append(el('dt', '', exifLabel(k)), dd);
       try {
         if (config.mode === 'all') {
           const payloads = await Promise.all(files.map(fileBytes));
-          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: outputNameFor(opts) }, signal: controller.signal, onProgress: (p, s) => { progress.set(p / 100, s); if (job) setProgress(job.id, p, s); } });
+          const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...opts, outputName: outputNameFor(opts) }, signal: controller.signal, onProgress: (p, s) => { progress.set(p / 100, tr(s)); if (job) setProgress(job.id, p, s); } });
           const res = await Promise.all(raw.map(normalizeOutput));
           const urls = res.map((o) => addOutput(o));
-          if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(files[0], urls[0], `Sebelum ${kb(files[0].size)} → Sesudah ${kb(outputs[0].blob.size)}`);
+          if (config.showBeforeAfter && ba && files[0] && urls[0]) setupBA(files[0], urls[0], fmt('Sebelum {0} → Sesudah {1}', kb(files[0].size), kb(outputs[0].blob.size)));
           items.forEach((i) => queue.setStatus(i.id, 'selesai'));
         } else {
           for (let i = 0; i < files.length; i++) {
@@ -2823,31 +3314,31 @@ row.append(el('dt', '', exifLabel(k)), dd);
                 currentCtx.beforeFields = before[0]?.meta?.fields ?? null;
               } catch { currentCtx.beforeFields = null; }
             }
-            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: outputNameFor(fileOpts) }, signal: controller.signal, onProgress: (p, s) => { progress.set((i + p / 100) / files.length, `${files[i].name}: ${s} — ${p}%`); if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
+            const raw = await runImageJob({ tool: config.tool, engine: config.engine, module: config.module, payloads, options: { ...fileOpts, outputName: outputNameFor(fileOpts) }, signal: controller.signal, onProgress: (p, s) => { progress.set((i + p / 100) / files.length, `${files[i].name}: ${tr(s)} — ${p}%`); if (job) setProgress(job.id, ((i + p / 100) / files.length) * 100, `${files[i].name}: ${s}`); } });
             const res = await Promise.all(raw.map(normalizeOutput));
             const urls = res.map((o) => addOutput(o));
-            if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(files[0], urls[0], `Sebelum ${kb(files[0].size)} → Sesudah ${kb(outputs[0].blob.size)}`);
+            if (config.showBeforeAfter && ba && i === 0 && urls[0]) setupBA(files[0], urls[0], fmt('Sebelum {0} → Sesudah {1}', kb(files[0].size), kb(outputs[0].blob.size)));
             queue.setStatus(items[i].id, 'selesai');
           }
         }
         if (job) completeJob(job.id, runCollected ?? []);
         if (isAutoRun) { previewEl.dataset.state = 'ready'; if (!keepPreview) previewEl.hidden = true; }
-        statusEl.textContent = 'Selesai. Semua diproses lokal di browser kamu.';
+        statusEl.textContent = tr('Selesai. Semua diproses lokal di browser kamu.');
         const inputBytes = files.reduce((a, f) => a + f.size, 0);
         const outputBytes = outputs.reduce((a, o) => a + o.blob.size, 0);
         renderSummary(root, prefix, [
-          ['Berkas diproses', String(files.length)],
-          ['Hasil', String(outputs.length)],
-          ['Ukuran hasil', kb(outputBytes)],
-          ...(inputBytes > 0 && !['exif-viewer','dpi-inspector','image-to-base64','color-palette-extractor','ascii-art-generator','base64-to-image'].includes(slug) ? [[outputBytes <= inputBytes ? 'Hemat' : 'Bertambah', `${Math.abs(Math.round((1 - outputBytes / inputBytes) * 100))}%`] as [string, string]] : []),
+          [tr('Berkas diproses'), String(files.length)],
+          [tr('Hasil'), String(outputs.length)],
+          [tr('Ukuran hasil'), kb(outputBytes)],
+          ...(inputBytes > 0 && !['exif-viewer','dpi-inspector','image-to-base64','color-palette-extractor','ascii-art-generator','base64-to-image'].includes(slug) ? [[tr(outputBytes <= inputBytes ? 'Hemat' : 'Bertambah'), `${Math.abs(Math.round((1 - outputBytes / inputBytes) * 100))}%`] as [string, string]] : []),
         ], []);
       } catch (e) {
         if ((e as Error).name === 'AbortError') {
           if (job) removeJob(job.id);
-          statusEl.textContent = 'Dibatalkan.';
+          statusEl.textContent = tr('Dibatalkan.');
         } else {
           if (job) failJob(job.id, (e as Error).message, runCollected ?? []);
-          statusEl.textContent = 'Gagal: ' + (e as Error).message;
+          statusEl.textContent = tr('Gagal: ') + (e as Error).message;
         }
       } finally {
         runCollected = null;
@@ -2869,8 +3360,8 @@ row.append(el('dt', '', exifLabel(k)), dd);
         if (attachedJobId) {
           attachedJobId = null;
           progress.hide(); if (runBtn) runBtn.disabled = false;
-          if (!statusEl.textContent.startsWith('Selesai') && !statusEl.textContent.startsWith('Gagal')) {
-            statusEl.textContent = 'Dibatalkan.';
+          if (!statusEl.textContent.startsWith(tr('Selesai')) && !statusEl.textContent.startsWith(tr('Gagal'))) {
+            statusEl.textContent = tr('Dibatalkan.');
           }
         }
         return;
@@ -2879,32 +3370,32 @@ row.append(el('dt', '', exifLabel(k)), dd);
       if (job.status === 'running') {
         attachedJobId = job.id;
         if (runBtn) runBtn.disabled = true;
-        progress.show(`Memproses di latar — ${job.stage} — ${job.percent}%`);
-        progress.set(job.percent / 100, `Memproses di latar — ${job.stage} — ${job.percent}%`);
+        progress.show(fmt('Memproses di latar — {0} — {1}%', tr(job.stage), job.percent));
+        progress.set(job.percent / 100, fmt('Memproses di latar — {0} — {1}%', tr(job.stage), job.percent));
       } else {
         if (attachedJobId === job.id) return;
         attachedJobId = job.id;
         const urls = job.outputs.map(renderStoredOutput);
         progress.hide(); if (runBtn) runBtn.disabled = false;
         statusEl.textContent = job.status === 'done'
-          ? 'Selesai. Semua diproses lokal di browser kamu.'
-          : 'Gagal: ' + (job.error ?? 'kesalahan tidak dikenal');
+          ? tr('Selesai. Semua diproses lokal di browser kamu.')
+          : tr('Gagal: ') + (job.error ?? tr('kesalahan tidak dikenal'));
         renderSummary(root, prefix, [
-          ['Hasil', String(job.outputs.length)],
-          ['Ukuran hasil', kb(job.outputs.reduce((a, o) => a + o.blob.size, 0))],
-        ], job.restoreInput ? ['Hasil dipulihkan dari pekerjaan latar.'] : []);
+          [tr('Hasil'), String(job.outputs.length)],
+          [tr('Ukuran hasil'), kb(job.outputs.reduce((a, o) => a + o.blob.size, 0))],
+        ], job.restoreInput ? [tr('Hasil dipulihkan dari pekerjaan latar.')] : []);
         if (config.showBeforeAfter && ba && urls[0] && job.outputs[0]?.mimeType.startsWith('image/')) {
           if (restoreDecision(job) === 'restore' && job.restoreInput) {
             setupBA(
               { name: job.restoreInput.name, size: job.restoreInput.blob.size, blob: job.restoreInput.blob },
               urls[0],
-              `Sebelum ${kb(job.restoreInput.blob.size)} → Sesudah ${kb(job.outputs[0].blob.size)}`,
+              fmt('Sebelum {0} → Sesudah {1}', kb(job.restoreInput.blob.size), kb(job.outputs[0].blob.size)),
             );
-            restoredChip.textContent = `Berkas pulih: ${job.restoreInput.name} (${kb(job.restoreInput.blob.size)}). Untuk memproses ulang, pilih berkas lagi.`;
+            restoredChip.textContent = fmt('Berkas pulih: {0} ({1}). Untuk memproses ulang, pilih berkas lagi.', job.restoreInput.name, kb(job.restoreInput.blob.size));
             restoredChip.hidden = false;
           } else {
             ba.hidden = true;
-            baPlaceholder.textContent = 'Slider sebelum/sesudah tidak dipulihkan untuk berkas sebesar ini — hasil unduhan tetap tersedia di bawah. Pilih berkas lagi untuk memproses ulang.';
+            baPlaceholder.textContent = tr('Slider sebelum/sesudah tidak dipulihkan untuk berkas sebesar ini — hasil unduhan tetap tersedia di bawah. Pilih berkas lagi untuk memproses ulang.');
             baPlaceholder.hidden = false;
           }
         }

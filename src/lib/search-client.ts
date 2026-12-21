@@ -58,8 +58,17 @@ async function entryMap(): Promise<Map<string, SearchEntry>> {
 }
 
 /** Daftar awal palet: peringkat kurasi tertinggi dulu (R_d), lalu judul. */
+const isEn = () => location.pathname === '/en' || location.pathname.startsWith('/en/');
+/** Di /en/: hanya tool ber-overlay EN, judul/kategori Inggris. */
+function localize(entries: SearchEntry[]): SearchEntry[] {
+  if (!isEn()) return entries;
+  return entries
+    .filter((e) => e.enTitle)
+    .map((e) => ({ ...e, title: e.enTitle!, category: e.enCategory ?? e.category, keywords: e.enKeywords ?? '' }));
+}
+
 export async function topEntries(limit: number): Promise<SearchEntry[]> {
-  return [...(await loadCatalog())]
+  return localize([...(await loadCatalog())])
     .sort((a, b) => (b.rank ?? 1) - (a.rank ?? 1) || a.title.localeCompare(b.title))
     .slice(0, limit);
 }
@@ -68,7 +77,7 @@ export async function topEntries(limit: number): Promise<SearchEntry[]> {
 async function jsSearch(query: string, limit: number): Promise<SearchOutcome> {
   const t0 = performance.now();
   const q = query.toLowerCase().trim();
-  const hits = (await loadCatalog())
+  const hits = localize(await loadCatalog())
     .map((e) => {
       const title = e.title.toLowerCase();
       let s = 0;
@@ -171,6 +180,9 @@ async function queryWorker(query: string, limit: number): Promise<SearchOutcome>
 
 /** Cari tools: wasm bila siap, antre bila sedang dimuat, JS bila wasm gagal. */
 export async function searchTools(query: string, limit = 8): Promise<SearchOutcome> {
+  // Indeks search.wasm berbahasa Indonesia; di /en/ pencarian JS atas
+  // katalog terlokalisasi agar kata kunci Inggris cocok.
+  if (isEn()) return jsSearch(query, limit);
   const st = state();
   if (st.status === 'failed') return jsSearch(query, limit);
   const ok = await ensureWorker();
