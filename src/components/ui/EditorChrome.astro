@@ -16,19 +16,21 @@
 //   yang membuka panel sebagai sheet; di desktop panel tampil biasa.
 // - elemen yang ikut zoom stage: class "ed-zoomable".
 // - tombol alat ber-shortcut satu huruf: data-editor-key="t".
-interface Props { title: string; }
-const { title } = Astro.props;
+interface Props { title: string; variant?: 'app'; }
+const { title, variant } = Astro.props;
+const app = variant === 'app';
 ---
-<div class="ed-topbar">
-  <span class="ed-title"><span class="ed-dot" aria-hidden="true"></span>{title}</span>
+<div class:list={['ed-topbar', { 'ed-topbar--app': app }]}>
+  {!app && <span class="ed-title"><span class="ed-dot" aria-hidden="true"></span>{title}</span>}
+  {app && <slot name="topbar" />}
   <span class="ed-topbar-spacer"></span>
-  <div class="ed-zoom" role="group" aria-label="Zoom stage">
+  {!app && <div class="ed-zoom" role="group" aria-label="Zoom stage">
     <button type="button" class="ed-tbtn" data-ed-zoom-out aria-label="Perkecil tampilan stage">−</button>
     <button type="button" class="ed-tbtn ed-zoom-label" data-ed-zoom-fit aria-label="Pas ke layar (zoom 100%)">100%</button>
     <button type="button" class="ed-tbtn" data-ed-zoom-in aria-label="Perbesar tampilan stage">+</button>
-  </div>
+  </div>}
   <button type="button" class="ed-tbtn" data-ed-help aria-haspopup="dialog" aria-label="Daftar shortcut keyboard">?</button>
-  <button type="button" class="ed-tbtn ed-fs" data-ed-fullscreen aria-pressed="false">
+  <button type="button" class:list={['ed-tbtn', 'ed-fs', { 'ed-fs--netral': app }]} data-ed-fullscreen aria-pressed="false">
     <span aria-hidden="true">⛶</span> <span data-ed-fs-label>Layar penuh</span>
   </button>
   <dialog class="ed-help" data-ed-help-dialog aria-label="Shortcut keyboard editor">
@@ -145,6 +147,46 @@ const { title } = Astro.props;
   .ed-statusbar .ed-status-main { color: inherit; font-weight: 550; }
   .ed-dock { display: none; }
 
+
+  /* ===== Varian app (opt-in): editor aplikasi penuh, bukan panel =====
+     Pemakai: root class "ed-root ed-root--app", slot topbar sendiri,
+     statusbar sendiri (.ed-statusbar), tanpa dock/zoom otomatis.
+     --ed-chrome = tinggi header situs + chrome halaman di atas editor;
+     --ed-sticky-top = tinggi header situs saja (topbar tak tertutup). */
+  .ed-root--app {
+    --ed-chrome: 200px; --ed-sticky-top: 64px;
+    width: 100%; margin: 0; border-radius: 16px;
+    display: flex; flex-direction: column;
+    height: min(calc(100dvh - var(--ed-chrome)), 900px);
+    min-height: 540px; overflow: clip;
+  }
+  .ed-root--app .ed-topbar--app {
+    height: 48px; min-height: 48px; padding: 0 .5rem; flex-wrap: nowrap;
+    gap: .35rem; position: sticky; top: var(--ed-sticky-top); z-index: 35;
+    border-radius: 16px 16px 0 0; flex: 0 0 auto;
+  }
+  .ed-root--app .ed-tbtn { min-height: 38px; min-width: 38px; padding: .3rem .6rem; border-radius: 10px; font-size: .85rem; white-space: nowrap; }
+  .ed-root--app .ed-fs--netral { background: #fff; border-color: var(--line, #d2d2d7); color: inherit; font-weight: 650; }
+  .dark .ed-root--app .ed-fs--netral { background: #26262b; border-color: #3a3a41; }
+  .ed-root--app .ed-layout {
+    grid-template-columns: 64px minmax(0, 1fr) 320px;
+    flex: 1; min-height: 0;
+  }
+  .ed-root--app[data-inspector-collapsed] .ed-layout { grid-template-columns: 64px minmax(0, 1fr) 0; }
+  .ed-root--app[data-inspector-collapsed] [data-editor-region="inspector"] { display: none; }
+  .ed-root--app [data-editor-region] { max-height: none; height: 100%; min-height: 0; }
+  .ed-root--app [data-editor-region="rail"] { padding: .5rem .35rem; gap: .3rem; overflow-y: auto; }
+  .ed-root--app [data-editor-region="stage"] { padding: 0; overflow: hidden; background: #11151c; position: relative; }
+  .ed-root--app [data-editor-region="inspector"] { padding: 0; gap: 0; overflow: hidden; }
+  .ed-root--app .ed-statusbar {
+    height: 28px; min-height: 28px; padding: 0 .6rem; flex-wrap: nowrap;
+    overflow: hidden; white-space: nowrap; font-size: .78rem; flex: 0 0 auto;
+    border-radius: 0 0 16px 16px;
+  }
+  .ed-root--app:fullscreen, .ed-root--app.ed-expanded { height: 100dvh; min-height: 0; border-radius: 0; }
+  .ed-root--app:fullscreen .ed-topbar--app, .ed-root--app.ed-expanded .ed-topbar--app { top: 0; border-radius: 0; }
+  .ed-root--app:fullscreen .ed-statusbar, .ed-root--app.ed-expanded .ed-statusbar { border-radius: 0; }
+
   /* ===== Mobile: stage dominan, rail horizontal, panel jadi sheet ===== */
   @media (max-width: 900px) {
     .ed-root { width: calc(100% + 2rem); margin: -1rem; border-radius: 16px; }
@@ -191,6 +233,29 @@ const { title } = Astro.props;
     .ed-title { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
     [data-ed-fs-label] { display: none; }
     .ed-fs { min-width: 48px; }
+    /* Varian app mobile: tanpa rail horizontal; inspector sheet di dalam
+       root (di atas bottom bar pemakai), bukan fixed menabrak nav situs. */
+    .ed-root--app {
+      --ed-chrome: 196px; --ed-sticky-top: 56px;
+      width: 100%; margin: 0; border-radius: 14px; min-height: 480px;
+    }
+    .ed-root--app .ed-layout, .ed-root--app[data-inspector-collapsed] .ed-layout {
+      grid-template-columns: minmax(0, 1fr); grid-template-areas: "stage";
+    }
+    .ed-root--app [data-editor-region="rail"] { display: none; }
+    .ed-root--app [data-editor-region="stage"] { padding: 0; overflow: hidden; }
+    .ed-root--app [data-editor-region="inspector"] {
+      position: absolute; left: 0; right: 0; bottom: 84px; /* bottom bar 56 + statusbar 28 */ z-index: 60;
+      height: auto; max-height: 55dvh; border-radius: 18px 18px 0 0;
+      transform: translateY(105%); visibility: hidden;
+      transition: transform .22s ease, visibility .22s;
+      box-shadow: 0 -12px 40px rgba(0,0,0,.28);
+    }
+    .ed-root--app [data-editor-region="inspector"].ed-sheet-open { transform: none; visibility: visible; }
+    .ed-root--app .ed-statusbar { display: flex; }
+    .ed-root--app [data-ed-fs-label] { display: inline; }
+    .ed-root--app .ed-topbar--app { overflow: visible; }
+    .ed-root--app [data-ed-help] { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     [data-editor-region="inspector"] { transition: none; }
@@ -205,17 +270,21 @@ const { title } = Astro.props;
     const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
     const qa = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
 
+    const app = root.classList.contains('ed-root--app');
     // --- Status bar + dock mobile dibuat dari panel yang ada ---
+    // Varian app menyediakan statusbar + bottom bar sendiri.
     const statusbar = document.createElement('div');
+    if (!app) {
     statusbar.className = 'ed-statusbar';
     statusbar.innerHTML = '<span class="ed-status-main" data-ed-status-main>100% lokal · zero-upload</span>'
       + '<span data-ed-status-zoom>Zoom 100%</span>'
       + '<span>Shortcut: <kbd>Ctrl/⌘+Shift+F</kbd> layar penuh · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>0</kbd> pas · <kbd>?</kbd> daftar</span>';
     root.appendChild(statusbar);
+    }
 
     const inspector = q<HTMLElement>('[data-editor-region="inspector"]');
     const panels = qa<HTMLElement>('[data-editor-panel]');
-    if (inspector && panels.length) {
+    if (!app && inspector && panels.length) {
       const dock = document.createElement('nav');
       dock.className = 'ed-dock';
       dock.setAttribute('aria-label', 'Panel editor');
@@ -315,9 +384,13 @@ const { title } = Astro.props;
     const toolKeys = qa<HTMLElement>('[data-editor-key]');
     const helpList = q<HTMLElement>('[data-ed-help-list]');
     if (helpList) {
+      const extraRows = qa<HTMLElement>('[data-editor-help-row]').map((el) =>
+        [el.dataset.editorHelpRow || '', el.textContent?.trim() || ''] as [string, string]);
       const rows: Array<[string, string]> = [
         ['Ctrl/⌘+Shift+F', 'Layar penuh / keluar'],
-        ['+ / − / 0', 'Zoom stage / pas ke layar'],
+        ...(app ? [['+ / − / 0', 'Dolly kamera masuk / keluar / bingkai semua'] as [string, string]]
+          : [['+ / − / 0', 'Zoom stage / pas ke layar'] as [string, string]]),
+        ...extraRows,
         ['Ctrl/⌘+Z', 'Urungkan (undo)'],
         ['Ctrl/⌘+Shift+Z', 'Ulangi (redo)'],
         ['Ctrl/⌘+S', 'Ekspor / unduh hasil'],
@@ -343,9 +416,16 @@ const { title } = Astro.props;
         e.preventDefault(); clickSel(root.dataset.editorRedo);
       } else if (mod && e.key.toLowerCase() === 's') {
         if (clickSel(root.dataset.editorExport)) e.preventDefault();
-      } else if (!mod && (e.key === '+' || e.key === '=')) setZoom(zoom + 0.1);
-      else if (!mod && e.key === '-') setZoom(zoom - 0.1);
-      else if (!mod && e.key === '0') setZoom(1);
+      } else if (!mod && (e.key === '+' || e.key === '=')) {
+        if (app) root.dispatchEvent(new CustomEvent('editor-camera-key', { detail: { key: '+' } }));
+        else setZoom(zoom + 0.1);
+      } else if (!mod && e.key === '-') {
+        if (app) root.dispatchEvent(new CustomEvent('editor-camera-key', { detail: { key: '-' } }));
+        else setZoom(zoom - 0.1);
+      } else if (!mod && e.key === '0') {
+        if (app) root.dispatchEvent(new CustomEvent('editor-camera-key', { detail: { key: '0' } }));
+        else setZoom(1);
+      }
       else if (!mod && e.key === '?') q<HTMLDialogElement>('[data-ed-help-dialog]')?.showModal();
       else if (!mod && e.key === 'Escape' && root.classList.contains('ed-expanded')) {
         exitExpanded(); syncFs();

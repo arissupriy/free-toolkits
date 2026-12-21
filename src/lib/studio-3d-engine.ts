@@ -140,7 +140,7 @@ export class StudioEngine {
       this.orbit.update();
       if (this.highlight && this.selectedId) {
         const obj = this.objects.get(this.selectedId);
-        if (obj) this.highlight.box.setFromObject(obj);
+        if (obj) { this.highlight.box.setFromObject(obj); this.highlight.box.expandByScalar(0.03); }
       }
       this.renderer.render(this.scene, this.camera);
     };
@@ -292,25 +292,41 @@ export class StudioEngine {
     const obj = this.objects.get(this.selectedId);
     const docObj = this.doc.objects.find((o) => o.id === this.selectedId);
     if (!obj || !docObj) return;
-    this.highlight = new Box3Helper(new Box3().setFromObject(obj), 0x38bdf8);
+    const selBox = new Box3().setFromObject(obj);
+    selBox.expandByScalar(0.03);
+    this.highlight = new Box3Helper(selBox, 0x38bdf8);
+    const hlMat = this.highlight.material as { depthTest: boolean; transparent: boolean };
+    hlMat.depthTest = false;
+    hlMat.transparent = true;
+    this.highlight.renderOrder = 999;
     this.scene.add(this.highlight);
     if (!docObj.locked) this.gizmo.attach(obj);
   }
 
   private pick(e: PointerEvent): void {
+    this.cb.onPick(this.pickAt(e.clientX, e.clientY));
+  }
+
+  /** Id objek di titik layar (untuk menu konteks klik kanan). */
+  pickAt(clientX: number, clientY: number): string | null {
     const rect = this.canvas.getBoundingClientRect();
     const pointer = new Vector2(
-      ((e.clientX - rect.left) / rect.width) * 2 - 1,
-      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     const ray = new Raycaster();
     ray.setFromCamera(pointer, this.camera);
     const hits = ray.intersectObjects(this.root.children, true)
       .filter((h) => h.object.visible);
-    if (!hits.length) { this.cb.onPick(null); return; }
+    if (!hits.length) return null;
     let node: Object3D | null = hits[0].object;
     while (node && !node.userData.studioId) node = node.parent;
-    this.cb.onPick(node?.userData.studioId ?? null);
+    return node?.userData.studioId ?? null;
+  }
+
+  /** Jarak kamera ke target orbit (bukti dolly zoom benar-benar bergerak). */
+  cameraDistance(): number {
+    return this.camera.position.distanceTo(this.orbit.target);
   }
 
   setGizmoMode(mode: GizmoMode): void { this.gizmo.setMode(mode); }
@@ -343,15 +359,23 @@ export class StudioEngine {
     this.orbit.update();
   }
 
+  /** Jarak pas agar bola pembatas scene muat di FOV vertikal/horizontal. */
+  private fitDistance(radius: number): number {
+    const vFov = this.camera.fov * DEG;
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * Math.max(this.camera.aspect, 0.2));
+    return (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.02;
+  }
+
   frameAll(): void {
     const box = new Box3().setFromObject(this.root);
     if (box.isEmpty()) { this.orbit.target.set(0, 0.8, 0); return; }
     const center = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
-    const radius = Math.max(size.length() / 2, 0.5);
+    const radius = Math.max((size.length() / 2) * 0.82, 0.5);
     this.orbit.target.copy(center);
     const dir = this.camera.position.clone().sub(center).normalize();
-    this.camera.position.copy(center).addScaledVector(dir, radius * 2.6);
+    if (dir.lengthSq() < 0.5) dir.set(1, 0.7, 1).normalize();
+    this.camera.position.copy(center).addScaledVector(dir, this.fitDistance(radius));
     this.orbit.update();
   }
 
@@ -359,7 +383,7 @@ export class StudioEngine {
     const box = new Box3().setFromObject(this.root);
     const center = box.isEmpty() ? new Vector3(0, 0.8, 0) : box.getCenter(new Vector3());
     const size = box.isEmpty() ? new Vector3(2, 2, 2) : box.getSize(new Vector3());
-    const dist = Math.max(size.length(), 2) * 1.7;
+    const dist = this.fitDistance(Math.max((size.length() / 2) * 0.82, 1));
     const dirs = {
       depan: new Vector3(0, 0.25, 1), samping: new Vector3(1, 0.25, 0),
       atas: new Vector3(0, 1, 0.12), isometrik: new Vector3(1, 0.75, 1),

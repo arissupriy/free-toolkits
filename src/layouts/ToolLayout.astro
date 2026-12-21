@@ -30,8 +30,12 @@ interface Props {
   slug?: string;
   engine?: string;
   related?: ToolCardData[];
+  /** Chrome halaman ringkas untuk editor aplikasi penuh (opt-in per tool):
+      breadcrumb/judul/lencana sebaris rapat, workspace tanpa padding.
+      Teks SEO (h1, deskripsi, JSON-LD) tidak berubah. */
+  compactEditor?: boolean;
 }
-const { title, seoTitle: seoTitleRaw, description, category, howTo = [], faq = [], icon, slug, engine, related = [] } = Astro.props;
+const { title, seoTitle: seoTitleRaw, description, category, howTo = [], faq = [], icon, slug, engine, related = [], compactEditor = false } = Astro.props;
 // seoTitle registry tanpa brand; layout menambahkannya. Sufiks brand yang
 // terlanjur tertulis di data dibuang agar tidak jadi "… | free-toolkits | free-toolkits".
 const seoTitle = seoTitleRaw?.replace(new RegExp(`\\s*\\|\\s*${BRAND}$`), '');
@@ -77,34 +81,37 @@ const jsonLd = [
           44px, judul+deskripsi singkat rapat, lencana sebaris — workspace
           harus mulai jauh di atas 35% viewport pertama mobile. Deskripsi
           lengkap tetap di bawah workspace (aturan 2026-12-07). */}
-      <nav aria-label="breadcrumb" class="mt-1 text-[13px] text-muted">
+      <nav aria-label="breadcrumb" class:list={['text-[13px] text-muted', compactEditor ? 'mt-0 max-sm:hidden' : 'mt-1']}>
         <ol class="flex items-center gap-1">
-          <li class="shrink-0"><a href="/" class="inline-flex min-h-[44px] items-center hover:underline">Beranda</a></li>
+          <li class="shrink-0"><a href="/" class:list={['inline-flex items-center hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>Beranda</a></li>
           <li aria-hidden="true" class="shrink-0">›</li>
-          <li class="min-w-0"><a href={`/kategori/${catSlug}/`} class="flex min-h-[44px] items-center truncate hover:underline">{category}</a></li>
+          <li class="min-w-0"><a href={`/kategori/${catSlug}/`} class:list={['flex items-center truncate hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{category}</a></li>
           <li aria-hidden="true" class="hidden shrink-0 sm:block">›</li>
           <li aria-current="page" class="hidden min-w-0 truncate font-medium text-ink sm:block">{title}</li>
         </ol>
       </nav>
       <div class="flex items-center gap-3">
-        {icon && <ToolSquircle slug={icon} category={category} size={44} />}
+        {icon && <ToolSquircle slug={icon} category={category} size={compactEditor ? 36 : 44} />}
         <div class="min-w-0 flex-1">
-          <h1 class="text-[26px] font-semibold leading-[1.08] tracking-tight sm:text-4xl">{title}</h1>
-          <p class="mt-1 line-clamp-2 max-w-2xl text-sm leading-snug text-muted">{shortDesc}</p>
+          <h1 class:list={['font-semibold leading-[1.08] tracking-tight', compactEditor ? 'text-xl sm:text-2xl' : 'text-[26px] sm:text-4xl']}>{title}</h1>
+          <p class:list={['mt-1 max-w-2xl text-sm leading-snug text-muted', compactEditor ? 'max-sm:hidden sm:line-clamp-1' : 'line-clamp-2']}>{shortDesc}</p>
         </div>
         {slug && <span class="shrink-0"><PinButton slug={slug} title={title} size={18} /></span>}
       </div>
-      <div class="mt-2 flex flex-wrap items-center gap-2">
+      <div class:list={['flex flex-wrap items-center gap-2', compactEditor ? 'mt-1.5' : 'mt-2']}>
         <PrivacyBadge />
         {engine && <span class="engine-badge">Engine {engine}</span>}
       </div>
-      {slug && <OfflineBar slug={slug} title={title} />}
+      {!compactEditor && slug && <OfflineBar slug={slug} title={title} />}
       <!-- data-nosnippet: label UI workspace bukan bahan cuplikan pencarian;
            cuplikan harus dari meta description registry. -->
-      <section class="mt-3 rounded-[24px] border border-hairline bg-elevated p-4 sm:mt-4 sm:p-7" data-reveal data-workspace data-nosnippet>
+      <section class:list={[compactEditor
+        ? 'mt-2 rounded-[16px]'
+        : 'mt-3 rounded-[24px] border border-hairline bg-elevated p-4 sm:mt-4 sm:p-7']} data-reveal data-workspace data-nosnippet>
         <h2 class="sr-only">Workspace {title}</h2>
         <slot />
       </section>
+      {compactEditor && slug && <OfflineBar slug={slug} title={title} />}
       <p id="tool-live" class="sr-only" role="status" aria-live="polite"></p>
 
       <section class="mt-12" data-reveal aria-label="Tentang tool ini">
@@ -210,6 +217,22 @@ const jsonLd = [
       bindLiveAnnouncer();
       document.addEventListener('astro:page-load', bindLiveAnnouncer);
     </script>
+    {compactEditor && (
+      <style>
+        /* Editor aplikasi penuh: sidebar situs jadi rel ikon 72px di
+           halaman ini saja agar stage dominan (navigasi tetap ada). */
+        @media (min-width: 1024px) {
+          :root { --sb-w: 72px; }
+          .free-sidebar { width: 72px; }
+          .sb-text, .sb-count, .sb-heading, .sb-subheading, .sb-privacy { display: none; }
+          .sb-nav { padding-inline: 0.6rem; }
+          .sb-row { justify-content: center; padding-inline: 0; }
+          .sb-foot { padding-inline: 0.5rem; }
+          .sb-foot-row { flex-direction: column; gap: 0.35rem; }
+          #sb-collapse { margin-left: 0; }
+        }
+      </style>
+    )}
     <style>
       /* Blok FAQ (Delta P-1): details/summary bawaan, baris sentuh
          >=44px dari min-height summary; chevron berputar saat open. */
