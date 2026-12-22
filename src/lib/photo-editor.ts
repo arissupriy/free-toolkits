@@ -284,13 +284,15 @@ export function muatKeKotak(
 // --- Pabrik layer (id disuntik pemanggil agar murni/dapat diuji) ---
 
 export function buatLayerTeks(
-  id: string, kanvasW: number, kanvasH: number, teks = 'Teks baru',
+  id: string, kanvasW: number, kanvasH: number,
+  teks?: string, locale: 'id' | 'en' = 'id',
 ): Layer {
+  teks ??= locale === 'en' ? 'New text' : 'Teks baru';
   const ukuranFont = Math.max(24, Math.round(Math.min(kanvasW, kanvasH) * 0.09));
   const w = Math.round(kanvasW * 0.7);
   const h = Math.round(ukuranFont * 1.3);
   return {
-    id, jenis: 'teks', nama: 'Teks', teks, ukuranFont, tebal: true,
+    id, jenis: 'teks', nama: locale === 'en' ? 'Text' : 'Teks', teks, ukuranFont, tebal: true,
     warna: '#ffffff', x: Math.round((kanvasW - w) / 2),
     y: Math.round((kanvasH - h) / 2), w, h, opasitas: 1, terlihat: true,
   };
@@ -298,10 +300,12 @@ export function buatLayerTeks(
 
 export function buatLayerBentuk(
   id: string, bentuk: JenisBentuk, kanvasW: number, kanvasH: number,
+  locale: 'id' | 'en' = 'id',
 ): Layer {
   const sisi = Math.round(Math.min(kanvasW, kanvasH) * 0.34);
-  const nama = bentuk === 'persegi' ? 'Persegi'
-    : bentuk === 'elips' ? 'Elips' : 'Garis';
+  const nama = locale === 'en'
+    ? (bentuk === 'persegi' ? 'Rectangle' : bentuk === 'elips' ? 'Ellipse' : 'Line')
+    : (bentuk === 'persegi' ? 'Persegi' : bentuk === 'elips' ? 'Elips' : 'Garis');
   return {
     id, jenis: 'bentuk', bentuk, nama, warna: '#f59e0b',
     ketebalan: Math.max(4, Math.round(Math.min(kanvasW, kanvasH) * 0.012)),
@@ -313,8 +317,10 @@ export function buatLayerBentuk(
 
 export function buatLayerGambar(
   id: string, srcId: string, imgW: number, imgH: number,
-  kanvasW: number, kanvasH: number, nama = 'Gambar',
+  kanvasW: number, kanvasH: number, nama?: string,
+  locale: 'id' | 'en' = 'id',
 ): Layer {
+  nama ??= locale === 'en' ? 'Image' : 'Gambar';
   const { w, h } = muatKeKotak(imgW, imgH, kanvasW * 0.6, kanvasH * 0.6);
   return {
     id, jenis: 'gambar', srcId, nama,
@@ -323,9 +329,11 @@ export function buatLayerGambar(
   };
 }
 
-export function buatLayerCoretan(id: string, kanvasW: number, kanvasH: number): Layer {
+export function buatLayerCoretan(
+  id: string, kanvasW: number, kanvasH: number, locale: 'id' | 'en' = 'id',
+): Layer {
   return {
-    id, jenis: 'coretan', nama: 'Coretan', coretan: [],
+    id, jenis: 'coretan', nama: locale === 'en' ? 'Doodle' : 'Coretan', coretan: [],
     x: 0, y: 0, w: kanvasW, h: kanvasH, opasitas: 1, terlihat: true,
   };
 }
@@ -380,9 +388,11 @@ export function transformasiCoretan(
 }
 
 /** Salinan layer dengan id baru, digeser sedikit agar terlihat. */
-export function duplikatLayer(layer: Layer, idBaru: string, geser = 24): Layer {
+export function duplikatLayer(
+  layer: Layer, idBaru: string, geser = 24, locale: 'id' | 'en' = 'id',
+): Layer {
   const dasar: Layer = {
-    ...layer, id: idBaru, nama: `${layer.nama} salinan`,
+    ...layer, id: idBaru, nama: locale === 'en' ? `${layer.nama} copy` : `${layer.nama} salinan`,
     x: layer.x + geser, y: layer.y + geser,
     coretan: salinCoretan(layer.coretan),
   };

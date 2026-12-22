@@ -179,11 +179,12 @@ export function bindSecretViewer(el: HTMLElement, getValue: () => string): void 
   const toggle = el.querySelector<HTMLButtonElement>('[data-secret-toggle]');
   const copyBtn = el.querySelector<HTMLButtonElement>('[data-secret-copy]');
   if (!valueEl || !toggle) return;
+  const en = el.dataset.locale === 'en';
   let revealed = false;
   const paint = () => {
     const v = getValue();
     valueEl.textContent = v ? (revealed ? v : maskSecret(v)) : '—';
-    toggle.textContent = revealed ? 'Sembunyikan' : 'Tampilkan';
+    toggle.textContent = en ? (revealed ? 'Hide' : 'Show') : (revealed ? 'Sembunyikan' : 'Tampilkan');
   };
   toggle.addEventListener('click', () => {
     revealed = !revealed;
@@ -192,8 +193,8 @@ export function bindSecretViewer(el: HTMLElement, getValue: () => string): void 
   if (copyBtn) {
     copyBtn.addEventListener('click', async () => {
       const ok = await copyText(getValue());
-      copyBtn.textContent = ok ? 'Disalin ✓' : 'Gagal';
-      setTimeout(() => { copyBtn.textContent = 'Salin'; }, 1500);
+      copyBtn.textContent = en ? (ok ? 'Copied ✓' : 'Failed') : (ok ? 'Disalin ✓' : 'Gagal');
+      setTimeout(() => { copyBtn.textContent = en ? 'Copy' : 'Salin'; }, 1500);
     });
   }
   // Bersihkan dari DOM saat navigasi pergi (ClientRouter).

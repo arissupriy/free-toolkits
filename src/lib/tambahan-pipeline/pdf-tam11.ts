@@ -453,24 +453,35 @@ export interface FieldFormulir {
 const LABEL_JENIS: Record<ElemenEdit['jenis'], string> = {
   teks: 'Teks', coret: 'Coretan', bentuk: 'Bentuk', gambar: 'Gambar',
 };
+const LABEL_JENIS_EN: Record<ElemenEdit['jenis'], string> = {
+  teks: 'Text', coret: 'Stroke', bentuk: 'Shape', gambar: 'Image',
+};
 
 /** Label daftar perubahan satu elemen. */
-export function labelElemen(e: ElemenEdit): string {
+export function labelElemen(e: ElemenEdit, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
+  const hal = en ? 'page' : 'hal.';
   if (e.jenis === 'teks') {
     const t = e.teks.replace(/\s+/g, ' ').trim().slice(0, 42);
-    return `Teks hal. ${e.halaman}: “${t || '(kosong)'}”`;
+    return `${en ? 'Text' : 'Teks'} ${hal} ${e.halaman}: “${t || (en ? '(empty)' : '(kosong)')}”`;
   }
   if (e.jenis === 'gambar') {
-    return `${e.sumber === 'tanda-tangan' ? 'Tanda tangan' : 'Gambar'} hal. ${e.halaman}`;
+    const nama = e.sumber === 'tanda-tangan'
+      ? (en ? 'Signature' : 'Tanda tangan') : (en ? 'Image' : 'Gambar');
+    return `${nama} ${hal} ${e.halaman}`;
   }
   if (e.jenis === 'bentuk' && e.tutup) {
-    return `Penutup teks lama hal. ${e.halaman} (teks lama tetap tertanam)`;
+    return en
+      ? `Old-text cover page ${e.halaman} (old text stays embedded)`
+      : `Penutup teks lama hal. ${e.halaman} (teks lama tetap tertanam)`;
   }
   if (e.jenis === 'bentuk') {
-    const nama = { kotak: 'Kotak', lingkaran: 'Lingkaran', garis: 'Garis' }[e.bentuk];
-    return `${nama} hal. ${e.halaman}`;
+    const nama = (en
+      ? { kotak: 'Rectangle', lingkaran: 'Circle', garis: 'Line' }
+      : { kotak: 'Kotak', lingkaran: 'Lingkaran', garis: 'Garis' })[e.bentuk];
+    return `${nama} ${hal} ${e.halaman}`;
   }
-  return `${LABEL_JENIS[e.jenis]} hal. ${e.halaman}`;
+  return `${(en ? LABEL_JENIS_EN : LABEL_JENIS)[e.jenis]} ${hal} ${e.halaman}`;
 }
 
 /** Karakter yang tidak bisa ditulis font standar (WinAnsi). */

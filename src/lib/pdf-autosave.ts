@@ -38,13 +38,17 @@ export function draftValid(x: unknown): x is DraftEditPdf {
     && typeof d.disimpanPada === 'number';
 }
 
-export function ringkasanDraft(d: DraftEditPdf): string {
+export function ringkasanDraft(d: DraftEditPdf, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   const tgl = new Date(d.disimpanPada);
-  const waktu = tgl.toLocaleString('id-ID', {
+  const waktu = tgl.toLocaleString(en ? 'en-GB' : 'id-ID', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
-  const mb = (d.buffer.byteLength / 1048576).toFixed(2).replace('.', ',');
-  return `${d.nama} · ${mb} MB · ${d.elemen.length} elemen · tersimpan ${waktu}`;
+  const mbRaw = (d.buffer.byteLength / 1048576).toFixed(2);
+  const mb = en ? mbRaw : mbRaw.replace('.', ',');
+  return en
+    ? `${d.nama} · ${mb} MB · ${d.elemen.length} elements · saved ${waktu}`
+    : `${d.nama} · ${mb} MB · ${d.elemen.length} elemen · tersimpan ${waktu}`;
 }
 
 function bukaDb(): Promise<IDBDatabase> {

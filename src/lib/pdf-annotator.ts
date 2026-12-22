@@ -27,6 +27,10 @@ export const LABEL_JENIS: Record<JenisAnotasi, string> = {
   sorot: 'Sorotan', 'garis-bawah': 'Garis bawah', catatan: 'Catatan tempel',
   teks: 'Teks bebas', tinta: 'Coretan tinta',
 };
+export const LABEL_JENIS_EN: Record<JenisAnotasi, string> = {
+  sorot: 'Highlight', 'garis-bawah': 'Underline', catatan: 'Sticky note',
+  teks: 'Free text', tinta: 'Ink stroke',
+};
 
 export function hexKeRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -114,7 +118,7 @@ function tanggalPdf(d = new Date()): string {
  * Tulis anotasi sebagai objek /Annot sejati ke dokumen pdf-lib yang sudah
  * dimuat. Anotasi lama dipertahankan (ditambah, bukan diganti).
  */
-export async function tulisAnotasiSejati(lib: any, doc: any, daftar: Anotasi[], penulis: string): Promise<number> {
+export async function tulisAnotasiSejati(lib: any, doc: any, daftar: Anotasi[], penulis: string, locale: 'id' | 'en' = 'id'): Promise<number> {
   const ctx = doc.context;
   const font = await doc.embedFont(lib.StandardFonts.Helvetica);
   let ditulis = 0;
@@ -134,7 +138,7 @@ export async function tulisAnotasiSejati(lib: any, doc: any, daftar: Anotasi[], 
     const dict: Record<string, unknown> = {
       Type: 'Annot', Subtype: SUBTYPE_PDF[a.jenis], Rect: rect, F: 4,
       C: [f(r), f(g), f(b)],
-      Contents: lib.PDFHexString.fromText(a.isi || LABEL_JENIS[a.jenis]),
+      Contents: lib.PDFHexString.fromText(a.isi || (locale === 'en' ? LABEL_JENIS_EN : LABEL_JENIS)[a.jenis]),
       T: lib.PDFHexString.fromText(penulis || 'free-toolkits'),
       M: lib.PDFString.of(tanggalPdf()),
       Border: [0, 0, 0],

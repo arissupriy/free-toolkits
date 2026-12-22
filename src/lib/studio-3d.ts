@@ -9,6 +9,8 @@
 export type PrimitiveKind =
   | 'kubus' | 'bola' | 'silinder' | 'kerucut' | 'torus' | 'kapsul' | 'piramida' | 'bidang';
 
+export type StudioLocale = 'id' | 'en';
+
 export const PRIMITIVES: { kind: PrimitiveKind; label: string; icon: string }[] = [
   { kind: 'kubus', label: 'Kubus', icon: '▣' },
   { kind: 'bola', label: 'Bola', icon: '●' },
@@ -19,6 +21,16 @@ export const PRIMITIVES: { kind: PrimitiveKind; label: string; icon: string }[] 
   { kind: 'piramida', label: 'Piramida', icon: '△' },
   { kind: 'bidang', label: 'Bidang', icon: '▭' },
 ];
+
+/** Label primitif Inggris (kunci kind tetap Indonesia). */
+export const PRIMITIVE_LABEL_EN: Record<PrimitiveKind, string> = {
+  kubus: 'Cube', bola: 'Sphere', silinder: 'Cylinder', kerucut: 'Cone',
+  torus: 'Torus', kapsul: 'Capsule', piramida: 'Pyramid', bidang: 'Plane',
+};
+export const primitiveLabel = (kind: PrimitiveKind, locale: StudioLocale = 'id'): string =>
+  locale === 'en'
+    ? PRIMITIVE_LABEL_EN[kind]
+    : (PRIMITIVES.find((p) => p.kind === kind)?.label ?? kind);
 
 export interface MaterialDoc {
   color: string;
@@ -99,8 +111,8 @@ export function emptyScene(): SceneDoc {
 
 const PALETTE = ['#3b82f6', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316'];
 
-export function makePrimitive(kind: PrimitiveKind, index = 0): ObjectDoc {
-  const label = PRIMITIVES.find((p) => p.kind === kind)?.label ?? kind;
+export function makePrimitive(kind: PrimitiveKind, index = 0, locale: StudioLocale = 'id'): ObjectDoc {
+  const label = primitiveLabel(kind, locale);
   const y = kind === 'bidang' ? 0.02 : kind === 'torus' ? 0.55 : 0.5;
   return {
     id: newId(), name: label, kind: 'primitive', primitive: kind, parentId: null,
@@ -127,7 +139,21 @@ function prim(
 
 export type TemplateKind = 'meja-kursi' | 'rumah' | 'produk' | 'kosong';
 
-export function makeTemplate(kind: TemplateKind): SceneDoc {
+// Nama objek template Inggris (nama Indonesia = kunci).
+const TEMPLATE_NAME_EN: Record<string, string> = {
+  'Lantai': 'Floor', 'Daun Meja': 'Table Top',
+  'Kaki Meja 1': 'Table Leg 1', 'Kaki Meja 2': 'Table Leg 2',
+  'Kaki Meja 3': 'Table Leg 3', 'Kaki Meja 4': 'Table Leg 4',
+  'Dudukan Kursi': 'Chair Seat', 'Sandaran Kursi': 'Chair Back',
+  'Vas di Meja': 'Vase on Table',
+  'Tanah': 'Ground', 'Dinding Rumah': 'House Walls', 'Atap': 'Roof',
+  'Pintu': 'Door', 'Jendela Kiri': 'Left Window', 'Jendela Kanan': 'Right Window',
+  'Batang Pohon': 'Tree Trunk', 'Daun Pohon': 'Tree Canopy', 'Matahari': 'Sun',
+  'Podium': 'Podium', 'Cincin Produk': 'Product Ring', 'Inti Produk': 'Product Core',
+  'Aksen Kiri': 'Left Accent', 'Aksen Kanan': 'Right Accent',
+};
+
+export function makeTemplate(kind: TemplateKind, locale: StudioLocale = 'id'): SceneDoc {
   const doc = emptyScene();
   if (kind === 'kosong') return doc;
   if (kind === 'meja-kursi') {
@@ -163,6 +189,9 @@ export function makeTemplate(kind: TemplateKind): SceneDoc {
       prim('kapsul', 'Aksen Kiri', [-1.35, 0.95, 0.3], [0.45, 0.9, 0.45], '#14b8a6', [0, 0, 18], 'plastik'),
       prim('kapsul', 'Aksen Kanan', [1.35, 0.95, 0.3], [0.45, 0.9, 0.45], '#f59e0b', [0, 0, -18], 'plastik'),
     ];
+  }
+  if (locale === 'en') {
+    for (const o of doc.objects) o.name = TEMPLATE_NAME_EN[o.name] ?? o.name;
   }
   return doc;
 }
@@ -248,25 +277,26 @@ const isNum3 = (v: unknown): v is [number, number, number] =>
   Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 /** Validasi payload proyek Studio 3D; lempar Error berpesan Indonesia. */
-export function validateSceneDoc(data: unknown): SceneDoc {
+export function validateSceneDoc(data: unknown, locale: StudioLocale = 'id'): SceneDoc {
+  const en = locale === 'en';
   const d = data as SceneDoc;
   if (!d || typeof d !== 'object' || d.versi !== 1 || !Array.isArray(d.objects)) {
-    throw new Error('Berkas proyek ini bukan proyek Studio 3D versi 1.');
+    throw new Error(en ? 'This project file is not a Studio 3D version 1 project.' : 'Berkas proyek ini bukan proyek Studio 3D versi 1.');
   }
-  if (d.objects.length > 500) throw new Error('Proyek memuat lebih dari 500 objek — terlalu besar untuk dibuka aman.');
+  if (d.objects.length > 500) throw new Error(en ? 'The project holds more than 500 objects — too large to open safely.' : 'Proyek memuat lebih dari 500 objek — terlalu besar untuk dibuka aman.');
   const ids = new Set<string>();
   for (const o of d.objects) {
     if (!o || typeof o.id !== 'string' || typeof o.name !== 'string'
       || !['primitive', 'imported', 'boolean', 'group'].includes(o.kind)
       || !isNum3(o.position) || !isNum3(o.rotation) || !isNum3(o.scale)
       || !o.material || typeof o.material.color !== 'string') {
-      throw new Error('Ada objek proyek yang rusak atau tidak dikenal.');
+      throw new Error(en ? 'A project object is damaged or unrecognized.' : 'Ada objek proyek yang rusak atau tidak dikenal.');
     }
-    if (ids.has(o.id)) throw new Error('Proyek memuat id objek ganda.');
+    if (ids.has(o.id)) throw new Error(en ? 'The project contains duplicate object ids.' : 'Proyek memuat id objek ganda.');
     ids.add(o.id);
     if ((o.kind === 'imported' || o.kind === 'boolean')
       && !(o.glb instanceof ArrayBuffer)) {
-      throw new Error(`Objek “${o.name}” kehilangan data modelnya.`);
+      throw new Error(en ? `Object “${o.name}” is missing its model data.` : `Objek “${o.name}” kehilangan data modelnya.`);
     }
   }
   for (const o of d.objects) {

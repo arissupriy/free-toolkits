@@ -130,7 +130,7 @@ function gitFileDates(root) {
   try {
     const out = execFileSync(
       'git',
-      ['log', '--format=@@@%cs', '--name-only', '--', 'src/content/tools', 'src/pages'],
+      ['log', '--format=@@@%cs', '--name-only', '--', 'src/content/tools', 'src/content/tools-en', 'src/content/info-en', 'src/pages'],
       { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     );
     let date = null;
@@ -196,11 +196,19 @@ function main() {
   for (const m of i18nTs.matchAll(/'([^']+)': \{ name: '[^']+', slug: '([^']+)' \}/g)) catEn[m[1]] = m[2];
   const enCats = cats.filter((c) => c.tools.some((t) => enSet.has(t.slug)));
   const enDate = (slug) => fileDate(`src/content/tools-en/${slug}.json`);
-  const infoPairs = [['tentang','about'],['kontak','contact'],['faq','faq'],['privasi','privacy'],['syarat','terms']];
+  // Pasangan halaman info ID<->EN (WAJIB sinkron INFO_PAIRS lib/i18n.ts).
+  // Halaman trust EN dari markdown info-en; pusat-privasi/benchmark EN
+  // adalah halaman Astro dwibahasa (Part 2) — lastmod dari berkasnya.
+  const infoPairs = [['tentang','about'],['kontak','contact'],['faq','faq'],['privasi','privacy'],['syarat','terms'],['pusat-privasi','privacy-center'],['benchmark','benchmark']];
+  const infoEnDate = (en) => fileDate(
+    ['privacy-center', 'benchmark'].includes(en)
+      ? `src/pages/en/${en}.astro`
+      : `src/content/info-en/${en}.md`,
+  );
 
   const pages = [
-    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
-    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`))].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
+    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
+    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
     { path: '/en/', lastmod: [fileDate('src/pages/en/index.astro'), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
     { path: '/en/tools/', lastmod: [fileDate('src/pages/en/tools/index.astro'), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
     ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8',
@@ -223,7 +231,7 @@ function main() {
     }),
     ...infoPairs.map(([id, en]) => ({
       path: `/en/${en}/`,
-      lastmod: fileDate(`src/content/info-en/${en}.md`),
+      lastmod: infoEnDate(en),
       changefreq: 'monthly',
       priority: '0.5',
       alt: { id: `/${id}/`, en: `/en/${en}/` },

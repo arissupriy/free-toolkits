@@ -76,6 +76,8 @@ export const INFO_PAIRS: Record<string, string> = {
   '/faq/': '/en/faq/',
   '/privasi/': '/en/privacy/',
   '/syarat/': '/en/terms/',
+  '/pusat-privasi/': '/en/privacy-center/',
+  '/benchmark/': '/en/benchmark/',
 };
 
 /** Path pasangan locale lain untuk pathname ini, bila benar-benar ada.

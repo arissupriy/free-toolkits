@@ -16,8 +16,22 @@
 //   yang membuka panel sebagai sheet; di desktop panel tampil biasa.
 // - elemen yang ikut zoom stage: class "ed-zoomable".
 // - tombol alat ber-shortcut satu huruf: data-editor-key="t".
-interface Props { title: string; variant?: 'app'; }
-const { title, variant } = Astro.props;
+interface Props { title: string; variant?: 'app'; locale?: 'id' | 'en'; }
+const { title, variant, locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN shell editor (kunci = string Indonesia sumber). Skrip klien
+// membaca data-locale pada root studio pemilik (data-editor-root).
+const EN: Record<string, string> = {
+  'Perkecil tampilan stage': 'Zoom stage out',
+  'Pas ke layar (zoom 100%)': 'Fit to screen (zoom 100%)',
+  'Perbesar tampilan stage': 'Zoom stage in',
+  'Daftar shortcut keyboard': 'Keyboard shortcut list',
+  'Layar penuh': 'Full screen',
+  'Shortcut keyboard editor': 'Editor keyboard shortcuts',
+  'Shortcut keyboard': 'Keyboard shortcuts',
+  'Tutup': 'Close',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 const app = variant === 'app';
 ---
 <div class:list={['ed-topbar', { 'ed-topbar--app': app }]}>
@@ -25,18 +39,18 @@ const app = variant === 'app';
   {app && <slot name="topbar" />}
   <span class="ed-topbar-spacer"></span>
   {!app && <div class="ed-zoom" role="group" aria-label="Zoom stage">
-    <button type="button" class="ed-tbtn" data-ed-zoom-out aria-label="Perkecil tampilan stage">−</button>
-    <button type="button" class="ed-tbtn ed-zoom-label" data-ed-zoom-fit aria-label="Pas ke layar (zoom 100%)">100%</button>
-    <button type="button" class="ed-tbtn" data-ed-zoom-in aria-label="Perbesar tampilan stage">+</button>
+    <button type="button" class="ed-tbtn" data-ed-zoom-out aria-label={tr('Perkecil tampilan stage')}>−</button>
+    <button type="button" class="ed-tbtn ed-zoom-label" data-ed-zoom-fit aria-label={tr('Pas ke layar (zoom 100%)')}>100%</button>
+    <button type="button" class="ed-tbtn" data-ed-zoom-in aria-label={tr('Perbesar tampilan stage')}>+</button>
   </div>}
-  <button type="button" class="ed-tbtn" data-ed-help aria-haspopup="dialog" aria-label="Daftar shortcut keyboard">?</button>
+  <button type="button" class="ed-tbtn" data-ed-help aria-haspopup="dialog" aria-label={tr('Daftar shortcut keyboard')}>?</button>
   <button type="button" class:list={['ed-tbtn', 'ed-fs', { 'ed-fs--netral': app }]} data-ed-fullscreen aria-pressed="false">
-    <span aria-hidden="true">⛶</span> <span data-ed-fs-label>Layar penuh</span>
+    <span aria-hidden="true">⛶</span> <span data-ed-fs-label>{tr('Layar penuh')}</span>
   </button>
-  <dialog class="ed-help" data-ed-help-dialog aria-label="Shortcut keyboard editor">
-    <h3>Shortcut keyboard</h3>
+  <dialog class="ed-help" data-ed-help-dialog aria-label={tr('Shortcut keyboard editor')}>
+    <h3>{tr('Shortcut keyboard')}</h3>
     <ul data-ed-help-list></ul>
-    <form method="dialog"><button type="submit" class="ed-tbtn">Tutup</button></form>
+    <form method="dialog"><button type="submit" class="ed-tbtn">{tr('Tutup')}</button></form>
   </dialog>
 </div>
 
@@ -268,6 +282,9 @@ const app = variant === 'app';
     if (root.dataset.edBound) return;
     root.dataset.edBound = '1';
     const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
+    // Locale studio pemilik root (prop locale komponen tool); ID = bawaan.
+    const en = root.dataset.locale === 'en';
+    const tr = (id: string, enText: string) => (en ? enText : id);
     const qa = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
 
     const app = root.classList.contains('ed-root--app');
@@ -276,9 +293,9 @@ const app = variant === 'app';
     const statusbar = document.createElement('div');
     if (!app) {
     statusbar.className = 'ed-statusbar';
-    statusbar.innerHTML = '<span class="ed-status-main" data-ed-status-main>100% lokal · zero-upload</span>'
+    statusbar.innerHTML = `<span class="ed-status-main" data-ed-status-main>${tr('100% lokal · zero-upload', '100% local · zero-upload')}</span>`
       + '<span data-ed-status-zoom>Zoom 100%</span>'
-      + '<span>Shortcut: <kbd>Ctrl/⌘+Shift+F</kbd> layar penuh · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>0</kbd> pas · <kbd>?</kbd> daftar</span>';
+      + `<span>${tr('Shortcut:', 'Shortcuts:')} <kbd>Ctrl/⌘+Shift+F</kbd> ${tr('layar penuh', 'full screen')} · <kbd>+</kbd>/<kbd>−</kbd> zoom · <kbd>0</kbd> ${tr('pas', 'fit')} · <kbd>?</kbd> ${tr('daftar', 'list')}</span>`;
     root.appendChild(statusbar);
     }
 
@@ -287,7 +304,7 @@ const app = variant === 'app';
     if (!app && inspector && panels.length) {
       const dock = document.createElement('nav');
       dock.className = 'ed-dock';
-      dock.setAttribute('aria-label', 'Panel editor');
+      dock.setAttribute('aria-label', tr('Panel editor', 'Editor panels'));
       const buttons: HTMLButtonElement[] = [];
       panels.forEach((panel, i) => {
         const btn = document.createElement('button');
@@ -341,7 +358,7 @@ const app = variant === 'app';
     const syncFs = () => {
       const active = document.fullscreenElement === root || root.classList.contains('ed-expanded');
       fsBtn?.setAttribute('aria-pressed', String(active));
-      if (fsLabel) fsLabel.textContent = active ? 'Keluar layar penuh' : 'Layar penuh';
+      if (fsLabel) fsLabel.textContent = active ? tr('Keluar layar penuh', 'Exit full screen') : tr('Layar penuh', 'Full screen');
       document.body.style.overflow = root.classList.contains('ed-expanded') ? 'hidden' : '';
       window.dispatchEvent(new Event('resize'));
     };
@@ -387,16 +404,16 @@ const app = variant === 'app';
       const extraRows = qa<HTMLElement>('[data-editor-help-row]').map((el) =>
         [el.dataset.editorHelpRow || '', el.textContent?.trim() || ''] as [string, string]);
       const rows: Array<[string, string]> = [
-        ['Ctrl/⌘+Shift+F', 'Layar penuh / keluar'],
-        ...(app ? [['+ / − / 0', 'Dolly kamera masuk / keluar / bingkai semua'] as [string, string]]
-          : [['+ / − / 0', 'Zoom stage / pas ke layar'] as [string, string]]),
+        ['Ctrl/⌘+Shift+F', tr('Layar penuh / keluar', 'Full screen / exit')],
+        ...(app ? [['+ / − / 0', tr('Dolly kamera masuk / keluar / bingkai semua', 'Camera dolly in / out / frame all')] as [string, string]]
+          : [['+ / − / 0', tr('Zoom stage / pas ke layar', 'Zoom stage / fit to screen')] as [string, string]]),
         ...extraRows,
-        ['Ctrl/⌘+Z', 'Urungkan (undo)'],
-        ['Ctrl/⌘+Shift+Z', 'Ulangi (redo)'],
-        ['Ctrl/⌘+S', 'Ekspor / unduh hasil'],
-        ['Esc', 'Tutup panel / keluar layar penuh'],
+        ['Ctrl/⌘+Z', tr('Urungkan (undo)', 'Undo')],
+        ['Ctrl/⌘+Shift+Z', tr('Ulangi (redo)', 'Redo')],
+        ['Ctrl/⌘+S', tr('Ekspor / unduh hasil', 'Export / download result')],
+        ['Esc', tr('Tutup panel / keluar layar penuh', 'Close panel / exit full screen')],
         ...toolKeys.map((el) => [el.dataset.editorKey!.toUpperCase(),
-          el.getAttribute('aria-label') || el.textContent?.trim() || 'Alat'] as [string, string]),
+          el.getAttribute('aria-label') || el.textContent?.trim() || tr('Alat', 'Tool')] as [string, string]),
       ];
       helpList.innerHTML = rows.map(([k, v]) => `<li><kbd>${k}</kbd> ${v}</li>`).join('');
     }

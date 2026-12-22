@@ -3,7 +3,7 @@
 // di tes — selalu diturunkan dari registry src/content/tools + dist.
 // Hubungan yang diasersikan tes:
 //   sitemap = ID (tool + kategori + beranda + mega-indeks + 7 info)
-//             + EN (tool overlay + kategori EN terisi + beranda + mega + 5 info)
+//             + EN (tool overlay + kategori EN terisi + beranda + mega + info EN)
 //   html build = sitemap + 404
 //   llms.txt menyebut "<jumlah tool> alat"
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -54,8 +54,10 @@ export const jumlahKategoriEn = () => {
   ).size;
 };
 
-/** Halaman informasi EN: about/contact/faq/privacy/terms (pusat-privasi+benchmark menyusul). */
-export const HALAMAN_INFORMASI_EN = 5;
+/** Halaman informasi EN: diturunkan dari INFO_PAIRS lib/i18n.ts
+    (about/contact/faq/privacy/terms + privacy-center/benchmark Part 2). */
+export const HALAMAN_INFORMASI_EN = (readFileSync(join(root, 'src/lib/i18n.ts'), 'utf8')
+  .match(/INFO_PAIRS[^}]*\{([^}]*)\}/)?.[1].match(/'\/[^']+':/g) ?? []).length;
 
 /** Jumlah <loc> sitemap: ID + EN, dinamis dari registry + overlay. */
 export const sitemapDiharapkan = () =>

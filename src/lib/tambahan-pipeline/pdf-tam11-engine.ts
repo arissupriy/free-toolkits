@@ -34,15 +34,20 @@ function isEncryptedError(e: unknown): boolean {
   return /encrypt/i.test(name) || /encrypt/i.test(msg);
 }
 
-async function loadPdf(data: ArrayBuffer, label: string): Promise<PDFDocument> {
+async function loadPdf(
+  data: ArrayBuffer, label: string, locale: 'id' | 'en' = 'id',
+): Promise<PDFDocument> {
   try {
     return await PDFDocument.load(data.slice(0));
   } catch (e) {
     if (isEncryptedError(e)) {
-      throw new PdfJobError('PASSWORD_REQUIRED',
-        `${label} dilindungi sandi/terenkripsi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.`);
+      throw new PdfJobError('PASSWORD_REQUIRED', locale === 'en'
+        ? `${label} is password-protected/encrypted. Open it first with the Unlock PDF tool, then try again here.`
+        : `${label} dilindungi sandi/terenkripsi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.`);
     }
-    throw new PdfJobError('INVALID_PDF', `${label} bukan PDF yang valid atau rusak.`);
+    throw new PdfJobError('INVALID_PDF', locale === 'en'
+      ? `${label} is not a valid PDF or is damaged.`
+      : `${label} bukan PDF yang valid atau rusak.`);
   }
 }
 
@@ -62,9 +67,9 @@ function cropDariHalaman(page: PDFPage): CropBox {
  * (dinyatakan apa adanya di UI, bukan error).
  */
 export async function bacaFormulirPdf(
-  data: ArrayBuffer, nama = 'PDF',
+  data: ArrayBuffer, nama = 'PDF', locale: 'id' | 'en' = 'id',
 ): Promise<FieldFormulir[]> {
-  const doc = await loadPdf(data, nama);
+  const doc = await loadPdf(data, nama, locale);
   const halaman = doc.getPages();
   const indeksRef = new Map(halaman.map((p, i) => [String(p.ref), i + 1]));
   const hasil: FieldFormulir[] = [];
@@ -131,9 +136,9 @@ export interface HasilEdit {
 export async function terapkanEditPdf(
   data: ArrayBuffer, nama: string, elemen: ElemenEdit[],
   gambar: Map<number, Uint8Array>, nilaiForm: NilaiFormulir,
-  ratakan = false,
+  ratakan = false, locale: 'id' | 'en' = 'id',
 ): Promise<HasilEdit> {
-  const doc = await loadPdf(data, nama);
+  const doc = await loadPdf(data, nama, locale);
   const halaman = doc.getPages();
   const form = doc.getForm();
   let fieldDiisi = 0;
@@ -343,7 +348,35 @@ export async function contohPdfTabel(): Promise<ArrayBuffer> {
 }
 
 /** PDF contoh formulir AcroForm + halaman rotasi 90. */
-export async function contohPdfFormulir(): Promise<ArrayBuffer> {
+export async function contohPdfFormulir(
+  locale: 'id' | 'en' = 'id',
+): Promise<ArrayBuffer> {
+  const en = locale === 'en';
+  const L = en ? {
+    judul: 'Sample Registration Form',
+    sub: 'Fictional document — fill in its fields, add a signature, then download.',
+    namaLabel: 'Full name', namaField: 'full-name',
+    kotaLabel: 'City of residence', kotaField: 'city',
+    jkLabel: 'Gender', jkField: 'gender', laki: 'Male', perempuan: 'Female',
+    setujuField: 'agree', setuju: 'I agree to these sample terms.',
+    tanda: 'Sign here:', tandaNote: '(the signature image is pasted above this line)',
+    lampiran: 'Sample Attachment (page rotated 90 degrees)',
+    lampiranSub: 'Elements added on this page stay upright when displayed.',
+    paraf: 'Initial here:', penulis: 'free-toolkits sample',
+  } : {
+    judul: 'Formulir Pendaftaran Contoh',
+    sub: 'Dokumen fiktif — isi field-nya, tambah tanda tangan, lalu unduh.',
+    namaLabel: 'Nama lengkap', namaField: 'nama',
+    kotaLabel: 'Kota domisili', kotaField: 'kota',
+    jkLabel: 'Jenis kelamin', jkField: 'jenis-kelamin',
+    laki: 'Laki-laki', perempuan: 'Perempuan',
+    setujuField: 'setuju', setuju: 'Saya menyetujui ketentuan contoh ini.',
+    tanda: 'Tanda tangan di sini:',
+    tandaNote: '(gambar tanda tangan ditempel di atas garis ini)',
+    lampiran: 'Lampiran Contoh (halaman rotasi 90 derajat)',
+    lampiranSub: 'Elemen yang ditambah di halaman ini tetap tegak saat ditampilkan.',
+    paraf: 'Paraf di sini:', penulis: 'free-toolkits contoh',
+  };
   const doc = await PDFDocument.create();
   const biasa = await doc.embedFont(StandardFonts.Helvetica);
   const tebal = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -355,45 +388,45 @@ export async function contohPdfFormulir(): Promise<ArrayBuffer> {
   });
 
   const p1 = doc.addPage([595.28, 841.89]);
-  tulis(p1, 'Formulir Pendaftaran Contoh', 56, 770, 20, true);
-  tulis(p1, 'Dokumen fiktif — isi field-nya, tambah tanda tangan, lalu unduh.', 56, 742);
+  tulis(p1, L.judul, 56, 770, 20, true);
+  tulis(p1, L.sub, 56, 742);
   const form = doc.getForm();
-  tulis(p1, 'Nama lengkap', 56, 706, 11, true);
-  const nama = form.createTextField('nama');
+  tulis(p1, L.namaLabel, 56, 706, 11, true);
+  const nama = form.createTextField(L.namaField);
   nama.addToPage(p1, { x: 56, y: 672, width: 300, height: 26, font: biasa });
   tulis(p1, 'Email', 56, 640, 11, true);
   const email = form.createTextField('email');
   email.addToPage(p1, { x: 56, y: 606, width: 300, height: 26, font: biasa });
-  tulis(p1, 'Kota domisili', 56, 574, 11, true);
-  const kota = form.createDropdown('kota');
+  tulis(p1, L.kotaLabel, 56, 574, 11, true);
+  const kota = form.createDropdown(L.kotaField);
   kota.addOptions(['Jakarta', 'Bandung', 'Surabaya', 'Yogyakarta']);
   kota.addToPage(p1, { x: 56, y: 540, width: 200, height: 26, font: biasa });
-  tulis(p1, 'Jenis kelamin', 56, 508, 11, true);
-  const jk = form.createRadioGroup('jenis-kelamin');
-  jk.addOptionToPage('Laki-laki', p1, { x: 56, y: 474, width: 18, height: 18 });
-  tulis(p1, 'Laki-laki', 82, 478);
-  jk.addOptionToPage('Perempuan', p1, { x: 180, y: 474, width: 18, height: 18 });
-  tulis(p1, 'Perempuan', 206, 478);
-  const setuju = form.createCheckBox('setuju');
+  tulis(p1, L.jkLabel, 56, 508, 11, true);
+  const jk = form.createRadioGroup(L.jkField);
+  jk.addOptionToPage(L.laki, p1, { x: 56, y: 474, width: 18, height: 18 });
+  tulis(p1, L.laki, 82, 478);
+  jk.addOptionToPage(L.perempuan, p1, { x: 180, y: 474, width: 18, height: 18 });
+  tulis(p1, L.perempuan, 206, 478);
+  const setuju = form.createCheckBox(L.setujuField);
   setuju.addToPage(p1, { x: 56, y: 430, width: 18, height: 18 });
-  tulis(p1, 'Saya menyetujui ketentuan contoh ini.', 82, 434);
-  tulis(p1, 'Tanda tangan di sini:', 56, 380, 11, true);
+  tulis(p1, L.setuju, 82, 434);
+  tulis(p1, L.tanda, 56, 380, 11, true);
   p1.drawLine({
     start: { x: 56, y: 300 }, end: { x: 256, y: 300 },
     thickness: 0.8, color: rgb(0.35, 0.4, 0.5),
   });
-  tulis(p1, '(gambar tanda tangan ditempel di atas garis ini)', 56, 282, 9);
+  tulis(p1, L.tandaNote, 56, 282, 9);
 
   const p2 = doc.addPage([595.28, 841.89]);
   p2.setRotation(degrees(90));
-  tulis(p2, 'Lampiran Contoh (halaman rotasi 90 derajat)', 56, 770, 16, true);
-  tulis(p2, 'Elemen yang ditambah di halaman ini tetap tegak saat ditampilkan.', 56, 736);
-  tulis(p2, 'Paraf di sini:', 56, 680, 11, true);
+  tulis(p2, L.lampiran, 56, 770, 16, true);
+  tulis(p2, L.lampiranSub, 56, 736);
+  tulis(p2, L.paraf, 56, 680, 11, true);
   p2.drawLine({
     start: { x: 56, y: 620 }, end: { x: 206, y: 620 },
     thickness: 0.8, color: rgb(0.35, 0.4, 0.5),
   });
-  doc.setTitle('Formulir Pendaftaran Contoh');
-  doc.setAuthor('free-toolkits contoh');
+  doc.setTitle(L.judul);
+  doc.setAuthor(L.penulis);
   return toBuffer(await doc.save());
 }

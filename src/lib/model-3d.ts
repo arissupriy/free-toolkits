@@ -40,34 +40,43 @@ export type GroupResult =
  * (.glb/.gltf/.stl/.obj) + pendamping opsional (.bin, .mtl, tekstur).
  * GLB/STL satu berkas; .gltf dan .obj boleh multi-file.
  */
-export function groupFiles(files: FileLike[]): GroupResult {
-  if (!files.length) return { ok: false, error: 'Tidak ada berkas dipilih.' };
+export function groupFiles(files: FileLike[], locale: 'id' | 'en' = 'id'): GroupResult {
+  const en = locale === 'en';
+  if (!files.length) return { ok: false, error: en ? 'No files selected.' : 'Tidak ada berkas dipilih.' };
   const mains = files.filter((f) => detectFormat(f.name));
   const companions = files.filter((f) => !detectFormat(f.name));
   if (!mains.length) {
     return {
       ok: false,
-      error: 'Tidak ada berkas model utama. Jatuhkan satu berkas .glb, .gltf, .stl, atau .obj (boleh ditemani .bin/.mtl/tekstur). Format CAD seperti STEP/IGES tidak didukung.',
+      error: en
+        ? 'No main model file found. Drop one .glb, .gltf, .stl, or .obj file (companions .bin/.mtl/textures may come with it). CAD formats such as STEP/IGES are not supported.'
+        : 'Tidak ada berkas model utama. Jatuhkan satu berkas .glb, .gltf, .stl, atau .obj (boleh ditemani .bin/.mtl/tekstur). Format CAD seperti STEP/IGES tidak didukung.',
     };
   }
   if (mains.length > 1) {
     return {
       ok: false,
-      error: `Ada ${mains.length} berkas model utama (${mains.map((f) => f.name).join(', ')}). Jatuhkan satu model saja per tampilan, ditemani berkas pendampingnya bila perlu.`,
+            error: en
+        ? `Found ${mains.length} main model files (${mains.map((f) => f.name).join(', ')}). Drop one model per view, with its companion files if needed.`
+        : `Ada ${mains.length} berkas model utama (${mains.map((f) => f.name).join(', ')}). Jatuhkan satu model saja per tampilan, ditemani berkas pendampingnya bila perlu.`,
     };
   }
   const asing = companions.filter((f) => !COMPANION_EXT.has(extOf(f.name)));
   if (asing.length) {
     return {
       ok: false,
-      error: `Berkas pendamping tidak dikenal: ${asing.map((f) => f.name).join(', ')}. Pendamping yang diterima: .bin, .mtl, dan tekstur gambar (png/jpg/webp/gif/bmp/tga).`,
+      error: en
+        ? `Unknown companion files: ${asing.map((f) => f.name).join(', ')}. Accepted companions: .bin, .mtl, and image textures (png/jpg/webp/gif/bmp/tga).`
+        : `Berkas pendamping tidak dikenal: ${asing.map((f) => f.name).join(', ')}. Pendamping yang diterima: .bin, .mtl, dan tekstur gambar (png/jpg/webp/gif/bmp/tga).`,
     };
   }
   const totalBytes = files.reduce((a, f) => a + f.size, 0);
   if (totalBytes > MAX_TOTAL_BYTES) {
     return {
       ok: false,
-      error: `Total berkas ${formatBytes(totalBytes)} melebihi batas ${formatBytes(MAX_TOTAL_BYTES)} agar tab browser tidak kehabisan memori. Perkecil tekstur atau sederhanakan modelnya dulu.`,
+      error: en
+        ? `Total file size ${formatBytes(totalBytes, locale)} exceeds the ${formatBytes(MAX_TOTAL_BYTES, locale)} limit so the browser tab does not run out of memory. Shrink the textures or simplify the model first.`
+        : `Total berkas ${formatBytes(totalBytes, locale)} melebihi batas ${formatBytes(MAX_TOTAL_BYTES, locale)} agar tab browser tidak kehabisan memori. Perkecil tekstur atau sederhanakan modelnya dulu.`,
     };
   }
   return { ok: true, main: mains[0], format: detectFormat(mains[0].name)!, companions, totalBytes };
@@ -80,9 +89,15 @@ export const UNSUPPORTED_GLTF_EXTENSIONS: Record<string, string> = {
   EXT_meshopt_compression: 'kompresi Meshopt',
 };
 
-export function unsupportedExtensions(used: string[] = []): string[] {
-  return used.filter((e) => e in UNSUPPORTED_GLTF_EXTENSIONS)
-    .map((e) => UNSUPPORTED_GLTF_EXTENSIONS[e]);
+const UNSUPPORTED_GLTF_EXTENSIONS_EN: Record<string, string> = {
+  KHR_draco_mesh_compression: 'Draco compression',
+  KHR_texture_basisu: 'KTX2/Basis textures',
+  EXT_meshopt_compression: 'Meshopt compression',
+};
+
+export function unsupportedExtensions(used: string[] = [], locale: 'id' | 'en' = 'id'): string[] {
+  const map = locale === 'en' ? UNSUPPORTED_GLTF_EXTENSIONS_EN : UNSUPPORTED_GLTF_EXTENSIONS;
+  return used.filter((e) => e in map).map((e) => map[e]);
 }
 
 export interface GlbInfo {
@@ -97,7 +112,7 @@ export interface GlbInfo {
  * ditolak berpesan jelas, bukan gagal misterius di loader.
  * Mengembalikan null bila bukan GLB valid.
  */
-export function parseGlbInfo(buffer: ArrayBuffer): GlbInfo | null {
+export function parseGlbInfo(buffer: ArrayBuffer, locale: 'id' | 'en' = 'id'): GlbInfo | null {
   if (buffer.byteLength < 20) return null;
   const view = new DataView(buffer);
   // Magic "glTF" little-endian 0x46546C67, versi 2.
@@ -112,7 +127,7 @@ export function parseGlbInfo(buffer: ArrayBuffer): GlbInfo | null {
     return {
       extensionsUsed: used,
       extensionsRequired: required,
-      unsupported: unsupportedExtensions([...new Set([...used, ...required])]),
+      unsupported: unsupportedExtensions([...new Set([...used, ...required])], locale),
     };
   } catch {
     return null;
@@ -120,7 +135,7 @@ export function parseGlbInfo(buffer: ArrayBuffer): GlbInfo | null {
 }
 
 /** Info ekstensi dari teks .gltf (JSON) — pasangan parseGlbInfo. */
-export function parseGltfInfo(text: string): GlbInfo | null {
+export function parseGltfInfo(text: string, locale: 'id' | 'en' = 'id'): GlbInfo | null {
   try {
     const json = JSON.parse(text);
     if (!json || typeof json !== 'object' || !json.asset) return null;
@@ -129,7 +144,7 @@ export function parseGltfInfo(text: string): GlbInfo | null {
     return {
       extensionsUsed: used,
       extensionsRequired: required,
-      unsupported: unsupportedExtensions([...new Set([...used, ...required])]),
+      unsupported: unsupportedExtensions([...new Set([...used, ...required])], locale),
     };
   } catch {
     return null;
@@ -176,27 +191,27 @@ export function fitDistance(radius: number, fovDeg: number, aspect: number, marg
   return (r / Math.sin(fit / 2)) * margin;
 }
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, locale: 'id' | 'en' = 'id'): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '—';
   if (bytes < 1024) return `${Math.round(bytes)} B`;
   const units = ['KB', 'MB', 'GB'];
   let v = bytes / 1024;
   let i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
-  return `${v.toLocaleString('id-ID', { maximumFractionDigits: v >= 100 ? 0 : 1 })} ${units[i]}`;
+  return `${v.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID', { maximumFractionDigits: v >= 100 ? 0 : 1 })} ${units[i]}`;
 }
 
-export function formatCount(n: number): string {
-  return Math.round(n).toLocaleString('id-ID');
+export function formatCount(n: number, locale: 'id' | 'en' = 'id'): string {
+  return Math.round(n).toLocaleString(locale === 'en' ? 'en-US' : 'id-ID');
 }
 
 /** Dimensi bounding box [x,y,z] dengan presisi adaptif. */
-export function formatDims(size: [number, number, number]): string {
+export function formatDims(size: [number, number, number], locale: 'id' | 'en' = 'id'): string {
   const fmt = (v: number) => {
     if (!Number.isFinite(v)) return '—';
     const abs = Math.abs(v);
     const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : 3;
-    return v.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    return v.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   };
   return `${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])}`;
 }
@@ -207,8 +222,8 @@ export function scrubTime(fraction: number, duration: number): number {
   return Math.min(1, Math.max(0, fraction)) * duration;
 }
 
-export function screenshotName(modelName: string): string {
+export function screenshotName(modelName: string, locale: 'id' | 'en' = 'id'): string {
   const base = modelName.replace(/\.[a-z0-9]+$/i, '').trim()
     .replace(/[^\w\- ]+/g, '').replace(/\s+/g, '-').toLowerCase();
-  return `${base || 'model-3d'}-tangkapan.png`;
+  return `${base || 'model-3d'}-${locale === 'en' ? 'screenshot' : 'tangkapan'}.png`;
 }

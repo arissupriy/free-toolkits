@@ -1,0 +1,108 @@
+---
+// Benchmark bertanggal ber-perangkat (i18n bertahap Part 2): satu
+// komponen dwibahasa; angka dari src/data/benchmark.json hasil
+// scripts/benchmark.mjs — potret satu perangkat pada satu tanggal,
+// bukan klaim umum/kompetitor. Tanggal Inggris diturunkan dari
+// tanggalIso data yang sama; keterangan perangkat diterjemahkan di
+// sini (sumbernya string tetap scripts/benchmark.mjs).
+import InfoLayout from '../../layouts/InfoLayout.astro';
+import data from '../../data/benchmark.json';
+import { hasEn, type Locale } from '../../lib/i18n';
+
+interface Props { locale?: Locale }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const tr = (id: string, enText: string) => (en ? enText : id);
+const tanggal = en
+  ? new Date(data.tanggalIso).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta',
+    })
+  : data.tanggal;
+const perangkat = en
+  ? 'Development server virtual machine (VM) — not a consumer phone/laptop'
+  : data.perangkat.keterangan;
+
+const LABEL: Record<string, { nama: string; rincian: string; slug: string }> = en ? {
+  'sha256-10mb': { nama: 'SHA-256 hash of a 10 MB file', rincian: 'WebCrypto digest, 10 MiB of data', slug: 'sha256-hash' },
+  'aesgcm-5mb': { nama: 'AES-GCM encryption of 5 MB', rincian: 'WebCrypto AES-GCM-256, 5 MiB of data', slug: 'aes-gcm-encryptor' },
+  'jpeg-4000x3000': { nama: 'JPEG encode of a 4000×3000 photo', rincian: 'Canvas toBlob quality 0.8 (synthetic gradient + circles image)', slug: 'image-compressor' },
+  'json-format': { nama: 'Formatting ~3.7 MB of JSON', rincian: 'JSON.parse + stringify with 2-space indent, 60,000 items', slug: 'json-format' },
+  'pdf-merge-100': { nama: 'Merging 2 PDFs × 50 pages', rincian: `pdf-lib ${data.pdfLibVersion}: load, copyPages, save (100 pages out)`, slug: 'merge-pdf' },
+} : {
+  'sha256-10mb': { nama: 'Hash SHA-256 berkas 10 MB', rincian: 'WebCrypto digest, data 10 MiB', slug: 'sha256-hash' },
+  'aesgcm-5mb': { nama: 'Enkripsi AES-GCM 5 MB', rincian: 'WebCrypto AES-GCM-256, data 5 MiB', slug: 'aes-gcm-encryptor' },
+  'jpeg-4000x3000': { nama: 'Encode JPEG foto 4000×3000', rincian: 'Canvas toBlob kualitas 0,8 (gambar sintetis gradien + lingkaran)', slug: 'image-compressor' },
+  'json-format': { nama: 'Format JSON ±3,7 MB', rincian: 'JSON.parse + stringify indentasi 2, 60.000 item', slug: 'json-format' },
+  'pdf-merge-100': { nama: 'Gabung 2 PDF × 50 halaman', rincian: `pdf-lib ${data.pdfLibVersion}: load, copyPages, save (100 halaman hasil)`, slug: 'merge-pdf' },
+};
+// Tautan tool mengikuti locale bila versi Inggrisnya benar-benar ada.
+const hrefTool = (slug: string) => (en && hasEn(slug) ? `/en/tools/${slug}/` : `/tools/${slug}/`);
+const fmt = (ms: number) => ms.toLocaleString(en ? 'en-US' : 'id-ID', { maximumFractionDigits: 1 });
+---
+<InfoLayout
+  title="Benchmark"
+  heading={tr('Benchmark bertanggal, ber-perangkat', 'Benchmarks, dated and on a named device')}
+  lead={en
+    ? `How fast are the core operations of the tools here? Really measured on ${tanggal}, on the device stated plainly below — not an empty claim and not a comparison with other sites.`
+    : `Seberapa cepat operasi inti tool di sini? Diukur sungguhan pada ${data.tanggal}, di perangkat yang dinyatakan apa adanya di bawah — bukan klaim kosong dan bukan perbandingan dengan situs lain.`}
+  description={en
+    ? `free-toolkits benchmark results from ${tanggal}: SHA-256 hashing, AES-GCM encryption, JPEG encoding, JSON formatting, and PDF merging measured in headless Chromium on a server VM, median of several runs, open methodology.`
+    : `Hasil benchmark free-toolkits ${data.tanggal}: hash SHA-256, enkripsi AES-GCM, encode JPEG, format JSON, dan gabung PDF diukur di Chromium headless pada VM server, median beberapa jalan, metodologi terbuka.`}
+  path={en ? '/en/benchmark/' : '/benchmark/'}
+  updated={tanggal}
+>
+  <h2>{tr(`Hasil ukur ${data.tanggal}`, `Measured results, ${tanggal}`)}</h2>
+  <div class="overflow-x-auto">
+    <table class="min-w-[640px]">
+      <thead>
+        <tr><th>{tr('Operasi', 'Operation')}</th><th>{tr('Rincian', 'Details')}</th><th>{tr('Median', 'Median')}</th><th>{tr('Semua jalan', 'All runs')}</th></tr>
+      </thead>
+      <tbody>
+        {data.hasil.map((h) => (
+          <tr>
+            <td><a href={hrefTool(LABEL[h.id].slug)}>{LABEL[h.id].nama}</a></td>
+            <td>{LABEL[h.id].rincian}</td>
+            <td><strong>{fmt(h.medianMs)} ms</strong></td>
+            <td>{h.runs.map((r) => fmt(r)).join(' · ')} ms</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>{tr('Perangkat dan browser pengukur', 'Measuring device and browser')}</h2>
+  <ul>
+    <li><strong>{tr('Perangkat:', 'Device:')}</strong> {perangkat} — CPU {data.perangkat.cpu} ({data.perangkat.vcpu} {tr('vCPU terlihat', 'vCPUs visible')}), RAM ±{fmt(data.perangkat.ramGb)} GB, {data.perangkat.os}.</li>
+    <li><strong>Browser:</strong> {data.browser.versi} (headless), hardwareConcurrency {data.browser.hardwareConcurrency}.</li>
+    <li><strong>{tr('Tanggal ukur:', 'Measured on:')}</strong> {tanggal} (WIB).</li>
+  </ul>
+  <p>
+    {tr(
+      'Artinya jujur: ini mesin server, bukan ponselmu. Di ponsel kelas menengah angka-angkanya akan lebih lambat — seberapa lambat bergantung pada perangkatnya, dan kami tidak akan mengarang angka untuk perangkat yang tidak kami ukur. Yang bisa disimpulkan dari tabel ini hanyalah orde besarnya: operasi inti di atas selesai dalam puluhan milidetik di mesin ini, sehingga di perangkat konsumen pun umumnya terasa seketika untuk ukuran berkas sehari-hari.',
+      'Honestly put: this is a server machine, not your phone. On a mid-range phone the numbers will be slower — how much slower depends on the device, and we will not invent numbers for devices we have not measured. All this table supports is the order of magnitude: the core operations above finish in tens of milliseconds on this machine, so on consumer devices too they generally feel instant for everyday file sizes.',
+    )}
+  </p>
+
+  <h2>{tr('Metodologi', 'Methodology')}</h2>
+  <ul>
+    <li>{tr(
+      'Setiap operasi dijalankan 1× pemanasan (tidak dihitung), lalu 5× terukur (gabung PDF 3×); yang ditampilkan median dan semua jalan mentahnya.',
+      'Each operation runs 1× as warm-up (not counted), then 5× measured (PDF merge 3×); the median and all raw runs are shown.',
+    )}</li>
+    <li>{tr(
+      'Operasi memakai API yang sama dengan tool-nya: WebCrypto untuk hash/enkripsi, canvas untuk JPEG, pdf-lib versi yang sama dengan situs untuk PDF.',
+      'The operations use the same APIs as the tools: WebCrypto for hashing/encryption, canvas for JPEG, and the same pdf-lib version as the site for PDF.',
+    )}</li>
+    <li>{tr(
+      'Data uji dibangkitkan di tempat (pola byte, gambar sintetis, JSON dan PDF buatan) — bukan berkas pengguna.',
+      'Test data is generated on the spot (byte patterns, a synthetic image, made-up JSON and PDFs) — not user files.',
+    )}</li>
+    <li>{en
+      ? <>The measuring script is in the repo (<code>scripts/benchmark.mjs</code>) and writes <code>src/data/benchmark.json</code>, which this page renders, so anyone can repeat the measurement on their own device.</>
+      : <>Skrip pengukurnya ada di repo (<code>scripts/benchmark.mjs</code>) dan menulis <code>src/data/benchmark.json</code> yang dirender halaman ini, jadi siapa pun bisa mengulang pengukuran di perangkatnya sendiri.</>}</li>
+    <li>{tr(
+      'Tidak ada angka kompetitor di halaman ini: kami tidak mengukur situs lain, jadi kami tidak mengklaim apa-apa tentang mereka.',
+      'There are no competitor numbers on this page: we do not measure other sites, so we claim nothing about them.',
+    )}</li>
+  </ul>
+</InfoLayout>

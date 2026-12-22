@@ -10,9 +10,177 @@
 // Profil/Grafik/Ekspor (panel jadi sheet + dock di mobile).
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
 import EditorChrome from '../ui/EditorChrome.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber; {0} = nilai dinamis).
+const EN: Record<string, string> = {
+  " (hanya terfilter)": " (filtered only)",
+  " (total data {0} baris)": " (total data {0} rows)",
+  " × {0} kolom": " × {0} columns",
+  "(UTF-8). File yang lebih besar — hingga 200 MB — buka di": "(UTF-8). For larger files — up to 200 MB — open them in",
+  ", atau": ", or",
+  ", dengan BOM UTF-8": ", with UTF-8 BOM",
+  "20 MB / 200.000 baris": "20 MB / 200,000 rows",
+  "6 tipe × 5 agregasi (count/sum/avg/min/maks). Garis/area/scatter digambar uPlot (MIT, dimuat lazy hanya di panel ini); batang/pie/histogram SVG buatan sendiri. Scatter memakai nilai mentah X–Y (maks 5.000 titik), histogram distribusi kolom nilai.": "6 types × 5 aggregations (count/sum/avg/min/max). Line/area/scatter are drawn by uPlot (MIT, lazy-loaded only in this panel); bar/pie/histogram are hand-built SVG. Scatter uses raw X–Y values (max 5,000 points), histogram shows the value column's distribution.",
+  "Agregasi": "Aggregation",
+  "Angka": "Number",
+  "Angka format Indonesia (1.234,56)": "Indonesian numbers (1.234,56)",
+  "Area (uPlot)": "Area (uPlot)",
+  "Banyak baris": "Row count",
+  "Banyak baris (count)": "Row count (count)",
+  "Baris kosong": "Empty rows",
+  "Batang": "Bar",
+  "Belum ada grafik untuk diekspor.": "No chart to export yet.",
+  "Bersihkan": "Clean",
+  "Bersihkan data": "Clean data",
+  "Butuh minimal 2 titik angka. Pilih kolom/agregasi lain.": "Needs at least 2 numeric points. Choose another column/aggregation.",
+  "CSV bersih diunduh: {0} baris{1}, delimiter {2}{3}, tersanitasi formula.": "Cleaned CSV downloaded: {0} rows{1}, {2} delimiter{3}, formula-sanitized.",
+  "Cari": "Find",
+  "Cari sebagai regex": "Search as regex",
+  "Cari-ganti di kolom terpilih": "Find-replace in selected column",
+  "Cari-ganti mengubah {0} sel": "Find-replace changed {0} cells",
+  "Clipboard tidak tersedia di browser ini — ringkasan tidak tersalin.": "Clipboard is not available in this browser — the summary was not copied.",
+  "Coba data contoh penjualan UMKM": "Try sample sales data",
+  "Data proyek CSV Studio tidak dikenali.": "CSV Studio project data not recognized.",
+  "Delimiter ekspor": "Export delimiter",
+  "Diurungkan. Kembali ke {0} baris × {1} kolom.": "Undone. Back to {0} rows × {1} columns.",
+  "Ekspor": "Export",
+  "Ekspor hanya baris terfilter": "Export only filtered rows",
+  "Ekspor menerapkan sanitasi formula-injection: sel berawalan": "Export applies formula-injection sanitization: cells starting with",
+  "File gagal dibaca. Pastikan file teks CSV berencoding UTF-8.": "The file could not be read. Make sure it is a UTF-8 CSV text file.",
+  "File ini memuat {0} baris — melebihi batas Studio ({1} baris) agar profil & pembersihan tetap ringan di halaman. Data TIDAK dipotong diam-diam; buka file utuhnya di CSV Viewer (/tools/csv-viewer/) yang memparse streaming hingga 200 MB.": "This file has {0} rows — over the Studio limit ({1} rows) so profiling & cleaning stay light in the page. Data is NOT silently truncated; open the full file in CSV Viewer (/tools/csv-viewer/), which parses streaming up to 200 MB.",
+  "File {0} MB melebihi batas Studio (20 MB). Untuk file sebesar itu pakai CSV Viewer (/tools/csv-viewer/) — streaming di Worker, hingga 200 MB.": "The {0} MB file exceeds the Studio limit (20 MB). For a file that size use CSV Viewer (/tools/csv-viewer/) — streaming in a Worker, up to 200 MB.",
+  "Filter teks": "Text filter",
+  "Gabung dengan kolom": "Merge with column",
+  "Gabung kolom (merge)": "Merge columns",
+  "Ganti dengan": "Replace with",
+  "Ganti nama kolom": "Rename column",
+  "Garis (uPlot)": "Line (uPlot)",
+  "Grafik": "Chart",
+  "Grafik PNG diunduh.": "Chart PNG downloaded.",
+  "Grafik SVG diunduh.": "Chart SVG downloaded.",
+  "Hapus baris duplikat": "Remove duplicate rows",
+  "Hapus baris kosong": "Remove empty rows",
+  "Hapus duplikat": "Remove duplicates",
+  "Hapus kolom kosong": "Remove empty columns",
+  "Histogram": "Histogram",
+  "Isi dulu nilai pengisinya, lalu klik \"Isi sel kosong\".": "Enter the fill value first, then click \"Fill empty cells\".",
+  "Isi median": "Fill median",
+  "Isi pemisah split dulu (mis. spasi atau koma).": "Enter a split separator first (e.g. space or comma).",
+  "Isi sel kosong": "Fill empty cells",
+  "Isi sel kosong dengan nilai pengisi di atas": "Fill empty cells with the fill value above",
+  "Isi sel kosong kolom angka dengan median": "Fill empty cells in number columns with the median",
+  "Jatuhkan file CSV di sini, klik untuk memilih, atau tempel (Ctrl+V)": "Drop a CSV file here, click to choose, or paste (Ctrl+V)",
+  "Jumlah (sum)": "Sum",
+  "Kelompokkan per (kategori / sumbu X)": "Group by (category / X axis)",
+  "Ketik untuk menyaring…": "Type to filter…",
+  "Klik nama kolom untuk mengurutkan (naik → turun → semula). Pratinjau menampilkan 100 baris pertama hasil filter; ekspor memuat seluruh data hasil pembersihan, kecuali opsi baris terfilter di panel Ekspor dinyalakan.": "Click a column name to sort (ascending → descending → original). The preview shows the first 100 filtered rows; export includes all cleaned data unless the filtered-rows option in the Export panel is on.",
+  "Kolom": "Columns",
+  "Kolom \"{0}\" + \"{1}\" digabung": "Columns \"{0}\" + \"{1}\" merged",
+  "Kolom \"{0}\" dipecah pada \"{1}\"": "Column \"{0}\" split on \"{1}\"",
+  "Kolom \"{0}\" tidak punya nilai angka untuk histogram.": "Column \"{0}\" has no numeric values for a histogram.",
+  "Kolom diganti nama menjadi \"{0}\"": "Column renamed to \"{0}\"",
+  "Kolom kosong": "Empty columns",
+  "Koma (,)": "Comma (,)",
+  "Maksimum (max)": "Maximum (max)",
+  "Menampilkan {0} dari {1} baris cocok": "Showing {0} of {1} matching rows",
+  "Minimum (min)": "Minimum (min)",
+  "Muat data CSV": "Load CSV data",
+  "Muat data CSV dulu sebelum menyimpan proyek.": "Load CSV data before saving a project.",
+  "Nama baru kolom": "New column name",
+  "Nama baru…": "New name…",
+  "Nilai": "Value",
+  "Nilai dari kolom (sumbu Y)": "Value from column (Y axis)",
+  "Nilai pengisi": "Fill value",
+  "Nilai pengisi sel kosong": "Fill value for empty cells",
+  "Nilai…": "Value…",
+  "Normalisasi angka": "Normalize numbers",
+  "Normalisasi angka ID → polos (1.234,56 → 1234.56)": "Normalize Indonesian numbers → plain (1.234,56 → 1234.56)",
+  "Operasi kolom": "Column operations",
+  "Pecah kolom (split)": "Split column",
+  "Pemisah split / gabung": "Split / merge separator",
+  "Pengganti…": "Replacement…",
+  "Pie / Donut": "Pie / Donut",
+  "Pie butuh nilai positif. Pilih agregasi/kolom lain.": "Pie needs positive values. Choose another aggregation/column.",
+  "Pilih dua kolom berbeda untuk digabung.": "Choose two different columns to merge.",
+  "Pipa (|)": "Pipe (|)",
+  "Pola tidak sah.": "Invalid pattern.",
+  "Pratinjau data": "Data preview",
+  "Profil": "Profile",
+  "Profil kolom": "Column profiles",
+  "Profil kolom, bersihkan, grafik, lalu ekspor — 100% di perangkat, zero-upload.": "Profile columns, clean, chart, then export — 100% on your device, zero-upload.",
+  "Proses teks ini": "Process this text",
+  "Proyek dibuka: {0} baris × {1} kolom dari {2}.": "Project opened: {0} rows × {1} columns from {2}.",
+  "Proyek tersimpan di perangkat ini": "Saved projects on this device",
+  "Rapikan spasi": "Trim spaces",
+  "Rapikan spasi di semua sel": "Trim spaces in all cells",
+  "Rata-rata (avg)": "Average (avg)",
+  "Ringkasan profil tersalin ke clipboard.": "Profile summary copied to the clipboard.",
+  "Riwayat": "History",
+  "Salin ringkasan": "Copy summary",
+  "Scatter (uPlot)": "Scatter (uPlot)",
+  "Semua kolom": "All columns",
+  "Semua operasi kolom bisa diurungkan (Urungkan di rail) dan berjalan lokal.": "All column operations can be undone (Undo in the rail) and run locally.",
+  "Sertakan BOM UTF-8 (agar Excel membaca aksen dengan benar)": "Include UTF-8 BOM (so Excel reads accents correctly)",
+  "Siap. Jatuhkan file, tempel teks, atau mulai dari data contoh.": "Ready. Drop a file, paste text, or start from the sample data.",
+  "Spasi dirapikan pada {0} sel": "Spaces trimmed in {0} cells",
+  "Studio ini memuat data penuh di memori halaman untuk diprofil dan dibersihkan, jadi batasnya": "This studio loads the full data into page memory to profile and clean it, so the limit is",
+  "Tab": "Tab",
+  "Tanggal": "Date",
+  "Teks": "Text",
+  "Teks / pola regex…": "Text / regex pattern…",
+  "Teks CSV (delimiter koma, titik koma, tab, atau pipa terdeteksi otomatis)": "CSV text (comma, semicolon, tab, or pipe delimiter detected automatically)",
+  "Teks tempelan melebihi 20 MB — simpan sebagai file dan buka di CSV Viewer (/tools/csv-viewer/).": "The pasted text exceeds 20 MB — save it as a file and open it in CSV Viewer (/tools/csv-viewer/).",
+  "Tempel teks CSV": "Paste CSV text",
+  "Terbaca: {0} baris × {1} kolom, delimiter {2} terdeteksi. Semua proses berjalan di perangkat Anda.": "Read: {0} rows × {1} columns, {2} delimiter detected. Everything runs on your device.",
+  "Tidak ada baris data yang terbaca. Pastikan teks CSV punya baris header dan minimal satu baris data.": "No data rows could be read. Make sure the CSV text has a header row and at least one data row.",
+  "Tidak ada kelompok untuk diagregasi.": "No groups to aggregate.",
+  "Tipe garis/area/scatter (uPlot, kanvas) hanya bisa diekspor PNG. SVG tersedia untuk batang, pie, dan histogram.": "Line/area/scatter types (uPlot, canvas) can only be exported as PNG. SVG is available for bar, pie, and histogram.",
+  "Tipe grafik": "Chart type",
+  "Titik koma (;)": "Semicolon (;)",
+  "Unduh CSV bersih": "Download cleaned CSV",
+  "Unduh grafik PNG": "Download chart PNG",
+  "Unduh grafik SVG": "Download chart SVG",
+  "Urungkan": "Undo",
+  "Urungkan pembersihan terakhir (Ctrl/⌘+Z)": "Undo the last cleaning step (Ctrl/⌘+Z)",
+  "Urutkan menurut {0}": "Sort by {0}",
+  "Ya/Tidak": "Yes/No",
+  "agar tidak dieksekusi Excel/Sheets; angka sah seperti": "prefix so Excel/Sheets do not execute them; legitimate numbers like",
+  "batang": "bar",
+  "di kolom": "in column",
+  "diberi awalan": "get a",
+  "garis": "line",
+  "kategori": "category",
+  "koma (,)": "comma (,)",
+  "min {0} · maks {1}": "min {0} · max {1}",
+  "pipa (|)": "pipe (|)",
+  "rata-rata {0} · median {1} · total {2}": "average {0} · median {1} · total {2}",
+  "tidak diubah.": "are unchanged.",
+  "titik koma (;)": "semicolon (;)",
+  "yang memparse streaming di Worker. Apa pun yang Anda jatuhkan di sini tidak pernah meninggalkan perangkat.": "which parses streaming in a Worker. Anything you drop here never leaves your device.",
+  "{0} (urutan abjad: {1}{2})": "{0} (alphabetical order: {1}{2})",
+  "{0} angka format Indonesia dinormalisasi ke polos (1.234,56 → 1234.56)": "{0} Indonesian-format numbers normalized to plain (1.234,56 → 1234.56)",
+  "{0} baris": "{0} rows",
+  "{0} baris ": "{0} rows ",
+  "{0} baris duplikat": "{0} duplicate row(s)",
+  "{0} baris duplikat dihapus": "{0} duplicate rows removed",
+  "{0} baris kosong dihapus": "{0} empty rows removed",
+  "{0} kolom kosong dihapus": "{0} empty columns removed",
+  "{0} nilai unik": "{0} unique values",
+  "{0} per {1}": "{0} by {1}",
+  "{0} s.d. {1}": "{0} to {1}",
+  "{0} sel kosong": "{0} empty cells",
+  "{0} sel kosong diisi \"{1}\"": "{0} empty cells filled with \"{1}\"",
+  "{0} sel kosong kolom angka diisi median kolomnya": "{0} empty cells in number columns filled with the column median",
+  "{0} — tidak ada yang berubah, data sudah bersih untuk langkah ini.": "{0} — nothing changed, the data is already clean for this step.",
+  "{0}% kosong ({1} sel)": "{0}% empty ({1} cells)",
+  "{0}. Sekarang {1} baris × {2} kolom.": "{0}. Now {1} rows × {2} columns.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<section class="csvs ed-root" data-csv-studio data-editor-root data-editor-undo="[data-undo]" data-editor-export="[data-export]">
-  <EditorChrome title="CSV Studio" />
+<section class="csvs ed-root" data-csv-studio data-editor-root data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined} data-editor-undo="[data-undo]" data-editor-export="[data-export]">
+  <EditorChrome title="CSV Studio" locale={locale} />
 
   <!-- Layar mulai: stage sebelum data termuat. Sesudah data termuat
        (workspace tampil) blok ini menyusut jadi bar sumber data ringkas
@@ -21,71 +189,71 @@ import EditorChrome from '../ui/EditorChrome.astro';
   <div class="csvs-start">
     <div class="csvs-start-inner">
       <div class="csvs-start-head">
-        <h3 class="csvs-start-title">Muat data CSV</h3>
-        <p class="csvs-start-sub">Profil kolom, bersihkan, grafik, lalu ekspor — 100% di perangkat, zero-upload.</p>
+        <h3 class="csvs-start-title">{tr('Muat data CSV')}</h3>
+        <p class="csvs-start-sub">{tr('Profil kolom, bersihkan, grafik, lalu ekspor — 100% di perangkat, zero-upload.')}</p>
       </div>
 
-      <UniversalDropzone id="csv-studio-input" accept=".csv,.tsv,.txt,text/csv" multiple={false} label="Jatuhkan file CSV di sini, klik untuk memilih, atau tempel (Ctrl+V)" />
+      <UniversalDropzone id="csv-studio-input" accept=".csv,.tsv,.txt,text/csv" multiple={false} label={tr('Jatuhkan file CSV di sini, klik untuk memilih, atau tempel (Ctrl+V)')} />
 
       <div class="csvs-topbar">
-        <button type="button" class="csvs-btn csvs-btn-primary" data-sample>Coba data contoh penjualan UMKM</button>
-        <button type="button" class="csvs-btn" data-paste-toggle aria-expanded="false">Tempel teks CSV</button>
+        <button type="button" class="csvs-btn csvs-btn-primary" data-sample>{tr('Coba data contoh penjualan UMKM')}</button>
+        <button type="button" class="csvs-btn" data-paste-toggle aria-expanded="false">{tr('Tempel teks CSV')}</button>
         <label class="csvs-toggle">
-          <input type="checkbox" data-id-format checked />
-          <span>Angka format Indonesia (1.234,56)</span>
+          <input type="checkbox" data-id-format checked={!en} />
+          <span>{tr('Angka format Indonesia (1.234,56)')}</span>
         </label>
       </div>
 
       <div class="csvs-paste" data-paste-box hidden>
-        <label class="csvs-field">Teks CSV (delimiter koma, titik koma, tab, atau pipa terdeteksi otomatis)
-          <textarea data-paste-text rows="6" spellcheck="false" placeholder={'Produk;Kota;Total\nKopi;Solo;1.020.000'}></textarea>
+        <label class="csvs-field">{tr('Teks CSV (delimiter koma, titik koma, tab, atau pipa terdeteksi otomatis)')}
+          <textarea data-paste-text rows="6" spellcheck="false" placeholder={en ? 'Product,City,Total\nCoffee,Solo,1020000' : 'Produk;Kota;Total\nKopi;Solo;1.020.000'}></textarea>
         </label>
-        <button type="button" class="csvs-btn csvs-btn-primary" data-paste-run>Proses teks ini</button>
+        <button type="button" class="csvs-btn csvs-btn-primary" data-paste-run>{tr('Proses teks ini')}</button>
       </div>
 
       <details class="csvs-proyek">
-        <summary>Proyek tersimpan di perangkat ini</summary>
+        <summary>{tr('Proyek tersimpan di perangkat ini')}</summary>
         <div data-proyek-slot></div>
       </details>
 
-      <p class="csvs-note csvs-start-note">Studio ini memuat data penuh di memori halaman untuk diprofil dan dibersihkan, jadi batasnya <strong>20 MB / 200.000 baris</strong> (UTF-8). File yang lebih besar — hingga 200 MB — buka di <a href="/tools/csv-viewer/">CSV Viewer</a> yang memparse streaming di Worker. Apa pun yang Anda jatuhkan di sini tidak pernah meninggalkan perangkat.</p>
+      <p class="csvs-note csvs-start-note">{tr('Studio ini memuat data penuh di memori halaman untuk diprofil dan dibersihkan, jadi batasnya')} <strong>{tr('20 MB / 200.000 baris')}</strong> {tr('(UTF-8). File yang lebih besar — hingga 200 MB — buka di')} <a href="/tools/csv-viewer/">CSV Viewer</a> {tr('yang memparse streaming di Worker. Apa pun yang Anda jatuhkan di sini tidak pernah meninggalkan perangkat.')}</p>
     </div>
   </div>
 
-  <p class="csvs-status" role="status" aria-live="polite" data-status>Siap. Jatuhkan file, tempel teks, atau mulai dari data contoh.</p>
+  <p class="csvs-status" role="status" aria-live="polite" data-status>{tr('Siap. Jatuhkan file, tempel teks, atau mulai dari data contoh.')}</p>
 
   <div class="ed-layout ed-layout--rail-lebar" data-workspace hidden>
     <!-- Rail: aksi pembersihan vertikal (horizontal di mobile) -->
-    <div data-editor-region="rail" aria-label="Bersihkan data">
-      <p class="ed-rail-label">Bersihkan</p>
-      <button type="button" class="ed-rail-btn" data-clean="trim" title="Rapikan spasi di semua sel">
-        <span class="ed-rail-ico" aria-hidden="true">␠</span><span>Rapikan spasi</span>
+    <div data-editor-region="rail" aria-label={tr('Bersihkan data')}>
+      <p class="ed-rail-label">{tr('Bersihkan')}</p>
+      <button type="button" class="ed-rail-btn" data-clean="trim" title={tr('Rapikan spasi di semua sel')}>
+        <span class="ed-rail-ico" aria-hidden="true">␠</span><span>{tr('Rapikan spasi')}</span>
       </button>
-      <button type="button" class="ed-rail-btn" data-clean="dedupe" title="Hapus baris duplikat">
-        <span class="ed-rail-ico" aria-hidden="true">⧉</span><span>Hapus duplikat</span>
+      <button type="button" class="ed-rail-btn" data-clean="dedupe" title={tr('Hapus baris duplikat')}>
+        <span class="ed-rail-ico" aria-hidden="true">⧉</span><span>{tr('Hapus duplikat')}</span>
       </button>
-      <button type="button" class="ed-rail-btn" data-clean="empty-rows" title="Hapus baris kosong">
-        <span class="ed-rail-ico" aria-hidden="true">▤</span><span>Baris kosong</span>
+      <button type="button" class="ed-rail-btn" data-clean="empty-rows" title={tr('Hapus baris kosong')}>
+        <span class="ed-rail-ico" aria-hidden="true">▤</span><span>{tr('Baris kosong')}</span>
       </button>
-      <button type="button" class="ed-rail-btn" data-clean="empty-cols" title="Hapus kolom kosong">
-        <span class="ed-rail-ico" aria-hidden="true">▥</span><span>Kolom kosong</span>
+      <button type="button" class="ed-rail-btn" data-clean="empty-cols" title={tr('Hapus kolom kosong')}>
+        <span class="ed-rail-ico" aria-hidden="true">▥</span><span>{tr('Kolom kosong')}</span>
       </button>
-      <button type="button" class="ed-rail-btn" data-clean="normalize" title="Normalisasi angka ID → polos (1.234,56 → 1234.56)">
-        <span class="ed-rail-ico" aria-hidden="true">123</span><span>Normalisasi angka</span>
+      <button type="button" class="ed-rail-btn" data-clean="normalize" title={tr('Normalisasi angka ID → polos (1.234,56 → 1234.56)')}>
+        <span class="ed-rail-ico" aria-hidden="true">123</span><span>{tr('Normalisasi angka')}</span>
       </button>
-      <button type="button" class="ed-rail-btn" data-clean="fill-median" title="Isi sel kosong kolom angka dengan median">
-        <span class="ed-rail-ico" aria-hidden="true">◐</span><span>Isi median</span>
+      <button type="button" class="ed-rail-btn" data-clean="fill-median" title={tr('Isi sel kosong kolom angka dengan median')}>
+        <span class="ed-rail-ico" aria-hidden="true">◐</span><span>{tr('Isi median')}</span>
       </button>
       <label class="csvs-rail-fill">
-        <span>Nilai pengisi</span>
-        <input type="text" data-fill-value placeholder="Nilai…" aria-label="Nilai pengisi sel kosong" />
+        <span>{tr('Nilai pengisi')}</span>
+        <input type="text" data-fill-value placeholder={tr('Nilai…')} aria-label={tr('Nilai pengisi sel kosong')} />
       </label>
-      <button type="button" class="ed-rail-btn" data-clean="fill-value" title="Isi sel kosong dengan nilai pengisi di atas">
-        <span class="ed-rail-ico" aria-hidden="true">✎</span><span>Isi sel kosong</span>
+      <button type="button" class="ed-rail-btn" data-clean="fill-value" title={tr('Isi sel kosong dengan nilai pengisi di atas')}>
+        <span class="ed-rail-ico" aria-hidden="true">✎</span><span>{tr('Isi sel kosong')}</span>
       </button>
-      <p class="ed-rail-label">Riwayat</p>
-      <button type="button" class="ed-rail-btn" data-undo disabled title="Urungkan pembersihan terakhir (Ctrl/⌘+Z)">
-        <span class="ed-rail-ico" aria-hidden="true">↩</span><span>Urungkan</span>
+      <p class="ed-rail-label">{tr('Riwayat')}</p>
+      <button type="button" class="ed-rail-btn" data-undo disabled title={tr('Urungkan pembersihan terakhir (Ctrl/⌘+Z)')}>
+        <span class="ed-rail-ico" aria-hidden="true">↩</span><span>{tr('Urungkan')}</span>
       </button>
     </div>
 
@@ -94,11 +262,11 @@ import EditorChrome from '../ui/EditorChrome.astro';
       <div class="csvs-summary" data-summary></div>
 
       <div class="ed-optionsbar csvs-options">
-        <span class="csvs-stage-title">Pratinjau data</span>
-        <label class="csvs-field csvs-grow">Filter teks
-          <input type="search" data-filter placeholder="Ketik untuk menyaring…" />
+        <span class="csvs-stage-title">{tr('Pratinjau data')}</span>
+        <label class="csvs-field csvs-grow">{tr('Filter teks')}
+          <input type="search" data-filter placeholder={tr('Ketik untuk menyaring…')} />
         </label>
-        <label class="csvs-field">di kolom
+        <label class="csvs-field">{tr('di kolom')}
           <select data-filter-col></select>
         </label>
       </div>
@@ -106,109 +274,109 @@ import EditorChrome from '../ui/EditorChrome.astro';
       <div class="csvs-table-wrap">
         <table class="csvs-table" data-table></table>
       </div>
-      <p class="csvs-note">Klik nama kolom untuk mengurutkan (naik → turun → semula). Pratinjau menampilkan 100 baris pertama hasil filter; ekspor memuat seluruh data hasil pembersihan, kecuali opsi baris terfilter di panel Ekspor dinyalakan.</p>
+      <p class="csvs-note">{tr('Klik nama kolom untuk mengurutkan (naik → turun → semula). Pratinjau menampilkan 100 baris pertama hasil filter; ekspor memuat seluruh data hasil pembersihan, kecuali opsi baris terfilter di panel Ekspor dinyalakan.')}</p>
     </div>
 
     <!-- Inspector: panel Profil / Grafik / Ekspor (sheet di mobile) -->
     <aside data-editor-region="inspector">
-      <section class="csvs-panel" data-editor-panel="Profil">
-        <h3 class="csvs-h">Profil kolom</h3>
+      <section class="csvs-panel" data-editor-panel={tr('Profil')}>
+        <h3 class="csvs-h">{tr('Profil kolom')}</h3>
         <div class="csvs-cards" data-cards></div>
       </section>
 
-      <section class="csvs-panel" data-editor-panel="Grafik">
-        <h3 class="csvs-h">Grafik</h3>
+      <section class="csvs-panel" data-editor-panel={tr('Grafik')}>
+        <h3 class="csvs-h">{tr('Grafik')}</h3>
         <div class="csvs-chart-controls">
-          <label class="csvs-field">Tipe grafik
+          <label class="csvs-field">{tr('Tipe grafik')}
             <select data-chart-type>
-              <option value="batang">Batang</option>
-              <option value="garis">Garis (uPlot)</option>
-              <option value="area">Area (uPlot)</option>
-              <option value="scatter">Scatter (uPlot)</option>
-              <option value="pie">Pie / Donut</option>
-              <option value="histogram">Histogram</option>
+              <option value="batang">{tr('Batang')}</option>
+              <option value="garis">{tr('Garis (uPlot)')}</option>
+              <option value="area">{tr('Area (uPlot)')}</option>
+              <option value="scatter">{tr('Scatter (uPlot)')}</option>
+              <option value="pie">{tr('Pie / Donut')}</option>
+              <option value="histogram">{tr('Histogram')}</option>
             </select>
           </label>
-          <label class="csvs-field" data-chart-group-wrap>Kelompokkan per (kategori / sumbu X)
+          <label class="csvs-field" data-chart-group-wrap>{tr('Kelompokkan per (kategori / sumbu X)')}
             <select data-agg-group></select>
           </label>
-          <label class="csvs-field" data-agg-op-wrap>Agregasi
+          <label class="csvs-field" data-agg-op-wrap>{tr('Agregasi')}
             <select data-agg-op>
-              <option value="count">Banyak baris (count)</option>
-              <option value="sum">Jumlah (sum)</option>
-              <option value="avg">Rata-rata (avg)</option>
-              <option value="min">Minimum (min)</option>
-              <option value="max">Maksimum (max)</option>
+              <option value="count">{tr('Banyak baris (count)')}</option>
+              <option value="sum">{tr('Jumlah (sum)')}</option>
+              <option value="avg">{tr('Rata-rata (avg)')}</option>
+              <option value="min">{tr('Minimum (min)')}</option>
+              <option value="max">{tr('Maksimum (max)')}</option>
             </select>
           </label>
-          <label class="csvs-field" data-agg-value-wrap hidden>Nilai dari kolom (sumbu Y)
+          <label class="csvs-field" data-agg-value-wrap hidden>{tr('Nilai dari kolom (sumbu Y)')}
             <select data-agg-value></select>
           </label>
-          <p class="csvs-note" data-chart-note>6 tipe × 5 agregasi (count/sum/avg/min/maks). Garis/area/scatter digambar uPlot (MIT, dimuat lazy hanya di panel ini); batang/pie/histogram SVG buatan sendiri. Scatter memakai nilai mentah X–Y (maks 5.000 titik), histogram distribusi kolom nilai.</p>
+          <p class="csvs-note" data-chart-note>{tr('6 tipe × 5 agregasi (count/sum/avg/min/maks). Garis/area/scatter digambar uPlot (MIT, dimuat lazy hanya di panel ini); batang/pie/histogram SVG buatan sendiri. Scatter memakai nilai mentah X–Y (maks 5.000 titik), histogram distribusi kolom nilai.')}</p>
           <div class="csvs-chart-aksi">
-            <button type="button" class="csvs-btn" data-chart-png>Unduh grafik PNG</button>
-            <button type="button" class="csvs-btn" data-chart-svg>Unduh grafik SVG</button>
+            <button type="button" class="csvs-btn" data-chart-png>{tr('Unduh grafik PNG')}</button>
+            <button type="button" class="csvs-btn" data-chart-svg>{tr('Unduh grafik SVG')}</button>
           </div>
         </div>
         <div class="csvs-chart" data-chart></div>
       </section>
 
-      <section class="csvs-panel" data-editor-panel="Kolom">
-        <h3 class="csvs-h">Operasi kolom</h3>
+      <section class="csvs-panel" data-editor-panel={tr('Kolom')}>
+        <h3 class="csvs-h">{tr('Operasi kolom')}</h3>
         <div class="csvs-chart-controls">
-          <label class="csvs-field">Kolom
+          <label class="csvs-field">{tr('Kolom')}
             <select data-col-op-col></select>
           </label>
-          <label class="csvs-field">Pemisah split / gabung
+          <label class="csvs-field">{tr('Pemisah split / gabung')}
             <input type="text" data-col-sep value=" " maxlength="10" />
           </label>
-          <button type="button" class="csvs-btn" data-col-split>Pecah kolom (split)</button>
-          <label class="csvs-field">Gabung dengan kolom
+          <button type="button" class="csvs-btn" data-col-split>{tr('Pecah kolom (split)')}</button>
+          <label class="csvs-field">{tr('Gabung dengan kolom')}
             <select data-col-merge-b></select>
           </label>
-          <button type="button" class="csvs-btn" data-col-merge>Gabung kolom (merge)</button>
-          <label class="csvs-field">Nama baru kolom
-            <input type="text" data-col-rename placeholder="Nama baru…" />
+          <button type="button" class="csvs-btn" data-col-merge>{tr('Gabung kolom (merge)')}</button>
+          <label class="csvs-field">{tr('Nama baru kolom')}
+            <input type="text" data-col-rename placeholder={tr('Nama baru…')} />
           </label>
-          <button type="button" class="csvs-btn" data-col-rename-btn>Ganti nama kolom</button>
-          <label class="csvs-field">Cari
-            <input type="text" data-fr-find placeholder="Teks / pola regex…" />
+          <button type="button" class="csvs-btn" data-col-rename-btn>{tr('Ganti nama kolom')}</button>
+          <label class="csvs-field">{tr('Cari')}
+            <input type="text" data-fr-find placeholder={tr('Teks / pola regex…')} />
           </label>
-          <label class="csvs-field">Ganti dengan
-            <input type="text" data-fr-replace placeholder="Pengganti…" />
+          <label class="csvs-field">{tr('Ganti dengan')}
+            <input type="text" data-fr-replace placeholder={tr('Pengganti…')} />
           </label>
           <label class="csvs-toggle">
             <input type="checkbox" data-fr-regex />
-            <span>Cari sebagai regex</span>
+            <span>{tr('Cari sebagai regex')}</span>
           </label>
-          <button type="button" class="csvs-btn" data-fr-run>Cari-ganti di kolom terpilih</button>
-          <p class="csvs-note">Semua operasi kolom bisa diurungkan (Urungkan di rail) dan berjalan lokal.</p>
+          <button type="button" class="csvs-btn" data-fr-run>{tr('Cari-ganti di kolom terpilih')}</button>
+          <p class="csvs-note">{tr('Semua operasi kolom bisa diurungkan (Urungkan di rail) dan berjalan lokal.')}</p>
         </div>
       </section>
 
-      <section class="csvs-panel" data-editor-panel="Ekspor">
-        <h3 class="csvs-h">Ekspor</h3>
+      <section class="csvs-panel" data-editor-panel={tr('Ekspor')}>
+        <h3 class="csvs-h">{tr('Ekspor')}</h3>
         <div class="csvs-export">
-          <label class="csvs-field">Delimiter ekspor
+          <label class="csvs-field">{tr('Delimiter ekspor')}
             <select data-export-delim>
-              <option value=",">Koma (,)</option>
-              <option value=";">Titik koma (;)</option>
-              <option value="tab">Tab</option>
-              <option value="|">Pipa (|)</option>
+              <option value=",">{tr('Koma (,)')}</option>
+              <option value=";">{tr('Titik koma (;)')}</option>
+              <option value="tab">{tr('Tab')}</option>
+              <option value="|">{tr('Pipa (|)')}</option>
             </select>
           </label>
           <label class="csvs-toggle">
             <input type="checkbox" data-export-filtered />
-            <span>Ekspor hanya baris terfilter</span>
+            <span>{tr('Ekspor hanya baris terfilter')}</span>
           </label>
           <label class="csvs-toggle">
             <input type="checkbox" data-export-bom />
-            <span>Sertakan BOM UTF-8 (agar Excel membaca aksen dengan benar)</span>
+            <span>{tr('Sertakan BOM UTF-8 (agar Excel membaca aksen dengan benar)')}</span>
           </label>
-          <button type="button" class="csvs-btn csvs-btn-primary" data-export>Unduh CSV bersih</button>
-          <button type="button" class="csvs-btn" data-copy-summary>Salin ringkasan</button>
+          <button type="button" class="csvs-btn csvs-btn-primary" data-export>{tr('Unduh CSV bersih')}</button>
+          <button type="button" class="csvs-btn" data-copy-summary>{tr('Salin ringkasan')}</button>
         </div>
-        <p class="csvs-note">Ekspor menerapkan sanitasi formula-injection: sel berawalan <code>=</code>, <code>+</code>, <code>-</code>, atau <code>@</code> diberi awalan <code>'</code> agar tidak dieksekusi Excel/Sheets; angka sah seperti <code>-5</code> tidak diubah.</p>
+        <p class="csvs-note">{tr('Ekspor menerapkan sanitasi formula-injection: sel berawalan')} <code>=</code>, <code>+</code>, <code>-</code>{tr(', atau')} <code>@</code> {tr('diberi awalan')} <code>'</code> {tr('agar tidak dieksekusi Excel/Sheets; angka sah seperti')} <code>-5</code> {tr('tidak diubah.')}</p>
       </section>
     </aside>
   </div>
@@ -430,7 +598,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
 
 <script>
   import {
-    MAX_BYTES, MAX_ROWS, SAMPLE_CSV, parseCsv, profileColumns, trimCells, dedupeRows,
+    MAX_BYTES, MAX_ROWS, SAMPLE_CSV, SAMPLE_CSV_EN, parseCsv, profileColumns, trimCells, dedupeRows,
     dropEmptyRows, dropEmptyColumns, fillMissingValue, fillMissingMedian, normalizeIdNumbers,
     sortRows, filterRows, histogram, numericValues, groupAggregate, toCsv, summarize,
     splitColumn, mergeColumns, findReplace, renameColumn, pieSlices,
@@ -444,19 +612,25 @@ import EditorChrome from '../ui/EditorChrome.astro';
     const root = document.querySelector<HTMLElement>('[data-csv-studio]');
     if (!root || root.dataset.bound) return;
     root.dataset.bound = '1';
+    const locale = root.dataset.locale === 'en' ? 'en' : 'id';
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmtT = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const numLocale = locale === 'en' ? 'en-US' : 'id-ID';
+    const dec = (s: string) => (locale === 'en' ? s : s.replace('.', ','));
 
     const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const statusEl = $('[data-status]');
     const workspace = $('[data-workspace]');
-    const fmt = (n: number) => n.toLocaleString('id-ID');
+    const fmt = (n: number) => n.toLocaleString(numLocale);
     const fmtNum = (n: number) =>
-      n.toLocaleString('id-ID', { maximumFractionDigits: Math.abs(n) < 100 && !Number.isInteger(n) ? 2 : 0 });
+      n.toLocaleString(numLocale, { maximumFractionDigits: Math.abs(n) < 100 && !Number.isInteger(n) ? 2 : 0 });
 
     let table: CsvTable | null = null;
     let profiles: ColumnProfile[] = [];
     let sourceName = 'data';
     let sort: { col: number; dir: 1 | -1 } | null = null;
-    let chartType: ChartType = 'batang';
+    let chartType: ChartType = tr('batang');
     let uplotInstance: { destroy: () => void } | null = null;
     const undoStack: CsvTable[] = [];
 
@@ -466,9 +640,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
       statusEl.dataset.kind = kind;
     };
     const delimName = (d: Delimiter) =>
-      d === ',' ? 'koma (,)' : d === ';' ? 'titik koma (;)' : d === '\t' ? 'tab' : 'pipa (|)';
+      d === ',' ? tr('koma (,)') : d === ';' ? tr('titik koma (;)') : d === '\t' ? 'tab' : tr('pipa (|)');
     const TYPE_LABEL: Record<ColumnProfile['type'], string> = {
-      number: 'Angka', date: 'Tanggal', bool: 'Ya/Tidak', text: 'Teks',
+      number: tr('Angka'), date: tr('Tanggal'), bool: tr('Ya/Tidak'), text: tr('Teks'),
     };
 
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
@@ -483,12 +657,12 @@ import EditorChrome from '../ui/EditorChrome.astro';
     function load(text: string, name: string) {
       const parsed = parseCsv(text);
       if (parsed.headers.length === 0 || parsed.totalRows === 0) {
-        setStatus('Tidak ada baris data yang terbaca. Pastikan teks CSV punya baris header dan minimal satu baris data.', 'err');
+        setStatus(tr('Tidak ada baris data yang terbaca. Pastikan teks CSV punya baris header dan minimal satu baris data.'), 'err');
         return;
       }
       if (parsed.truncated) {
         setStatus(
-          `File ini memuat ${fmt(parsed.totalRows)} baris — melebihi batas Studio (${fmt(MAX_ROWS)} baris) agar profil & pembersihan tetap ringan di halaman. Data TIDAK dipotong diam-diam; buka file utuhnya di CSV Viewer (/tools/csv-viewer/) yang memparse streaming hingga 200 MB.`,
+          fmtT('File ini memuat {0} baris — melebihi batas Studio ({1} baris) agar profil & pembersihan tetap ringan di halaman. Data TIDAK dipotong diam-diam; buka file utuhnya di CSV Viewer (/tools/csv-viewer/) yang memparse streaming hingga 200 MB.', fmt(parsed.totalRows), fmt(MAX_ROWS)),
           'err',
         );
         return;
@@ -501,7 +675,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       workspace.hidden = false;
       renderAll();
       setStatus(
-        `Terbaca: ${fmt(table.rows.length)} baris × ${table.headers.length} kolom, delimiter ${delimName(parsed.delimiter)} terdeteksi. Semua proses berjalan di perangkat Anda.`,
+        fmtT('Terbaca: {0} baris × {1} kolom, delimiter {2} terdeteksi. Semua proses berjalan di perangkat Anda.', fmt(table.rows.length), table.headers.length, delimName(parsed.delimiter)),
         'ok',
       );
     }
@@ -509,7 +683,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
     async function onFile(file: File) {
       if (file.size > MAX_BYTES) {
         setStatus(
-          `File ${(file.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB melebihi batas Studio (20 MB). Untuk file sebesar itu pakai CSV Viewer (/tools/csv-viewer/) — streaming di Worker, hingga 200 MB.`,
+          fmtT('File {0} MB melebihi batas Studio (20 MB). Untuk file sebesar itu pakai CSV Viewer (/tools/csv-viewer/) — streaming di Worker, hingga 200 MB.',dec((file.size / 1024 / 1024).toFixed(1))),
           'err',
         );
         return;
@@ -517,12 +691,12 @@ import EditorChrome from '../ui/EditorChrome.astro';
       try {
         load(await file.text(), file.name);
       } catch {
-        setStatus('File gagal dibaca. Pastikan file teks CSV berencoding UTF-8.', 'err');
+        setStatus(tr('File gagal dibaca. Pastikan file teks CSV berencoding UTF-8.'), 'err');
       }
     }
 
     bindSingleDropzone(root, 'csv-studio-input', (f) => void onFile(f));
-    $('[data-sample]').addEventListener('click', () => load(SAMPLE_CSV, 'contoh-penjualan-umkm.csv'));
+    $('[data-sample]').addEventListener('click', () => load(locale === 'en' ? SAMPLE_CSV_EN : SAMPLE_CSV, locale === 'en' ? 'sample-sales.csv' : 'contoh-penjualan-umkm.csv'));
     const pasteBox = $('[data-paste-box]');
     $('[data-paste-toggle]').addEventListener('click', (e) => {
       pasteBox.hidden = !pasteBox.hidden;
@@ -532,10 +706,10 @@ import EditorChrome from '../ui/EditorChrome.astro';
     $('[data-paste-run]').addEventListener('click', () => {
       const text = ($('[data-paste-text]') as HTMLTextAreaElement).value;
       if (new Blob([text]).size > MAX_BYTES) {
-        setStatus('Teks tempelan melebihi 20 MB — simpan sebagai file dan buka di CSV Viewer (/tools/csv-viewer/).', 'err');
+        setStatus(tr('Teks tempelan melebihi 20 MB — simpan sebagai file dan buka di CSV Viewer (/tools/csv-viewer/).'), 'err');
         return;
       }
-      load(text, 'tempelan.csv');
+      load(text, locale === 'en' ? 'pasted.csv' : 'tempelan.csv');
     });
     document.addEventListener('paste', (e) => {
       if (!root.isConnected) return;
@@ -544,16 +718,16 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const target = e.target as HTMLElement;
       if (target.closest('input, textarea, select')) return;
       const text = e.clipboardData?.getData('text') ?? '';
-      if (text.includes('\n') && /[,;\t|]/.test(text)) load(text, 'tempelan.csv');
+      if (text.includes('\n') && /[,;\t|]/.test(text)) load(text, locale === 'en' ? 'pasted.csv' : 'tempelan.csv');
     });
     $('[data-id-format]').addEventListener('change', () => { if (table) renderAll(); });
 
     // Proyek tersimpan eksplisit: tabel + konteks tampilan saat ini.
     pasangPanelProyek($('[data-proyek-slot]'), {
-      slug: 'csv-studio', label: 'CSV Studio',
+      slug: 'csv-studio', label: 'CSV Studio', locale,
       namaBawaan: () => sourceName,
       ambil: () => {
-        if (!table) throw new Error('Muat data CSV dulu sebelum menyimpan proyek.');
+        if (!table) throw new Error(tr('Muat data CSV dulu sebelum menyimpan proyek.'));
         return {
           versi: 1, table: structuredClone(table), sourceName, sort,
           chartType, idFormat: idFormat(),
@@ -562,19 +736,19 @@ import EditorChrome from '../ui/EditorChrome.astro';
       terapkan: (data: any) => {
         if (!data || data.versi !== 1 || !Array.isArray(data.table?.headers)
           || !Array.isArray(data.table?.rows)) {
-          throw new Error('Data proyek CSV Studio tidak dikenali.');
+          throw new Error(tr('Data proyek CSV Studio tidak dikenali.'));
         }
         table = structuredClone(data.table);
         sourceName = typeof data.sourceName === 'string' ? data.sourceName : 'data';
         sort = data.sort ?? null;
-        chartType = data.chartType ?? 'batang';
+        chartType = data.chartType ?? tr('batang');
         ($('[data-chart-type]') as HTMLSelectElement).value = chartType;
         ($('[data-id-format]') as HTMLInputElement).checked = data.idFormat !== false;
         undoStack.length = 0;
         ($('[data-filter]') as HTMLInputElement).value = '';
         workspace.hidden = false;
         renderAll();
-        setStatus(`Proyek dibuka: ${fmt(table.rows.length)} baris × ${table.headers.length} kolom dari ${sourceName}.`, 'ok');
+        setStatus(fmtT('Proyek dibuka: {0} baris × {1} kolom dari {2}.', fmt(table.rows.length), table.headers.length, sourceName), 'ok');
       },
     });
 
@@ -597,9 +771,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const dupes = dedupeRows(table).changed;
       const chips: [string, string][] = [
         [sourceName, ''],
-        [`${fmt(table.rows.length)} baris`, ` × ${table.headers.length} kolom`],
-        [`${fmt(missing)} sel kosong`, ''],
-        [`${fmt(dupes)} baris duplikat`, ''],
+        [fmtT('{0} baris', fmt(table.rows.length)), fmtT(' × {0} kolom', table.headers.length)],
+        [fmtT('{0} sel kosong', fmt(missing)), ''],
+        [fmtT('{0} baris duplikat', fmt(dupes)), ''],
       ];
       $('[data-summary]').replaceChildren(
         ...chips.map(([strong, rest]) => {
@@ -627,16 +801,16 @@ import EditorChrome from '../ui/EditorChrome.astro';
         card.append(head);
         card.append(animatedBar('csvs-meter', 100 - p.missingPct));
         const meta = [
-          `${fmt(p.unique)} nilai unik`,
-          `${p.missingPct.toFixed(1).replace('.', ',')}% kosong (${fmt(p.missing)} sel)`,
+          fmtT('{0} nilai unik', fmt(p.unique)),
+          fmtT('{0}% kosong ({1} sel)',dec(p.missingPct.toFixed(1)), fmt(p.missing)),
         ];
         if (p.numeric) {
           meta.push(
-            `min ${fmtNum(p.numeric.min)} · maks ${fmtNum(p.numeric.max)}`,
-            `rata-rata ${fmtNum(p.numeric.mean)} · median ${fmtNum(p.numeric.median)} · total ${fmtNum(p.numeric.sum)}`,
+            fmtT('min {0} · maks {1}', fmtNum(p.numeric.min), fmtNum(p.numeric.max)),
+            fmtT('rata-rata {0} · median {1} · total {2}', fmtNum(p.numeric.mean), fmtNum(p.numeric.median), fmtNum(p.numeric.sum)),
           );
         }
-        if (p.dateRange) meta.push(`${p.dateRange.min} s.d. ${p.dateRange.max}`);
+        if (p.dateRange) meta.push(fmtT('{0} s.d. {1}', p.dateRange.min, p.dateRange.max));
         card.append(el('div', 'csvs-card-meta', meta.join(' — ')));
         if (p.top.length > 0 && p.type !== 'number') {
           const maxCount = p.top[0].count;
@@ -644,7 +818,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
             const row = el('div', 'csvs-top-row');
             const val = el('span', 'csvs-top-val', t.value);
             val.title = t.value;
-            row.append(val, el('span', 'csvs-top-count', `${fmt(t.count)}× · ${t.pct.toFixed(1).replace('.', ',')}%`));
+            row.append(val, el('span', 'csvs-top-count', `${fmt(t.count)}× · ${dec(t.pct.toFixed(1))}%`));
             row.append(animatedBar('csvs-top-bar', (t.count / maxCount) * 100));
             card.append(row);
           }
@@ -677,7 +851,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const mergeSel = $('[data-col-merge-b]') as HTMLSelectElement;
       fillSelect(mergeSel, all, mergeSel.value);
       const filterSel = $('[data-filter-col]') as HTMLSelectElement;
-      fillSelect(filterSel, [{ value: '', label: 'Semua kolom' }, ...all], filterSel.value);
+      fillSelect(filterSel, [{ value: '', label: tr('Semua kolom') }, ...all], filterSel.value);
     }
 
     // ---------- Grafik SVG ----------
@@ -740,7 +914,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const slices = pieSlices(items);
       if (!slices.length) {
         box.replaceChildren(el('p', 'csvs-chart-empty',
-          'Pie butuh nilai positif. Pilih agregasi/kolom lain.'));
+          tr('Pie butuh nilai positif. Pilih agregasi/kolom lain.')));
         return;
       }
       const W = 680, H = Math.max(300, slices.length * 30 + 40);
@@ -762,7 +936,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         path.setAttribute('stroke', 'var(--bg-surface)');
         path.setAttribute('stroke-width', '2');
         const title = document.createElementNS(SVG_NS, 'title');
-        title.textContent = `${x.label}: ${fmtNum(x.value)} (${x.pct.toFixed(1).replace('.', ',')}%)`;
+        title.textContent = `${x.label}: ${fmtNum(x.value)} (${dec(x.pct.toFixed(1))}%)`;
         path.append(title);
         svg.append(path);
         const label = document.createElementNS(SVG_NS, 'text');
@@ -770,7 +944,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         label.setAttribute('y', String(34 + i * 30));
         label.setAttribute('class', 'csvs-bar-label');
         label.setAttribute('text-anchor', 'start');
-        label.textContent = `${x.label.length > 24 ? `${x.label.slice(0, 23)}…` : x.label} — ${fmtNum(x.value)} (${x.pct.toFixed(1).replace('.', ',')}%)`;
+        label.textContent = `${x.label.length > 24 ? `${x.label.slice(0, 23)}…` : x.label} — ${fmtNum(x.value)} (${dec(x.pct.toFixed(1))}%)`;
         const kotak = document.createElementNS(SVG_NS, 'rect');
         kotak.setAttribute('x', '326'); kotak.setAttribute('y', String(22 + i * 30));
         kotak.setAttribute('width', '16'); kotak.setAttribute('height', '16');
@@ -788,7 +962,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const box = $('[data-chart]');
       if (xs.length < 2) {
         box.replaceChildren(el('p', 'csvs-chart-empty',
-          'Butuh minimal 2 titik angka. Pilih kolom/agregasi lain.'));
+          tr('Butuh minimal 2 titik angka. Pilih kolom/agregasi lain.')));
         return;
       }
       // uPlot dimuat lazy hanya saat tipe garis/area/scatter dipilih.
@@ -804,7 +978,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       const warna = gelap ? '#93c5fd' : '#2563eb';
       const opts = {
         width: lebar, height: 320,
-        title: `${labelY} per ${labelX}`,
+        title: fmtT('{0} per {1}', labelY, labelX),
         scales: { x: { time: false } },
         axes: [
           { label: labelX, stroke: gelap ? '#cbd5e1' : '#334155',
@@ -841,9 +1015,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
         barChart(
           bins.map((b) => ({
             label: `${fmtNum(b.from)} – ${fmtNum(b.to)}`,
-            value: b.count, display: `${fmt(b.count)} baris`,
+            value: b.count, display: fmtT('{0} baris', fmt(b.count)),
           })),
-          `Kolom "${table.headers[valueCol] ?? ''}" tidak punya nilai angka untuk histogram.`,
+          fmtT('Kolom "{0}" tidak punya nilai angka untuk histogram.', table.headers[valueCol] ?? ''),
         );
         return;
       }
@@ -864,18 +1038,18 @@ import EditorChrome from '../ui/EditorChrome.astro';
       if (chartType === 'batang') {
         barChart(
           agg.slice(0, 12).map((a) => ({ label: a.key, value: a.value, display: fmtNum(a.value) })),
-          'Tidak ada kelompok untuk diagregasi.',
+          tr('Tidak ada kelompok untuk diagregasi.'),
         );
       } else if (chartType === 'pie') {
         pieChart(agg.slice(0, 12).map((a) => ({ label: a.key, value: a.value })));
       } else {
         // Garis/area: urutan kategori apa adanya (bukan urut nilai)
         // agar tren terbaca; sumbu X = indeks kategori berlabel judul.
-        const seri = [...agg].sort((a, b) => a.key.localeCompare(b.key, 'id'));
+        const seri = [...agg].sort((a, b) => a.key.localeCompare(b.key, locale));
         void uplotChart(
           seri.map((_, i) => i + 1), seri.map((a) => a.value),
-          `${table.headers[groupCol] ?? 'kategori'} (urutan abjad: ${seri.slice(0, 3).map((a) => a.key).join(', ')}${seri.length > 3 ? ', …' : ''})`,
-          op === 'count' ? 'Banyak baris' : table.headers[valueCol] ?? 'Nilai',
+          fmtT('{0} (urutan abjad: {1}{2})', table.headers[groupCol] ?? tr('kategori'), seri.slice(0, 3).map((a) => a.key).join(', '), seri.length > 3 ? ', …' : ''),
+          op === 'count' ? tr('Banyak baris') : table.headers[valueCol] ?? tr('Nilai'),
           chartType,
         );
       }
@@ -900,25 +1074,25 @@ import EditorChrome from '../ui/EditorChrome.astro';
     $('[data-chart-svg]').addEventListener('click', () => {
       const svg = $('[data-chart]').querySelector('svg');
       if (!svg) {
-        setStatus('Tipe garis/area/scatter (uPlot, kanvas) hanya bisa diekspor PNG. SVG tersedia untuk batang, pie, dan histogram.', 'err');
+        setStatus(tr('Tipe garis/area/scatter (uPlot, kanvas) hanya bisa diekspor PNG. SVG tersedia untuk batang, pie, dan histogram.'), 'err');
         return;
       }
       const salin = svg.cloneNode(true) as SVGSVGElement;
       salin.setAttribute('xmlns', SVG_NS);
       unduhBlob(new Blob([new XMLSerializer().serializeToString(salin)],
-        { type: 'image/svg+xml' }), `${sourceName}-grafik-${chartType}.svg`);
-      setStatus('Grafik SVG diunduh.', 'ok');
+        { type: 'image/svg+xml' }), `${sourceName}-${locale === 'en' ? 'chart' : 'grafik'}-${tr(chartType)}.svg`);
+      setStatus(tr('Grafik SVG diunduh.'), 'ok');
     });
     $('[data-chart-png]').addEventListener('click', () => {
       const kanvasUplot = $('[data-chart]').querySelector('canvas');
       if (kanvasUplot) {
         kanvasUplot.toBlob((b) => {
-          if (b) { unduhBlob(b, `${sourceName}-grafik-${chartType}.png`); setStatus('Grafik PNG diunduh.', 'ok'); }
+          if (b) { unduhBlob(b, `${sourceName}-${locale === 'en' ? 'chart' : 'grafik'}-${tr(chartType)}.png`); setStatus(tr('Grafik PNG diunduh.'), 'ok'); }
         });
         return;
       }
       const svg = $('[data-chart]').querySelector('svg');
-      if (!svg) { setStatus('Belum ada grafik untuk diekspor.', 'err'); return; }
+      if (!svg) { setStatus(tr('Belum ada grafik untuk diekspor.'), 'err'); return; }
       const salin = svg.cloneNode(true) as SVGSVGElement;
       salin.setAttribute('xmlns', SVG_NS);
       const url = URL.createObjectURL(new Blob(
@@ -932,7 +1106,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         ctx.drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
         c.toBlob((b) => {
-          if (b) { unduhBlob(b, `${sourceName}-grafik-${chartType}.png`); setStatus('Grafik PNG diunduh.', 'ok'); }
+          if (b) { unduhBlob(b, `${sourceName}-${locale === 'en' ? 'chart' : 'grafik'}-${tr(chartType)}.png`); setStatus(tr('Grafik PNG diunduh.'), 'ok'); }
         });
       };
       img.src = url;
@@ -943,23 +1117,23 @@ import EditorChrome from '../ui/EditorChrome.astro';
       if (!table) return;
       const col = Number(($('[data-col-op-col]') as HTMLSelectElement).value || 0);
       const sep = ($('[data-col-sep]') as HTMLInputElement).value;
-      if (!sep) { setStatus('Isi pemisah split dulu (mis. spasi atau koma).', 'err'); return; }
+      if (!sep) { setStatus(tr('Isi pemisah split dulu (mis. spasi atau koma).'), 'err'); return; }
       applyClean(splitColumn(table, col, sep),
-        `Kolom "${table.headers[col]}" dipecah pada "${sep}"`);
+        fmtT('Kolom "{0}" dipecah pada "{1}"', table.headers[col], sep));
     });
     $('[data-col-merge]').addEventListener('click', () => {
       if (!table) return;
       const a = Number(($('[data-col-op-col]') as HTMLSelectElement).value || 0);
       const b = Number(($('[data-col-merge-b]') as HTMLSelectElement).value || 0);
-      if (a === b) { setStatus('Pilih dua kolom berbeda untuk digabung.', 'err'); return; }
+      if (a === b) { setStatus(tr('Pilih dua kolom berbeda untuk digabung.'), 'err'); return; }
       applyClean(mergeColumns(table, a, b, ($('[data-col-sep]') as HTMLInputElement).value),
-        `Kolom "${table.headers[a]}" + "${table.headers[b]}" digabung`);
+        fmtT('Kolom "{0}" + "{1}" digabung', table.headers[a], table.headers[b]));
     });
     $('[data-col-rename-btn]').addEventListener('click', () => {
       if (!table) return;
       const col = Number(($('[data-col-op-col]') as HTMLSelectElement).value || 0);
       const nama = ($('[data-col-rename]') as HTMLInputElement).value;
-      applyClean(renameColumn(table, col, nama), `Kolom diganti nama menjadi "${nama.trim()}"`);
+      applyClean(renameColumn(table, col, nama), fmtT('Kolom diganti nama menjadi "{0}"', nama.trim()));
     });
     $('[data-fr-run]').addEventListener('click', () => {
       if (!table) return;
@@ -968,10 +1142,10 @@ import EditorChrome from '../ui/EditorChrome.astro';
         const r = findReplace(table, col,
           ($('[data-fr-find]') as HTMLInputElement).value,
           ($('[data-fr-replace]') as HTMLInputElement).value,
-          ($('[data-fr-regex]') as HTMLInputElement).checked);
-        applyClean(r, `Cari-ganti mengubah ${fmt(r.changed)} sel`);
+          ($('[data-fr-regex]') as HTMLInputElement).checked, locale);
+        applyClean(r, fmtT('Cari-ganti mengubah {0} sel', fmt(r.changed)));
       } catch (e) {
-        setStatus(e instanceof Error ? e.message : 'Pola tidak sah.', 'err');
+        setStatus(e instanceof Error ? e.message : tr('Pola tidak sah.'), 'err');
       }
     });
 
@@ -984,8 +1158,8 @@ import EditorChrome from '../ui/EditorChrome.astro';
       let rows = filterRows(table.rows, query, filterColRaw === '' ? null : Number(filterColRaw));
       if (sort) rows = sortRows(rows, sort.col, sort.dir, { idFormat: idFormat() });
       $('[data-count]').textContent =
-        `Menampilkan ${fmt(Math.min(100, rows.length))} dari ${fmt(rows.length)} baris cocok` +
-        (rows.length !== table.rows.length ? ` (total data ${fmt(table.rows.length)} baris)` : '') + '.';
+        fmtT('Menampilkan {0} dari {1} baris cocok', fmt(Math.min(100, rows.length)), fmt(rows.length)) +
+        (rows.length !== table.rows.length ? fmtT(' (total data {0} baris)', fmt(table.rows.length)) : '') + '.';
 
       const tbl = $('[data-table]') as HTMLTableElement;
       const thead = document.createElement('thead');
@@ -995,7 +1169,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
         th.scope = 'col';
         const btn = el('button', 'csvs-th-btn', h + (sort?.col === i ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''));
         btn.type = 'button';
-        btn.setAttribute('aria-label', `Urutkan menurut ${h}`);
+        btn.setAttribute('aria-label', fmtT('Urutkan menurut {0}', h));
         btn.addEventListener('click', () => {
           sort = sort?.col === i ? (sort.dir === 1 ? { col: i, dir: -1 } : null) : { col: i, dir: 1 };
           renderTable();
@@ -1036,14 +1210,14 @@ import EditorChrome from '../ui/EditorChrome.astro';
     function applyClean(result: CleanResult, message: string) {
       if (!table) return;
       if (result.changed === 0) {
-        setStatus(`${message} — tidak ada yang berubah, data sudah bersih untuk langkah ini.`);
+        setStatus(fmtT('{0} — tidak ada yang berubah, data sudah bersih untuk langkah ini.', message));
         return;
       }
       undoStack.push(table);
       table = { headers: result.headers, rows: result.rows };
       sort = null;
       renderAll();
-      setStatus(`${message}. Sekarang ${fmt(table.rows.length)} baris × ${table.headers.length} kolom.`, 'ok');
+      setStatus(fmtT('{0}. Sekarang {1} baris × {2} kolom.', message, fmt(table.rows.length), table.headers.length), 'ok');
     }
 
     root.querySelectorAll<HTMLButtonElement>('[data-clean]').forEach((btn) => {
@@ -1052,43 +1226,43 @@ import EditorChrome from '../ui/EditorChrome.astro';
         switch (btn.dataset.clean) {
           case 'trim': {
             const r = trimCells(table);
-            applyClean(r, `Spasi dirapikan pada ${fmt(r.changed)} sel`);
+            applyClean(r, fmtT('Spasi dirapikan pada {0} sel', fmt(r.changed)));
             break;
           }
           case 'dedupe': {
             const r = dedupeRows(table);
-            applyClean(r, `${fmt(r.changed)} baris duplikat dihapus`);
+            applyClean(r, fmtT('{0} baris duplikat dihapus', fmt(r.changed)));
             break;
           }
           case 'empty-rows': {
             const r = dropEmptyRows(table);
-            applyClean(r, `${fmt(r.changed)} baris kosong dihapus`);
+            applyClean(r, fmtT('{0} baris kosong dihapus', fmt(r.changed)));
             break;
           }
           case 'empty-cols': {
             const r = dropEmptyColumns(table);
-            applyClean(r, `${fmt(r.changed)} kolom kosong dihapus`);
+            applyClean(r, fmtT('{0} kolom kosong dihapus', fmt(r.changed)));
             break;
           }
           case 'normalize': {
             const r = normalizeIdNumbers(table);
-            applyClean(r, `${fmt(r.changed)} angka format Indonesia dinormalisasi ke polos (1.234,56 → 1234.56)`);
+            applyClean(r, fmtT('{0} angka format Indonesia dinormalisasi ke polos (1.234,56 → 1234.56)', fmt(r.changed)));
             break;
           }
           case 'fill-median': {
             const r = fillMissingMedian(table, { idFormat: idFormat() });
-            applyClean(r, `${fmt(r.changed)} sel kosong kolom angka diisi median kolomnya`);
+            applyClean(r, fmtT('{0} sel kosong kolom angka diisi median kolomnya', fmt(r.changed)));
             break;
           }
           case 'fill-value': {
             const value = ($('[data-fill-value]') as HTMLInputElement).value;
             if (value === '') {
-              setStatus('Isi dulu nilai pengisinya, lalu klik "Isi sel kosong".', 'err');
+              setStatus(tr('Isi dulu nilai pengisinya, lalu klik "Isi sel kosong".'), 'err');
               ($('[data-fill-value]') as HTMLInputElement).focus();
               return;
             }
             const r = fillMissingValue(table, value);
-            applyClean(r, `${fmt(r.changed)} sel kosong diisi "${value}"`);
+            applyClean(r, fmtT('{0} sel kosong diisi "{1}"', fmt(r.changed), value));
             break;
           }
         }
@@ -1101,7 +1275,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       table = prev;
       sort = null;
       renderAll();
-      setStatus(`Diurungkan. Kembali ke ${fmt(table.rows.length)} baris × ${table.headers.length} kolom.`, 'ok');
+      setStatus(fmtT('Diurungkan. Kembali ke {0} baris × {1} kolom.', fmt(table.rows.length), table.headers.length), 'ok');
     });
 
     // ---------- Ekspor ----------
@@ -1121,19 +1295,19 @@ import EditorChrome from '../ui/EditorChrome.astro';
         { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `${sourceName}-bersih.csv`;
+      a.download = `${sourceName}-${locale === 'en' ? 'clean' : 'bersih'}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      setStatus(`CSV bersih diunduh: ${fmt(rowsEkspor.length)} baris${hanyaTerfilter ? ' (hanya terfilter)' : ''}, delimiter ${delimName(delimiter)}${bom ? ', dengan BOM UTF-8' : ''}, tersanitasi formula.`, 'ok');
+      setStatus(fmtT('CSV bersih diunduh: {0} baris{1}, delimiter {2}{3}, tersanitasi formula.', fmt(rowsEkspor.length), hanyaTerfilter ? tr(' (hanya terfilter)') : '', delimName(delimiter), bom ? tr(', dengan BOM UTF-8') : ''), 'ok');
     });
 
     $('[data-copy-summary]').addEventListener('click', async () => {
       if (!table) return;
       try {
-        await navigator.clipboard.writeText(summarize(table, profiles));
-        setStatus('Ringkasan profil tersalin ke clipboard.', 'ok');
+        await navigator.clipboard.writeText(summarize(table, profiles, locale));
+        setStatus(tr('Ringkasan profil tersalin ke clipboard.'), 'ok');
       } catch {
-        setStatus('Clipboard tidak tersedia di browser ini — ringkasan tidak tersalin.', 'err');
+        setStatus(tr('Clipboard tidak tersedia di browser ini — ringkasan tidak tersalin.'), 'err');
       }
     });
   }

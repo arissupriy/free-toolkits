@@ -24,6 +24,7 @@ export function initCodePane(
   const countEl = root.querySelector<HTMLElement>('[data-count]')!;
   const warnEl = root.querySelector<HTMLElement>('[data-size-warn]')!;
   const fileInput = root.querySelector<HTMLInputElement>('[data-file-input]')!;
+  const en = root.dataset.locale === 'en';
 
   let value = textarea.value;
 
@@ -37,10 +38,10 @@ export function initCodePane(
   function renderMeta() {
     const lines = value.split('\n').length;
     const bytes = new TextEncoder().encode(value).length;
-    countEl.textContent = `${lines.toLocaleString('id-ID')} baris · ${formatBytesId(bytes)}`;
+    countEl.textContent = en ? `${lines.toLocaleString('en-US')} ${lines === 1 ? 'line' : 'lines'} · ${formatBytesId(bytes)}` : `${lines.toLocaleString('id-ID')} baris · ${formatBytesId(bytes)}`;
     if (bytes > 10 * 1024 * 1024) {
       warnEl.hidden = false;
-      warnEl.textContent = `Input besar (${formatBytesId(bytes)}) — proses bisa lambat.`;
+      warnEl.textContent = en ? `Large input (${formatBytesId(bytes)}) — processing may be slow.` : `Input besar (${formatBytesId(bytes)}) — proses bisa lambat.`;
     } else {
       warnEl.hidden = true;
     }
@@ -80,7 +81,7 @@ export function initCodePane(
           textarea.focus();
         } catch {
           textarea.focus();
-          countEl.textContent = 'Izin clipboard ditolak — tempel dengan Ctrl+V.';
+          countEl.textContent = en ? 'Clipboard permission denied — paste with Ctrl+V.' : 'Izin clipboard ditolak — tempel dengan Ctrl+V.';
           setTimeout(renderMeta, 2500);
         }
       } else if (action === 'open') {
@@ -314,6 +315,7 @@ export function initJsonTree(root: HTMLElement): JsonTreeApi {
   const body = root.querySelector<HTMLElement>('[data-tree-body]')!;
   const rawPane = root.querySelector<HTMLElement>('[data-tree-raw]');
   const modeBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-tree-mode]')];
+  const en = root.dataset.locale === 'en';
   let mode: 'tree' | 'raw' = 'tree';
   let annotations = new Map<string, string>();
   let rendered = 0;
@@ -363,8 +365,8 @@ export function initJsonTree(root: HTMLElement): JsonTreeApi {
     if (node.badge) {
       const badge = document.createElement('span');
       badge.className = 'dev-tree-badge';
-      badge.textContent = node.badge === '@attr' ? 'atribut' : 'teks';
-      badge.title = node.badge === '@attr' ? 'Kunci @… menjadi atribut XML' : 'Kunci #text menjadi isi teks XML';
+      badge.textContent = en ? (node.badge === '@attr' ? 'attribute' : 'text') : (node.badge === '@attr' ? 'atribut' : 'teks');
+      badge.title = en ? (node.badge === '@attr' ? '@… keys become XML attributes' : '#text keys become XML text content') : (node.badge === '@attr' ? 'Kunci @… menjadi atribut XML' : 'Kunci #text menjadi isi teks XML');
       row.appendChild(badge);
     }
     const val = document.createElement('span');
@@ -404,7 +406,7 @@ export function initJsonTree(root: HTMLElement): JsonTreeApi {
         const p = document.createElement('p');
         p.className = 'dev-tree-note';
         p.style.color = 'var(--text-muted)';
-        p.textContent = `Pohon dipotong pada ${TREE_NODE_CAP.toLocaleString('id-ID')} node pertama — pakai tampilan Mentah untuk sisanya.`;
+        p.textContent = en ? `Tree truncated at the first ${TREE_NODE_CAP.toLocaleString('en-US')} nodes — use the Raw view for the rest.` : `Pohon dipotong pada ${TREE_NODE_CAP.toLocaleString('id-ID')} node pertama — pakai tampilan Mentah untuk sisanya.`;
         body.appendChild(p);
       }
       root.hidden = false;

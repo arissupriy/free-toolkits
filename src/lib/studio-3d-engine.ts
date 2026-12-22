@@ -73,8 +73,9 @@ export class StudioEngine {
   private textureUrls: string[] = [];
   private downAt: { x: number; y: number; t: number } | null = null;
   multiPick = false;
+  private tr(id: string, enText: string): string { return this.locale === 'en' ? enText : id; }
 
-  constructor(private canvas: HTMLCanvasElement, private cb: StudioCallbacks) {
+  constructor(private canvas: HTMLCanvasElement, private cb: StudioCallbacks, private locale: 'id' | 'en' = 'id') {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -415,7 +416,7 @@ export class StudioEngine {
 
   /** Impor berkas model -> GLB ternormalisasi untuk dokumen scene. */
   async importFiles(files: File[]): Promise<{ glb: ArrayBuffer; name: string; notes: string[] }> {
-    const grouped = groupFiles(files);
+    const grouped = groupFiles(files, this.locale);
     if (!grouped.ok) throw new Error(grouped.error);
     const main = files.find((f) => f.name === grouped.main.name)!;
     const companions = files.filter((f) => f !== main);
@@ -424,11 +425,11 @@ export class StudioEngine {
     if (grouped.format === 'glb' || grouped.format === 'gltf') {
       const buffer = await main.arrayBuffer();
       const info = grouped.format === 'glb'
-        ? parseGlbInfo(buffer)
-        : parseGltfInfo(new TextDecoder().decode(buffer));
-      const bad = info ? unsupportedExtensions([...info.extensionsUsed, ...info.extensionsRequired]) : [];
+        ? parseGlbInfo(buffer, this.locale)
+        : parseGltfInfo(new TextDecoder().decode(buffer), this.locale);
+      const bad = info ? unsupportedExtensions([...info.extensionsUsed, ...info.extensionsRequired], this.locale) : [];
       if (bad.length) {
-        throw new Error(`Model memakai ${bad.join(', ')} yang belum didukung studio. Ekspor ulang tanpa kompresi itu, lalu impor lagi.`);
+        throw new Error(this.tr(`Model memakai ${bad.join(', ')} yang belum didukung studio. Ekspor ulang tanpa kompresi itu, lalu impor lagi.`, `The model uses ${bad.join(', ')}, which the studio does not support yet. Re-export without that compression, then import again.`));
       }
       const urls = new Map<string, string>();
       for (const c of companions) urls.set(c.name.toLowerCase(), URL.createObjectURL(c));
@@ -442,7 +443,7 @@ export class StudioEngine {
           ? await new GLTFLoader(manager).parseAsync(buffer, '')
           : await new GLTFLoader(manager).parseAsync(new TextDecoder().decode(buffer), '');
         object = gltf.scene;
-        if (gltf.animations.length) notes.push('Animasi model tidak dipertahankan di studio v1; geometri dan bahan dasar yang diimpor.');
+        if (gltf.animations.length) notes.push(this.tr('Animasi model tidak dipertahankan di studio v1; geometri dan bahan dasar yang diimpor.', 'Model animation is not preserved in studio v1; geometry and base materials are imported.'));
       } finally {
         for (const url of urls.values()) URL.revokeObjectURL(url);
       }
@@ -450,7 +451,7 @@ export class StudioEngine {
       const geometry = new STLLoader().parse(await main.arrayBuffer());
       geometry.computeVertexNormals();
       object = new Mesh(geometry, new MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.55 }));
-      notes.push('STL tidak membawa warna/bahan; bahan studio bisa diterapkan sesudah impor.');
+      notes.push(this.tr('STL tidak membawa warna/bahan; bahan studio bisa diterapkan sesudah impor.', 'STL carries no colors/materials; studio materials can be applied after import.'));
     } else {
       const text = await main.text();
       const mtlFile = companions.find((f) => f.name.toLowerCase().endsWith('.mtl'));
@@ -470,7 +471,7 @@ export class StudioEngine {
         for (const url of urls.values()) URL.revokeObjectURL(url);
       } else {
         object = loader.parse(text);
-        notes.push('OBJ tanpa .mtl memakai warna bawaan; jatuhkan .mtl + teksturnya bersamaan untuk bahan asli.');
+        notes.push(this.tr('OBJ tanpa .mtl memakai warna bawaan; jatuhkan .mtl + teksturnya bersamaan untuk bahan asli.', 'OBJ without .mtl uses the default color; drop the .mtl + textures together for the original materials.'));
       }
     }
     // Pusatkan di atas lantai agar langsung terlihat dan bisa diedit.
@@ -490,7 +491,7 @@ export class StudioEngine {
   /** GLB satu objek dengan transform dunia terpanggang (operand boolean). */
   async exportObjectGlb(id: string): Promise<ArrayBuffer> {
     const obj = this.objects.get(id);
-    if (!obj) throw new Error('Objek boolean tidak ditemukan di panggung.');
+    if (!obj) throw new Error(this.tr('Objek boolean tidak ditemukan di panggung.', 'Boolean object not found on the stage.'));
     obj.updateWorldMatrix(true, true);
     const clone = obj.clone(true);
     clone.traverse((c) => { c.visible = true; });
@@ -513,7 +514,7 @@ export class StudioEngine {
       if (!child.visible) continue;
       wrap.add(child.clone(true));
     }
-    if (!wrap.children.length) throw new Error('Scene kosong atau semua objek disembunyikan — tidak ada yang diekspor.');
+    if (!wrap.children.length) throw new Error(this.tr('Scene kosong atau semua objek disembunyikan — tidak ada yang diekspor.', 'The scene is empty or every object is hidden — nothing to export.'));
     return await new GLTFExporter().parseAsync(wrap, { binary: true, onlyVisible: true }) as ArrayBuffer;
   }
 
@@ -543,7 +544,7 @@ export class StudioEngine {
       this.renderer.render(this.scene, this.camera);
       const blob = await new Promise<Blob | null>((resolve) =>
         this.canvas.toBlob(resolve, opts.format === 'webp' ? 'image/webp' : 'image/png', 0.92));
-      if (!blob) throw new Error('Browser gagal membuat gambar render pada ukuran ini. Coba resolusi lebih kecil.');
+      if (!blob) throw new Error(this.tr('Browser gagal membuat gambar render pada ukuran ini. Coba resolusi lebih kecil.', 'The browser could not create a render image at this size. Try a smaller resolution.'));
       return blob;
     } finally {
       this.grid.visible = gridWas;

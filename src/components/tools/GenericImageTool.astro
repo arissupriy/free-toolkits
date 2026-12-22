@@ -518,7 +518,7 @@ const FILTER_PRESETS = [
   <div class="img-workspace">
     <div class="img-rail">
       <div class="img-controls">
-        <FileQueue prefix={uid} accept={config.accept ?? 'image/*'} label={dropLabel ?? tr('Jatuhkan file di sini, klik untuk memilih, atau tempel (Ctrl+V)')} />
+        <FileQueue prefix={uid} locale={locale} accept={config.accept ?? 'image/*'} label={dropLabel ?? tr('Jatuhkan file di sini, klik untuk memilih, atau tempel (Ctrl+V)')} />
         <div class="restored-chip" hidden></div>
         {slug === 'base64-to-image' && (
           <div class="tool-panel b64-paste-panel">
@@ -582,7 +582,7 @@ const FILTER_PRESETS = [
               );
               if (ov) return (
                 <div class="field-block">
-                  <ThumbSlider label={fl(f)} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
+                  <ThumbSlider locale={locale} label={fl(f)} name={f.name} min={ov.min} max={ov.max} step={ov.step} value={f.def} unit={ov.unit} />
                   {NUMBER_PRESETS[`${slug}:${f.name}`] && (
                     <div class="preset-row" role="group" aria-label={`${tr('Preset')} ${fl(f)}`}>
                       {NUMBER_PRESETS[`${slug}:${f.name}`].map((v) => (
@@ -613,7 +613,7 @@ const FILTER_PRESETS = [
               );
               if (f.type === 'range') return (
                 <div class="field-block">
-                  <ThumbSlider label={fl(f)} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : slug === 'image-rotator' && f.name === 'angle' ? '°' : ''} />
+                  <ThumbSlider locale={locale} label={fl(f)} name={f.name} min={f.min} max={f.max} step={f.step ?? 1} value={f.def} unit={f.name === 'quality' ? '%' : slug === 'image-rotator' && f.name === 'angle' ? '°' : ''} />
                   {slug === 'image-rotator' && f.name === 'angle' && (
                     <div class="tap-row" role="group" aria-label={tr('Ketuk putar')}>
                       <button type="button" class="tap-btn" data-rotate-step="-90">↺ {tr('Putar')} −90°</button>
@@ -708,7 +708,7 @@ const FILTER_PRESETS = [
           </div>
         )}
         {(slug === 'image-collage' || slug === 'sprite-sheet-generator') && (
-          <BottomSheet title={tr(slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite')}>
+          <BottomSheet locale={locale} title={tr(slug === 'image-collage' ? 'Atur kolase' : 'Atur sprite')}>
             <div class="arrange-sheet-body"></div>
           </BottomSheet>
         )}
@@ -732,7 +732,7 @@ const FILTER_PRESETS = [
             <span>{tr('Unduh semua (.zip)')}</span>
           </button>
         </div>
-        <ProgressCancel prefix={uid} label={tr('Progres pemrosesan gambar')} />
+        <ProgressCancel prefix={uid} locale={locale} label={tr('Progres pemrosesan gambar')} />
         <p class="status" role="status"></p>
       </div>
     </div>
@@ -757,7 +757,7 @@ const FILTER_PRESETS = [
         </div>
         <div class="preview-frame">
           <img class="preview-img" alt={tr('Pratinjau hasil')} hidden />
-          <BeforeAfterSlider id={uid + '-ba'} />
+          <BeforeAfterSlider id={uid + '-ba'} locale={locale} />
           <div class="preview-overlay" aria-hidden="true" hidden></div>
         </div>
         {slug === 'ascii-art-generator' && (
@@ -1189,56 +1189,6 @@ const FILTER_PRESETS = [
       .replace('Terbalik 180°', 'Upside down 180°')
       .replace('Putar 90° CW', 'Rotate 90° CW')
       .replace('Putar 90° CCW', 'Rotate 90° CCW');
-    if (isEn) {
-      // String statis komponen bersama tanpa prop locale (FileQueue/
-      // ProgressCancel/BeforeAfterSlider/BottomSheet/ThumbSlider):
-      // dialihkan di DOM; markup SSR tetap ID.
-      const fqMeta = root.querySelector('[data-fq-meta]');
-      if (fqMeta) fqMeta.textContent = 'No files in the queue yet.';
-      const progText = root.querySelector('[data-progress-text]');
-      if (progText) progText.textContent = 'Preparing…';
-      const progCancel = root.querySelector('[data-progress-cancel]');
-      if (progCancel) progCancel.textContent = 'Cancel';
-      const baAfter = root.querySelector('.ba-label-after'); if (baAfter) baAfter.textContent = 'After';
-      const baBefore = root.querySelector('.ba-label-before'); if (baBefore) baBefore.textContent = 'Before';
-      root.querySelector('.ba-before')?.setAttribute('alt', 'Before');
-      root.querySelector('.ba-after')?.setAttribute('alt', 'After');
-      root.querySelector('.ba input[type=range]')?.setAttribute('aria-label', 'Drag the before/after comparison');
-      root.querySelector('[data-sheet-close]')?.setAttribute('aria-label', 'Close panel');
-      root.querySelectorAll<HTMLInputElement>('[data-thumb-slider] [data-num]').forEach((n) => {
-        const l = n.getAttribute('aria-label');
-        if (l) n.setAttribute('aria-label', l.replace(/ \(angka\)$/, ' (number)'));
-      });
-      // Antrean berkas dirender lib ui-helpers: teks dinamisnya
-      // (status/Hapus/meta) diterjemahkan via observer terbatas.
-      const fq = root.querySelector('[data-file-queue]');
-      if (fq) {
-        const statusMap: Record<string, string> = { siap: 'ready', proses: 'processing', selesai: 'done', gagal: 'failed' };
-        const fixQueue = () => {
-          fq.querySelectorAll('.fq-meta').forEach((m) => {
-            const t = m.textContent ?? '';
-            const fixed = t.replace(/ · (siap|proses|selesai|gagal)(?= ·|$)/, (_, w) => ` · ${statusMap[w]}`);
-            if (fixed !== t) m.textContent = fixed;
-          });
-          fq.querySelectorAll<HTMLButtonElement>('.fq-item button').forEach((b) => {
-            if (b.textContent === 'Hapus') b.textContent = 'Remove';
-            const l = b.getAttribute('aria-label');
-            if (l) b.setAttribute('aria-label', l
-              .replace(/^Hapus (.+) dari antrean$/, 'Remove $1 from queue')
-              .replace(/^Pindahkan (.+) ke atas \(lebih dulu diproses\)$/, 'Move $1 up (processed earlier)')
-              .replace(/^Pindahkan (.+) ke bawah \(lebih akhir diproses\)$/, 'Move $1 down (processed later)'));
-          });
-          const meta = fq.querySelector('[data-fq-meta]');
-          if (meta) {
-            const t = meta.textContent ?? '';
-            const fixed = t === 'Belum ada file dalam antrean.' ? 'No files in the queue yet.'
-              : t.replace(/^(\d+) file · total /, '$1 files · total ');
-            if (fixed !== t) meta.textContent = fixed;
-          }
-        };
-        new MutationObserver(fixQueue).observe(fq, { childList: true, subtree: true, characterData: true });
-      }
-    }
     const config = JSON.parse(root.dataset.config || '{}');
     const runBtn = root.querySelector<HTMLButtonElement>('.run'); // null pada tool auto-run RETRO-7
     const zipBtn = root.querySelector<HTMLButtonElement>('.zipall')!;

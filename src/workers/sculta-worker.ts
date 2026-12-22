@@ -14,12 +14,14 @@ interface BooleanRequest {
   op: BooleanOp;
   a: ArrayBuffer;
   b: ArrayBuffer;
+  locale?: 'id' | 'en';
 }
 
 let enginePromise: Promise<Awaited<ReturnType<typeof loadSculta>>> | null = null;
 
 self.onmessage = async (ev: MessageEvent<BooleanRequest>) => {
-  const { id, op, a, b } = ev.data ?? ({} as BooleanRequest);
+  const { id, op, a, b, locale } = ev.data ?? ({} as BooleanRequest);
+  const en = locale === 'en';
   try {
     enginePromise ??= loadSculta(fetch(wasmUrl));
     const engine = await enginePromise;
@@ -30,7 +32,7 @@ self.onmessage = async (ev: MessageEvent<BooleanRequest>) => {
       const started = performance.now();
       const obs = session.eval(booleanPipe(op), { strict: true });
       if (!obs.ok) {
-        throw new Error('Boolean ditolak mesin Sculta (hasil tidak manifold). Geser sedikit salah satu objek lalu coba lagi — scene tidak berubah.');
+        throw new Error(en ? 'Boolean rejected by the Sculta engine (non-manifold result). Nudge one object slightly and try again — the scene is unchanged.' : 'Boolean ditolak mesin Sculta (hasil tidak manifold). Geser sedikit salah satu objek lalu coba lagi — scene tidak berubah.');
       }
       const glb = session.exportBytes('glb');
       const inv = session.invariants('hasil');
@@ -52,7 +54,7 @@ self.onmessage = async (ev: MessageEvent<BooleanRequest>) => {
       id,
       error: e instanceof Error && e.message
         ? e.message
-        : 'Boolean gagal di mesin Sculta — scene tidak berubah.',
+        : (en ? 'Boolean failed in the Sculta engine — the scene is unchanged.' : 'Boolean gagal di mesin Sculta — scene tidak berubah.'),
     });
   }
 };

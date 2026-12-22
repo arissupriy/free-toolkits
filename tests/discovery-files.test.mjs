@@ -27,6 +27,9 @@ const categories = [...new Set(registry.map((t) => t.category))];
 // i18n bertahap: overlay EN menentukan URL Inggris di sitemap.
 const enSlugs = readdirSync(join(root, 'src/content/tools-en')).filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
 const enCats = [...new Set(registry.filter((t) => enSlugs.includes(t.slug)).map((t) => t.category))];
+// Halaman info EN diturunkan dari INFO_PAIRS (lib/i18n.ts), bukan angka tetap.
+const enInfo = (readFileSync(join(root, 'src/lib/i18n.ts'), 'utf8')
+  .match(/INFO_PAIRS[^}]*\{([^}]*)\}/)?.[1].match(/'\/[^']+':/g) ?? []).length;
 
 before(() => {
   execFileSync('node', ['scripts/generate-sitemap.mjs'], { cwd: root, stdio: 'pipe' });
@@ -106,10 +109,10 @@ function sitemapEntries() {
 }
 const gitDate = (rel) => execFileSync('git', ['log', '-1', '--format=%cs', '--', rel], { cwd: root, encoding: 'utf8' }).trim();
 
-test('sitemap: jumlah URL = ID (beranda+mega+kategori+tool+7 info) + EN (beranda+mega+kategori EN+tool EN+5 info)', () => {
+test('sitemap: jumlah URL = ID (beranda+mega+kategori+tool+7 info) + EN (beranda+mega+kategori EN+tool EN+info EN)', () => {
   assert.equal(sitemapEntries().length,
     1 + 1 + categories.length + slugs.length + 7
-    + 1 + 1 + enCats.length + enSlugs.length + 5);
+    + 1 + 1 + enCats.length + enSlugs.length + enInfo);
   assert.ok(sitemapEntries().some((e) => e.loc === `${site}/tools/`), 'mega-indeks /tools/ harus ada di sitemap');
 });
 

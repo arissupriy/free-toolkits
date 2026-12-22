@@ -47,23 +47,46 @@ Inggris di samping Bahasa Indonesia; dikerjakan per part, SEO dijaga.
 
 ## Pembagian part (388 tool / 18 kategori)
 
-- **Part 1 (ini)**: infrastruktur i18n + beranda EN + kategori EN yang
-  terisi + halaman trust EN (about/contact/faq/privacy/terms) +
-  flagship global lewat komponen bersama GenericImageTool & PdfTool dan
-  komponen sederhana: image-compressor, image-format-converter,
-  bulk-image-resizer, exif-stripper, favicon-generator,
-  color-palette-extractor, image-to-base64, merge-pdf, compress-pdf,
-  split-pdf, pdf-to-images, images-to-pdf, protect-pdf, unlock-pdf,
-  json-format, password-generator, qr-code-generator, sha256-hash.
-  Pusat Privasi & benchmark EN menyusul Part 2 (dasbor fungsional).
-- **Part 2**: studio/editor flagship (studio-3d, viewer-model-3d,
+Status terukur 2026-12-22 (chunk D, akhir Part 2): **50 tool EN /
+6 kategori EN / 65 halaman EN** (50 tool + 6 kategori + beranda +
+mega-indeks + 7 halaman info), build 481 halaman, sitemap 480 URL
+ber-alternate hreflang. Tes kebocoran `tests/i18n-en.test.mjs`
+memindai HTML mentah seluruh `dist/en/**`.
+
+- **Part 1 — SELESAI, LIVE 2026-12-22**: infrastruktur i18n + beranda EN
+  + kategori EN yang terisi + halaman trust EN
+  (about/contact/faq/privacy/terms) + 18 flagship global lewat komponen
+  bersama GenericImageTool & PdfTool dan komponen sederhana:
+  image-compressor, image-format-converter, bulk-image-resizer,
+  exif-stripper, favicon-generator, color-palette-extractor,
+  image-to-base64, merge-pdf, compress-pdf, split-pdf, pdf-to-images,
+  images-to-pdf, protect-pdf, unlock-pdf, json-format,
+  password-generator, qr-code-generator, sha256-hash.
+- **Part 2 — SELESAI lokal 2026-12-22, menunggu milestone Aris**:
+  fondasi subkomponen bersama ber-prop locale (HTML mentah EN bebas
+  string ID) + 24 tool gambar & PDF konfigurasi generik (chunk B) +
+  8 studio/editor flagship (studio-3d, viewer-model-3d,
   pdf-reader-annotator, edit-pdf, photo-editor, csv-studio,
-  social-image-maker, screenshot-studio) + Pusat Privasi/benchmark EN +
-  sisa tool gambar & PDF konfigurasi generik.
+  social-image-maker, screenshot-studio; chunk C1–C3) + Pusat Privasi
+  EN (`/en/privacy-center/`) & benchmark EN (`/en/benchmark/`, chunk D).
+  Total Part 2: +32 tool EN (18 → 50) + 2 halaman info EN.
 - **Part 3**: Developer/Kode, Kriptografi, Audit Keamanan/AppSec,
   Jaringan/DevOps (string teknis, permintaan global tinggi).
 - **Part 4**: Teks & Penulisan, Desain/CSS/Warna/SVG, Arsip/File/CSV,
-  Audio/Video/Media.
+  Audio/Video/Media, **plus 31 tool gambar/PDF bespoke yang belum
+  tertugaskan rencana awal** (workspace khas per tool, bukan konfigurasi
+  generik): app-icon-letter-favicon, bandingkan-pdf,
+  batch-image-processor, dokumen-ke-pdf-lanjutan, editor-excel-xlsx,
+  efek-gambar-suite, foto-profil-frame-caption, gabung-gambar-pro,
+  green-screen-signature, hapus-background, heic-ke-jpg, image-compare,
+  image-cropper, image-viewer-dimensions, markdown-to-pdf, ocr-gambar,
+  ocr-pdf, pdf-atur-halaman-pro, pdf-booklet, pdf-inspector-pro,
+  pdf-ke-excel, pdf-ke-word, pixelate-tool,
+  placeholder-image-generator, potong-halaman-pdf, pratinjau-docx,
+  redaksi-pdf, screenshot-mockup, sensor-wajah, twibbon, word-ke-pdf.
+  Alasan penugasan ke Part 4 (bukan Part 2b): pekerjaan UI bespoke-nya
+  sekelas dengan beban media/desain Part 4, dan Part 3 yang permintaan
+  globalnya tertinggi tidak tertunda; Aris bisa mengalihkan.
 - **Part 5**: Matematika/Statistik/Konversi, Keuangan/Bisnis,
   Acak/Permainan/Kreator, Tes Perangkat & Ketik.
 - **Part 6**: khas Indonesia — Karier & Administrasi Indonesia,

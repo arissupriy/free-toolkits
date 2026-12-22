@@ -63,6 +63,10 @@ const FORMAT_LABEL: Record<string, string> = {
   glb: 'glTF biner (.glb)', gltf: 'glTF JSON (.gltf)',
   stl: 'STL', obj: 'Wavefront OBJ', contoh: 'Contoh prosedural (dibuat di kode)',
 };
+const FORMAT_LABEL_EN: Record<string, string> = {
+  glb: 'Binary glTF (.glb)', gltf: 'glTF JSON (.gltf)',
+  stl: 'STL', obj: 'Wavefront OBJ', contoh: 'Procedural sample (built in code)',
+};
 
 export class ModelViewer {
   private renderer: WebGLRenderer;
@@ -97,8 +101,10 @@ export class ModelViewer {
     depthWrite: false, side: DoubleSide,
   });
   onAnim: ((s: AnimState) => void) | null = null;
+  private get en(): boolean { return this.locale === 'en'; }
+  private tr(id: string, enText: string): string { return this.en ? enText : id; }
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement, private locale: 'id' | 'en' = 'id') {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = ACESFilmicToneMapping;
@@ -265,7 +271,7 @@ export class ModelViewer {
       const matNames: string[] = [];
       for (const m of mats) {
         if (!m) continue;
-        const label = m.name || '(tanpa nama)';
+        const label = m.name || this.tr('(tanpa nama)', '(unnamed)');
         matNames.push(label);
         const key = `${m.uuid}`;
         if (!materials.has(key)) materials.set(key, { name: label, type: m.type.replace('Mesh', '').replace('Material', '') || m.type });
@@ -288,9 +294,9 @@ export class ModelViewer {
     });
     const total = summarizeMeshes(meshes);
     return {
-      name, formatLabel: FORMAT_LABEL[format] ?? format, fileBytes,
+      name, formatLabel: (this.en ? FORMAT_LABEL_EN : FORMAT_LABEL)[format] ?? format, fileBytes,
       meshes, materials: [...materials.values()], textures: [...textures.values()],
-      animations: this.clips.map((c) => ({ name: c.name || '(tanpa nama)', duration: c.duration })),
+      animations: this.clips.map((c) => ({ name: c.name || this.tr('(tanpa nama)', '(unnamed)'), duration: c.duration })),
       bboxSize: [size.x, size.y, size.z],
       bboxCenter: [this.center.x, this.center.y, this.center.z],
       triangles: total.triangles, vertices: total.vertices, notes,
@@ -303,57 +309,60 @@ export class ModelViewer {
     group.name = 'contoh';
     const knot = new Mesh(
       new TorusKnotGeometry(0.72, 0.24, 220, 36),
-      new MeshStandardMaterial({ name: 'Simpul biru metalik', color: 0x2563eb, metalness: 0.55, roughness: 0.28 }),
+      new MeshStandardMaterial({ name: this.tr('Simpul biru metalik', 'Metallic blue knot'), color: 0x2563eb, metalness: 0.55, roughness: 0.28 }),
     );
-    knot.name = 'simpul';
+    knot.name = this.tr('simpul', 'knot');
     knot.position.y = 1.25;
     const core = new Mesh(
       new IcosahedronGeometry(0.34, 0),
-      new MeshStandardMaterial({ name: 'Inti amber', color: 0xf59e0b, metalness: 0.2, roughness: 0.35, flatShading: true }),
+      new MeshStandardMaterial({ name: this.tr('Inti amber', 'Amber core'), color: 0xf59e0b, metalness: 0.2, roughness: 0.35, flatShading: true }),
     );
-    core.name = 'inti';
+    core.name = this.tr('inti', 'core');
     core.position.y = 1.25;
     const ring = new Group();
-    ring.name = 'cincin';
+    ring.name = this.tr('cincin', 'ring');
     ring.position.y = 1.25;
     const ballGeo = new SphereGeometry(0.13, 32, 24);
     const colors = [0xf43f5e, 0x10b981, 0x8b5cf6, 0x06b6d4, 0xec4899, 0x84cc16, 0xf97316, 0x3b82f6];
     colors.forEach((color, i) => {
       const ball = new Mesh(ballGeo, new MeshStandardMaterial({
-        name: `Bola ${i + 1}`, color, metalness: 0.35, roughness: 0.3,
+        name: `${this.tr('Bola', 'Ball')} ${i + 1}`, color, metalness: 0.35, roughness: 0.3,
       }));
-      ball.name = `bola-${i + 1}`;
+      ball.name = `${this.tr('bola', 'ball')}-${i + 1}`;
       const a = (i / colors.length) * Math.PI * 2;
       ball.position.set(Math.cos(a) * 1.55, Math.sin(a * 2) * 0.18, Math.sin(a) * 1.55);
       ring.add(ball);
     });
     const pedestal = new Mesh(
       new CylinderGeometry(1.05, 1.25, 0.22, 48),
-      new MeshStandardMaterial({ name: 'Alas grafit', color: 0x334155, metalness: 0.4, roughness: 0.5 }),
+      new MeshStandardMaterial({ name: this.tr('Alas grafit', 'Graphite base'), color: 0x334155, metalness: 0.4, roughness: 0.5 }),
     );
-    pedestal.name = 'alas';
+    pedestal.name = this.tr('alas', 'base');
     pedestal.position.y = 0.11;
     group.add(knot, core, ring, pedestal);
     const clips = [
-      new AnimationClip('Cincin berputar + simpul melayang', 8, [
-        new NumberKeyframeTrack('cincin.rotation[y]', [0, 8], [0, Math.PI * 2]),
-        new NumberKeyframeTrack('simpul.position[y]', [0, 2, 4, 6, 8], [1.25, 1.45, 1.25, 1.45, 1.25]),
-        new NumberKeyframeTrack('simpul.rotation[x]', [0, 8], [0, Math.PI * 2]),
+      new AnimationClip(this.tr('Cincin berputar + simpul melayang', 'Spinning ring + floating knot'), 8, [
+        new NumberKeyframeTrack(`${ring.name}.rotation[y]`, [0, 8], [0, Math.PI * 2]),
+        new NumberKeyframeTrack(`${knot.name}.position[y]`, [0, 2, 4, 6, 8], [1.25, 1.45, 1.25, 1.45, 1.25]),
+        new NumberKeyframeTrack(`${knot.name}.rotation[x]`, [0, 8], [0, Math.PI * 2]),
       ]),
-      new AnimationClip('Inti berdenyut', 2.4, [
-        new NumberKeyframeTrack('inti.scale[x]', [0, 1.2, 2.4], [1, 1.35, 1]),
-        new NumberKeyframeTrack('inti.scale[y]', [0, 1.2, 2.4], [1, 1.35, 1]),
-        new NumberKeyframeTrack('inti.scale[z]', [0, 1.2, 2.4], [1, 1.35, 1]),
-        new NumberKeyframeTrack('inti.rotation[y]', [0, 2.4], [0, Math.PI * 2]),
+      new AnimationClip(this.tr('Inti berdenyut', 'Pulsing core'), 2.4, [
+        new NumberKeyframeTrack(`${core.name}.scale[x]`, [0, 1.2, 2.4], [1, 1.35, 1]),
+        new NumberKeyframeTrack(`${core.name}.scale[y]`, [0, 1.2, 2.4], [1, 1.35, 1]),
+        new NumberKeyframeTrack(`${core.name}.scale[z]`, [0, 1.2, 2.4], [1, 1.35, 1]),
+        new NumberKeyframeTrack(`${core.name}.rotation[y]`, [0, 2.4], [0, Math.PI * 2]),
       ]),
     ];
-    return this.adoptModel(group, clips, 'Contoh prosedural', 'contoh', 0, [
-      'Model contoh dibuat prosedural di kode (tanpa berkas aset) supaya panggung tidak kosong — jatuhkan modelmu untuk menggantinya.',
+    return this.adoptModel(group, clips, this.tr('Contoh prosedural', 'Procedural sample'), 'contoh', 0, [
+      this.tr(
+        'Model contoh dibuat prosedural di kode (tanpa berkas aset) supaya panggung tidak kosong — jatuhkan modelmu untuk menggantinya.',
+        'This sample model is built procedurally in code (no asset files) so the stage is not empty — drop your own model to replace it.',
+      ),
     ]);
   }
 
   async loadFiles(files: File[]): Promise<InspectorData> {
-    const grouped = groupFiles(files.map((f) => ({ name: f.name, size: f.size })));
+    const grouped = groupFiles(files.map((f) => ({ name: f.name, size: f.size })), this.locale);
     if (!grouped.ok) throw new Error(grouped.error);
     const byName = new Map(files.map((f) => [f.name, f]));
     const main = byName.get(grouped.main.name)!;
@@ -392,11 +401,11 @@ export class ModelViewer {
     try {
       if (grouped.format === 'glb' || grouped.format === 'gltf') {
         const info = grouped.format === 'glb'
-          ? parseGlbInfo(buffer)
-          : parseGltfInfo(new TextDecoder().decode(buffer));
-        if (!info) throw new Error(`Berkas ${main.name} bukan ${grouped.format === 'glb' ? 'GLB' : 'glTF'} yang valid (header/JSON tidak terbaca).`);
+          ? parseGlbInfo(buffer, this.locale)
+          : parseGltfInfo(new TextDecoder().decode(buffer), this.locale);
+        if (!info) throw new Error(this.tr(`Berkas ${main.name} bukan ${grouped.format === 'glb' ? 'GLB' : 'glTF'} yang valid (header/JSON tidak terbaca).`, `File ${main.name} is not a valid ${grouped.format === 'glb' ? 'GLB' : 'glTF'} (header/JSON unreadable).`));
         if (info.unsupported.length) {
-          throw new Error(`Model ini memakai ${info.unsupported.join(' dan ')}, yang belum didukung viewer v1 (decoder-nya sengaja tidak dibundel demi ukuran chunk). Ekspor ulang tanpa kompresi tersebut — misalnya glTF/GLB standar dari Blender — lalu jatuhkan lagi.`);
+          throw new Error(this.tr(`Model ini memakai ${info.unsupported.join(' dan ')}, yang belum didukung viewer v1 (decoder-nya sengaja tidak dibundel demi ukuran chunk). Ekspor ulang tanpa kompresi tersebut — misalnya glTF/GLB standar dari Blender — lalu jatuhkan lagi.`, `This model uses ${info.unsupported.join(' and ')}, which viewer v1 does not support yet (the decoders are deliberately not bundled, to keep the chunk small). Re-export without that compression — for example a standard glTF/GLB from Blender — then drop it again.`));
         }
         const loader = new GLTFLoader(manager);
         const gltf = await loader.parseAsync(
@@ -405,20 +414,20 @@ export class ModelViewer {
         object = gltf.scene;
         clips = gltf.animations ?? [];
         if (grouped.format === 'gltf' && !companions.length) {
-          notes.push('glTF JSON tanpa pendamping: bila model merujuk .bin/tekstur eksternal, jatuhkan berkas-berkas itu bersamaan. GLB satu berkas selalu paling aman.');
+          notes.push(this.tr('glTF JSON tanpa pendamping: bila model merujuk .bin/tekstur eksternal, jatuhkan berkas-berkas itu bersamaan. GLB satu berkas selalu paling aman.', 'glTF JSON without companions: if the model references an external .bin/textures, drop those files together with it. A single-file GLB is always safest.'));
         }
       } else if (grouped.format === 'stl') {
         const geometry = new STLLoader().parse(buffer);
         if (!geometry.getAttribute('position')?.count) {
-          throw new Error('STL ini tidak memuat segitiga yang terbaca (berkas kosong atau rusak).');
+          throw new Error(this.tr('STL ini tidak memuat segitiga yang terbaca (berkas kosong atau rusak).', 'This STL contains no readable triangles (empty or damaged file).'));
         }
         const mesh = new Mesh(geometry, new MeshStandardMaterial({
-          name: 'Material STL bawaan', color: 0xb8c4ce, metalness: 0.15,
+          name: this.tr('Material STL bawaan', 'Default STL material'), color: 0xb8c4ce, metalness: 0.15,
           roughness: 0.55, side: DoubleSide,
         }));
         mesh.name = main.name.replace(/\.stl$/i, '');
         object = mesh;
-        notes.push('STL hanya menyimpan geometri: tanpa material, tekstur, warna per-bagian, dan animasi — warna abu bawaan viewer yang dipakai. Satuan STL tidak dinyatakan di berkas; dimensi ditampilkan apa adanya.');
+        notes.push(this.tr('STL hanya menyimpan geometri: tanpa material, tekstur, warna per-bagian, dan animasi — warna abu bawaan viewer yang dipakai. Satuan STL tidak dinyatakan di berkas; dimensi ditampilkan apa adanya.', 'STL stores geometry only: no materials, textures, per-part colors, or animation — the viewer default gray is used. STL units are not declared in the file; dimensions are shown as-is.'));
       } else {
         const text = new TextDecoder().decode(buffer);
         const loader = new OBJLoader(manager);
@@ -428,7 +437,7 @@ export class ModelViewer {
           creator.preload();
           loader.setMaterials(creator);
         } else {
-          notes.push('OBJ tanpa berkas .mtl pendamping: material/warna/tekstur tidak tersedia, jadi warna bawaan viewer yang dipakai. Jatuhkan .obj + .mtl + teksturnya bersamaan untuk tampilan penuh.');
+          notes.push(this.tr('OBJ tanpa berkas .mtl pendamping: material/warna/tekstur tidak tersedia, jadi warna bawaan viewer yang dipakai. Jatuhkan .obj + .mtl + teksturnya bersamaan untuk tampilan penuh.', 'OBJ without a companion .mtl file: materials/colors/textures are unavailable, so the viewer default color is used. Drop the .obj + .mtl + textures together for the full look.'));
         }
         object = loader.parse(text);
         object.traverse((o) => {
@@ -438,16 +447,16 @@ export class ModelViewer {
             for (const m of mats) if (m) m.side = DoubleSide;
           }
         });
-        notes.push('OBJ tidak menyimpan animasi; satuan tidak dinyatakan di berkas sehingga dimensi ditampilkan apa adanya.');
+        notes.push(this.tr('OBJ tidak menyimpan animasi; satuan tidak dinyatakan di berkas sehingga dimensi ditampilkan apa adanya.', 'OBJ stores no animation; units are not declared in the file, so dimensions are shown as-is.'));
       }
     } catch (err) {
       if (missing.size) {
-        throw new Error(`Berkas pendamping yang dirujuk model tidak ikut dijatuhkan: ${[...missing].join(', ')}. Jatuhkan berkas utama bersama semua pendampingnya (.bin/.mtl/tekstur) sekaligus.`);
+        throw new Error(this.tr(`Berkas pendamping yang dirujuk model tidak ikut dijatuhkan: ${[...missing].join(', ')}. Jatuhkan berkas utama bersama semua pendampingnya (.bin/.mtl/tekstur) sekaligus.`, `Companion files referenced by the model were not dropped with it: ${[...missing].join(', ')}. Drop the main file together with all its companions (.bin/.mtl/textures) at once.`));
       }
-      throw err instanceof Error ? err : new Error('Model gagal dibaca.');
+      throw err instanceof Error ? err : new Error(this.tr('Model gagal dibaca.', 'The model could not be read.'));
     }
     if (missing.size) {
-      notes.push(`Pendamping tidak ditemukan dan diganti kosong: ${[...missing].join(', ')}. Jatuhkan berkas itu bersama model untuk tampilan lengkap.`);
+      notes.push(this.tr(`Pendamping tidak ditemukan dan diganti kosong: ${[...missing].join(', ')}. Jatuhkan berkas itu bersama model untuk tampilan lengkap.`, `Companions not found and replaced with empty placeholders: ${[...missing].join(', ')}. Drop those files with the model for a complete view.`));
     }
     return this.adoptModel(object, clips, main.name, grouped.format, grouped.totalBytes, notes);
   }
@@ -603,7 +612,7 @@ export class ModelViewer {
     return new Promise((resolve, reject) => {
       this.canvas.toBlob((blob) => {
         if (blob) resolve(blob);
-        else reject(new Error('Tangkapan layar gagal dibuat.'));
+        else reject(new Error(this.tr('Tangkapan layar gagal dibuat.', 'The screenshot could not be created.')));
       }, 'image/png');
     });
   }

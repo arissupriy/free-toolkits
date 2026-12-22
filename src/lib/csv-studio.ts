@@ -617,20 +617,40 @@ const TYPE_LABELS: Record<ColumnType, string> = {
   bool: 'ya/tidak',
   text: 'teks',
 };
+const TYPE_LABELS_EN: Record<ColumnType, string> = {
+  number: 'number',
+  date: 'date',
+  bool: 'yes/no',
+  text: 'text',
+};
 
-export function summarize(table: CsvTable, profiles: ColumnProfile[]): string {
+export function summarize(
+  table: CsvTable, profiles: ColumnProfile[], locale: 'id' | 'en' = 'id',
+): string {
+  const en = locale === 'en';
+  const numLocale = en ? 'en-US' : 'id-ID';
+  const labels = en ? TYPE_LABELS_EN : TYPE_LABELS;
   const lines = [
-    `Ringkasan CSV — ${table.rows.length.toLocaleString('id-ID')} baris × ${table.headers.length} kolom`,
+    en
+      ? `CSV summary — ${table.rows.length.toLocaleString(numLocale)} rows × ${table.headers.length} columns`
+      : `Ringkasan CSV — ${table.rows.length.toLocaleString(numLocale)} baris × ${table.headers.length} kolom`,
     '',
   ];
   for (const p of profiles) {
-    let line = `• ${p.name} (${TYPE_LABELS[p.type]}): ${p.unique.toLocaleString('id-ID')} unik, ${p.missingPct.toFixed(1).replace('.', ',')}% kosong`;
+    const pct = en ? p.missingPct.toFixed(1) : p.missingPct.toFixed(1).replace('.', ',');
+    let line = en
+      ? `• ${p.name} (${labels[p.type]}): ${p.unique.toLocaleString(numLocale)} unique, ${pct}% empty`
+      : `• ${p.name} (${labels[p.type]}): ${p.unique.toLocaleString(numLocale)} unik, ${pct}% kosong`;
     if (p.numeric) {
-      line += `, min ${formatPlainNumber(p.numeric.min)}, maks ${formatPlainNumber(p.numeric.max)}, rata-rata ${formatPlainNumber(Math.round(p.numeric.mean * 100) / 100)}, median ${formatPlainNumber(p.numeric.median)}`;
+      line += en
+        ? `, min ${formatPlainNumber(p.numeric.min)}, max ${formatPlainNumber(p.numeric.max)}, average ${formatPlainNumber(Math.round(p.numeric.mean * 100) / 100)}, median ${formatPlainNumber(p.numeric.median)}`
+        : `, min ${formatPlainNumber(p.numeric.min)}, maks ${formatPlainNumber(p.numeric.max)}, rata-rata ${formatPlainNumber(Math.round(p.numeric.mean * 100) / 100)}, median ${formatPlainNumber(p.numeric.median)}`;
     }
-    if (p.dateRange) line += `, ${p.dateRange.min} s.d. ${p.dateRange.max}`;
+    if (p.dateRange) line += en ? `, ${p.dateRange.min} to ${p.dateRange.max}` : `, ${p.dateRange.min} s.d. ${p.dateRange.max}`;
     if (p.top.length > 0 && p.type !== 'number') {
-      line += `, teratas: ${p.top.slice(0, 3).map((t) => `${t.value} (${t.count}×)`).join(', ')}`;
+      line += en
+        ? `, top: ${p.top.slice(0, 3).map((t) => `${t.value} (${t.count}×)`).join(', ')}`
+        : `, teratas: ${p.top.slice(0, 3).map((t) => `${t.value} (${t.count}×)`).join(', ')}`;
     }
     lines.push(line);
   }
@@ -687,7 +707,7 @@ export function mergeColumns(
  *  Regex tidak sah melempar Error berlabel, bukan diam. */
 export function findReplace(
   table: CsvTable, col: number | null, find: string, replace: string,
-  useRegex = false,
+  useRegex = false, locale: 'id' | 'en' = 'id',
 ): CleanResult {
   if (!find) return { ...table, changed: 0 };
   let re: RegExp;
@@ -695,7 +715,7 @@ export function findReplace(
     re = useRegex ? new RegExp(find, 'g')
       : new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
   } catch {
-    throw new Error(`Pola regex tidak sah: ${find}`);
+    throw new Error(locale === 'en' ? `Invalid regex pattern: ${find}` : `Pola regex tidak sah: ${find}`);
   }
   let changed = 0;
   const rows = table.rows.map((r) => r.map((c, i) => {
@@ -776,5 +796,37 @@ export const SAMPLE_CSV = [
   '12/12/2026;Batik Tulis Mega Mendung;Fashion;Yogyakarta;5;450.000;2.250.000;ya',
   '12/12/2026;Kopi Robusta 200g;Minuman;Jakarta;18;65.000;1.170.000;ya',
   '13/12/2026;Gula Aren 1kg;Bahan Pokok;Bogor;14;28.500;399.000;ya',
+  '',
+].join('\n');
+
+// ---------- Sample data (English): small-shop sales, plain numbers ----------
+// Same cleaning demos as SAMPLE_CSV: duplicate row, empty cells, stray
+// spaces, yes/no column; comma delimiter and plain numbers for EN users.
+export const SAMPLE_CSV_EN = [
+  'Date,Product,Category,City,Qty,Unit Price,Total,Paid',
+  '2026-12-02,Arabica Coffee 200g,Drinks,Yogyakarta,12,85000,1020000,yes',
+  '2026-12-02,Palm Sugar 1kg,Groceries,Yogyakarta,20,28500,570000,yes',
+  '2026-12-03,Arabica Coffee 200g,Drinks,Semarang,8,85000,680000,yes',
+  '2026-12-03,Cassava Chips, Snacks ,Solo,50,12000,600000,no',
+  '2026-12-04,Mega Mendung Batik,Fashion,Cirebon,3,450000,1350000,yes',
+  '2026-12-04,Robusta Coffee 200g,Drinks,Yogyakarta,15,65000,975000,yes',
+  '2026-12-05,Forest Honey 500ml,Health,Bogor,6,120000,720000,yes',
+  '2026-12-05,Cassava Chips,Snacks,Solo,50,12000,600000,no',
+  '2026-12-06,Palm Sugar 1kg,Groceries,Semarang,,28500,,yes',
+  '2026-12-06,Arabica Coffee 200g,Drinks,Jakarta,25,85000,2125000,yes',
+  '2026-12-07,Bird Chili Sambal,Snacks,Yogyakarta,40,18500,740000,yes',
+  '2026-12-07,Mega Mendung Batik,Fashion,Jakarta,2,450000,900000,no',
+  '2026-12-08,Forest Honey 500ml,Health,Yogyakarta,10,120000,1200000,yes',
+  '2026-12-08,Robusta Coffee 200g,Drinks,Solo,9,65000,585000,yes',
+  '2026-12-09,Bird Chili Sambal,Snacks,Semarang,35,18500,647500,yes',
+  '2026-12-09,Palm Sugar 1kg,Groceries,Yogyakarta,30,28500,855000,yes',
+  '2026-12-10,Cassava Chips,Snacks,Jakarta,80,12000,960000,yes',
+  '2026-12-10,Arabica Coffee 200g,Drinks,Yogyakarta,12,85000,1020000,yes',
+  '2026-12-10,Arabica Coffee 200g,Drinks,Yogyakarta,12,85000,1020000,yes',
+  '2026-12-11,Forest Honey 500ml,Health,,4,120000,480000,no',
+  '2026-12-11,Bird Chili Sambal,Snacks,Solo,22,18500,407000,yes',
+  '2026-12-12,Mega Mendung Batik,Fashion,Yogyakarta,5,450000,2250000,yes',
+  '2026-12-12,Robusta Coffee 200g,Drinks,Jakarta,18,65000,1170000,yes',
+  '2026-12-13,Palm Sugar 1kg,Groceries,Bogor,14,28500,399000,yes',
   '',
 ].join('\n');

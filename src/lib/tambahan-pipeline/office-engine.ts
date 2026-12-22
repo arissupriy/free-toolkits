@@ -410,7 +410,7 @@ export async function contohPdfLaporan(): Promise<ArrayBuffer> {
 }
 
 /** PDF contoh hasil scan: gambar saja, tanpa lapisan teks. */
-export async function contohPdfScan(): Promise<ArrayBuffer> {
+export async function contohPdfScan(locale: 'id' | 'en' = 'id'): Promise<ArrayBuffer> {
   const doc = await PDFDocument.create();
   const page = doc.addPage([595.28, 841.89]);
   page.drawRectangle({
@@ -424,7 +424,7 @@ export async function contohPdfScan(): Promise<ArrayBuffer> {
       color: rgb(0.45, 0.5, 0.58),
     });
   }
-  doc.setTitle('Contoh scan tanpa lapisan teks');
+  doc.setTitle(locale === 'en' ? 'Sample scan without a text layer' : 'Contoh scan tanpa lapisan teks');
   const bytes = await doc.save();
   return bytes.buffer.slice(
     bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

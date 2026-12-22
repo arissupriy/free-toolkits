@@ -27,8 +27,10 @@ export class FileQueueManager {
   onChange: (() => void) | null = null;
   /** RETRO-11: tombol ↑/↓ urutan (opt-in; csv-merger). Urutan = urutan proses. */
   reorderable = false;
+  private en: boolean;
 
   constructor(root: HTMLElement) {
+    this.en = root.dataset.locale === 'en';
     this.listEl = root.querySelector('[data-fq-list]')!;
     this.metaEl = root.querySelector('[data-fq-meta]');
     const input = root.querySelector<HTMLInputElement>('input[type="file"]');
@@ -109,13 +111,14 @@ export class FileQueueManager {
       name.title = item.file.name;
       const meta = document.createElement('span');
       meta.className = 'fq-meta';
-      meta.textContent = `${formatBytes(item.file.size)} · ${item.status}${item.note ? ` · ${item.note}` : ''}`;
+      const status = this.en ? { siap: 'ready', proses: 'processing', selesai: 'done', gagal: 'failed' }[item.status] : item.status;
+      meta.textContent = `${formatBytes(item.file.size)} · ${status}${item.note ? ` · ${item.note}` : ''}`;
       main.append(name, meta);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-ghost text-sm';
-      btn.textContent = 'Hapus';
-      btn.setAttribute('aria-label', `Hapus ${item.file.name} dari antrean`);
+      btn.textContent = this.en ? 'Remove' : 'Hapus';
+      btn.setAttribute('aria-label', this.en ? `Remove ${item.file.name} from queue` : `Hapus ${item.file.name} dari antrean`);
       btn.addEventListener('click', () => this.remove(item.id));
       if (this.reorderable) {
         const actions = document.createElement('div');
@@ -127,7 +130,7 @@ export class FileQueueManager {
           b.className = 'btn btn-ghost fq-move';
           b.textContent = label;
           b.disabled = dir === -1 ? idx === 0 : idx === this.items.length - 1;
-          b.setAttribute('aria-label', `Pindahkan ${item.file.name} ke ${dir === -1 ? 'atas (lebih dulu diproses)' : 'bawah (lebih akhir diproses)'}`);
+          b.setAttribute('aria-label', this.en ? `Move ${item.file.name} ${dir === -1 ? 'up (processed earlier)' : 'down (processed later)'}` : `Pindahkan ${item.file.name} ke ${dir === -1 ? 'atas (lebih dulu diproses)' : 'bawah (lebih akhir diproses)'}`);
           b.addEventListener('click', () => this.move(item.id, idx + dir));
           return b;
         };
@@ -140,8 +143,8 @@ export class FileQueueManager {
     }
     if (this.metaEl) {
       this.metaEl.textContent = this.items.length
-        ? `${this.items.length} file · total ${formatBytes(this.totalSize)}`
-        : 'Belum ada file dalam antrean.';
+        ? `${this.items.length} ${this.en && this.items.length !== 1 ? 'files' : 'file'} · total ${formatBytes(this.totalSize)}`
+        : (this.en ? 'No files in the queue yet.' : 'Belum ada file dalam antrean.');
     }
   }
 }

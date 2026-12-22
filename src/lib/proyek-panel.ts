@@ -17,14 +17,16 @@ export interface AdapterProyek {
   terapkan: (data: unknown, meta: MetaProyek) => void | Promise<void>;
   /** Nama bawaan yang disarankan (mis. nama berkas sumber). */
   namaBawaan?: () => string;
+  /** Bahasa panel; bawaan Indonesia (studio EN mengoper 'en'). */
+  locale?: 'id' | 'en';
 }
 
 const esc = (s: string): string =>
   s.replace(/[&<>"']/g, (c) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-const fmtTanggal = (t: number): string =>
-  new Date(t).toLocaleString('id-ID', {
+const fmtTanggal = (t: number, locale: 'id' | 'en' = 'id'): string =>
+  new Date(t).toLocaleString(locale === 'en' ? 'en-GB' : 'id-ID', {
     day: 'numeric', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
@@ -32,17 +34,25 @@ const fmtTanggal = (t: number): string =>
 export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): void {
   if (wadah.dataset.proyekBound) return;
   wadah.dataset.proyekBound = '1';
+  const en = adapter.locale === 'en';
+  const tr = (id: string, enText: string) => (en ? enText : id);
   wadah.innerHTML = `
-    <p class="proyek-note">Simpan keadaan ${esc(adapter.label)} ini sebagai proyek bernama
+    <p class="proyek-note">${tr(
+      `Simpan keadaan ${esc(adapter.label)} ini sebagai proyek bernama
     di IndexedDB perangkatmu — hanya bila kamu menekan simpan, tidak otomatis,
     tidak diunggah. Proyek bisa dibuka lagi, diduplikat, dan dihapus di sini
-    atau di <a href="/pusat-privasi/">Pusat Privasi</a>.</p>
+    atau di <a href="/pusat-privasi/">Pusat Privasi</a>.`,
+      `Save this ${esc(adapter.label)} state as a named project in your
+    device's IndexedDB — only when you press save, never automatically,
+    never uploaded. Projects can be reopened, duplicated, and deleted here
+    or in the <a href="/en/privacy-center/">Privacy Center</a>.`,
+    )}</p>
     <div class="proyek-simpan">
-      <label class="proyek-label">Nama proyek
+      <label class="proyek-label">${tr('Nama proyek', 'Project name')}
         <input type="text" data-proyek-nama maxlength="80" autocomplete="off"
-          placeholder="mis. Poster promo Juli" />
+          placeholder="${tr('mis. Poster promo Juli', 'e.g. July promo poster')}" />
       </label>
-      <button type="button" class="proyek-btn proyek-primer" data-proyek-simpan>Simpan proyek</button>
+      <button type="button" class="proyek-btn proyek-primer" data-proyek-simpan>${tr('Simpan proyek', 'Save project')}</button>
     </div>
     <p class="proyek-status" role="status" aria-live="polite" data-proyek-status></p>
     <div data-proyek-daftar></div>`;
@@ -58,28 +68,28 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
     const list = await daftarProyek(adapter.slug);
     if (!wadah.isConnected) return;
     if (!list.length) {
-      daftarEl.innerHTML = '<p class="proyek-note">Belum ada proyek tersimpan untuk studio ini.</p>';
+      daftarEl.innerHTML = `<p class="proyek-note">${tr('Belum ada proyek tersimpan untuk studio ini.', 'No saved projects for this studio yet.')}</p>`;
       return;
     }
     const total = list.reduce((a, p) => a + p.ukuran, 0);
     daftarEl.innerHTML = `
-      <p class="proyek-total">${list.length} proyek · total ±${formatUkuranProyek(total)} di perangkat ini</p>
+      <p class="proyek-total">${list.length} ${tr('proyek', 'projects')} · ${tr('total', 'total')} ±${formatUkuranProyek(total)} ${tr('di perangkat ini', 'on this device')}</p>
       <ul class="proyek-list">${list.map((p) => `
         <li class="proyek-item">
           <div class="proyek-meta">
             <strong>${esc(p.nama)}</strong>
-            <span>${fmtTanggal(p.diubah)} · ±${formatUkuranProyek(p.ukuran)}</span>
+            <span>${fmtTanggal(p.diubah, adapter.locale)} · ±${formatUkuranProyek(p.ukuran)}</span>
           </div>
           ${konfirmasiHapus === p.id ? `
           <div class="proyek-aksi proyek-konfirmasi">
-            <span>Hapus proyek ini?</span>
-            <button type="button" class="proyek-btn proyek-bahaya" data-proyek-hapus-ya="${esc(p.id)}">Ya, hapus</button>
-            <button type="button" class="proyek-btn" data-proyek-hapus-batal>Batal</button>
+            <span>${tr('Hapus proyek ini?', 'Delete this project?')}</span>
+            <button type="button" class="proyek-btn proyek-bahaya" data-proyek-hapus-ya="${esc(p.id)}">${tr('Ya, hapus', 'Yes, delete')}</button>
+            <button type="button" class="proyek-btn" data-proyek-hapus-batal>${tr('Batal', 'Cancel')}</button>
           </div>` : `
           <div class="proyek-aksi">
-            <button type="button" class="proyek-btn" data-proyek-buka="${esc(p.id)}">Buka</button>
-            <button type="button" class="proyek-btn" data-proyek-duplikat="${esc(p.id)}">Duplikat</button>
-            <button type="button" class="proyek-btn proyek-bahaya" data-proyek-hapus="${esc(p.id)}">Hapus</button>
+            <button type="button" class="proyek-btn" data-proyek-buka="${esc(p.id)}">${tr('Buka', 'Open')}</button>
+            <button type="button" class="proyek-btn" data-proyek-duplikat="${esc(p.id)}">${tr('Duplikat', 'Duplicate')}</button>
+            <button type="button" class="proyek-btn proyek-bahaya" data-proyek-hapus="${esc(p.id)}">${tr('Hapus', 'Delete')}</button>
           </div>`}
         </li>`).join('')}
       </ul>`;
@@ -89,7 +99,7 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
     const nama = normalisasiNamaProyek(namaEl.value)
       ?? normalisasiNamaProyek(adapter.namaBawaan?.() ?? '');
     if (!nama) {
-      status('Beri nama proyek dulu, lalu tekan Simpan proyek.');
+      status(tr('Beri nama proyek dulu, lalu tekan Simpan proyek.', 'Name the project first, then press Save project.'));
       namaEl.focus();
       return;
     }
@@ -98,12 +108,12 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
       const data = await adapter.ambil();
       const meta = await simpanProyek(adapter.slug, nama, data);
       namaEl.value = '';
-      status(`Proyek “${meta.nama}” tersimpan di perangkat ini (±${formatUkuranProyek(meta.ukuran)}).`);
+      status(tr(`Proyek “${meta.nama}” tersimpan di perangkat ini (±${formatUkuranProyek(meta.ukuran)}).`, `Project “${meta.nama}” saved on this device (±${formatUkuranProyek(meta.ukuran)}).`));
       await renderDaftar();
     } catch (e) {
       status(e instanceof Error && e.message
         ? e.message
-        : 'Gagal menyimpan proyek — penyimpanan browser mungkin penuh atau diblokir.');
+        : tr('Gagal menyimpan proyek — penyimpanan browser mungkin penuh atau diblokir.', 'Could not save the project — browser storage may be full or blocked.'));
     } finally {
       simpanBtn.disabled = false;
     }
@@ -116,13 +126,13 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
     try {
       if (proyekBuka) {
         const proyek = await bacaProyek(proyekBuka);
-        if (!proyek) { status('Proyek tidak ditemukan — mungkin sudah dihapus.'); await renderDaftar(); return; }
+        if (!proyek) { status(tr('Proyek tidak ditemukan — mungkin sudah dihapus.', 'Project not found — it may have been deleted.')); await renderDaftar(); return; }
         const { data, ...meta } = proyek;
         await adapter.terapkan(data, meta);
-        status(`Proyek “${meta.nama}” dibuka.`);
+        status(tr(`Proyek “${meta.nama}” dibuka.`, `Project “${meta.nama}” opened.`));
       } else if (proyekDuplikat) {
         const meta = await duplikatProyek(proyekDuplikat);
-        status(meta ? `Duplikat tersimpan sebagai “${meta.nama}”.` : 'Proyek tidak ditemukan.');
+        status(meta ? tr(`Duplikat tersimpan sebagai “${meta.nama}”.`, `Duplicate saved as “${meta.nama}”.`) : tr('Proyek tidak ditemukan.', 'Project not found.'));
         await renderDaftar();
       } else if (proyekHapus) {
         konfirmasiHapus = proyekHapus;
@@ -130,7 +140,7 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
       } else if (proyekHapusYa) {
         await hapusProyek(proyekHapusYa);
         konfirmasiHapus = null;
-        status('Proyek dihapus dari perangkat ini.');
+        status(tr('Proyek dihapus dari perangkat ini.', 'Project deleted from this device.'));
         await renderDaftar();
       } else if (btn.hasAttribute('data-proyek-hapus-batal')) {
         konfirmasiHapus = null;
@@ -139,7 +149,7 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
     } catch (e) {
       status(e instanceof Error && e.message
         ? e.message
-        : 'Tindakan gagal — coba lagi, atau periksa penyimpanan browser.');
+        : tr('Tindakan gagal — coba lagi, atau periksa penyimpanan browser.', 'Action failed — try again, or check browser storage.'));
     }
   });
 
@@ -148,14 +158,14 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
 
 /** Kanvas/gambar -> Blob PNG untuk payload proyek (tanpa kehilangan). */
 export function sumberKeBlobPng(
-  sumber: CanvasImageSource, w: number, h: number,
+  sumber: CanvasImageSource, w: number, h: number, locale: 'id' | 'en' = 'id',
 ): Promise<Blob> {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w));
   c.height = Math.max(1, Math.round(h));
   c.getContext('2d')!.drawImage(sumber, 0, 0, c.width, c.height);
   return new Promise((selesai, gagal) => {
-    c.toBlob((b) => (b ? selesai(b) : gagal(new Error('Gagal mengemas gambar proyek.'))), 'image/png');
+    c.toBlob((b) => (b ? selesai(b) : gagal(new Error(locale === 'en' ? 'Could not package the project image.' : 'Gagal mengemas gambar proyek.'))), 'image/png');
   });
 }
 
