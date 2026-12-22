@@ -14,21 +14,104 @@ import FileQueue from '../files/FileQueue.astro';
 import ProgressCancel from '../files/ProgressCancel.astro';
 import ThumbSlider from '../design/ThumbSlider.astro';
 import PresetChips from '../design/PresetChips.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Mode": "Mode",
+  "Pecah file": "Split file",
+  "Gabungkan part": "Join parts",
+  "Jatuhkan file besar yang ingin dipecah, atau klik untuk memilih": "Drop the large file you want to split, or click to choose",
+  "Hash SHA-256 dihitung per potongan di Worker — file tidak dimuat utuh ke RAM dan tidak diunggah.": "SHA-256 hashes are computed chunk by chunk in a Worker — the file is not loaded whole into RAM and not uploaded.",
+  "Ukuran tiap part": "Size of each part",
+  "atau jumlah part": "or number of parts",
+  "kosongkan bila memakai ukuran": "leave empty when using size",
+  "Gaya nama part": "Part name style",
+  "nama.001, .002, …": "name.001, .002, …",
+  "nama.part1, .part2, …": "name.part1, .part2, …",
+  "Ukuran part (MiB)": "Part size (MiB)",
+  "Ukuran part dalam MiB": "Part size in MiB",
+  "Preset ukuran part": "Part size presets",
+  "1,44 MB floppy": "1.44 MB floppy",
+  "Peta bagian — proporsional dari rencana pecah": "Part map — proportional to the split plan",
+  "Peta bagian file": "File part map",
+  "Pecah & unduh semua part + manifest": "Split & download all parts + manifest",
+  "Setiap part diunduh sebagai file terpisah, diakhiri": "Each part is downloaded as a separate file, ending with",
+  "(manifest berisi ukuran + SHA-256 tiap part dan file utuh). Browser mungkin meminta izin untuk unduhan banyak file. Simpan manifest bersama part-nya — tanpanya gabung tetap bisa, tetapi tanpa verifikasi hash.": "(a manifest with the size + SHA-256 of each part and the whole file). The browser may ask permission for multiple downloads. Keep the manifest with the parts — without it joining still works, but without hash verification.",
+  "Progres memecah file": "File splitting progress",
+  "Jatuhkan semua part (+ manifest .split.json bila ada) di sini": "Drop all parts (+ the .split.json manifest if you have it) here",
+  "Part boleh dijatuhkan dalam urutan acak — urutan dibaca dari nomor part atau manifest, bukan urutan jatuhan.": "Parts may be dropped in any order — the order is read from part numbers or the manifest, not drop order.",
+  "Ukuran": "Size",
+  "Status": "Status",
+  "Verifikasi hash semua part": "Verify all part hashes",
+  "Gabungkan & unduh": "Join & download",
+  "Progres menggabungkan file": "File joining progress",
+  "Siap. Penamaan .001/.part1 adalah konvensi (HJSplit/Unix), bukan standar — mode gabung menerima keduanya.": "Ready. The .001/.part1 naming is a convention (HJSplit/Unix), not a standard — join mode accepts both.",
+  "Worker hash gagal berjalan": "The hash worker failed to run",
+  "Dibatalkan": "Cancelled",
+  "Part {0} · total {1}": "Parts {0} · total {1}",
+  "{0} part: {1} sampai {2}, part terakhir {3}": "{0} parts: {1} to {2}, last part {3}",
+  "Ukuran part lebih besar dari file — hasilnya 1 part utuh ({0}) + manifest.": "The part size is larger than the file — the result is 1 whole part ({0}) + manifest.",
+  "{0} ({1}) → {2} part × {3} (part terakhir {4}): {5} … {6}": "{0} ({1}) → {2} parts × {3} (last part {4}): {5} … {6}",
+  "{0} ({1}) siap dipecah — atur ukuran/jumlah part lalu klik Pecah.": "{0} ({1}) is ready to split — set the part size/count, then click Split.",
+  "Menghitung SHA-256… {0} dari {1}": "Computing SHA-256… {0} of {1}",
+  "Menghitung SHA-256…": "Computing SHA-256…",
+  "Hash gagal/dibatalkan: {0}": "Hashing failed/cancelled: {0}",
+  "Mengunduh part…": "Downloading parts…",
+  "Pengunduhan part dibatalkan di tengah — part yang sudah terunduh tetap valid, tetapi rangkaian belum lengkap.": "Part downloads were cancelled midway — already-downloaded parts stay valid, but the set is incomplete.",
+  "Mengunduh {0} ({1} dari {2})": "Downloading {0} ({1} of {2})",
+  "{0} dipecah menjadi {1} part + manifest. SHA-256 utuh: {2} — tersimpan lengkap di manifest.": "{0} was split into {1} parts + manifest. Whole SHA-256: {2} — stored in full in the manifest.",
+  "Keluaran {0} akan ditulis langsung ke file pilihan Anda (File System Access) — tidak ditampung di RAM.": "The {0} output will be written directly to a file you choose (File System Access) — not held in RAM.",
+  "Keluaran {0} akan ditulis ke penyimpanan asal (OPFS) lalu diunduh — tidak ditampung di RAM.": "The {0} output will be written to origin storage (OPFS) then downloaded — not held in RAM.",
+  "Keluaran {0} ≤ 100 MB — aman digabung sebagai Blob di memori.": "The {0} output is ≤ 100 MB — safe to join as an in-memory Blob.",
+  "Keluaran {0} melebihi ambang Blob 100 MB dan browser ini tidak menyediakan File System Access maupun OPFS — penggabungan ditolak dengan jujur daripada menumpuk Blob raksasa di RAM. Coba browser berbasis Chromium.": "The {0} output exceeds the 100 MB Blob threshold and this browser provides neither File System Access nor OPFS — joining is honestly refused rather than piling a giant Blob into RAM. Try a Chromium-based browser.",
+  " Verifikasi hash dulu sebelum menggabungkan.": " Verify the hashes before joining.",
+  "Manifest ditemukan untuk \"{0}\" ({1}, {2} part). {3} dari {2} part hadir.": "Manifest found for \"{0}\" ({1}, {2} parts). {3} of {2} parts present.",
+  "Tanpa manifest: urutan dibaca dari nomor part \"{0}\". Hash tidak dapat diverifikasi terhadap sumber lain — hasil hanya seaman rangkaian part ini.": "Without a manifest: the order is read from the part numbers of \"{0}\". Hashes cannot be verified against another source — the result is only as trustworthy as this part set.",
+  " (manifest: {0})": " (manifest: {0})",
+  "diharapkan {0}": "expected {0}",
+  "HILANG": "MISSING",
+  "UKURAN SALAH": "WRONG SIZE",
+  "Hash cocok": "Hash matches",
+  "HASH TIDAK COCOK": "HASH MISMATCH",
+  "Terhitung (tanpa pembanding)": "Computed (no reference)",
+  "Hadir": "Present",
+  "SHA-256 gabungan cocok dengan manifest ({0}) — rangkaian utuh dan asli.": "The combined SHA-256 matches the manifest ({0}) — the set is intact and genuine.",
+  "SHA-256 gabungan TIDAK cocok dengan manifest — ada part yang berubah. Penggabungan dikunci.": "The combined SHA-256 does NOT match the manifest — a part has changed. Joining is locked.",
+  "Manifest \"{0}\" terbaca — {1} part diharapkan.": "Manifest \"{0}\" read — {1} parts expected.",
+  "Rangkaian belum lengkap — verifikasi menunggu semua part hadir dan ukurannya cocok.": "The set is incomplete — verification waits until all parts are present and their sizes match.",
+  "Memverifikasi hash… {0} dari {1}": "Verifying hashes… {0} of {1}",
+  "Memverifikasi hash…": "Verifying hashes…",
+  "Hash terhitung — tanpa manifest tidak ada pembanding, jadi ini hanya sidik jari rangkaian saat ini, bukan bukti keaslian.": "Hashes computed — without a manifest there is no reference, so this is only a fingerprint of the current set, not proof of authenticity.",
+  "Verifikasi GAGAL: hash tidak cocok pada {0} — penggabungan dikunci.": "Verification FAILED: hash mismatch on {0} — joining is locked.",
+  "Semua hash part cocok dengan manifest — rangkaian siap digabungkan.": "All part hashes match the manifest — the set is ready to join.",
+  "Verifikasi gagal/dibatalkan: {0}": "Verification failed/cancelled: {0}",
+  "Penggabungan ditolak: keluaran melebihi ambang Blob dan tidak ada FSA/OPFS di browser ini.": "Joining refused: the output exceeds the Blob threshold and this browser has no FSA/OPFS.",
+  "Menggabungkan…": "Joining…",
+  "Menggabungkan… {0} dari {1}": "Joining… {0} of {1}",
+  "{0} selesai digabungkan ({1}){2} via tangga {3}.": "{0} joined successfully ({1}){2} via the {3} ladder.",
+  " dengan verifikasi manifest": " with manifest verification",
+  "Penggabungan dibatalkan — keluaran parsial dibuang, tidak ada file salah yang disimpan.": "Joining cancelled — the partial output was discarded, no wrong file was saved.",
+  "Penggabungan gagal: {0}": "Joining failed: {0}",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
+const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
 ---
-<div data-file-tool="file-splitter-joiner">
+<div data-file-tool="file-splitter-joiner" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="dev-field mb-3">
-    <span class="dev-seg" role="group" aria-label="Mode">
-      <button type="button" class="dev-seg-btn" id="sj-mode-split" aria-pressed="true">Pecah file</button>
-      <button type="button" class="dev-seg-btn" id="sj-mode-join" aria-pressed="false">Gabungkan part</button>
+    <span class="dev-seg" role="group" aria-label={tr('Mode')}>
+      <button type="button" class="dev-seg-btn" id="sj-mode-split" aria-pressed="true">{tr('Pecah file')}</button>
+      <button type="button" class="dev-seg-btn" id="sj-mode-join" aria-pressed="false">{tr('Gabungkan part')}</button>
     </span>
   </div>
 
   <section id="sj-split-pane">
-    <UniversalDropzone id="sp-input" accept="" multiple={false} label="Jatuhkan file besar yang ingin dipecah, atau klik untuk memilih" />
-    <p class="dev-pane-meta mt-2">Hash SHA-256 dihitung per potongan di Worker — file tidak dimuat utuh ke RAM dan tidak diunggah.</p>
+    <UniversalDropzone id="sp-input" accept="" multiple={false} label={tr('Jatuhkan file besar yang ingin dipecah, atau klik untuk memilih')} />
+    <p class="dev-pane-meta mt-2">{tr('Hash SHA-256 dihitung per potongan di Worker — file tidak dimuat utuh ke RAM dan tidak diunggah.')}</p>
     <div id="sj-split-controls" hidden>
       <div class="dev-grid">
-        <label class="dev-field">Ukuran tiap part
+        <label class="dev-field">{tr('Ukuran tiap part')}
           <span class="dev-pane-tools">
             <input id="sj-part-size" class="field-input" type="number" min="1" value="25" />
             <select id="sj-part-unit" class="field-select">
@@ -38,63 +121,63 @@ import PresetChips from '../design/PresetChips.astro';
             </select>
           </span>
         </label>
-        <label class="dev-field">atau jumlah part
-          <input id="sj-part-count" class="field-input" type="number" min="2" placeholder="kosongkan bila memakai ukuran" />
+        <label class="dev-field">{tr('atau jumlah part')}
+          <input id="sj-part-count" class="field-input" type="number" min="2" placeholder={tr('kosongkan bila memakai ukuran')} />
         </label>
-        <div class="dev-field">Gaya nama part
-          <span class="dev-seg" role="group" aria-label="Gaya nama part">
-            <button type="button" class="dev-seg-btn" id="sj-style-numeric" aria-pressed="true">nama.001, .002, …</button>
-            <button type="button" class="dev-seg-btn" id="sj-style-part" aria-pressed="false">nama.part1, .part2, …</button>
+        <div class="dev-field">{tr('Gaya nama part')}
+          <span class="dev-seg" role="group" aria-label={tr('Gaya nama part')}>
+            <button type="button" class="dev-seg-btn" id="sj-style-numeric" aria-pressed="true">{tr('nama.001, .002, …')}</button>
+            <button type="button" class="dev-seg-btn" id="sj-style-part" aria-pressed="false">{tr('nama.part1, .part2, …')}</button>
           </span>
         </div>
       </div>
       <div class="mt-3" data-sj-slider-wrap>
-        <ThumbSlider label="Ukuran part (MiB)" min={1} max={1024} step={1} value={25} unit="MiB" ariaLabel="Ukuran part dalam MiB" />
+        <ThumbSlider label={tr('Ukuran part (MiB)')} locale={locale} min={1} max={1024} step={1} value={25} unit="MiB" ariaLabel={tr('Ukuran part dalam MiB')} />
       </div>
-      <PresetChips label="Preset ukuran part" items={[
+      <PresetChips label={tr('Preset ukuran part')} items={[
         { label: '25 MiB', value: '26214400' },
         { label: '100 MiB', value: '104857600' },
-        { label: '1,44 MB floppy', value: '1474560' },
+        { label: tr('1,44 MB floppy'), value: '1474560' },
         { label: '700 MiB CD', value: '734003200' },
       ]} />
       <div class="r11-stage" data-sj-stage>
-        <p class="r11-stage-title">Peta bagian — proporsional dari rencana pecah</p>
-        <div class="r11-partmap" id="sj-partmap" role="img" aria-label="Peta bagian file"></div>
+        <p class="r11-stage-title">{tr('Peta bagian — proporsional dari rencana pecah')}</p>
+        <div class="r11-partmap" id="sj-partmap" role="img" aria-label={tr('Peta bagian file')}></div>
         <div class="r11-map-legend"><span id="sj-map-first"></span><span id="sj-map-last"></span></div>
       </div>
       <p id="sj-split-plan" class="dev-pane-meta" role="status"></p>
       <div class="dev-actions mt-2">
-        <button type="button" id="sj-split-go" class="btn btn-primary">Pecah &amp; unduh semua part + manifest</button>
+        <button type="button" id="sj-split-go" class="btn btn-primary">{tr('Pecah & unduh semua part + manifest')}</button>
       </div>
-      <p class="dev-pane-meta mt-2">Setiap part diunduh sebagai file terpisah, diakhiri <span class="mono">.split.json</span> (manifest berisi ukuran + SHA-256 tiap part dan file utuh). Browser mungkin meminta izin untuk unduhan banyak file. Simpan manifest bersama part-nya — tanpanya gabung tetap bisa, tetapi tanpa verifikasi hash.</p>
-      <ProgressCancel prefix="spprog" label="Progres memecah file" />
+      <p class="dev-pane-meta mt-2">{tr('Setiap part diunduh sebagai file terpisah, diakhiri')} <span class="mono">.split.json</span> {tr('(manifest berisi ukuran + SHA-256 tiap part dan file utuh). Browser mungkin meminta izin untuk unduhan banyak file. Simpan manifest bersama part-nya — tanpanya gabung tetap bisa, tetapi tanpa verifikasi hash.')}</p>
+      <ProgressCancel prefix="spprog" locale={locale} label={tr('Progres memecah file')} />
     </div>
   </section>
 
   <section id="sj-join-pane" hidden>
     <div id="sj-join-queue">
-      <FileQueue prefix="jn" accept="" label="Jatuhkan semua part (+ manifest .split.json bila ada) di sini" />
+      <FileQueue prefix="jn" locale={locale} accept="" label={tr('Jatuhkan semua part (+ manifest .split.json bila ada) di sini')} />
     </div>
-    <p class="dev-pane-meta mt-2">Part boleh dijatuhkan dalam urutan acak — urutan dibaca dari nomor part atau manifest, bukan urutan jatuhan.</p>
+    <p class="dev-pane-meta mt-2">{tr('Part boleh dijatuhkan dalam urutan acak — urutan dibaca dari nomor part atau manifest, bukan urutan jatuhan.')}</p>
     <div id="sj-join-plan" hidden>
       <p id="sj-join-summary" class="dev-pane-meta" role="status"></p>
       <div id="sj-join-problems"></div>
       <div class="arc3-table-wrap mt-2">
         <table class="arc3-table">
-          <thead><tr><th>Part</th><th>Ukuran</th><th>SHA-256</th><th>Status</th></tr></thead>
+          <thead><tr><th>Part</th><th>{tr('Ukuran')}</th><th>SHA-256</th><th>{tr('Status')}</th></tr></thead>
           <tbody id="sj-join-rows"></tbody>
         </table>
       </div>
       <div class="dev-actions mt-2">
-        <button type="button" id="sj-verify" class="btn btn-ghost">Verifikasi hash semua part</button>
-        <button type="button" id="sj-join-go" class="btn btn-primary" disabled>Gabungkan &amp; unduh</button>
+        <button type="button" id="sj-verify" class="btn btn-ghost">{tr('Verifikasi hash semua part')}</button>
+        <button type="button" id="sj-join-go" class="btn btn-primary" disabled>{tr('Gabungkan & unduh')}</button>
       </div>
       <p id="sj-join-tier" class="dev-pane-meta mt-2"></p>
-      <ProgressCancel prefix="jnprog" label="Progres menggabungkan file" />
+      <ProgressCancel prefix="jnprog" locale={locale} label={tr('Progres menggabungkan file')} />
     </div>
   </section>
 
-  <p class="mt-3"><span class="dev-status" role="status" data-sj-status><span class="dot"></span><span data-status-text>Siap. Penamaan .001/.part1 adalah konvensi (HJSplit/Unix), bukan standar — mode gabung menerima keduanya.</span></span></p>
+  <p class="mt-3"><span class="dev-status" role="status" data-sj-status><span class="dot"></span><span data-status-text>{tr('Siap. Penamaan .001/.part1 adalah konvensi (HJSplit/Unix), bukan standar — mode gabung menerima keduanya.')}</span></span></p>
 </div>
 
 <script>
@@ -107,8 +190,18 @@ import PresetChips from '../design/PresetChips.astro';
   import { formatBytes, setStatus, bindSingleDropzone, FileQueueManager, ProgressController } from '../../lib/file-pipeline/ui-helpers.ts';
   import { partMapSegments } from '../../lib/file-pipeline/retro11-model.ts';
   import type { SplitHashResponse } from '../../workers/split-hash-worker.ts';
+  import { translateFileMsg } from '../../lib/file-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="file-splitter-joiner"]')!;
+  const locale = root.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const num = (n: number) => n.toLocaleString(en ? 'en-US' : 'id-ID');
+  const dec = (s: string) => (en ? s : s.replace('.', ','));
+  const trE = (m: string) => (en ? translateFileMsg(m) : m);
+
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const status = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-sj-status]', msg, kind);
   const truncHash = (h?: string) => (h ? `${h.slice(0, 12)}…${h.slice(-6)}` : '—');
@@ -136,10 +229,10 @@ import PresetChips from '../design/PresetChips.astro';
         else if (msg.type === 'error') { worker.terminate(); reject(new Error(msg.message)); }
         else { worker.terminate(); resolve(msg as T); }
       };
-      worker.onerror = () => { worker.terminate(); reject(new Error('Worker hash gagal berjalan')); };
+      worker.onerror = () => { worker.terminate(); reject(new Error(tr('Worker hash gagal berjalan'))); };
       worker.postMessage(message);
     });
-    return { promise, cancel: () => { worker.terminate(); rejectFn(new Error('Dibatalkan')); } };
+    return { promise, cancel: () => { worker.terminate(); rejectFn(new Error(tr('Dibatalkan'))); } };
   }
 
   // ---------- Pecah ----------
@@ -206,7 +299,7 @@ import PresetChips from '../design/PresetChips.astro';
       el.style.flexBasis = '0';
       el.title = seg.firstIndex === seg.lastIndex
         ? `${plans[seg.firstIndex - 1].name} · ${formatBytes(seg.size)}`
-        : `Part ${seg.label} · total ${formatBytes(seg.size)}`;
+        : fmt('Part {0} · total {1}', seg.label, formatBytes(seg.size));
       if (seg.frac > 0.045) {
         const label = document.createElement('span');
         label.textContent = seg.label;
@@ -214,12 +307,12 @@ import PresetChips from '../design/PresetChips.astro';
       }
       map.appendChild(el);
     }
-    map.setAttribute('aria-label', `${plans.length} part: ${plans[0].name} sampai ${last.name}, part terakhir ${formatBytes(last.size)}`);
+    map.setAttribute('aria-label', fmt('{0} part: {1} sampai {2}, part terakhir {3}', plans.length, plans[0].name, last.name, formatBytes(last.size)));
     $('sj-map-first').textContent = plans[0].name;
     $('sj-map-last').textContent = plans.length > 1 ? `${last.name} · ${formatBytes(last.size)}` : formatBytes(last.size);
     $('sj-split-plan').textContent = plans.length === 1
-      ? `Ukuran part lebih besar dari file — hasilnya 1 part utuh (${formatBytes(splitFile.size)}) + manifest.`
-      : `${splitFile.name} (${formatBytes(splitFile.size)}) → ${plans.length} part × ${formatBytes(partSize)} (part terakhir ${formatBytes(last.size)}): ${plans[0].name} … ${last.name}`;
+      ? fmt('Ukuran part lebih besar dari file — hasilnya 1 part utuh ({0}) + manifest.', formatBytes(splitFile.size))
+      : fmt('{0} ({1}) → {2} part × {3} (part terakhir {4}): {5} … {6}', splitFile.name, formatBytes(splitFile.size), plans.length, formatBytes(partSize), formatBytes(last.size), plans[0].name, last.name);
   }
 
   for (const id of ['sj-part-size', 'sj-part-unit', 'sj-part-count']) {
@@ -239,7 +332,7 @@ import PresetChips from '../design/PresetChips.astro';
     splitFile = f;
     $('sj-split-controls').hidden = false;
     refreshSplitPlan();
-    status(`${f.name} (${formatBytes(f.size)}) siap dipecah — atur ukuran/jumlah part lalu klik Pecah.`);
+    status(fmt('{0} ({1}) siap dipecah — atur ukuran/jumlah part lalu klik Pecah.', f.name, formatBytes(f.size)));
   });
 
   $('sj-split-go').addEventListener('click', async () => {
@@ -249,16 +342,16 @@ import PresetChips from '../design/PresetChips.astro';
     const plans = planParts(file.name, file.size, partSize, partStyle);
     const job = runHashWorker<Extract<SplitHashResponse, { type: 'done' }>>(
       { type: 'hash-parts', file, partSize },
-      (done, total) => splitProgress.set(total ? done / total : 0, `Menghitung SHA-256… ${formatBytes(done)} dari ${formatBytes(total)}`),
+      (done, total) => splitProgress.set(total ? done / total : 0, fmt('Menghitung SHA-256… {0} dari {1}', formatBytes(done), formatBytes(total))),
     );
     splitProgress.onCancel = () => job.cancel();
-    splitProgress.show('Menghitung SHA-256…');
+    splitProgress.show(tr('Menghitung SHA-256…'));
     let hashes: Extract<SplitHashResponse, { type: 'done' }>;
     try {
       hashes = await job.promise;
     } catch (err) {
       splitProgress.hide();
-      status(`Hash gagal/dibatalkan: ${err instanceof Error ? err.message : String(err)}`, 'err');
+      status(fmt('Hash gagal/dibatalkan: {0}', err instanceof Error ? trE(err.message) : String(err)), 'err');
       return;
     }
     const manifest: SplitManifest = buildManifest({
@@ -271,16 +364,16 @@ import PresetChips from '../design/PresetChips.astro';
     });
     let cancelled = false;
     splitProgress.onCancel = () => { cancelled = true; };
-    splitProgress.show('Mengunduh part…');
+    splitProgress.show(tr('Mengunduh part…'));
     for (const [i, p] of plans.entries()) {
-      if (cancelled) { splitProgress.hide(); status('Pengunduhan part dibatalkan di tengah — part yang sudah terunduh tetap valid, tetapi rangkaian belum lengkap.'); return; }
+      if (cancelled) { splitProgress.hide(); status(tr('Pengunduhan part dibatalkan di tengah — part yang sudah terunduh tetap valid, tetapi rangkaian belum lengkap.')); return; }
       downloadBlob(file.slice(p.start, p.start + p.size), p.name);
-      splitProgress.set((i + 1) / plans.length, `Mengunduh ${p.name} (${i + 1} dari ${plans.length})`);
+      splitProgress.set((i + 1) / plans.length, fmt('Mengunduh {0} ({1} dari {2})', p.name, i + 1, plans.length));
       await sleep(150);
     }
     downloadBlob(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), `${file.name}.split.json`);
     splitProgress.hide();
-    status(`${file.name} dipecah menjadi ${plans.length} part + manifest. SHA-256 utuh: ${truncHash(manifest.sha256)} — tersimpan lengkap di manifest.`, 'ok');
+    status(fmt('{0} dipecah menjadi {1} part + manifest. SHA-256 utuh: {2} — tersimpan lengkap di manifest.', file.name, plans.length, truncHash(manifest.sha256)), 'ok');
   });
 
   // ---------- Gabung ----------
@@ -310,12 +403,12 @@ import PresetChips from '../design/PresetChips.astro';
     if (!plan) return;
     const tier = currentTier();
     const el = $('sj-join-tier');
-    if (tier === 'fsa') el.textContent = `Keluaran ${formatBytes(plan.totalSize)} akan ditulis langsung ke file pilihan Anda (File System Access) — tidak ditampung di RAM.`;
-    else if (tier === 'opfs') el.textContent = `Keluaran ${formatBytes(plan.totalSize)} akan ditulis ke penyimpanan asal (OPFS) lalu diunduh — tidak ditampung di RAM.`;
-    else if (tier === 'blob') el.textContent = `Keluaran ${formatBytes(plan.totalSize)} ≤ 100 MB — aman digabung sebagai Blob di memori.`;
-    else el.textContent = `Keluaran ${formatBytes(plan.totalSize)} melebihi ambang Blob 100 MB dan browser ini tidak menyediakan File System Access maupun OPFS — penggabungan ditolak dengan jujur daripada menumpuk Blob raksasa di RAM. Coba browser berbasis Chromium.`;
+    if (tier === 'fsa') el.textContent = fmt('Keluaran {0} akan ditulis langsung ke file pilihan Anda (File System Access) — tidak ditampung di RAM.', formatBytes(plan.totalSize));
+    else if (tier === 'opfs') el.textContent = fmt('Keluaran {0} akan ditulis ke penyimpanan asal (OPFS) lalu diunduh — tidak ditampung di RAM.', formatBytes(plan.totalSize));
+    else if (tier === 'blob') el.textContent = fmt('Keluaran {0} ≤ 100 MB — aman digabung sebagai Blob di memori.', formatBytes(plan.totalSize));
+    else el.textContent = fmt('Keluaran {0} melebihi ambang Blob 100 MB dan browser ini tidak menyediakan File System Access maupun OPFS — penggabungan ditolak dengan jujur daripada menumpuk Blob raksasa di RAM. Coba browser berbasis Chromium.', formatBytes(plan.totalSize));
     ($('sj-join-go') as HTMLButtonElement).disabled = !(plan.ready && tier !== 'refused' && (!manifest || verified));
-    if (manifest && plan.ready && !verified && tier !== 'refused') el.textContent += ' Verifikasi hash dulu sebelum menggabungkan.';
+    if (manifest && plan.ready && !verified && tier !== 'refused') el.textContent += tr(' Verifikasi hash dulu sebelum menggabungkan.');
   }
 
   function renderJoin() {
@@ -324,45 +417,45 @@ import PresetChips from '../design/PresetChips.astro';
     wrap.hidden = false;
     plan = planJoin(joinFiles.map((f) => ({ name: f.name, size: f.size })), manifest);
     $('sj-join-summary').textContent = manifest
-      ? `Manifest ditemukan untuk "${manifest.name}" (${formatBytes(manifest.totalSize)}, ${manifest.parts.length} part). ${plan.parts.filter((p) => p.present).length} dari ${manifest.parts.length} part hadir.`
-      : `Tanpa manifest: urutan dibaca dari nomor part "${plan.base}". Hash tidak dapat diverifikasi terhadap sumber lain — hasil hanya seaman rangkaian part ini.`;
+      ? fmt('Manifest ditemukan untuk "{0}" ({1}, {2} part). {3} dari {2} part hadir.', manifest.name, formatBytes(manifest.totalSize), manifest.parts.length, plan.parts.filter((p) => p.present).length)
+      : fmt('Tanpa manifest: urutan dibaca dari nomor part "{0}". Hash tidak dapat diverifikasi terhadap sumber lain — hasil hanya seaman rangkaian part ini.', plan.base);
     const problemsBox = $('sj-join-problems');
     problemsBox.replaceChildren();
     for (const prob of plan.problems) {
       const p = document.createElement('p');
       p.className = 'arc3-warn';
-      p.textContent = prob;
+      p.textContent = trE(prob);
       problemsBox.appendChild(p);
     }
     const tbody = $('sj-join-rows');
     tbody.replaceChildren();
     for (const p of plan.parts) {
-      const tr = document.createElement('tr');
+      const rowEl = document.createElement('tr');
       const tdName = document.createElement('td'); tdName.className = 'mono'; tdName.textContent = p.name;
       const tdSize = document.createElement('td');
-      tdSize.textContent = p.present ? formatBytes(p.size) + (p.expectedSize !== undefined && p.sizeOk === false ? ` (manifest: ${formatBytes(p.expectedSize)})` : '') : '—';
+      tdSize.textContent = p.present ? formatBytes(p.size) + (p.expectedSize !== undefined && p.sizeOk === false ? fmt(' (manifest: {0})', formatBytes(p.expectedSize)) : '') : '—';
       const tdHash = document.createElement('td'); tdHash.className = 'mono';
       const computed = hashByName.get(p.name);
-      tdHash.textContent = computed ? truncHash(computed) : p.expectedSha256 ? `diharapkan ${truncHash(p.expectedSha256)}` : '—';
+      tdHash.textContent = computed ? truncHash(computed) : p.expectedSha256 ? fmt('diharapkan {0}', truncHash(p.expectedSha256)) : '—';
       const tdStatus = document.createElement('td');
-      if (!p.present) { tdStatus.textContent = 'HILANG'; tdStatus.className = 'arc3-bad'; }
-      else if (p.sizeOk === false) { tdStatus.textContent = 'UKURAN SALAH'; tdStatus.className = 'arc3-bad'; }
+      if (!p.present) { tdStatus.textContent = tr('HILANG'); tdStatus.className = 'arc3-bad'; }
+      else if (p.sizeOk === false) { tdStatus.textContent = tr('UKURAN SALAH'); tdStatus.className = 'arc3-bad'; }
       else if (computed && p.expectedSha256) {
         const ok = computed === p.expectedSha256.toLowerCase();
-        tdStatus.textContent = ok ? 'Hash cocok' : 'HASH TIDAK COCOK';
+        tdStatus.textContent = ok ? tr('Hash cocok') : tr('HASH TIDAK COCOK');
         tdStatus.className = ok ? 'arc3-ok' : 'arc3-bad';
-      } else if (computed) { tdStatus.textContent = 'Terhitung (tanpa pembanding)'; }
-      else { tdStatus.textContent = 'Hadir'; }
-      tr.append(tdName, tdSize, tdHash, tdStatus);
-      tbody.appendChild(tr);
+      } else if (computed) { tdStatus.textContent = tr('Terhitung (tanpa pembanding)'); }
+      else { tdStatus.textContent = tr('Hadir'); }
+      rowEl.append(tdName, tdSize, tdHash, tdStatus);
+      tbody.appendChild(rowEl);
     }
     if (wholeHash && manifest) {
       const p = document.createElement('p');
       const ok = wholeHash === manifest.sha256.toLowerCase();
       p.className = ok ? 'arc3-ok' : 'arc3-bad';
       p.textContent = ok
-        ? `SHA-256 gabungan cocok dengan manifest (${truncHash(wholeHash)}) — rangkaian utuh dan asli.`
-        : 'SHA-256 gabungan TIDAK cocok dengan manifest — ada part yang berubah. Penggabungan dikunci.';
+        ? fmt('SHA-256 gabungan cocok dengan manifest ({0}) — rangkaian utuh dan asli.', truncHash(wholeHash))
+        : tr('SHA-256 gabungan TIDAK cocok dengan manifest — ada part yang berubah. Penggabungan dikunci.');
       problemsBox.appendChild(p);
       if (!ok) plan.ready = false;
     }
@@ -385,7 +478,7 @@ import PresetChips from '../design/PresetChips.astro';
       } catch { /* bukan manifest — tetap diperlakukan sebagai file antrean */ }
     }
     renderJoin();
-    if (manifest) status(`Manifest "${manifest.name}" terbaca — ${manifest.parts.length} part diharapkan.`, 'ok');
+    if (manifest) status(fmt('Manifest "{0}" terbaca — {1} part diharapkan.', manifest.name, manifest.parts.length), 'ok');
   }
 
   const joinManager = new FileQueueManager($('sj-join-queue'));
@@ -394,14 +487,14 @@ import PresetChips from '../design/PresetChips.astro';
   };
 
   $('sj-verify').addEventListener('click', async () => {
-    if (!plan || !plan.ready) { status('Rangkaian belum lengkap — verifikasi menunggu semua part hadir dan ukurannya cocok.', 'err'); return; }
+    if (!plan || !plan.ready) { status(tr('Rangkaian belum lengkap — verifikasi menunggu semua part hadir dan ukurannya cocok.'), 'err'); return; }
     const ordered = orderedPartFiles();
     const job = runHashWorker<Extract<SplitHashResponse, { type: 'done-sequence' }>>(
       { type: 'hash-sequence', files: ordered },
-      (done, total) => joinProgress.set(total ? done / total : 0, `Memverifikasi hash… ${formatBytes(done)} dari ${formatBytes(total)}`),
+      (done, total) => joinProgress.set(total ? done / total : 0, fmt('Memverifikasi hash… {0} dari {1}', formatBytes(done), formatBytes(total))),
     );
     joinProgress.onCancel = () => job.cancel();
-    joinProgress.show('Memverifikasi hash…');
+    joinProgress.show(tr('Memverifikasi hash…'));
     try {
       const res = await job.promise;
       hashByName = new Map(ordered.map((f, i) => [f.name, res.fileHashes[i]]));
@@ -410,28 +503,28 @@ import PresetChips from '../design/PresetChips.astro';
       joinProgress.hide();
       renderJoin();
       if (!manifest) {
-        status('Hash terhitung — tanpa manifest tidak ada pembanding, jadi ini hanya sidik jari rangkaian saat ini, bukan bukti keaslian.', 'ok');
+        status(tr('Hash terhitung — tanpa manifest tidak ada pembanding, jadi ini hanya sidik jari rangkaian saat ini, bukan bukti keaslian.'), 'ok');
       } else {
         const bad = plan.parts.filter((p) => p.expectedSha256 && hashByName.get(p.name) !== p.expectedSha256.toLowerCase());
-        if (bad.length) status(`Verifikasi GAGAL: hash tidak cocok pada ${bad.map((b) => b.name).join(', ')} — penggabungan dikunci.`, 'err');
-        else status('Semua hash part cocok dengan manifest — rangkaian siap digabungkan.', 'ok');
+        if (bad.length) status(fmt('Verifikasi GAGAL: hash tidak cocok pada {0} — penggabungan dikunci.', bad.map((b) => b.name).join(', ')), 'err');
+        else status(tr('Semua hash part cocok dengan manifest — rangkaian siap digabungkan.'), 'ok');
       }
     } catch (err) {
       joinProgress.hide();
       verified = false;
-      status(`Verifikasi gagal/dibatalkan: ${err instanceof Error ? err.message : String(err)}`, 'err');
+      status(fmt('Verifikasi gagal/dibatalkan: {0}', err instanceof Error ? trE(err.message) : String(err)), 'err');
     }
   });
 
   $('sj-join-go').addEventListener('click', async () => {
     if (!plan || !plan.ready) return;
-    if (currentTier() === 'refused') { status('Penggabungan ditolak: keluaran melebihi ambang Blob dan tidak ada FSA/OPFS di browser ini.', 'err'); return; }
+    if (currentTier() === 'refused') { status(tr('Penggabungan ditolak: keluaran melebihi ambang Blob dan tidak ada FSA/OPFS di browser ini.'), 'err'); return; }
     const ordered = orderedPartFiles();
-    const outName = plan.base || 'gabungan.bin';
+    const outName = plan.base || (en ? 'joined.bin' : 'gabungan.bin');
     const totalSize = plan.totalSize;
     let cancelled = false;
     joinProgress.onCancel = () => { cancelled = true; };
-    joinProgress.show('Menggabungkan…');
+    joinProgress.show(tr('Menggabungkan…'));
     let sink: Awaited<ReturnType<typeof createDownloadSink>> | null = null;
     try {
       sink = await createDownloadSink(outName, { expectedSize: totalSize });
@@ -440,22 +533,22 @@ import PresetChips from '../design/PresetChips.astro';
         const src = blobByteSource(f);
         let pos = 0;
         while (pos < f.size) {
-          if (cancelled) throw new Error('Dibatalkan');
+          if (cancelled) throw new Error(tr('Dibatalkan'));
           const slice = await src.slice(pos, Math.min(f.size, pos + 4 * 1024 * 1024));
           await sink.write(slice);
           pos += slice.length;
           done += slice.length;
-          joinProgress.set(totalSize ? done / totalSize : 0, `Menggabungkan… ${formatBytes(done)} dari ${formatBytes(totalSize)}`);
+          joinProgress.set(totalSize ? done / totalSize : 0, fmt('Menggabungkan… {0} dari {1}', formatBytes(done), formatBytes(totalSize)));
         }
       }
       await sink.close();
       joinProgress.hide();
-      status(`${outName} selesai digabungkan (${formatBytes(totalSize)})${manifest ? ' dengan verifikasi manifest' : ''} via tangga ${sink.tier.toUpperCase()}.`, 'ok');
+      status(fmt('{0} selesai digabungkan ({1}){2} via tangga {3}.', outName, formatBytes(totalSize), manifest ? tr(' dengan verifikasi manifest') : '', sink.tier.toUpperCase()), 'ok');
     } catch (err) {
       await sink?.abort().catch(() => undefined); // buang keluaran parsial
       joinProgress.hide();
-      if (cancelled) status('Penggabungan dibatalkan — keluaran parsial dibuang, tidak ada file salah yang disimpan.');
-      else status(`Penggabungan gagal: ${err instanceof Error ? err.message : String(err)}`, 'err');
+      if (cancelled) status(tr('Penggabungan dibatalkan — keluaran parsial dibuang, tidak ada file salah yang disimpan.'));
+      else status(fmt('Penggabungan gagal: {0}', err instanceof Error ? trE(err.message) : String(err)), 'err');
     }
   });
 </script>

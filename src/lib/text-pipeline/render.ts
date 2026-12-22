@@ -13,12 +13,12 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-export function copyButton(value: string, label = 'Salin'): HTMLButtonElement {
+export function copyButton(value: string, label = 'Salin', locale: 'id' | 'en' = 'id'): HTMLButtonElement {
   const btn = h('button', 'btn btn-sm sec-copy', label);
   btn.type = 'button';
   btn.addEventListener('click', async () => {
     const ok = await copyText(value);
-    btn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+    btn.textContent = ok ? (locale === 'en' ? 'Copied ✓' : 'Disalin ✓') : (locale === 'en' ? 'Failed' : 'Gagal');
     setTimeout(() => { btn.textContent = label; }, 1500);
   });
   return btn;

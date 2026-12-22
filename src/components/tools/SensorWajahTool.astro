@@ -6,85 +6,182 @@
 // keluaran, tambah manual fitur keselamatan, EXIF
 // hilang karena encode ulang kanvas. Tanpa
 // identifikasi biometrik; foto tidak diunggah.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber). Pesan
+// engine/worker AI diterjemahkan klien via image-i18n.ts.
+const EN: Record<string, string> = {
+  "Foto tidak diunggah, wajah tidak diidentifikasi.": "Your photo is not uploaded, faces are not identified.",
+  "Deteksi kotak wajah berjalan lokal di Web Worker browser-mu — tanpa pengenalan siapa orangnya, tanpa biometrik. Yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Beda dari": "Face-box detection runs locally in your browser's Web Worker — without recognizing who the person is, without biometrics. What is downloaded is only the engine + model from this site, its size written on the button before the first download. Different from the",
+  "yang serba manual: di sini wajah ditemukan otomatis lalu bisa kamu koreksi. Metadata lokasi dibuang sekalian; untuk itu saja pakai": ", which is fully manual: here faces are found automatically and you can then correct them. Location metadata is stripped as well; for that alone use the",
+  "⚠ Deteksi bisa melewatkan wajah — wajah kecil, miring, atau tertutup masker/tangan sering lolos. Periksa seluruh foto dan tambah kotak manual sebelum membagikan. Ini bukan jaminan anonim; plat nomor bukan cakupan tool ini.": "⚠ Detection can miss faces — small, tilted faces or faces covered by a mask/hand often slip through. Check the whole photo and add manual boxes before sharing. This is not an anonymity guarantee; license plates are not this tool's scope.",
+  "Pilih foto": "Choose photo",
+  "Jatuhkan foto di sini": "Drop a photo here",
+  "atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).": "or choose from your device (JPG/PNG/WebP, ≤25 MB; the longest side is processed at ≤4,000 px and stated if reduced).",
+  "Coba foto contoh": "Try a sample photo",
+  "Belum ada foto. Sensor dibakar permanen ke piksel hasil — bukan lapisan yang bisa dilepas penerima.": "No photo yet. The censor is burned permanently into the result pixels — not a layer the recipient can remove.",
+  "Deteksi wajah": "Detect faces",
+  "Batalkan": "Cancel",
+  "Sensor wajah": "Face censor",
+  "Panggung foto dengan kotak wajah bernomor. Ketuk kotak untuk mengaktifkan atau menonaktifkan sensornya.": "Photo stage with numbered face boxes. Tap a box to enable or disable its censor.",
+  "Mode sensor": "Censor mode",
+  "Bentuk sensor": "Censor shape",
+  "Kotak": "Box",
+  "Oval": "Oval",
+  "Kekuatan": "Strength",
+  "Kekuatan blur atau pixelate 10 sampai 100": "Blur or pixelate strength 10 to 100",
+  "Tambah kotak manual (seret di foto)": "Add manual box (drag on the photo)",
+  "Tambah kotak di tengah": "Add box in the center",
+  "Wajah terlewat? Aktifkan tambah manual lalu seret satu jari mengelilingi wajahnya, atau tambah di tengah lalu geser dengan stepper di bawah.": "Missed a face? Enable manual add then drag one finger around the face, or add in the center then move it with the steppers below.",
+  "Geser ↔": "Move ↔",
+  "Geser ↕": "Move ↕",
+  "Lebar": "Width",
+  "Tinggi": "Height",
+  "Geser kotak terpilih ke kiri": "Move the selected box left",
+  "Geser kotak terpilih ke kanan": "Move the selected box right",
+  "Geser kotak terpilih ke atas": "Move the selected box up",
+  "Geser kotak terpilih ke bawah": "Move the selected box down",
+  "Persempit kotak terpilih": "Narrow the selected box",
+  "Perlebar kotak terpilih": "Widen the selected box",
+  "Pendekkan kotak terpilih": "Shorten the selected box",
+  "Tinggikan kotak terpilih": "Heighten the selected box",
+  "Nonaktifkan sensor kotak ini": "Disable this box's censor",
+  "Hapus kotak ini": "Remove this box",
+  "Unduh hasil": "Download result",
+  "Hasil di-encode ulang dari kanvas: metadata EXIF (termasuk lokasi GPS dan waktu) tidak ikut — dinyatakan, bukan diam-diam. Sensor dibakar ke piksel; piksel wajah asli tidak ada di berkas hasil dan tidak dapat dipulihkan darinya. Tetap periksa wajah yang terlewat sebelum membagikan.": "The result is re-encoded from the canvas: EXIF metadata (including GPS location and time) is not carried over — stated, not silent. The censor is burned into the pixels; the original face pixels are not in the result file and cannot be recovered from it. Still check for missed faces before sharing.",
+  "Engine dan lisensi": "Engine and licence",
+  "Engine & lisensi": "Engine & licence",
+  "(MIT —": "(MIT —",
+  "notice": "notice",
+  "), varian wasm SIMD tunggal 14.848.852 B, single-thread tanpa COOP/COEP. Model deteksi:": "), a single SIMD wasm variant of 14,848,852 B, single-threaded without COOP/COEP. Detection model:",
+  "(BSD-3-Clause —": "(BSD-3-Clause —",
+  "notice + hash": "notice + hash",
+  ") 232.589 B, dipilih pada probe TAM-14 menggantikan rencana MediaPipe karena satu runtime bersama": ") 232,589 B, chosen in the TAM-14 probe replacing the MediaPipe plan because of one shared runtime with",
+  "dan jalan tanpa WebGL. Total unduhan pertama 15.159.904 B mentah (gzip ±4,0 MB), hanya sesudah tombol berlabel ukuran ditekan; berikutnya dari cache. Pada fixture probe kerumunan komposit 7/7 wajah terdeteksi — foto nyata dengan wajah kecil/miring tetap bisa terlewat.": "and running without WebGL. Total first download 15,159,904 B raw (gzip ±4.0 MB), only after the size-labelled button is pressed; the next comes from cache. On the composite crowd probe fixture 7/7 faces were detected — real photos with small/tilted faces can still be missed.",
+  "Deteksi wajah (unduh model ±{0}, engine dari cache)": "Detect faces (download model ±{0}, engine from cache)",
+  "Unduh model AI ±{0} lalu deteksi wajah": "Download AI model ±{0} then detect faces",
+  "Foto {0} melewati cap {1}. Kecilkan dulu, misalnya di Image Compressor.": "The {0} photo exceeds the {1} cap. Shrink it first, for example in the Image Compressor.",
+  "Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.": "The browser cannot read this photo. Safe formats: JPG/PNG/WebP. Convert HEIC photos first in HEIC to JPG.",
+  "foto": "photo",
+  "{0}: {1}×{2} px siap": "{0}: {1}×{2} px ready",
+  " (diperkecil dari sisi terpanjang >{0} px)": " (reduced from a longest side >{0} px)",
+  ". Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.": ". Press the button below — the first-download size is written on the button, and the photo stays on your device.",
+  "Memuat foto contoh dari situs ini…": "Loading the sample photo from this site…",
+  "foto-contoh.jpg": "sample-photo.jpg",
+  "Unduh PNG tersensor {0}×{1} · {2} (EXIF terhapus)": "Download censored PNG {0}×{1} · {2} (EXIF removed)",
+  "Wajah {0}{1}, sensor {2}. Ketuk untuk {3}.": "Face {0}{1}, censor {2}. Tap to {3}.",
+  " (manual)": " (manual)",
+  ", keyakinan {0} persen": ", confidence {0} percent",
+  "aktif": "on",
+  "nonaktif": "off",
+  "menonaktifkan": "disable",
+  "mengaktifkan": "enable",
+  "Wajah {0}: sensor {1}.": "Face {0}: censor {1}.",
+  "diaktifkan": "enabled",
+  "dinonaktifkan — wajah ini akan tampil apa adanya di hasil!": "disabled — this face will appear as-is in the result!",
+  "{0} kotak wajah ({1} tersensor, {2} nonaktif). Ketuk kotak untuk aktif/nonaktif; periksa wajah yang terlewat sebelum membagikan.": "{0} face boxes ({1} censored, {2} off). Tap a box to toggle it; check for missed faces before sharing.",
+  "Tidak ada wajah terdeteksi. Wajah bisa saja terlewat — tambah kotak manual mengelilingi wajah yang kamu lihat.": "No faces detected. A face may well have been missed — add a manual box around any face you can see.",
+  "Kotak {0}{1}: {2}×{3} px di ({4}, {5}), sensor {6}.": "Box {0}{1}: {2}×{3} px at ({4}, {5}), censor {6}.",
+  "Aktifkan sensor kotak ini": "Enable this box's censor",
+  "Mode tambah aktif — seret di foto (ketuk untuk selesai)": "Add mode on — drag on the photo (tap to finish)",
+  "Seret satu jari/mouse mengelilingi wajah yang terlewat.": "Drag one finger/mouse around the missed face.",
+  "Mode tambah selesai. Periksa lagi seluruh foto.": "Add mode finished. Check the whole photo again.",
+  "Kotak manual {0} ditambah di tengah — geser dan ubah ukurannya dengan stepper.": "Manual box {0} added in the center — move and resize it with the steppers.",
+  "Kotak dihapus. Pastikan wajahnya memang tidak perlu disensor.": "Box removed. Make sure the face really does not need censoring.",
+  "Kotak terlalu kecil — seret lebih lebar mengelilingi wajahnya.": "Box too small — drag wider around the face.",
+  "Kotak manual {0} ditambah dan tersensor. Tambah lagi bila masih ada wajah terlewat.": "Manual box {0} added and censored. Add more if there are still missed faces.",
+  "{0}-tersensor.png": "{0}-censored.png",
+  "PNG tersensor {0}×{1} ({2}) diunduh, EXIF terhapus. Periksa sekali lagi wajah yang terlewat sebelum membagikan.": "Censored PNG {0}×{1} ({2}) downloaded, EXIF removed. Check once more for missed faces before sharing.",
+  "Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.": "Cancelled. The photo stays on your device; press the button again to retry.",
+  "Mengunduh engine + model AI dari situs ini…": "Downloading the AI engine + model from this site…",
+  "Mengunduh engine + model AI: {0} dari ±{1}…": "Downloading AI engine + model: {0} of ±{1}…",
+  "Mendeteksi wajah di perangkatmu (worker)…": "Detecting faces on your device (worker)…",
+  "{0} wajah terdeteksi dan tersensor ({1} detik). Ketuk kotak untuk menonaktifkan; periksa wajah yang terlewat dan tambah manual bila perlu.": "{0} faces detected and censored ({1} seconds). Tap a box to disable it; check for missed faces and add manually if needed.",
+  "Tidak ada wajah terdeteksi. Bukan berarti tidak ada wajah — periksa manual dan tambah kotak mengelilingi wajah yang kamu lihat.": "No faces detected. That does not mean there are no faces — check manually and add boxes around any face you can see.",
+  "Gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.": "Failed: {0}. Check your connection for the first download, then try again.",
+  "engine tidak termuat": "the engine did not load"
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="sw-root" data-file-tool="sensor-wajah">
+<div class="sw-root" data-file-tool="sensor-wajah" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="sw-banner" role="note">
-    <strong>Foto tidak diunggah, wajah tidak diidentifikasi.</strong>
-    <span>Deteksi kotak wajah berjalan lokal di Web Worker browser-mu — tanpa pengenalan siapa orangnya, tanpa biometrik. Yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Beda dari <a href="/tools/pixelate-tool/">Pixelate Tool</a> yang serba manual: di sini wajah ditemukan otomatis lalu bisa kamu koreksi. Metadata lokasi dibuang sekalian; untuk itu saja pakai <a href="/tools/exif-stripper/">EXIF Stripper</a>.</span>
+    <strong>{tr('Foto tidak diunggah, wajah tidak diidentifikasi.')}</strong>{' '}
+    <span>{tr('Deteksi kotak wajah berjalan lokal di Web Worker browser-mu — tanpa pengenalan siapa orangnya, tanpa biometrik. Yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Beda dari')} <a href={en ? '/en/tools/pixelate-tool/' : '/tools/pixelate-tool/'}>Pixelate Tool</a> {tr('yang serba manual: di sini wajah ditemukan otomatis lalu bisa kamu koreksi. Metadata lokasi dibuang sekalian; untuk itu saja pakai')} <a href={en ? '/en/tools/exif-stripper/' : '/tools/exif-stripper/'}>EXIF Stripper</a>.</span>
   </div>
-  <p class="sw-peringatan" role="note">⚠ Deteksi bisa melewatkan wajah — wajah kecil, miring, atau tertutup masker/tangan sering lolos. Periksa seluruh foto dan tambah kotak manual sebelum membagikan. Ini bukan jaminan anonim; plat nomor bukan cakupan tool ini.</p>
-  <section class="sw-panel" aria-label="Pilih foto">
+  <p class="sw-peringatan" role="note">{tr('⚠ Deteksi bisa melewatkan wajah — wajah kecil, miring, atau tertutup masker/tangan sering lolos. Periksa seluruh foto dan tambah kotak manual sebelum membagikan. Ini bukan jaminan anonim; plat nomor bukan cakupan tool ini.')}</p>
+  <section class="sw-panel" aria-label={tr('Pilih foto')}>
     <div class="sw-drop" data-sw-drop>
-      <p class="sw-drop-judul">Jatuhkan foto di sini</p>
-      <p class="sw-note">atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).</p>
+      <p class="sw-drop-judul">{tr('Jatuhkan foto di sini')}</p>
+      <p class="sw-note">{tr('atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).')}</p>
       <div class="sw-aksi">
-        <label class="sw-primer sw-pilih">Pilih foto<input type="file" data-sw-file accept="image/*" hidden /></label>
-        <button type="button" class="sw-btn" data-sw-contoh>Coba foto contoh</button>
+        <label class="sw-primer sw-pilih">{tr('Pilih foto')}<input type="file" data-sw-file accept="image/*" hidden /></label>
+        <button type="button" class="sw-btn" data-sw-contoh>{tr('Coba foto contoh')}</button>
       </div>
     </div>
-    <p class="sw-status" data-sw-status role="status">Belum ada foto. Sensor dibakar permanen ke piksel hasil — bukan lapisan yang bisa dilepas penerima.</p>
+    <p class="sw-status" data-sw-status role="status">{tr('Belum ada foto. Sensor dibakar permanen ke piksel hasil — bukan lapisan yang bisa dilepas penerima.')}</p>
     <p class="sw-warn" data-sw-warn role="alert" hidden></p>
     <div class="sw-bar" data-sw-bar-wrap hidden><i data-sw-bar></i></div>
     <div class="sw-aksi sw-aksi-jalan">
-      <button type="button" class="sw-primer sw-jalan" data-sw-jalan disabled>Deteksi wajah</button>
-      <button type="button" class="sw-btn" data-sw-batal hidden>Batalkan</button>
+      <button type="button" class="sw-primer sw-jalan" data-sw-jalan disabled>{tr('Deteksi wajah')}</button>
+      <button type="button" class="sw-btn" data-sw-batal hidden>{tr('Batalkan')}</button>
     </div>
   </section>
-  <section class="sw-panel" data-sw-workspace hidden aria-label="Sensor wajah">
+  <section class="sw-panel" data-sw-workspace hidden aria-label={tr('Sensor wajah')}>
     <div class="sw-panggung" data-sw-panggung
-      aria-label="Panggung foto dengan kotak wajah bernomor. Ketuk kotak untuk mengaktifkan atau menonaktifkan sensornya.">
+      aria-label={tr('Panggung foto dengan kotak wajah bernomor. Ketuk kotak untuk mengaktifkan atau menonaktifkan sensornya.')}>
       <canvas data-sw-kanvas aria-hidden="true"></canvas>
       <div class="sw-kotak-layer" data-sw-kotak></div>
     </div>
     <p class="sw-note" data-sw-stat></p>
     <div class="sw-kontrol">
-      <div class="sw-chips" role="group" aria-label="Mode sensor">
+      <div class="sw-chips" role="group" aria-label={tr('Mode sensor')}>
         <button type="button" class="sw-chip sw-chip-aktif" data-sw-mode="blur" aria-pressed="true">Blur</button>
         <button type="button" class="sw-chip" data-sw-mode="pixelate" aria-pressed="false">Pixelate</button>
       </div>
-      <div class="sw-chips" role="group" aria-label="Bentuk sensor">
-        <button type="button" class="sw-chip sw-chip-aktif" data-sw-bentuk="kotak" aria-pressed="true">Kotak</button>
-        <button type="button" class="sw-chip" data-sw-bentuk="oval" aria-pressed="false">Oval</button>
+      <div class="sw-chips" role="group" aria-label={tr('Bentuk sensor')}>
+        <button type="button" class="sw-chip sw-chip-aktif" data-sw-bentuk="kotak" aria-pressed="true">{tr('Kotak')}</button>
+        <button type="button" class="sw-chip" data-sw-bentuk="oval" aria-pressed="false">{tr('Oval')}</button>
       </div>
-      <label class="sw-slider">Kekuatan <output data-sw-kuat-nilai>70</output>
+      <label class="sw-slider">{tr('Kekuatan')} <output data-sw-kuat-nilai>70</output>
         <input type="range" data-sw-kuat min="10" max="100" step="5" value="70"
-          aria-label="Kekuatan blur atau pixelate 10 sampai 100" />
+          aria-label={tr('Kekuatan blur atau pixelate 10 sampai 100')} />
       </label>
     </div>
     <div class="sw-manual">
-      <button type="button" class="sw-btn" data-sw-tambah-mode aria-pressed="false">Tambah kotak manual (seret di foto)</button>
-      <button type="button" class="sw-btn" data-sw-tambah-tengah>Tambah kotak di tengah</button>
-      <p class="sw-note">Wajah terlewat? Aktifkan tambah manual lalu seret satu jari mengelilingi wajahnya, atau tambah di tengah lalu geser dengan stepper di bawah.</p>
+      <button type="button" class="sw-btn" data-sw-tambah-mode aria-pressed="false">{tr('Tambah kotak manual (seret di foto)')}</button>
+      <button type="button" class="sw-btn" data-sw-tambah-tengah>{tr('Tambah kotak di tengah')}</button>
+      <p class="sw-note">{tr('Wajah terlewat? Aktifkan tambah manual lalu seret satu jari mengelilingi wajahnya, atau tambah di tengah lalu geser dengan stepper di bawah.')}</p>
     </div>
     <div class="sw-terpilih" data-sw-terpilih hidden>
       <p class="sw-note" data-sw-terpilih-label></p>
       <div class="sw-stepper-grid">
-        <span>Geser ↔</span>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="x-" aria-label="Geser kotak terpilih ke kiri">−</button>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="x+" aria-label="Geser kotak terpilih ke kanan">+</button>
-        <span>Geser ↕</span>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="y-" aria-label="Geser kotak terpilih ke atas">−</button>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="y+" aria-label="Geser kotak terpilih ke bawah">+</button>
-        <span>Lebar</span>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="w-" aria-label="Persempit kotak terpilih">−</button>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="w+" aria-label="Perlebar kotak terpilih">+</button>
-        <span>Tinggi</span>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="h-" aria-label="Pendekkan kotak terpilih">−</button>
-        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="h+" aria-label="Tinggikan kotak terpilih">+</button>
+        <span>{tr('Geser ↔')}</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="x-" aria-label={tr('Geser kotak terpilih ke kiri')}>−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="x+" aria-label={tr('Geser kotak terpilih ke kanan')}>+</button>
+        <span>{tr('Geser ↕')}</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="y-" aria-label={tr('Geser kotak terpilih ke atas')}>−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="y+" aria-label={tr('Geser kotak terpilih ke bawah')}>+</button>
+        <span>{tr('Lebar')}</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="w-" aria-label={tr('Persempit kotak terpilih')}>−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="w+" aria-label={tr('Perlebar kotak terpilih')}>+</button>
+        <span>{tr('Tinggi')}</span>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="h-" aria-label={tr('Pendekkan kotak terpilih')}>−</button>
+        <button type="button" class="sw-btn sw-btn-kecil" data-sw-geser="h+" aria-label={tr('Tinggikan kotak terpilih')}>+</button>
       </div>
       <div class="sw-aksi sw-aksi-kiri">
-        <button type="button" class="sw-btn" data-sw-toggle>Nonaktifkan sensor kotak ini</button>
-        <button type="button" class="sw-btn" data-sw-hapus>Hapus kotak ini</button>
+        <button type="button" class="sw-btn" data-sw-toggle>{tr('Nonaktifkan sensor kotak ini')}</button>
+        <button type="button" class="sw-btn" data-sw-hapus>{tr('Hapus kotak ini')}</button>
       </div>
     </div>
     <div class="sw-lengket">
-      <button type="button" class="sw-primer" data-sw-unduh disabled>Unduh hasil</button>
+      <button type="button" class="sw-primer" data-sw-unduh disabled>{tr('Unduh hasil')}</button>
     </div>
-    <p class="sw-note">Hasil di-encode ulang dari kanvas: metadata EXIF (termasuk lokasi GPS dan waktu) tidak ikut — dinyatakan, bukan diam-diam. Sensor dibakar ke piksel; piksel wajah asli tidak ada di berkas hasil dan tidak dapat dipulihkan darinya. Tetap periksa wajah yang terlewat sebelum membagikan.</p>
+    <p class="sw-note">{tr('Hasil di-encode ulang dari kanvas: metadata EXIF (termasuk lokasi GPS dan waktu) tidak ikut — dinyatakan, bukan diam-diam. Sensor dibakar ke piksel; piksel wajah asli tidak ada di berkas hasil dan tidak dapat dipulihkan darinya. Tetap periksa wajah yang terlewat sebelum membagikan.')}</p>
   </section>
-  <section class="sw-panel" aria-label="Engine dan lisensi">
-    <h3 class="sw-h">Engine &amp; lisensi</h3>
-    <p class="sw-note">Engine: <strong>ONNX Runtime Web 1.31.1</strong> (MIT — <a href="/licenses/onnxruntime-MIT.txt">notice</a>), varian wasm SIMD tunggal 14.848.852 B, single-thread tanpa COOP/COEP. Model deteksi: <strong>YuNet 2023mar</strong> (BSD-3-Clause — <a href="/licenses/yunet-BSD-3-Clause.txt">notice + hash</a>) 232.589 B, dipilih pada probe TAM-14 menggantikan rencana MediaPipe karena satu runtime bersama <a href="/tools/hapus-background/">Hapus Background</a> dan jalan tanpa WebGL. Total unduhan pertama 15.159.904 B mentah (gzip ±4,0 MB), hanya sesudah tombol berlabel ukuran ditekan; berikutnya dari cache. Pada fixture probe kerumunan komposit 7/7 wajah terdeteksi — foto nyata dengan wajah kecil/miring tetap bisa terlewat.</p>
+  <section class="sw-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="sw-h">{tr('Engine & lisensi')}</h3>
+    <p class="sw-note">Engine: <strong>ONNX Runtime Web 1.31.1</strong> {tr('(MIT —')} <a href="/licenses/onnxruntime-MIT.txt">{tr('notice')}</a>{tr('), varian wasm SIMD tunggal 14.848.852 B, single-thread tanpa COOP/COEP. Model deteksi:')} <strong>YuNet 2023mar</strong> {tr('(BSD-3-Clause —')} <a href="/licenses/yunet-BSD-3-Clause.txt">{tr('notice + hash')}</a>{tr(') 232.589 B, dipilih pada probe TAM-14 menggantikan rencana MediaPipe karena satu runtime bersama')} <a href={en ? '/en/tools/hapus-background/' : '/tools/hapus-background/'}>{en ? 'Remove Background' : 'Hapus Background'}</a> {tr('dan jalan tanpa WebGL. Total unduhan pertama 15.159.904 B mentah (gzip ±4,0 MB), hanya sesudah tombol berlabel ukuran ditekan; berikutnya dari cache. Pada fixture probe kerumunan komposit 7/7 wajah terdeteksi — foto nyata dengan wajah kecil/miring tetap bisa terlewat.')}</p>
   </section>
 </div>
 
@@ -178,10 +275,17 @@
     type OpsiSensor } from '../../lib/tambahan-pipeline/ai-gambar.ts';
   import { labelUnduhan, muatMesinAi, ortSudahUnduh,
     type MesinAi } from '../../lib/tambahan-pipeline/ai-engine.ts';
+  import { formatSizeEn, translateImageMsg } from '../../lib/image-i18n.ts';
 
   interface Kotak extends KotakWajah { aktif: boolean; manual: boolean }
 
-  const root = document.querySelector('[data-file-tool="sensor-wajah"]');
+  const root = document.querySelector('[data-file-tool="sensor-wajah"]') as HTMLElement | null;
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const fmtU = en ? formatSizeEn : formatUkuran;
   if (root) {
     const $ = (s: string) => root.querySelector(s) as HTMLElement;
     const status = $('[data-sw-status]'); const warn = $('[data-sw-warn]');
@@ -206,34 +310,34 @@
     const setWarn = (t: string) => { warn.textContent = t; warn.hidden = !t; };
     function labelJalan() {
       jalanBtn.textContent = ortSudahUnduh()
-        ? `Deteksi wajah (unduh model ±${formatUkuran(labelUnduhan('yunet'))}, engine dari cache)`
-        : `Unduh model AI ±${formatUkuran(labelUnduhan('yunet'))} lalu deteksi wajah`;
+        ? tf('Deteksi wajah (unduh model ±{0}, engine dari cache)', fmtU(labelUnduhan('yunet')))
+        : tf('Unduh model AI ±{0} lalu deteksi wajah', fmtU(labelUnduhan('yunet')));
       jalanBtn.disabled = !sumber || jalan;
       batalBtn.hidden = !jalan;
     }
     async function muatFoto(blob: Blob, nama: string) {
       setWarn('');
       if (blob.size > CAP_AI_BYTES) {
-        setWarn(`Foto ${formatUkuran(blob.size)} melewati cap ${formatUkuran(CAP_AI_BYTES)}. Kecilkan dulu, misalnya di Image Compressor.`);
+        setWarn(tf('Foto {0} melewati cap {1}. Kecilkan dulu, misalnya di Image Compressor.', fmtU(blob.size), fmtU(CAP_AI_BYTES)));
         return;
       }
       let bmp: ImageBitmap;
       try { bmp = await createImageBitmap(blob); }
-      catch { setWarn('Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.'); return; }
+      catch { setWarn(tr('Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.')); return; }
       const skala = Math.min(1, CAP_AI_SISI / Math.max(bmp.width, bmp.height));
       sumber = document.createElement('canvas');
       sumber.width = Math.round(bmp.width * skala);
       sumber.height = Math.round(bmp.height * skala);
       sumber.getContext('2d')!.drawImage(bmp, 0, 0, sumber.width, sumber.height);
       bmp.close();
-      namaFoto = nama.replace(/\.[^.]+$/, '') || 'foto';
+      namaFoto = nama.replace(/\.[^.]+$/, '') || tr('foto');
       kotak = []; terpilih = -1; blobHasil = null;
       $('[data-sw-workspace]').hidden = true;
       unduhBtn.disabled = true;
       labelJalan();
-      setStatus(`${nama}: ${sumber.width}×${sumber.height} px siap`
-        + (skala < 1 ? ` (diperkecil dari sisi terpanjang >${CAP_AI_SISI} px)` : '')
-        + '. Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.');
+      setStatus(tf('{0}: {1}×{2} px siap', nama, sumber.width, sumber.height)
+        + (skala < 1 ? tf(' (diperkecil dari sisi terpanjang >{0} px)', CAP_AI_SISI) : '')
+        + tr('. Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.'));
     }
     const input = $('[data-sw-file]') as HTMLInputElement;
     input.addEventListener('change', () => {
@@ -248,9 +352,9 @@
       if (f) void muatFoto(f, f.name);
     });
     $('[data-sw-contoh]').addEventListener('click', async () => {
-      setStatus('Memuat foto contoh dari situs ini…');
+      setStatus(tr('Memuat foto contoh dari situs ini…'));
       const blob = await (await fetch('/contoh/foto-contoh.jpg')).blob();
-      void muatFoto(blob, 'foto-contoh.jpg');
+      void muatFoto(blob, tr('foto-contoh.jpg'));
     });
 
     function renderKanvas() {
@@ -271,8 +375,8 @@
           blobHasil = b;
           unduhBtn.disabled = !b;
           unduhBtn.textContent = b
-            ? `Unduh PNG tersensor ${sumber!.width}×${sumber!.height} · ${formatUkuran(b.size)} (EXIF terhapus)`
-            : 'Unduh hasil';
+            ? tf('Unduh PNG tersensor {0}×{1} · {2} (EXIF terhapus)', sumber!.width, sumber!.height, fmtU(b.size))
+            : tr('Unduh hasil');
         }, 'image/png');
       }, 250);
     }
@@ -292,7 +396,10 @@
         b.style.height = `${k.h / sumber!.height * 100}%`;
         if (!kurangiGerak) b.style.animationDelay = `${Math.min(i * 160, 1600)}ms`;
         b.setAttribute('aria-label',
-          `Wajah ${i + 1}${k.manual ? ' (manual)' : `, keyakinan ${Math.round(k.skor * 100)} persen`}, sensor ${k.aktif ? 'aktif' : 'nonaktif'}. Ketuk untuk ${k.aktif ? 'menonaktifkan' : 'mengaktifkan'}.`);
+          tf('Wajah {0}{1}, sensor {2}. Ketuk untuk {3}.', i + 1,
+            k.manual ? tr(' (manual)') : tf(', keyakinan {0} persen', Math.round(k.skor * 100)),
+            tr(k.aktif ? 'aktif' : 'nonaktif'),
+            tr(k.aktif ? 'menonaktifkan' : 'mengaktifkan')));
         b.setAttribute('aria-pressed', String(k.aktif));
         const nomor = document.createElement('span');
         nomor.className = 'sw-nomor';
@@ -303,14 +410,14 @@
           terpilih = i;
           k.aktif = !k.aktif;
           renderKotak(); renderKanvas(); renderTerpilih();
-          setStatus(`Wajah ${i + 1}: sensor ${k.aktif ? 'diaktifkan' : 'dinonaktifkan — wajah ini akan tampil apa adanya di hasil!'}.`);
+          setStatus(tf('Wajah {0}: sensor {1}.', i + 1, tr(k.aktif ? 'diaktifkan' : 'dinonaktifkan — wajah ini akan tampil apa adanya di hasil!')));
         });
         layer.append(b);
       });
       const aktif = kotak.filter((k) => k.aktif).length;
       $('[data-sw-stat]').textContent = kotak.length
-        ? `${kotak.length} kotak wajah (${aktif} tersensor, ${kotak.length - aktif} nonaktif). Ketuk kotak untuk aktif/nonaktif; periksa wajah yang terlewat sebelum membagikan.`
-        : 'Tidak ada wajah terdeteksi. Wajah bisa saja terlewat — tambah kotak manual mengelilingi wajah yang kamu lihat.';
+        ? tf('{0} kotak wajah ({1} tersensor, {2} nonaktif). Ketuk kotak untuk aktif/nonaktif; periksa wajah yang terlewat sebelum membagikan.', kotak.length, aktif, kotak.length - aktif)
+        : tr('Tidak ada wajah terdeteksi. Wajah bisa saja terlewat — tambah kotak manual mengelilingi wajah yang kamu lihat.');
     }
     function renderTerpilih() {
       const panel = $('[data-sw-terpilih]');
@@ -318,9 +425,11 @@
       panel.hidden = !k;
       if (!k) return;
       $('[data-sw-terpilih-label]').textContent =
-        `Kotak ${terpilih + 1}${k.manual ? ' (manual)' : ''}: ${Math.round(k.w)}×${Math.round(k.h)} px di (${Math.round(k.x)}, ${Math.round(k.y)}), sensor ${k.aktif ? 'aktif' : 'nonaktif'}.`;
+        tf('Kotak {0}{1}: {2}×{3} px di ({4}, {5}), sensor {6}.', terpilih + 1,
+          k.manual ? tr(' (manual)') : '', Math.round(k.w), Math.round(k.h),
+          Math.round(k.x), Math.round(k.y), tr(k.aktif ? 'aktif' : 'nonaktif'));
       ($('[data-sw-toggle]') as HTMLButtonElement).textContent =
-        k.aktif ? 'Nonaktifkan sensor kotak ini' : 'Aktifkan sensor kotak ini';
+        tr(k.aktif ? 'Nonaktifkan sensor kotak ini' : 'Aktifkan sensor kotak ini');
     }
     function segarkan() { renderKotak(); renderKanvas(); renderTerpilih(); }
     for (const chip of root.querySelectorAll('[data-sw-mode]')) {
@@ -357,13 +466,13 @@
       tambahMode = !tambahMode;
       tambahModeBtn.setAttribute('aria-pressed', String(tambahMode));
       tambahModeBtn.classList.toggle('sw-chip-aktif', tambahMode);
-      tambahModeBtn.textContent = tambahMode
+      tambahModeBtn.textContent = tr(tambahMode
         ? 'Mode tambah aktif — seret di foto (ketuk untuk selesai)'
-        : 'Tambah kotak manual (seret di foto)';
+        : 'Tambah kotak manual (seret di foto)');
       layer.style.pointerEvents = tambahMode ? 'none' : '';
-      setStatus(tambahMode
+      setStatus(tr(tambahMode
         ? 'Seret satu jari/mouse mengelilingi wajah yang terlewat.'
-        : 'Mode tambah selesai. Periksa lagi seluruh foto.');
+        : 'Mode tambah selesai. Periksa lagi seluruh foto.'));
     });
     $('[data-sw-tambah-tengah]').addEventListener('click', () => {
       if (!sumber) return;
@@ -372,7 +481,7 @@
         w, h, skor: 1, aktif: true, manual: true });
       terpilih = kotak.length - 1;
       segarkan();
-      setStatus(`Kotak manual ${kotak.length} ditambah di tengah — geser dan ubah ukurannya dengan stepper.`);
+      setStatus(tf('Kotak manual {0} ditambah di tengah — geser dan ubah ukurannya dengan stepper.', kotak.length));
     });
     for (const btn of root.querySelectorAll('[data-sw-geser]')) {
       btn.addEventListener('click', () => {
@@ -393,7 +502,7 @@
     $('[data-sw-hapus]').addEventListener('click', () => {
       if (terpilih < 0) return;
       kotak.splice(terpilih, 1); terpilih = -1; segarkan();
-      setStatus('Kotak dihapus. Pastikan wajahnya memang tidak perlu disensor.');
+      setStatus(tr('Kotak dihapus. Pastikan wajahnya memang tidak perlu disensor.'));
     });
     let draf: { x0: number; y0: number; el: HTMLElement } | null = null;
     const rel = (e: PointerEvent) => {
@@ -429,27 +538,27 @@
       const h = Math.abs(p.y - draf.y0) * sumber.height;
       draf.el.remove(); draf = null;
       if (w < 16 || h < 16) {
-        setStatus('Kotak terlalu kecil — seret lebih lebar mengelilingi wajahnya.');
+        setStatus(tr('Kotak terlalu kecil — seret lebih lebar mengelilingi wajahnya.'));
         return;
       }
       kotak.push({ x, y, w, h, skor: 1, aktif: true, manual: true });
       terpilih = kotak.length - 1;
       segarkan();
-      setStatus(`Kotak manual ${kotak.length} ditambah dan tersensor. Tambah lagi bila masih ada wajah terlewat.`);
+      setStatus(tf('Kotak manual {0} ditambah dan tersensor. Tambah lagi bila masih ada wajah terlewat.', kotak.length));
     });
     unduhBtn.addEventListener('click', () => {
       if (!blobHasil) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blobHasil);
-      a.download = `${namaFoto}-tersensor.png`;
+      a.download = tf('{0}-tersensor.png', namaFoto);
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      setStatus(`PNG tersensor ${sumber!.width}×${sumber!.height} (${formatUkuran(blobHasil.size)}) diunduh, EXIF terhapus. Periksa sekali lagi wajah yang terlewat sebelum membagikan.`);
+      setStatus(tf('PNG tersensor {0}×{1} ({2}) diunduh, EXIF terhapus. Periksa sekali lagi wajah yang terlewat sebelum membagikan.', sumber!.width, sumber!.height, fmtU(blobHasil.size)));
     });
     batalBtn.addEventListener('click', () => {
       pembatal?.abort();
       if (mesin) { mesin.tutup(); mesin = null; }
-      setStatus('Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.');
+      setStatus(tr('Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.'));
     });
     jalanBtn.addEventListener('click', async () => {
       if (!sumber || jalan) return;
@@ -460,15 +569,15 @@
       const t0 = performance.now();
       try {
         if (!mesin) {
-          setStatus('Mengunduh engine + model AI dari situs ini…');
+          setStatus(tr('Mengunduh engine + model AI dari situs ini…'));
           mesin = await muatMesinAi('yunet', pembatal.signal,
             (selesai, total) => {
               bar.style.width = `${Math.max(2, Math.round(selesai / total * 70))}%`;
-              setStatus(`Mengunduh engine + model AI: ${formatUkuran(selesai)} dari ±${formatUkuran(total)}…`);
+              setStatus(tf('Mengunduh engine + model AI: {0} dari ±{1}…', fmtU(selesai), fmtU(total)));
             });
         }
         bar.style.width = '82%';
-        setStatus('Mendeteksi wajah di perangkatmu (worker)…');
+        setStatus(tr('Mendeteksi wajah di perangkatmu (worker)…'));
         const skala = Math.min(SISI_YUNET / sumber.width,
           SISI_YUNET / sumber.height);
         const w640 = Math.round(sumber.width * skala);
@@ -492,13 +601,13 @@
         $('[data-sw-workspace]').hidden = false;
         segarkan();
         const detik = ((performance.now() - t0) / 1000)
-          .toLocaleString('id-ID', { maximumFractionDigits: 1 });
+          .toLocaleString(en ? 'en-US' : 'id-ID', { maximumFractionDigits: 1 });
         setStatus(kotak.length
-          ? `${kotak.length} wajah terdeteksi dan tersensor (${detik} detik). Ketuk kotak untuk menonaktifkan; periksa wajah yang terlewat dan tambah manual bila perlu.`
-          : 'Tidak ada wajah terdeteksi. Bukan berarti tidak ada wajah — periksa manual dan tambah kotak mengelilingi wajah yang kamu lihat.');
+          ? tf('{0} wajah terdeteksi dan tersensor ({1} detik). Ketuk kotak untuk menonaktifkan; periksa wajah yang terlewat dan tambah manual bila perlu.', kotak.length, detik)
+          : tr('Tidak ada wajah terdeteksi. Bukan berarti tidak ada wajah — periksa manual dan tambah kotak mengelilingi wajah yang kamu lihat.'));
       } catch (e) {
         if ((e as Error)?.name !== 'AbortError') {
-          setWarn(`Gagal: ${e instanceof Error ? e.message : 'engine tidak termuat'}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+          setWarn(tf('Gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.', e instanceof Error ? (en ? translateImageMsg(e.message) : e.message) : tr('engine tidak termuat')));
         }
         if (mesin) { mesin.tutup(); mesin = null; }
       } finally {

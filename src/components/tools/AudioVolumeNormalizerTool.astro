@@ -1,6 +1,9 @@
 ---
 import MedCard from '../media/MedCard.astro';
 import LevelMeter from '../media/LevelMeter.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
 
 // Keputusan desain (MED-3): dua waveform bertumpuk digambar sebagai
 // canvas statis dari computePeaks (kolom min/max) — waveform sesudah
@@ -16,100 +19,165 @@ import LevelMeter from '../media/LevelMeter.astro';
 // posisi karena offset dihitung dari jam AudioContext yang sama.
 // Badge sesudah = badge sebelum + gain (identitas aritmetika untuk
 // peak/RMS/LUFS selama belum ada limiter/klip) — dinyatakan di UI.
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Muat audio": "Load audio",
+  "Berkas audio (maks 100 MB, maks 20 menit — diperiksa sebelum decode). Seret & letakkan berkas di sini atau pilih:": "Audio file (max 100 MB, max 20 minutes — checked before decoding). Drag & drop a file here or choose:",
+  "Pilih berkas audio": "Choose an audio file",
+  "100% lokal dan zero-upload: berkas tidak pernah meninggalkan perangkatmu dan tool ini tidak menyimpan apa pun (tanpa localStorage).": "100% local and zero-upload: your file never leaves your device and this tool stores nothing (no localStorage).",
+  "Analisis level dan waveform sebelum sesudah": "Level analysis and before/after waveforms",
+  "Sebelum": "Before",
+  "LUFS terintegrasi": "Integrated LUFS",
+  "Sesudah (gain": "After (gain",
+  "Peak (dBFS), RMS (dBFS), dan loudness (LUFS) adalah tiga besaran berbeda — tidak pernah dicampur menjadi satu angka “volume”. Badge sesudah = badge sebelum + gain (identitas aritmetika selama belum ada limiter).": "Peak (dBFS), RMS (dBFS), and loudness (LUFS) are three different quantities — never blended into one “volume” number. After badges = before badges + gain (an arithmetic identity while no limiter is involved).",
+  "Dengan limiter aktif, puncak hasil ditahan kompresor di sekitar −1 dB sehingga peak sesudah tidak lagi persis aritmetika itu.": "With the limiter on, the result peaks are held by the compressor around −1 dB, so the after peak is no longer exactly that arithmetic.",
+  "Waveform sebelum": "Before waveform",
+  "Waveform sebelum; klik untuk memindahkan posisi putar": "Before waveform; click to move the playback position",
+  "Waveform sesudah": "After waveform",
+  "Waveform sesudah gain; pita merah adalah rentang clipping; klik untuk memindahkan posisi putar": "After-gain waveform; red bands are clipping ranges; click to move the playback position",
+  "Gain dan normalize": "Gain and normalize",
+  "Gain dalam dB": "Gain in dB",
+  "Gain angka (dB)": "Gain number (dB)",
+  "Gain angka dalam dB": "Gain number in dB",
+  "Limiter: kompresor threshold −1 dB, ratio 20 — menahan puncak agar tidak clipping": "Limiter: compressor threshold −1 dB, ratio 20 — holds peaks so they do not clip",
+  "Mode normalize": "Normalize mode",
+  "Target peak (dBFS)": "Peak target (dBFS)",
+  "Terapkan Peak Normalize": "Apply Peak Normalize",
+  "Target loudness (LUFS) — target umum, bukan standar platform yang dijanjikan": "Loudness target (LUFS) — a general target, not a promised platform standard",
+  "Terapkan Loudness Normalize": "Apply Loudness Normalize",
+  "Audisi A B": "A/B audition",
+  "▶ Asli": "▶ Original",
+  "▶ Hasil": "▶ Result",
+  "Posisi:": "Position:",
+  "— beralih Asli/Hasil mempertahankan posisi putar; Hasil menerapkan gain + limiter saat ini secara hidup. Klik waveform untuk memindahkan posisi.": "— switching Original/Result keeps the playback position; Result applies the current gain + limiter live. Click a waveform to move the position.",
+  "Ekspor": "Export",
+  "Format ekspor": "Export format",
+  "Bitrate MP3": "MP3 bitrate",
+  "Mengekspor MP3 ke WAV tidak meningkatkan kualitas — WAV hanya menyimpan PCM apa adanya.": "Exporting MP3 to WAV does not improve quality — WAV only stores the PCM as-is.",
+  "Ekspor Hasil": "Export Result",
+  "Unduh Hasil": "Download Result",
+  "— pita merah = {0} sampel jenuh di {1} rentang": "— red bands = {0} saturated samples in {1} ranges",
+  "Hasil akan clipping di {0} titik ({1} sampel ≥ 0 dBFS, pita merah pada waveform sesudah) — nyalakan limiter atau turunkan gain sebelum ekspor.": "The result will clip at {0} points ({1} samples ≥ 0 dBFS, red bands on the after waveform) — turn on the limiter or lower the gain before exporting.",
+  "Hasil akan clipping (peak sesudah di atas 0 dBFS) — nyalakan limiter atau turunkan gain sebelum ekspor.": "The result will clip (after peak above 0 dBFS) — turn on the limiter or lower the gain before exporting.",
+  "Limiter aktif: puncak di atas 0 dBFS ditahan kompresor (threshold −1 dB, ratio 20) sehingga hasil tidak clipping — tetapi dinamika puncaknya tertekan.": "Limiter on: peaks above 0 dBFS are held by the compressor (threshold −1 dB, ratio 20) so the result does not clip — but its peak dynamics are compressed.",
+  "Peak tidak terukur (audio diam) — normalize peak tidak dapat diterapkan.": "Peak not measurable (silent audio) — peak normalize cannot be applied.",
+  "Peak normalize ke {0}: gain {1}": "Peak normalize to {0}: gain {1}",
+  " (dijepit ke rentang slider ±24 dB)": " (clamped to the ±24 dB slider range)",
+  "LUFS tidak terukur (audio diam atau di bawah 400 ms) — normalize loudness tidak dapat diterapkan.": "LUFS not measurable (silent audio or under 400 ms) — loudness normalize cannot be applied.",
+  "Loudness normalize ke {0} (target umum): gain {1}": "Loudness normalize to {0} (general target): gain {1}",
+  ". Peak sesudah bisa tetap di atas 0 dBFS — periksa peringatan klip.": ". The after peak may still be above 0 dBFS — check the clip warning.",
+  "⏸ Asli": "⏸ Original",
+  "⏸ Hasil": "⏸ Result",
+  "Mendecode audio…": "Decoding audio…",
+  "{0} kanal": "{0} channels",
+  "−∞ LUFS (diam / < 400 ms)": "−∞ LUFS (silent / < 400 ms)",
+  "Browser ini tidak menyediakan encoder Opus/AAC (WebCodecs) — WAV & MP3 tetap tersedia.": "This browser provides no Opus/AAC encoder (WebCodecs) — WAV & MP3 remain available.",
+  "Merender…": "Rendering…",
+  "Peningkat Volume & Normalizer Audio": "Audio Volume Booster & Normalizer",
+  "Dibatalkan (hasil render dibuang).": "Cancelled (render result discarded).",
+  "Merender gain…": "Rendering gain…",
+  "Mengenkode…": "Encoding…",
+  "Format WebCodecs tidak tersedia.": "WebCodecs format not available.",
+  "Sebelum: peak {0} · RMS {1} · {2} · {3} KB → Sesudah (gain {4}{5}): peak {6} · RMS {7} · {8}{9} · {10} KB ({11})": "Before: peak {0} · RMS {1} · {2} · {3} KB → After (gain {4}{5}): peak {6} · RMS {7} · {8}{9} · {10} KB ({11})",
+  " (perkiraan dari gain)": " (estimated from gain)",
+  "Selesai.": "Done.",
+  "Gagal: {0}": "Failed: {0}",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div data-file-tool="audio-volume-normalizer">
-  <MedCard label="Muat audio">
+<div data-file-tool="audio-volume-normalizer" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <MedCard label={tr('Muat audio')}>
     <label class="av-drop" data-av-drop>
-      <span class="med-field-label">Berkas audio (maks 100 MB, maks 20 menit — diperiksa sebelum decode). Seret &amp; letakkan berkas di sini atau pilih:</span>
-      <span class="med-field-box"><input class="med-field-input" data-av-file type="file" accept="audio/*" aria-label="Pilih berkas audio" /></span>
+      <span class="med-field-label">{tr('Berkas audio (maks 100 MB, maks 20 menit — diperiksa sebelum decode). Seret & letakkan berkas di sini atau pilih:')}</span>
+      <span class="med-field-box"><input class="med-field-input" data-av-file type="file" accept="audio/*" aria-label={tr('Pilih berkas audio')} /></span>
     </label>
     <p class="med-msg" data-av-msg role="status"></p>
     <p class="med-note" data-av-meta></p>
-    <p class="med-note">100% lokal dan zero-upload: berkas tidak pernah meninggalkan perangkatmu dan tool ini tidak menyimpan apa pun (tanpa localStorage).</p>
+    <p class="med-note">{tr('100% lokal dan zero-upload: berkas tidak pernah meninggalkan perangkatmu dan tool ini tidak menyimpan apa pun (tanpa localStorage).')}</p>
   </MedCard>
 
   <div data-av-wrap hidden>
-    <MedCard label="Analisis level dan waveform sebelum sesudah">
+    <MedCard label={tr('Analisis level dan waveform sebelum sesudah')}>
       <div class="av-badges">
         <div class="av-badge-col">
-          <h3 class="av-badge-h">Sebelum</h3>
+          <h3 class="av-badge-h">{tr('Sebelum')}</h3>
           <p class="av-badge">Peak <strong data-av-before-peak>—</strong></p>
           <p class="av-badge">RMS <strong data-av-before-rms>—</strong></p>
-          <p class="av-badge">LUFS terintegrasi <strong data-av-before-lufs>—</strong></p>
+          <p class="av-badge">{tr('LUFS terintegrasi')} <strong data-av-before-lufs>—</strong></p>
           <p class="av-badge">Headroom <strong data-av-headroom>—</strong></p>
         </div>
         <div class="av-badge-col">
-          <h3 class="av-badge-h">Sesudah (gain <span data-av-delta>+0,0 dB</span>)</h3>
+          <h3 class="av-badge-h">{tr('Sesudah (gain')} <span data-av-delta>{en ? '+0.0 dB' : '+0,0 dB'}</span>)</h3>
           <p class="av-badge">Peak <strong data-av-after-peak>—</strong></p>
           <p class="av-badge">RMS <strong data-av-after-rms>—</strong></p>
-          <p class="av-badge">LUFS terintegrasi <strong data-av-after-lufs>—</strong></p>
-          <p class="av-badge">Δ peak/RMS/LUFS <strong data-av-delta2>+0,0 dB</strong></p>
+          <p class="av-badge">{tr('LUFS terintegrasi')} <strong data-av-after-lufs>—</strong></p>
+          <p class="av-badge">Δ peak/RMS/LUFS <strong data-av-delta2>{en ? '+0.0 dB' : '+0,0 dB'}</strong></p>
         </div>
       </div>
-      <p class="med-note">Peak (dBFS), RMS (dBFS), dan loudness (LUFS) adalah tiga besaran berbeda — tidak pernah dicampur menjadi satu angka “volume”. Badge sesudah = badge sebelum + gain (identitas aritmetika selama belum ada limiter). <span data-av-limiter-note hidden>Dengan limiter aktif, puncak hasil ditahan kompresor di sekitar −1 dB sehingga peak sesudah tidak lagi persis aritmetika itu.</span></p>
-      <p class="av-wave-label">Waveform sebelum</p>
-      <canvas class="av-wave" data-av-wave-before height="96" aria-label="Waveform sebelum; klik untuk memindahkan posisi putar"></canvas>
-      <p class="av-wave-label">Waveform sesudah <span data-av-clip-note></span></p>
-      <canvas class="av-wave" data-av-wave-after height="96" aria-label="Waveform sesudah gain; pita merah adalah rentang clipping; klik untuk memindahkan posisi putar"></canvas>
+      <p class="med-note">{tr('Peak (dBFS), RMS (dBFS), dan loudness (LUFS) adalah tiga besaran berbeda — tidak pernah dicampur menjadi satu angka “volume”. Badge sesudah = badge sebelum + gain (identitas aritmetika selama belum ada limiter).')} <span data-av-limiter-note hidden>{tr('Dengan limiter aktif, puncak hasil ditahan kompresor di sekitar −1 dB sehingga peak sesudah tidak lagi persis aritmetika itu.')}</span></p>
+      <p class="av-wave-label">{tr('Waveform sebelum')}</p>
+      <canvas class="av-wave" data-av-wave-before height="96" aria-label={tr('Waveform sebelum; klik untuk memindahkan posisi putar')}></canvas>
+      <p class="av-wave-label">{tr('Waveform sesudah')} <span data-av-clip-note></span></p>
+      <canvas class="av-wave" data-av-wave-after height="96" aria-label={tr('Waveform sesudah gain; pita merah adalah rentang clipping; klik untuk memindahkan posisi putar')}></canvas>
       <p class="av-warn" data-av-warn role="alert" hidden></p>
     </MedCard>
 
-    <MedCard label="Gain dan normalize">
+    <MedCard label={tr('Gain dan normalize')}>
       <div class="av-gain-row">
         <label class="med-field av-gain-slider"><span class="med-field-label">Gain (dB)</span>
-          <input class="med-range" data-av-gain-range type="range" min="-24" max="24" step="0.1" value="0" aria-label="Gain dalam dB" />
+          <input class="med-range" data-av-gain-range type="range" min="-24" max="24" step="0.1" value="0" aria-label={tr('Gain dalam dB')} />
         </label>
-        <label class="med-field av-gain-num"><span class="med-field-label">Gain angka (dB)</span>
-          <span class="med-field-box"><input class="med-field-input" data-av-gain-num type="number" min="-24" max="24" step="0.1" value="0" inputmode="decimal" aria-label="Gain angka dalam dB" /></span>
+        <label class="med-field av-gain-num"><span class="med-field-label">{tr('Gain angka (dB)')}</span>
+          <span class="med-field-box"><input class="med-field-input" data-av-gain-num type="number" min="-24" max="24" step="0.1" value="0" inputmode="decimal" aria-label={tr('Gain angka dalam dB')} /></span>
         </label>
       </div>
-      <button type="button" class="med-chip av-limiter" data-av-limiter aria-pressed="false">Limiter: kompresor threshold −1 dB, ratio 20 — menahan puncak agar tidak clipping</button>
+      <button type="button" class="med-chip av-limiter" data-av-limiter aria-pressed="false">{tr('Limiter: kompresor threshold −1 dB, ratio 20 — menahan puncak agar tidak clipping')}</button>
       <div>
         <span class="med-field-label">Normalize</span>
-        <div class="av-seg" role="group" aria-label="Mode normalize">
+        <div class="av-seg" role="group" aria-label={tr('Mode normalize')}>
           <button type="button" class="med-seg-btn" data-av-mode-peak aria-pressed="true">Peak (dBFS)</button>
           <button type="button" class="med-seg-btn" data-av-mode-loud aria-pressed="false">Loudness (LUFS)</button>
         </div>
       </div>
       <div class="av-norm-row" data-av-panel-peak>
-        <label class="med-field av-norm-field"><span class="med-field-label">Target peak (dBFS)</span>
+        <label class="med-field av-norm-field"><span class="med-field-label">{tr('Target peak (dBFS)')}</span>
           <span class="med-field-box"><input class="med-field-input" data-av-target-peak type="number" min="-24" max="0" step="0.5" value="-1" inputmode="decimal" /></span>
         </label>
-        <button type="button" class="med-btn av-apply" data-av-apply-peak>Terapkan Peak Normalize</button>
+        <button type="button" class="med-btn av-apply" data-av-apply-peak>{tr('Terapkan Peak Normalize')}</button>
       </div>
       <div class="av-norm-row" data-av-panel-loud hidden>
-        <label class="med-field av-norm-field"><span class="med-field-label">Target loudness (LUFS) — target umum, bukan standar platform yang dijanjikan</span>
+        <label class="med-field av-norm-field"><span class="med-field-label">{tr('Target loudness (LUFS) — target umum, bukan standar platform yang dijanjikan')}</span>
           <span class="med-field-box"><input class="med-field-input" data-av-target-loud type="number" min="-40" max="-5" step="0.5" value="-14" inputmode="decimal" /></span>
         </label>
-        <button type="button" class="med-btn av-apply" data-av-apply-loud>Terapkan Loudness Normalize</button>
+        <button type="button" class="med-btn av-apply" data-av-apply-loud>{tr('Terapkan Loudness Normalize')}</button>
       </div>
       <p class="med-note" data-av-norm-msg role="status"></p>
     </MedCard>
 
-    <MedCard label="Audisi A B">
+    <MedCard label={tr('Audisi A B')}>
       <div class="av-ab">
-        <button type="button" class="med-btn av-ab-btn" data-av-play-asli aria-pressed="false">▶ Asli</button>
-        <button type="button" class="med-btn av-ab-btn" data-av-play-hasil aria-pressed="false">▶ Hasil</button>
+        <button type="button" class="med-btn av-ab-btn" data-av-play-asli aria-pressed="false">{tr('▶ Asli')}</button>
+        <button type="button" class="med-btn av-ab-btn" data-av-play-hasil aria-pressed="false">{tr('▶ Hasil')}</button>
       </div>
-      <p class="med-note">Posisi: <span data-av-position>00:00.000</span> — beralih Asli/Hasil mempertahankan posisi putar; Hasil menerapkan gain + limiter saat ini secara hidup. Klik waveform untuk memindahkan posisi.</p>
-      <LevelMeter id="av" />
+      <p class="med-note">{tr('Posisi:')} <span data-av-position>00:00.000</span> {tr('— beralih Asli/Hasil mempertahankan posisi putar; Hasil menerapkan gain + limiter saat ini secara hidup. Klik waveform untuk memindahkan posisi.')}</p>
+      <LevelMeter id="av" locale={locale} />
     </MedCard>
 
-    <MedCard label="Ekspor">
-      <div role="radiogroup" aria-label="Format ekspor" data-av-formats style="display:flex;flex-wrap:wrap;gap:.45rem">
+    <MedCard label={tr('Ekspor')}>
+      <div role="radiogroup" aria-label={tr('Format ekspor')} data-av-formats style="display:flex;flex-wrap:wrap;gap:.45rem">
         <label class="med-chip av-fmt"><input type="radio" name="av-format" value="wav" checked /> WAV</label>
         <label class="med-chip av-fmt"><input type="radio" name="av-format" value="mp3" /> MP3</label>
         <span data-av-wc></span>
       </div>
-      <label class="med-field"><span class="med-field-label">Bitrate MP3</span><span class="med-field-box"><select class="med-field-input" data-av-bitrate><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="320">320 kbps</option></select></span></label>
-      <p class="med-note">Mengekspor MP3 ke WAV tidak meningkatkan kualitas — WAV hanya menyimpan PCM apa adanya.</p>
+      <label class="med-field"><span class="med-field-label">{tr('Bitrate MP3')}</span><span class="med-field-box"><select class="med-field-input" data-av-bitrate><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="320">320 kbps</option></select></span></label>
+      <p class="med-note">{tr('Mengekspor MP3 ke WAV tidak meningkatkan kualitas — WAV hanya menyimpan PCM apa adanya.')}</p>
       <p class="med-note" data-av-wc-note></p>
-      <button type="button" class="med-primary med-btn-wide" data-av-export style="min-height:52px">Ekspor Hasil</button>
+      <button type="button" class="med-primary med-btn-wide" data-av-export style="min-height:52px">{tr('Ekspor Hasil')}</button>
       <p class="med-msg" data-av-export-msg role="status"></p>
       <div data-av-result hidden>
         <p class="med-note" data-av-result-meta></p>
         <audio controls data-av-player style="width:100%;min-height:44px"></audio>
-        <a class="med-primary av-download" data-av-download href="#" download style="display:flex;align-items:center;justify-content:center;min-height:52px;text-decoration:none;margin-top:.6rem">Unduh Hasil</a>
+        <a class="med-primary av-download" data-av-download href="#" download style="display:flex;align-items:center;justify-content:center;min-height:52px;text-decoration:none;margin-top:.6rem">{tr('Unduh Hasil')}</a>
       </div>
     </MedCard>
   </div>
@@ -137,6 +205,7 @@ import LevelMeter from '../media/LevelMeter.astro';
   .av-fmt{min-height:44px;display:inline-flex;align-items:center;gap:.4rem;cursor:pointer}
 </style>
 <script>
+  import { translateMediaMsg } from '../../lib/media-i18n.ts';
   import { decodeFile } from '../../lib/audio-pipeline/decode.ts';
   import { peakDbfs, rmsDbfs, integratedLufs, dbToGain, headroomDb, gainForPeakNormalize, gainForLoudnessNormalize, countClippedSamples, computePeaks, type ClipRange } from '../../lib/audio-pipeline/levels.ts';
   import { renderGain, RenderToken, applyLimiterParams, bypassLimiter } from '../../lib/audio-pipeline/render.ts';
@@ -145,6 +214,12 @@ import LevelMeter from '../media/LevelMeter.astro';
   import { registerJob, setProgress, setAbort, completeJob, failJob, removeJob } from '../../lib/jobs/store.ts';
 
   const root = document.querySelector('[data-file-tool="audio-volume-normalizer"]') as HTMLElement;
+  const locale = root.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const trE = (m: string) => (en ? translateMediaMsg(m) : m);
   const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
   const fileInput = $('[data-av-file]') as HTMLInputElement;
   const msg = $('[data-av-msg]'); const meta = $('[data-av-meta]');
@@ -168,9 +243,10 @@ import LevelMeter from '../media/LevelMeter.astro';
   const token = new RenderToken();
   let resultUrl = '';
 
+  const dec1 = (n: number) => en ? n.toFixed(1) : n.toFixed(1).replace('.', ',');
   const fmtDb = (db: number, unit: string) =>
-    !Number.isFinite(db) ? `−∞ ${unit}` : `${db.toFixed(1).replace('.', ',')} ${unit}`;
-  const fmtSigned = (db: number) => `${db >= 0 ? '+' : '−'}${Math.abs(db).toFixed(1).replace('.', ',')} dB`;
+    !Number.isFinite(db) ? `−∞ ${unit}` : `${dec1(db)} ${unit}`;
+  const fmtSigned = (db: number) => `${db >= 0 ? '+' : '−'}${dec1(Math.abs(db))} dB`;
 
   // ── Waveform statis ──────────────────────────────────────────────
   function drawWave(canvas: HTMLCanvasElement, scale: number, ranges: ClipRange[] | null, color: string) {
@@ -255,17 +331,17 @@ import LevelMeter from '../media/LevelMeter.astro';
   }
   function updateWarn(peakAfter: number) {
     ($('[data-av-clip-note]') as HTMLElement).textContent =
-      clipCount > 0 ? `— pita merah = ${clipCount.toLocaleString('id-ID')} sampel jenuh di ${clipRanges.length} rentang` : '';
+      clipCount > 0 ? tf('— pita merah = {0} sampel jenuh di {1} rentang', clipCount.toLocaleString(en ? 'en-US' : 'id-ID'), clipRanges.length) : '';
     if (peakAfter > 0 && !limiter) {
       warn.hidden = false;
       warn.classList.remove('is-info');
       warn.textContent = clipCount > 0
-        ? `Hasil akan clipping di ${clipRanges.length} titik (${clipCount.toLocaleString('id-ID')} sampel ≥ 0 dBFS, pita merah pada waveform sesudah) — nyalakan limiter atau turunkan gain sebelum ekspor.`
-        : 'Hasil akan clipping (peak sesudah di atas 0 dBFS) — nyalakan limiter atau turunkan gain sebelum ekspor.';
+        ? tf('Hasil akan clipping di {0} titik ({1} sampel ≥ 0 dBFS, pita merah pada waveform sesudah) — nyalakan limiter atau turunkan gain sebelum ekspor.', clipRanges.length, clipCount.toLocaleString(en ? 'en-US' : 'id-ID'))
+        : tr('Hasil akan clipping (peak sesudah di atas 0 dBFS) — nyalakan limiter atau turunkan gain sebelum ekspor.');
     } else if (peakAfter > 0 && limiter) {
       warn.hidden = false;
       warn.classList.add('is-info');
-      warn.textContent = 'Limiter aktif: puncak di atas 0 dBFS ditahan kompresor (threshold −1 dB, ratio 20) sehingga hasil tidak clipping — tetapi dinamika puncaknya tertekan.';
+      warn.textContent = tr('Limiter aktif: puncak di atas 0 dBFS ditahan kompresor (threshold −1 dB, ratio 20) sehingga hasil tidak clipping — tetapi dinamika puncaknya tertekan.');
     } else {
       warn.hidden = true;
       warn.textContent = '';
@@ -300,18 +376,18 @@ import LevelMeter from '../media/LevelMeter.astro';
   ($('[data-av-apply-peak]') as HTMLButtonElement).addEventListener('click', () => {
     const target = Number(($('[data-av-target-peak]') as HTMLInputElement).value);
     const note = $('[data-av-norm-msg]');
-    if (!Number.isFinite(before.peak)) { note.textContent = 'Peak tidak terukur (audio diam) — normalize peak tidak dapat diterapkan.'; return; }
+    if (!Number.isFinite(before.peak)) { note.textContent = tr('Peak tidak terukur (audio diam) — normalize peak tidak dapat diterapkan.'); return; }
     const g = gainForPeakNormalize(before.peak, target);
     setGain(g, 'apply');
-    note.textContent = `Peak normalize ke ${fmtDb(target, 'dBFS')}: gain ${fmtSigned(gainDb)}${Math.abs(g) > 24 ? ' (dijepit ke rentang slider ±24 dB)' : ''}.`;
+    note.textContent = tf('Peak normalize ke {0}: gain {1}', fmtDb(target, 'dBFS'), fmtSigned(gainDb)) + (Math.abs(g) > 24 ? tr(' (dijepit ke rentang slider ±24 dB)') : '') + '.';
   });
   ($('[data-av-apply-loud]') as HTMLButtonElement).addEventListener('click', () => {
     const target = Number(($('[data-av-target-loud]') as HTMLInputElement).value);
     const note = $('[data-av-norm-msg]');
-    if (!Number.isFinite(before.lufs)) { note.textContent = 'LUFS tidak terukur (audio diam atau di bawah 400 ms) — normalize loudness tidak dapat diterapkan.'; return; }
+    if (!Number.isFinite(before.lufs)) { note.textContent = tr('LUFS tidak terukur (audio diam atau di bawah 400 ms) — normalize loudness tidak dapat diterapkan.'); return; }
     const g = gainForLoudnessNormalize(before.lufs, target);
     setGain(g, 'apply');
-    note.textContent = `Loudness normalize ke ${fmtDb(target, 'LUFS')} (target umum): gain ${fmtSigned(gainDb)}${Math.abs(g) > 24 ? ' (dijepit ke rentang slider ±24 dB)' : ''}. Peak sesudah bisa tetap di atas 0 dBFS — periksa peringatan klip.`;
+    note.textContent = tf('Loudness normalize ke {0} (target umum): gain {1}', fmtDb(target, 'LUFS'), fmtSigned(gainDb)) + (Math.abs(g) > 24 ? tr(' (dijepit ke rentang slider ±24 dB)') : '') + tr('. Peak sesudah bisa tetap di atas 0 dBFS — periksa peringatan klip.');
   });
 
   // ── Audisi A/B ───────────────────────────────────────────────────
@@ -361,8 +437,8 @@ import LevelMeter from '../media/LevelMeter.astro';
     const h = $('[data-av-play-hasil]') as HTMLButtonElement;
     a.setAttribute('aria-pressed', String(playingMode === 'asli'));
     h.setAttribute('aria-pressed', String(playingMode === 'hasil'));
-    a.textContent = playingMode === 'asli' ? '⏸ Asli' : '▶ Asli';
-    h.textContent = playingMode === 'hasil' ? '⏸ Hasil' : '▶ Hasil';
+    a.textContent = playingMode === 'asli' ? tr('⏸ Asli') : tr('▶ Asli');
+    h.textContent = playingMode === 'hasil' ? tr('⏸ Hasil') : tr('▶ Hasil');
     root.dataset.avMode = playingMode ?? 'jeda';
     root.dataset.avCtx = actx?.state ?? 'belum';
   }
@@ -443,14 +519,14 @@ import LevelMeter from '../media/LevelMeter.astro';
 
   // ── Muat berkas ──────────────────────────────────────────────────
   async function loadFile(f: File) {
-    msg.textContent = 'Mendecode audio…';
+    msg.textContent = tr('Mendecode audio…');
     fileName = f.name.replace(/\.[^.]+$/, '');
     fileSize = f.size;
     let decoded: AudioBuffer;
     try {
       decoded = await decodeFile(f);
     } catch (e) {
-      msg.textContent = (e as Error).message;
+      msg.textContent = trE((e as Error).message);
       wrap.hidden = true;
       return;
     }
@@ -466,20 +542,20 @@ import LevelMeter from '../media/LevelMeter.astro';
     peaks = computePeaks(channels, 900);
     offset = 0;
     msg.textContent = '';
-    meta.textContent = `${f.name} · ${formatClock(buffer.duration)} · ${buffer.sampleRate} Hz · ${buffer.numberOfChannels} kanal · ${(f.size / 1024).toFixed(0)} KB`;
+    meta.textContent = `${f.name} · ${formatClock(buffer.duration)} · ${buffer.sampleRate} Hz · ${tf('{0} kanal', buffer.numberOfChannels)} · ${(f.size / 1024).toFixed(0)} KB`;
     ($('[data-av-before-peak]') as HTMLElement).textContent = fmtDb(before.peak, 'dBFS');
     ($('[data-av-before-rms]') as HTMLElement).textContent = fmtDb(before.rms, 'dBFS');
     ($('[data-av-before-lufs]') as HTMLElement).textContent =
-      Number.isFinite(before.lufs) ? fmtDb(before.lufs, 'LUFS') : '−∞ LUFS (diam / < 400 ms)';
+      Number.isFinite(before.lufs) ? fmtDb(before.lufs, 'LUFS') : tr('−∞ LUFS (diam / < 400 ms)');
     ($('[data-av-headroom]') as HTMLElement).textContent =
-      Number.isFinite(before.peak) ? `${headroomDb(before.peak).toFixed(1).replace('.', ',')} dB` : '—';
+      Number.isFinite(before.peak) ? `${dec1(headroomDb(before.peak))} dB` : '—';
     wrap.hidden = false;
     updateAfter();
     wcOptions = await probeWebCodecsExport({ sampleRate: buffer.sampleRate, numberOfChannels: buffer.numberOfChannels });
     const wcSpan = $('[data-av-wc]');
     wcSpan.innerHTML = '';
     const note = $('[data-av-wc-note]');
-    if (wcOptions.length === 0) note.textContent = 'Browser ini tidak menyediakan encoder Opus/AAC (WebCodecs) — WAV & MP3 tetap tersedia.';
+    if (wcOptions.length === 0) note.textContent = tr('Browser ini tidak menyediakan encoder Opus/AAC (WebCodecs) — WAV & MP3 tetap tersedia.');
     else {
       note.textContent = '';
       for (const o of wcOptions) {
@@ -506,23 +582,23 @@ import LevelMeter from '../media/LevelMeter.astro';
     if (!buffer) return;
     const fmt = (root.querySelector('input[name="av-format"]:checked') as HTMLInputElement)?.value ?? 'wav';
     const exportMsg = $('[data-av-export-msg]');
-    exportMsg.textContent = 'Merender…';
+    exportMsg.textContent = tr('Merender…');
     const myToken = token.begin();
     const needsJob = buffer.duration > 30 || fmt !== 'wav';
     let job: any = null;
     if (needsJob) {
-      job = registerJob('audio-volume-normalizer', 'Peningkat Volume & Normalizer Audio');
-      setAbort(job.id, () => { token.invalidate(); if (job) removeJob(job.id); exportMsg.textContent = 'Dibatalkan (hasil render dibuang).'; });
-      setProgress(job.id, 10, 'Merender gain…');
+      job = registerJob('audio-volume-normalizer', tr('Peningkat Volume & Normalizer Audio'));
+      setAbort(job.id, () => { token.invalidate(); if (job) removeJob(job.id); exportMsg.textContent = tr('Dibatalkan (hasil render dibuang).'); });
+      setProgress(job.id, 10, tr('Merender gain…'));
     }
     try {
       const rendered = await renderGain(buffer, { gainDb, limiter });
       if (!token.isCurrent(myToken)) return;
-      if (job) setProgress(job.id, 50, 'Mengenkode…');
+      if (job) setProgress(job.id, 50, tr('Mengenkode…'));
       let blob: Blob; let ext = 'wav'; let mime = 'audio/wav';
       if (fmt === 'wav') blob = bufferToWavBlob(rendered);
       else if (fmt === 'mp3') { blob = await encodeMp3(rendered, { bitrateKbps: Number(($('[data-av-bitrate]') as HTMLSelectElement).value) || 192 }); ext = 'mp3'; mime = 'audio/mpeg'; }
-      else { const opt = wcOptions.find((o) => o.id === fmt); if (!opt) throw new Error('Format WebCodecs tidak tersedia.'); blob = await encodeWebCodecs(rendered, opt); ext = opt.extension; mime = blob.type; }
+      else { const opt = wcOptions.find((o) => o.id === fmt); if (!opt) throw new Error(tr('Format WebCodecs tidak tersedia.')); blob = await encodeWebCodecs(rendered, opt); ext = opt.extension; mime = blob.type; }
       if (!token.isCurrent(myToken)) { if (job) removeJob(job.id); return; }
       const ab = await blob.arrayBuffer();
       if (job) completeJob(job.id, [{ filename: `${fileName}-volume.${ext}`, buffer: ab, mimeType: mime }]);
@@ -542,13 +618,15 @@ import LevelMeter from '../media/LevelMeter.astro';
       dl.href = resultUrl;
       dl.download = `${fileName}-volume.${ext}`;
       ($('[data-av-result-meta]') as HTMLElement).textContent =
-        `Sebelum: peak ${fmtDb(before.peak, 'dBFS')} · RMS ${fmtDb(before.rms, 'dBFS')} · ${fmtDb(before.lufs, 'LUFS')} · ${(fileSize / 1024).toFixed(0)} KB → ` +
-        `Sesudah (gain ${fmtSigned(gainDb)}${limiter ? ' + limiter' : ''}): peak ${fmtDb(afterPeak, 'dBFS')} · RMS ${fmtDb(afterRms, 'dBFS')} · ${fmtDb(afterLufs, 'LUFS')}${measuredLufs ? '' : ' (perkiraan dari gain)'} · ${(blob.size / 1024).toFixed(0)} KB (${ext.toUpperCase()})`;
-      exportMsg.textContent = 'Selesai.';
+        tf('Sebelum: peak {0} · RMS {1} · {2} · {3} KB → Sesudah (gain {4}{5}): peak {6} · RMS {7} · {8}{9} · {10} KB ({11})',
+          fmtDb(before.peak, 'dBFS'), fmtDb(before.rms, 'dBFS'), fmtDb(before.lufs, 'LUFS'), (fileSize / 1024).toFixed(0),
+          fmtSigned(gainDb), limiter ? ' + limiter' : '', fmtDb(afterPeak, 'dBFS'), fmtDb(afterRms, 'dBFS'),
+          fmtDb(afterLufs, 'LUFS'), measuredLufs ? '' : tr(' (perkiraan dari gain)'), (blob.size / 1024).toFixed(0), ext.toUpperCase());
+      exportMsg.textContent = tr('Selesai.');
     } catch (err) {
       if (!token.isCurrent(myToken)) return;
-      if (job) failJob(job.id, (err as Error).message);
-      exportMsg.textContent = 'Gagal: ' + (err as Error).message;
+      if (job) failJob(job.id, trE((err as Error).message));
+      exportMsg.textContent = tf('Gagal: {0}', trE((err as Error).message));
     }
   });
 </script>

@@ -8,37 +8,100 @@
 // Beda dari word-counter (statistik kata) dan bionic-reading
 // (mode baca): di sini penilaian keterbacaan. Teks lokal.
 import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber). Data,
+// contoh, dan formula keterbacaan Bahasa Indonesia tetap apa
+// adanya; UI Inggris menjelaskannya jujur. Label/saran/alasan/
+// laporan dari lib diterjemahkan lewat translateText (text-i18n).
+const EN: Record<string, string> = {
+  'Skor indikator relatif — bukan standar resmi.': 'A relative indicator score — not an official standard.',
+  'Tidak ada standar keterbacaan resmi Bahasa Indonesia yang diklaim di sini, dan rumus Flesch Inggris tidak dipakai karena dikalibrasi untuk bahasa Inggris. Yang dihitung komponen teksmu sendiri (kata/kalimat, suku kata/kata, kata sulit, kalimat panjang) — nilai komponennya, bukan hanya angkanya. Teks tidak diunggah dan tidak disimpan.':
+    'This tool measures Indonesian (Bahasa Indonesia) text: no official Indonesian readability standard is claimed here, and the English Flesch formula is not used because it is calibrated for English. What is counted is your own text’s components (words/sentence, syllables/word, hard words, long sentences) with Indonesian syllable counting — judge the components, not just the number. Scores for English text are not meaningful. Your text is not uploaded and not stored.',
+  'Teks yang dinilai': 'Text being assessed',
+  'Tulisanmu': 'Your writing',
+  'Tempel atau ketik tulisan yang mau dinilai keterbacaannya': 'Paste or type the writing whose readability you want assessed',
+  'Tempel artikel, pengumuman, atau naskahmu di sini…': 'Paste your article, announcement, or manuscript here…',
+  'Di atas contoh Bahasa Indonesia — paragraf terakhir sengaja dibuat berat agar sorotan merahnya terlihat. Ganti dengan teksmu.':
+    'Above is an Indonesian sample — the last paragraph is deliberately heavy so the red highlight shows. Replace it with your own (Indonesian) text.',
+  'Kosongkan': 'Clear',
+  'Muat contoh lagi': 'Load the sample again',
+  'Sorotan per kalimat': 'Highlight per sentence',
+  'Kalimat tersorot menurut tingkat kesulitan': 'Sentences highlighted by difficulty level',
+  'mudah ≤15 kata': 'easy ≤15 words',
+  'sedang 16–25 kata': 'medium 16–25 words',
+  'sulit >25 kata / kata sulit menumpuk': 'hard >25 words / hard words piling up',
+  'Skor dan rincian keterbacaan': 'Readability score and breakdown',
+  'Meter skor keterbacaan': 'Readability score meter',
+  'Saran konkret': 'Concrete advice',
+  'Kata sulit — ketuk alasannya': 'Hard words — tap for the reason',
+  'Salin laporan': 'Copy report',
+  'Unduh laporan .txt': 'Download report .txt',
+  'Unduh .md': 'Download .md',
+  'Butuh sekadar hitung kata/kalimat/waktu baca? Itu': 'Just need word/sentence/reading-time counts? That is the',
+  'penghitung kata': 'word counter',
+  '— di sini fokusnya penilaian keterbacaan. Mau membaca teks panjang dengan jangkar mata? Coba':
+    '— here the focus is readability assessment. Want to read a long text with eye anchors? Try',
+  'bionic reading': 'bionic reading',
+  '. Istilah teknis yang memang perlu jangan diganti membabi buta hanya demi skor.':
+    '. Technical terms that are genuinely needed should not be replaced blindly just for the score.',
+  'Belum ada teks. Tempel tulisanmu di kotak atas untuk melihat sorotan kalimatnya.':
+    'No text yet. Paste your writing in the box above to see its sentence highlights.',
+  'Kalimat {0}: {1} kata, {2} kata sulit': 'Sentence {0}: {1} words, {2} hard words',
+  '{0} kata · {1} kalimat. Bandingkan skor ini dengan versi revisimu, bukan dengan standar resmi.':
+    '{0} words · {1} sentences. Compare this score with your revised version, not with an official standard.',
+  'Baru {0} kata / {1} kalimat — skor butuh minimal 30 kata dan 3 kalimat. Komponen di bawah tetap jujur apa adanya.':
+    'Only {0} words / {1} sentences so far — a score needs at least 30 words and 3 sentences. The components below stay honest as they are.',
+  'Skor belum tersedia, teks terlalu pendek': 'Score not available yet, text too short',
+  'Skor keterbacaan indikator relatif {0} dari 100, {1}': 'Relative-indicator readability score {0} of 100, {1}',
+  'Kata / kalimat': 'Words / sentence',
+  'Suku kata / kata': 'Syllables / word',
+  'Kata sulit ≥4 suku': 'Hard words ≥4 syllables',
+  'Kalimat >25 kata': 'Sentences >25 words',
+  'Tidak ada kata sulit (≥4 suku kata) terdaftar.': 'No hard words (≥4 syllables) listed.',
+  '“{0}”: {1}.': '“{0}”: {1}.',
+  'Unduh laporan .txt · {0}': 'Download report .txt · {0}',
+  'Unduh .md · {0}': 'Download .md · {0}',
+  'Teks dikosongkan. Tempel tulisanmu untuk mulai menilai.': 'Text cleared. Paste your writing to start assessing.',
+  'Contoh Bahasa Indonesia dimuat.': 'Indonesian sample loaded.',
+  'Laporan disalin ({0}).': 'Report copied ({0}).',
+  'Salin otomatis ditolak browser — gunakan tombol unduh.': 'Automatic copy was refused by the browser — use the download button.',
+  '{0} · {1} diunduh.': '{0} · {1} downloaded.',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
+
 ---
-<div class="kt-root" data-file-tool="keterbacaan-teks">
+<div class="kt-root" data-file-tool="keterbacaan-teks" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="kt-banner" role="note">
-    <strong>Skor indikator relatif — bukan standar resmi.</strong>
-    <span>Tidak ada standar keterbacaan resmi Bahasa Indonesia yang diklaim di sini, dan rumus Flesch Inggris tidak dipakai karena dikalibrasi untuk bahasa Inggris. Yang dihitung komponen teksmu sendiri (kata/kalimat, suku kata/kata, kata sulit, kalimat panjang) — nilai komponennya, bukan hanya angkanya. Teks tidak diunggah dan tidak disimpan.</span>
+    <strong>{tr('Skor indikator relatif — bukan standar resmi.')}</strong>
+    <span>{tr('Tidak ada standar keterbacaan resmi Bahasa Indonesia yang diklaim di sini, dan rumus Flesch Inggris tidak dipakai karena dikalibrasi untuk bahasa Inggris. Yang dihitung komponen teksmu sendiri (kata/kalimat, suku kata/kata, kata sulit, kalimat panjang) — nilai komponennya, bukan hanya angkanya. Teks tidak diunggah dan tidak disimpan.')}</span>
   </div>
 
   <div class="kt-layout">
-    <section class="kt-panel" aria-label="Teks yang dinilai">
-      <h3 class="kt-h">Tulisanmu</h3>
+    <section class="kt-panel" aria-label={tr('Teks yang dinilai')}>
+      <h3 class="kt-h">{tr('Tulisanmu')}</h3>
       <textarea class="kt-teks" data-kt-teks rows="11"
-        aria-label="Tempel atau ketik tulisan yang mau dinilai keterbacaannya"
-        placeholder="Tempel artikel, pengumuman, atau naskahmu di sini…">{CONTOH_KETERBACAAN}</textarea>
-      <p class="kt-note" data-kt-contoh-note>Di atas contoh Bahasa Indonesia — paragraf terakhir sengaja dibuat berat agar sorotan merahnya terlihat. Ganti dengan teksmu.</p>
+        aria-label={tr('Tempel atau ketik tulisan yang mau dinilai keterbacaannya')}
+        placeholder={tr('Tempel artikel, pengumuman, atau naskahmu di sini…')}>{CONTOH_KETERBACAAN}</textarea>
+      <p class="kt-note" data-kt-contoh-note>{tr('Di atas contoh Bahasa Indonesia — paragraf terakhir sengaja dibuat berat agar sorotan merahnya terlihat. Ganti dengan teksmu.')}</p>
       <div class="kt-aksi">
-        <button type="button" class="kt-btn" data-kt-kosongkan>Kosongkan</button>
-        <button type="button" class="kt-btn" data-kt-contoh>Muat contoh lagi</button>
+        <button type="button" class="kt-btn" data-kt-kosongkan>{tr('Kosongkan')}</button>
+        <button type="button" class="kt-btn" data-kt-contoh>{tr('Muat contoh lagi')}</button>
       </div>
 
-      <h3 class="kt-h">Sorotan per kalimat</h3>
-      <div class="kt-sorotan" data-kt-sorotan aria-label="Kalimat tersorot menurut tingkat kesulitan"></div>
+      <h3 class="kt-h">{tr('Sorotan per kalimat')}</h3>
+      <div class="kt-sorotan" data-kt-sorotan aria-label={tr('Kalimat tersorot menurut tingkat kesulitan')}></div>
       <p class="kt-legenda">
-        <span class="kt-chip kt-mudah">mudah ≤15 kata</span>
-        <span class="kt-chip kt-sedang">sedang 16–25 kata</span>
-        <span class="kt-chip kt-sulit">sulit &gt;25 kata / kata sulit menumpuk</span>
+        <span class="kt-chip kt-mudah">{tr('mudah ≤15 kata')}</span>
+        <span class="kt-chip kt-sedang">{tr('sedang 16–25 kata')}</span>
+        <span class="kt-chip kt-sulit">{tr('sulit >25 kata / kata sulit menumpuk')}</span>
       </p>
     </section>
 
-    <section class="kt-panel kt-skor-panel" aria-label="Skor dan rincian keterbacaan">
+    <section class="kt-panel kt-skor-panel" aria-label={tr('Skor dan rincian keterbacaan')}>
       <div class="kt-meter-wrap">
-        <div class="kt-meter" role="img" data-kt-meter aria-label="Meter skor keterbacaan">
+        <div class="kt-meter" role="img" data-kt-meter aria-label={tr('Meter skor keterbacaan')}>
           <svg viewBox="0 0 120 70" aria-hidden="true">
             <path d="M10 62 A52 52 0 0 1 110 62" fill="none" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round"/>
             <path data-kt-busur d="M10 62 A52 52 0 0 1 110 62" fill="none" stroke="#14b8a6" stroke-width="11" stroke-linecap="round"
@@ -54,21 +117,21 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
 
       <dl class="kt-komponen" data-kt-komponen></dl>
 
-      <h3 class="kt-h">Saran konkret</h3>
+      <h3 class="kt-h">{tr('Saran konkret')}</h3>
       <ul class="kt-saran" data-kt-saran></ul>
 
-      <h3 class="kt-h">Kata sulit — ketuk alasannya</h3>
+      <h3 class="kt-h">{tr('Kata sulit — ketuk alasannya')}</h3>
       <div class="kt-kata-sulit" data-kt-kata-sulit></div>
       <p class="kt-status" data-kt-status role="status"></p>
 
       <div class="kt-aksi">
-        <button type="button" class="kt-btn" data-kt-salin>Salin laporan</button>
+        <button type="button" class="kt-btn" data-kt-salin>{tr('Salin laporan')}</button>
       </div>
       <div class="kt-unduh">
-        <button type="button" class="kt-primer" data-kt-unduh-txt>Unduh laporan .txt</button>
-        <button type="button" class="kt-btn" data-kt-unduh-md>Unduh .md</button>
+        <button type="button" class="kt-primer" data-kt-unduh-txt>{tr('Unduh laporan .txt')}</button>
+        <button type="button" class="kt-btn" data-kt-unduh-md>{tr('Unduh .md')}</button>
       </div>
-      <p class="kt-note">Butuh sekadar hitung kata/kalimat/waktu baca? Itu <a href="/tools/word-counter/">penghitung kata</a> — di sini fokusnya penilaian keterbacaan. Mau membaca teks panjang dengan jangkar mata? Coba <a href="/tools/bionic-reading/">bionic reading</a>. Istilah teknis yang memang perlu jangan diganti membabi buta hanya demi skor.</p>
+      <p class="kt-note">{tr('Butuh sekadar hitung kata/kalimat/waktu baca? Itu')} <a href={en ? '/en/tools/word-counter/' : '/tools/word-counter/'}>{tr('penghitung kata')}</a> {tr('— di sini fokusnya penilaian keterbacaan. Mau membaca teks panjang dengan jangkar mata? Coba')} <a href={en ? '/en/tools/bionic-reading/' : '/tools/bionic-reading/'}>{tr('bionic reading')}</a>{tr('. Istilah teknis yang memang perlu jangan diganti membabi buta hanya demi skor.')}</p>
     </section>
   </div>
 </div>
@@ -151,15 +214,29 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
   import {
     CONTOH_KETERBACAAN, analisisKeterbacaan, laporanKeterbacaan,
   } from '../../lib/tambahan-pipeline/keterbacaan.ts';
+  import { translateText } from '../../lib/text-i18n';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="keterbacaan-teks"]');
   if (root) {
+    const dict: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const isEn = root.dataset.locale === 'en';
+    const tr = (x: string) => dict[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const lib = (x: string) => (isEn ? translateText(x) : x);
+    const laporan = (h: ReturnType<typeof analisisKeterbacaan>, md = false) => {
+      const raw = laporanKeterbacaan(h, md);
+      if (!isEn) return raw;
+      return raw.split('\n').map((line) => {
+        if (line.startsWith('- ')) return '- ' + translateText(line.slice(2));
+        return translateText(line.replace(h.label, translateText(h.label)));
+      }).join('\n');
+    };
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const teksEl = $<HTMLTextAreaElement>('[data-kt-teks]');
     let contoh = true;
     const status = (p: string) => { $('[data-kt-status]').textContent = p; };
     const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
-    const koma = (n: number, d = 1) => n.toFixed(d).replace('.', ',');
+    const koma = (n: number, d = 1) => isEn ? n.toFixed(d) : n.toFixed(d).replace('.', ',');
 
     function render() {
       const h = analisisKeterbacaan(teksEl.value);
@@ -167,12 +244,12 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
       const sorotan = $('[data-kt-sorotan]');
       sorotan.replaceChildren();
       if (!h.kalimat.length) {
-        sorotan.textContent = 'Belum ada teks. Tempel tulisanmu di kotak atas untuk melihat sorotan kalimatnya.';
+        sorotan.textContent = tr('Belum ada teks. Tempel tulisanmu di kotak atas untuk melihat sorotan kalimatnya.');
       }
       h.kalimat.forEach((k, i) => {
         const span = document.createElement('span');
         span.className = `kt-kal kt-kal-${k.tingkat}`;
-        span.title = `Kalimat ${i + 1}: ${k.kata} kata, ${k.kataSulit.length} kata sulit`;
+        span.title = fmt('Kalimat {0}: {1} kata, {2} kata sulit', i + 1, k.kata, k.kataSulit.length);
         span.textContent = k.teks;
         sorotan.append(span, document.createTextNode(' '));
       });
@@ -183,19 +260,19 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
       busur.style.stroke = h.skor === null ? '#94a3b8'
         : skor >= 65 ? '#14b8a6' : skor >= 50 ? '#eab308' : '#ef4444';
       $('[data-kt-skor]').textContent = h.skor === null ? '—' : String(h.skor);
-      $('[data-kt-label]').textContent = h.label;
+      $('[data-kt-label]').textContent = lib(h.label);
       $('[data-kt-ringkas]').textContent = h.cukup
-        ? `${h.totalKata.toLocaleString('id-ID')} kata · ${h.totalKalimat} kalimat. Bandingkan skor ini dengan versi revisimu, bukan dengan standar resmi.`
-        : `Baru ${h.totalKata} kata / ${h.totalKalimat} kalimat — skor butuh minimal 30 kata dan 3 kalimat. Komponen di bawah tetap jujur apa adanya.`;
+        ? fmt('{0} kata · {1} kalimat. Bandingkan skor ini dengan versi revisimu, bukan dengan standar resmi.', h.totalKata.toLocaleString(isEn ? 'en-US' : 'id-ID'), h.totalKalimat)
+        : fmt('Baru {0} kata / {1} kalimat — skor butuh minimal 30 kata dan 3 kalimat. Komponen di bawah tetap jujur apa adanya.', h.totalKata, h.totalKalimat);
       $('[data-kt-meter]').setAttribute('aria-label',
-        h.skor === null ? 'Skor belum tersedia, teks terlalu pendek'
-          : `Skor keterbacaan indikator relatif ${h.skor} dari 100, ${h.label}`);
+        h.skor === null ? tr('Skor belum tersedia, teks terlalu pendek')
+          : fmt('Skor keterbacaan indikator relatif {0} dari 100, {1}', h.skor, lib(h.label)));
       // Komponen
       const komponen: [string, string][] = [
-        ['Kata / kalimat', koma(h.rataKataPerKalimat)],
-        ['Suku kata / kata', koma(h.rataSukuPerKata, 2)],
-        ['Kata sulit ≥4 suku', `${koma(h.persenKataSulit)}%`],
-        ['Kalimat >25 kata', `${h.kalimatPanjang} (${Math.round(h.persenKalimatPanjang)}%)`],
+        [tr('Kata / kalimat'), koma(h.rataKataPerKalimat)],
+        [tr('Suku kata / kata'), koma(h.rataSukuPerKata, 2)],
+        [tr('Kata sulit ≥4 suku'), `${koma(h.persenKataSulit)}%`],
+        [tr('Kalimat >25 kata'), `${h.kalimatPanjang} (${Math.round(h.persenKalimatPanjang)}%)`],
       ];
       const dl = $('[data-kt-komponen]');
       dl.replaceChildren(...komponen.map(([nama, nilai]) => {
@@ -210,14 +287,14 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
       const ul = $('[data-kt-saran]');
       ul.replaceChildren(...h.saran.map((s) => {
         const li = document.createElement('li');
-        li.textContent = s;
+        li.textContent = lib(s);
         return li;
       }));
       // Kata sulit ketuk
       const wadah = $('[data-kt-kata-sulit]');
       wadah.replaceChildren();
       if (!h.kataSulit.length) {
-        wadah.textContent = 'Tidak ada kata sulit (≥4 suku kata) terdaftar.';
+        wadah.textContent = tr('Tidak ada kata sulit (≥4 suku kata) terdaftar.');
       }
       for (const k of h.kataSulit.slice(0, 40)) {
         const btn = document.createElement('button');
@@ -227,14 +304,14 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
         btn.addEventListener('click', () => {
           wadah.querySelectorAll('button').forEach((b) =>
             b.setAttribute('aria-pressed', String(b === btn)));
-          status(`“${k.kata}”: ${k.alasan}.`);
+          status(fmt('“{0}”: {1}.', k.kata, lib(k.alasan)));
         });
         wadah.appendChild(btn);
       }
       $('[data-kt-unduh-txt]').textContent =
-        `Unduh laporan .txt · ${kb(new Blob([laporanKeterbacaan(h)]).size)}`;
+        fmt('Unduh laporan .txt · {0}', kb(new Blob([laporan(h)]).size));
       $('[data-kt-unduh-md]').textContent =
-        `Unduh .md · ${kb(new Blob([laporanKeterbacaan(h, true)]).size)}`;
+        fmt('Unduh .md · {0}', kb(new Blob([laporan(h, true)]).size));
       $('[data-kt-contoh-note]').hidden = !contoh;
     }
 
@@ -244,18 +321,18 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
     });
     $('[data-kt-kosongkan]').addEventListener('click', () => {
       teksEl.value = ''; contoh = false; render(); teksEl.focus();
-      status('Teks dikosongkan. Tempel tulisanmu untuk mulai menilai.');
+      status(tr('Teks dikosongkan. Tempel tulisanmu untuk mulai menilai.'));
     });
     $('[data-kt-contoh]').addEventListener('click', () => {
       teksEl.value = CONTOH_KETERBACAAN; contoh = true; render();
-      status('Contoh Bahasa Indonesia dimuat.');
+      status(tr('Contoh Bahasa Indonesia dimuat.'));
     });
     $('[data-kt-salin]').addEventListener('click', async () => {
-      const isi = laporanKeterbacaan(analisisKeterbacaan(teksEl.value));
+      const isi = laporan(analisisKeterbacaan(teksEl.value));
       try {
         await navigator.clipboard.writeText(isi);
-        status(`Laporan disalin (${kb(new Blob([isi]).size)}).`);
-      } catch { status('Salin otomatis ditolak browser — gunakan tombol unduh.'); }
+        status(fmt('Laporan disalin ({0}).', kb(new Blob([isi]).size)));
+      } catch { status(tr('Salin otomatis ditolak browser — gunakan tombol unduh.')); }
     });
     function unduh(nama: string, isi: string) {
       const blob = new Blob([isi], { type: 'text/plain;charset=utf-8' });
@@ -264,12 +341,12 @@ import { CONTOH_KETERBACAAN } from '../../lib/tambahan-pipeline/keterbacaan.ts';
       a.download = nama;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      status(`${nama} · ${kb(blob.size)} diunduh.`);
+      status(fmt('{0} · {1} diunduh.', nama, kb(blob.size)));
     }
     $('[data-kt-unduh-txt]').addEventListener('click', () =>
-      unduh('laporan-keterbacaan.txt', laporanKeterbacaan(analisisKeterbacaan(teksEl.value))));
+      unduh(isEn ? 'readability-report.txt' : 'laporan-keterbacaan.txt', laporan(analisisKeterbacaan(teksEl.value))));
     $('[data-kt-unduh-md]').addEventListener('click', () =>
-      unduh('laporan-keterbacaan.md', laporanKeterbacaan(analisisKeterbacaan(teksEl.value), true)));
+      unduh(isEn ? 'readability-report.md' : 'laporan-keterbacaan.md', laporan(analisisKeterbacaan(teksEl.value), true)));
 
     render();
   }

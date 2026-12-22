@@ -134,11 +134,12 @@ export function ruteSpesialis(
   return rute;
 }
 
-export function formatUkuran(bytes: number): string {
+export function formatUkuran(bytes: number, locale: 'id' | 'en' = 'id'): string {
   if (bytes < 1024) return `${bytes} byte`;
   const satuan = ['KB', 'MB', 'GB'];
   let nilai = bytes / 1024;
   let i = 0;
   while (nilai >= 1024 && i < satuan.length - 1) { nilai /= 1024; i++; }
-  return `${nilai.toFixed(nilai >= 100 ? 0 : 2).replace('.', ',')} ${satuan[i]}`;
+  const teks = nilai.toFixed(nilai >= 100 ? 0 : 2);
+  return `${locale === 'en' ? teks : teks.replace('.', ',')} ${satuan[i]}`;
 }

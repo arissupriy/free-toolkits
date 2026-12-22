@@ -5,54 +5,134 @@
 // gambar/teks kecil, unduh per berkas + terpilih ZIP,
 // password lokal memori sesi, cap anti-bom berlabel.
 // Pengekstrak, bukan pembuat 7z/RAR.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Arsip tidak diunggah.": "The archive is not uploaded.",
+  "7z, RAR4/RAR5, dan format libarchive lain dibuka lokal di Web Worker browser-mu; isi tidak pernah dieksekusi dan symlink tidak diikuti. Beda dari": "7z, RAR4/RAR5, and other libarchive formats open locally in your browser’s Web Worker; contents are never executed and symlinks are not followed. Unlike",
+  "(buat/bongkar ZIP) dan": "(create/unpack ZIP) and",
+  ": tool ini pengekstrak format 7z/RAR, bukan pembuat arsip.": ": this tool extracts 7z/RAR formats, it does not create archives.",
+  "Pilih arsip": "Choose archive",
+  "Jatuhkan berkas .7z / .rar di sini": "Drop a .7z / .rar file here",
+  "atau pilih dari perangkat — batas berlabel: arsip ≤200 MB, ≤5.000 entri, satu entri hasil ≤128 MB, total terpilih ≤256 MB (anti arsip bom). Engine libarchive ±1,0 MB dimuat lazy hanya di halaman ini.": "or pick from your device — labeled limits: archive ≤200 MB, ≤5,000 entries, one extracted entry ≤128 MB, selected total ≤256 MB (anti archive-bomb). The ±1.0 MB libarchive engine loads lazily only on this page.",
+  "Coba arsip RAR contoh": "Try a sample RAR archive",
+  "Belum ada arsip dibuka.": "No archive opened yet.",
+  "Arsip ini terenkripsi. Password hanya dipakai di memori sesi ini, tidak dikirim/disimpan:": "This archive is encrypted. The password is used only in this session’s memory, never sent/stored:",
+  "Password arsip": "Archive password",
+  "Buka dengan password": "Open with password",
+  "Isi arsip": "Archive contents",
+  "Cari nama berkas…": "Search file names…",
+  "Cari nama berkas di arsip": "Search file names in the archive",
+  "Centang semua": "Check all",
+  "Bersihkan centang": "Clear checks",
+  "Pohon isi arsip": "Archive contents tree",
+  "Pratinjau": "Preview",
+  "Pratinjau gambar/teks kecil saja; HTML/SVG ditampilkan sebagai teks dan tidak pernah dijalankan.": "Preview is for small images/text only; HTML/SVG are shown as text and never run.",
+  "Unduh terpilih sebagai ZIP": "Download selected as ZIP",
+  "Batalkan": "Cancel",
+  "Entri bertanda ditolak (path keluar folder, symlink, tipe khusus, atau ukuran deklarasi melewati cap) tetap ditampilkan beralasan dan tidak pernah diekstrak. Arsip rusak: entri yang gagal disebut namanya, sisanya tetap bisa diambil. Enkripsi header tertentu (mis. sebagian RAR5) bisa gagal dibuka dan akan dinyatakan apa adanya.": "Entries marked rejected (path escaping the folder, symlink, special type, or declared size over the cap) still show with their reason and are never extracted. Corrupt archive: failed entries are named, the rest can still be taken. Certain header encryption (e.g. some RAR5) can fail to open and will be stated plainly.",
+  "Engine dan lisensi": "Engine and licence",
+  "Engine & lisensi": "Engine & licence",
+  "Engine:": "Engine:",
+  "(wrapper MIT;": "(MIT wrapper;",
+  "di dalamnya, kode RAR sendiri bukan unRAR —": "inside it, its own RAR code, not unRAR —",
+  "notice MIT + BSD-2": "MIT + BSD-2 notice",
+  "), wasm 1.002.547 B self-host di worker terpisah yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP hasil dikemas": "), a 1,002,547 B wasm self-hosted in a separate replaceable worker, loaded lazily only on this page. The result ZIP is packed with",
+  ". Periksa jenis berkas asing dulu di": ". Check an unknown file’s type first in",
+  "atau intip byte-nya di": "or peek at its bytes in",
+  "Unduh {0} berkas terpilih sebagai ZIP · {1}": "Download {0} selected files as ZIP · {1}",
+  "Lipat folder {0}": "Fold folder {0}",
+  "Buka folder {0}": "Open folder {0}",
+  "{0} entri · {1}": "{0} entries · {1}",
+  "Pilih {0}": "Select {0}",
+  "ditolak": "rejected",
+  "Unduh": "Download",
+  "Unduh {0} · {1}": "Download {0} · {1}",
+  "Tidak ada entri yang cocok dengan pencarian.": "No entries match the search.",
+  "{0} entri": "{0} entries",
+  "total hasil {0}": "total output {0}",
+  "rasio mengembang {0}×": "expansion ratio {0}×",
+  "{0} ditolak": "{0} rejected",
+  "Peringatan: arsip mengembang {0}× dari ukuran berkasnya — pola arsip bom. Cap per entri/total tetap ditegakkan sebelum ekstraksi.": "Warning: the archive expands {0}× its file size — an archive-bomb pattern. Per-entry/total caps are still enforced before extraction.",
+  "Daftar isi terbaca lokal. Centang berkas, ketuk nama untuk pratinjau, atau unduh terpilih sebagai ZIP.": "Contents list read locally. Check files, tap a name to preview, or download the selection as a ZIP.",
+  "Arsip {0} melewati batas {1} — ditolak sebelum dibuka.": "The {0} archive exceeds the {1} limit — rejected before opening.",
+  "Membuka {0} ({1}) lokal di worker…": "Opening {0} ({1}) locally in the worker…",
+  "Arsip terenkripsi — masukkan password untuk melihat isinya.": "Encrypted archive — enter the password to see its contents.",
+  "Sebagian isi terenkripsi — masukkan password agar ekstraksi berhasil.": "Part of the contents is encrypted — enter the password so extraction succeeds.",
+  "Password salah atau enkripsi tidak didukung build ini ({0}) — coba lagi.": "Wrong password or encryption not supported by this build ({0}) — try again.",
+  "Menunggu password arsip yang benar.": "Waiting for the correct archive password.",
+  "Password salah atau enkripsi tidak didukung build ini — coba lagi, atau nyatakan apa adanya: sebagian enkripsi header tidak bisa dibuka di browser.": "Wrong password or encryption not supported by this build — try again; stated plainly, some header encryption cannot be opened in a browser.",
+  "Arsip terenkripsi — masukkan password.": "Encrypted archive — enter the password.",
+  "Menunggu password arsip.": "Waiting for the archive password.",
+  "Gagal membuka arsip: {0}": "Failed to open the archive: {0}",
+  "Arsip tidak terbaca. Periksa berkasnya, atau coba format lain.": "The archive could not be read. Check the file, or try another format.",
+  "Mengekstrak {0}…": "Extracting {0}…",
+  "{0} terunduh ({1}). Isi tidak dijalankan.": "{0} downloaded ({1}). Contents were not run.",
+  "Entri \"{0}\" gagal diekstrak: {1} — entri lain tetap bisa diambil.": "Entry \"{0}\" failed to extract: {1} — other entries can still be taken.",
+  "Pratinjau — {0}": "Preview — {0}",
+  "Ditolak: {0}": "Rejected: {0}",
+  "Folder — lipat/buka lewat tombol panah di pohon.": "Folder — fold/open it with the arrow button in the tree.",
+  "Tidak ada pratinjau aman untuk berkas ini ({0}). Unduh untuk membuka di aplikasi lain.": "There is no safe preview for this file ({0}). Download it to open in another app.",
+  "Mengekstrak untuk pratinjau…": "Extracting for preview…",
+  "Pratinjau gagal: {0}": "Preview failed: {0}",
+  "Total terpilih {0} melewati batas {1} — kurangi centang.": "The selected total {0} exceeds the {1} limit — uncheck some files.",
+  "Mengekstrak {0}/{1}: {2}…": "Extracting {0}/{1}: {2}…",
+  "{0} berkas terunduh sebagai {1} ({2}).": "{0} files downloaded as {1} ({2}).",
+  "Entri gagal (sisanya berhasil): {0}": "Failed entries (the rest succeeded): {0}",
+  "Unduh ZIP gagal: {0}": "ZIP download failed: {0}",
+  "Ekstraksi dibatalkan; worker dihentikan. Buka ulang arsip untuk melanjutkan.": "Extraction cancelled; the worker was stopped. Reopen the archive to continue."
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="ex-root" data-file-tool="ekstrak-7z-rar">
+<div class="ex-root" data-file-tool="ekstrak-7z-rar" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="ex-banner" role="note">
-    <strong>Arsip tidak diunggah.</strong>
-    <span>7z, RAR4/RAR5, dan format libarchive lain dibuka lokal di Web Worker browser-mu; isi tidak pernah dieksekusi dan symlink tidak diikuti. Beda dari <a href="/tools/zip-creator-extractor/">ZIP Creator &amp; Extractor</a> (buat/bongkar ZIP) dan <a href="/tools/tar-extractor-creator/">TAR Extractor &amp; Creator</a>: tool ini pengekstrak format 7z/RAR, bukan pembuat arsip.</span>
+    <strong>{tr('Arsip tidak diunggah.')}</strong>
+    <span>{tr('7z, RAR4/RAR5, dan format libarchive lain dibuka lokal di Web Worker browser-mu; isi tidak pernah dieksekusi dan symlink tidak diikuti. Beda dari')} <a href={en ? '/en/tools/zip-creator-extractor/' : '/tools/zip-creator-extractor/'}>ZIP Creator &amp; Extractor</a> {tr('(buat/bongkar ZIP) dan')} <a href={en ? '/en/tools/tar-extractor-creator/' : '/tools/tar-extractor-creator/'}>TAR Extractor &amp; Creator</a>{tr(': tool ini pengekstrak format 7z/RAR, bukan pembuat arsip.')}</span>
   </div>
-  <section class="ex-panel" aria-label="Pilih arsip">
+  <section class="ex-panel" aria-label={tr('Pilih arsip')}>
     <div class="ex-drop" data-ex-drop>
-      <p class="ex-drop-judul">Jatuhkan berkas .7z / .rar di sini</p>
-      <p class="ex-note">atau pilih dari perangkat — batas berlabel: arsip ≤200 MB, ≤5.000 entri, satu entri hasil ≤128 MB, total terpilih ≤256 MB (anti arsip bom). Engine libarchive ±1,0 MB dimuat lazy hanya di halaman ini.</p>
+      <p class="ex-drop-judul">{tr('Jatuhkan berkas .7z / .rar di sini')}</p>
+      <p class="ex-note">{tr('atau pilih dari perangkat — batas berlabel: arsip ≤200 MB, ≤5.000 entri, satu entri hasil ≤128 MB, total terpilih ≤256 MB (anti arsip bom). Engine libarchive ±1,0 MB dimuat lazy hanya di halaman ini.')}</p>
       <div class="ex-aksi">
-        <label class="ex-primer ex-pilih">Pilih arsip<input type="file" data-ex-file accept=".7z,.rar,.zip,.tar,.gz,.tgz,.xz,.bz2,.zst,.cab,.iso,.cpio,.ar,.xar" hidden /></label>
-        <button type="button" class="ex-btn" data-ex-contoh>Coba arsip RAR contoh</button>
+        <label class="ex-primer ex-pilih">{tr('Pilih arsip')}<input type="file" data-ex-file accept=".7z,.rar,.zip,.tar,.gz,.tgz,.xz,.bz2,.zst,.cab,.iso,.cpio,.ar,.xar" hidden /></label>
+        <button type="button" class="ex-btn" data-ex-contoh>{tr('Coba arsip RAR contoh')}</button>
       </div>
     </div>
-    <p class="ex-status" data-ex-status role="status">Belum ada arsip dibuka.</p>
+    <p class="ex-status" data-ex-status role="status">{tr('Belum ada arsip dibuka.')}</p>
     <p class="ex-warn" data-ex-warn role="alert" hidden></p>
     <form class="ex-password" data-ex-password hidden>
-      <label for="ex-pw">Arsip ini terenkripsi. Password hanya dipakai di memori sesi ini, tidak dikirim/disimpan:</label>
+      <label for="ex-pw">{tr('Arsip ini terenkripsi. Password hanya dipakai di memori sesi ini, tidak dikirim/disimpan:')}</label>
       <div class="ex-aksi">
-        <input id="ex-pw" type="password" data-ex-pw autocomplete="off" placeholder="Password arsip" />
-        <button type="submit" class="ex-primer">Buka dengan password</button>
+        <input id="ex-pw" type="password" data-ex-pw autocomplete="off" placeholder={tr('Password arsip')} />
+        <button type="submit" class="ex-primer">{tr('Buka dengan password')}</button>
       </div>
     </form>
   </section>
-  <section class="ex-panel" data-ex-isi hidden aria-label="Isi arsip">
-    <h3 class="ex-h">Isi arsip <span class="ex-note" data-ex-stat></span></h3>
+  <section class="ex-panel" data-ex-isi hidden aria-label={tr('Isi arsip')}>
+    <h3 class="ex-h">{tr('Isi arsip')} <span class="ex-note" data-ex-stat></span></h3>
     <div class="ex-chips" data-ex-ringkas></div>
     <div class="ex-aksi">
-      <input type="search" class="ex-cari" data-ex-cari placeholder="Cari nama berkas…" aria-label="Cari nama berkas di arsip" />
-      <button type="button" class="ex-btn" data-ex-semua>Centang semua</button>
-      <button type="button" class="ex-btn" data-ex-bersih>Bersihkan centang</button>
+      <input type="search" class="ex-cari" data-ex-cari placeholder={tr('Cari nama berkas…')} aria-label={tr('Cari nama berkas di arsip')} />
+      <button type="button" class="ex-btn" data-ex-semua>{tr('Centang semua')}</button>
+      <button type="button" class="ex-btn" data-ex-bersih>{tr('Bersihkan centang')}</button>
     </div>
-    <div class="ex-pohon" data-ex-pohon role="tree" aria-label="Pohon isi arsip"></div>
+    <div class="ex-pohon" data-ex-pohon role="tree" aria-label={tr('Pohon isi arsip')}></div>
     <div class="ex-pratinjau" data-ex-pratinjau hidden>
-      <h4 class="ex-h" data-ex-pratinjau-judul>Pratinjau</h4>
+      <h4 class="ex-h" data-ex-pratinjau-judul>{tr('Pratinjau')}</h4>
       <div data-ex-pratinjau-isi></div>
-      <p class="ex-note">Pratinjau gambar/teks kecil saja; HTML/SVG ditampilkan sebagai teks dan tidak pernah dijalankan.</p>
+      <p class="ex-note">{tr('Pratinjau gambar/teks kecil saja; HTML/SVG ditampilkan sebagai teks dan tidak pernah dijalankan.')}</p>
     </div>
     <div class="ex-lengket">
-      <button type="button" class="ex-primer" data-ex-zip disabled>Unduh terpilih sebagai ZIP</button>
-      <button type="button" class="ex-btn" data-ex-batal hidden>Batalkan</button>
+      <button type="button" class="ex-primer" data-ex-zip disabled>{tr('Unduh terpilih sebagai ZIP')}</button>
+      <button type="button" class="ex-btn" data-ex-batal hidden>{tr('Batalkan')}</button>
     </div>
-    <p class="ex-note">Entri bertanda ditolak (path keluar folder, symlink, tipe khusus, atau ukuran deklarasi melewati cap) tetap ditampilkan beralasan dan tidak pernah diekstrak. Arsip rusak: entri yang gagal disebut namanya, sisanya tetap bisa diambil. Enkripsi header tertentu (mis. sebagian RAR5) bisa gagal dibuka dan akan dinyatakan apa adanya.</p>
+    <p class="ex-note">{tr('Entri bertanda ditolak (path keluar folder, symlink, tipe khusus, atau ukuran deklarasi melewati cap) tetap ditampilkan beralasan dan tidak pernah diekstrak. Arsip rusak: entri yang gagal disebut namanya, sisanya tetap bisa diambil. Enkripsi header tertentu (mis. sebagian RAR5) bisa gagal dibuka dan akan dinyatakan apa adanya.')}</p>
   </section>
-  <section class="ex-panel" aria-label="Engine dan lisensi">
-    <h3 class="ex-h">Engine &amp; lisensi</h3>
-    <p class="ex-note">Engine: <strong>libarchive.js 2.0.2</strong> (wrapper MIT; <strong>libarchive 3.7.2 BSD-2-Clause</strong> di dalamnya, kode RAR sendiri bukan unRAR — <a href="/licenses/libarchive-MIT-BSD.txt">notice MIT + BSD-2</a>), wasm 1.002.547 B self-host di worker terpisah yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP hasil dikemas <a href="/licenses/fflate-MIT.txt">fflate 0.8.4 (MIT)</a>. Periksa jenis berkas asing dulu di <a href="/tools/file-type-detector/">File Type Detector</a> atau intip byte-nya di <a href="/tools/hex-viewer/">Hex Viewer</a>.</p>
+  <section class="ex-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="ex-h">{tr('Engine & lisensi')}</h3>
+    <p class="ex-note">{tr('Engine:')} <strong>libarchive.js 2.0.2</strong> {tr('(wrapper MIT;')} <strong>libarchive 3.7.2 BSD-2-Clause</strong> {tr('di dalamnya, kode RAR sendiri bukan unRAR —')} <a href="/licenses/libarchive-MIT-BSD.txt">{tr('notice MIT + BSD-2')}</a>{tr('), wasm 1.002.547 B self-host di worker terpisah yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP hasil dikemas')} <a href="/licenses/fflate-MIT.txt">fflate 0.8.4 (MIT)</a>{tr('. Periksa jenis berkas asing dulu di')} <a href={en ? '/en/tools/file-type-detector/' : '/tools/file-type-detector/'}>File Type Detector</a> {tr('atau intip byte-nya di')} <a href={en ? '/en/tools/hex-viewer/' : '/tools/hex-viewer/'}>Hex Viewer</a>.</p>
   </section>
 </div>
 
@@ -150,9 +230,18 @@
     formatUkuran, jenisPratinjau, klasifikasiEntri, mimeGambar, rasioMengembang,
     sanitizeDownloadName, type EntriMentah } from '../../lib/tambahan-pipeline/arsip.ts';
   import type { ArchiveEntryInfo } from '../../lib/file-pipeline/types.ts';
+  import { translateFileMsg } from '../../lib/file-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="ekstrak-7z-rar"]');
   if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'id';
+    const en = locale === 'en';
+    const DICT: Record<string, string> = en && root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const num = (n: number) => n.toLocaleString(en ? 'en-US' : 'id-ID');
+    const trE = (m: string) => (en ? translateFileMsg(m) : m);
+    const fmtSize = (n: number) => formatUkuran(n, locale);
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const status = (s: string) => { $('[data-ex-status]').textContent = s; };
     const warn = (s: string) => { const w = $('[data-ex-warn]'); w.textContent = s; w.hidden = !s; };
@@ -174,7 +263,7 @@
         ok ? w.resolve(rest) : w.reject(new Error(error));
       };
       worker.onerror = () => {
-        menunggu.forEach((w) => w.reject(new Error('Worker libarchive gagal dimuat.')));
+        menunggu.forEach((w) => w.reject(new Error(trE('Worker libarchive gagal dimuat.'))));
         menunggu.clear(); worker?.terminate(); worker = null;
       };
     }
@@ -187,7 +276,7 @@
         setTimeout(() => {
           if (menunggu.delete(id)) {
             worker?.terminate(); worker = null;
-            reject(new Error('Proses arsip melebihi batas waktu — worker dihentikan demi keamanan. Buka ulang arsipnya.'));
+            reject(new Error(trE('Proses arsip melebihi batas waktu — worker dihentikan demi keamanan. Buka ulang arsipnya.')));
           }
         }, timeoutMs);
       });
@@ -203,8 +292,8 @@
       const total = [...terpilih].reduce((s, i) => s + entri[i].uncompressedSize, 0);
       btn.disabled = !terpilih.size;
       btn.textContent = terpilih.size
-        ? `Unduh ${terpilih.size} berkas terpilih sebagai ZIP · ${formatUkuran(total)}`
-        : 'Unduh terpilih sebagai ZIP';
+        ? fmt('Unduh {0} berkas terpilih sebagai ZIP · {1}', terpilih.size, fmtSize(total))
+        : tr('Unduh terpilih sebagai ZIP');
     }
     function renderPohon() {
       const wadah = $('[data-ex-pohon]');
@@ -223,7 +312,7 @@
           const lipat = document.createElement('button');
           lipat.type = 'button'; lipat.className = 'ex-lipat';
           lipat.textContent = b.expanded ? '▾' : '▸';
-          lipat.setAttribute('aria-label', `${b.expanded ? 'Lipat' : 'Buka'} folder ${b.path}`);
+          lipat.setAttribute('aria-label', fmt(b.expanded ? 'Lipat folder {0}' : 'Buka folder {0}', b.path));
           lipat.setAttribute('aria-expanded', String(b.expanded));
           lipat.addEventListener('click', () => {
             b.expanded ? terlipat.add(b.path) : terlipat.delete(b.path);
@@ -233,7 +322,7 @@
           nama.className = 'ex-nama'; nama.textContent = `📁 ${b.name}/`;
           const ukuran = document.createElement('span');
           ukuran.className = 'ex-ukuran';
-          ukuran.textContent = `${b.entryCount} entri · ${formatUkuran(b.totalSize)}`;
+          ukuran.textContent = fmt('{0} entri · {1}', b.entryCount, fmtSize(b.totalSize));
           div.append(lipat, nama, ukuran);
         } else {
           const e = entri[b.index];
@@ -242,7 +331,7 @@
           label.className = 'ex-centang';
           const cb = document.createElement('input');
           cb.type = 'checkbox'; cb.checked = terpilih.has(b.index); cb.disabled = nonaktif;
-          cb.setAttribute('aria-label', `Pilih ${e.name}`);
+          cb.setAttribute('aria-label', fmt('Pilih {0}', e.name));
           cb.addEventListener('change', () => {
             cb.checked ? terpilih.add(b.index) : terpilih.delete(b.index);
             labelZip();
@@ -260,18 +349,18 @@
           bar.append(isi);
           const ukuran = document.createElement('span');
           ukuran.className = 'ex-ukuran';
-          ukuran.textContent = e.kind === 'dir' ? 'folder' : formatUkuran(e.uncompressedSize);
+          ukuran.textContent = e.kind === 'dir' ? 'folder' : fmtSize(e.uncompressedSize);
           div.append(label, nama, bar, ukuran);
           if (e.rejectedReason) {
             const tolak = document.createElement('span');
-            tolak.className = 'ex-tolak'; tolak.textContent = 'ditolak';
-            tolak.title = e.rejectedReason;
+            tolak.className = 'ex-tolak'; tolak.textContent = tr('ditolak');
+            tolak.title = trE(e.rejectedReason);
             div.append(tolak);
           } else if (e.kind === 'file') {
             const unduh = document.createElement('button');
             unduh.type = 'button'; unduh.className = 'ex-unduh';
-            unduh.textContent = 'Unduh';
-            unduh.setAttribute('aria-label', `Unduh ${e.name} · ${formatUkuran(e.uncompressedSize)}`);
+            unduh.textContent = tr('Unduh');
+            unduh.setAttribute('aria-label', fmt('Unduh {0} · {1}', e.name, fmtSize(e.uncompressedSize)));
             unduh.addEventListener('click', () => unduhSatu(b.index));
             div.append(unduh);
           }
@@ -281,7 +370,7 @@
       if (!baris.length) {
         const p = document.createElement('p');
         p.className = 'ex-note'; p.style.padding = '1rem';
-        p.textContent = 'Tidak ada entri yang cocok dengan pencarian.';
+        p.textContent = tr('Tidak ada entri yang cocok dengan pencarian.');
         wadah.append(p);
       }
       labelZip();
@@ -296,15 +385,15 @@
       $('[data-ex-isi]').hidden = false;
       $('[data-ex-password]').hidden = true;
       $('[data-ex-stat]').textContent =
-        `· ${berkas?.name ?? ''} · ${formatUkuran(berkas?.size ?? 0)}`;
+        `· ${berkas?.name ?? ''} · ${fmtSize(berkas?.size ?? 0)}`;
       const ringkas = $('[data-ex-ringkas]');
       ringkas.textContent = '';
       const rasio = rasioMengembang(total, berkas?.size ?? 0);
       for (const teks of [
-        `${entri.length.toLocaleString('id-ID')} entri`,
-        `total hasil ${formatUkuran(total)}`,
-        `rasio mengembang ${rasio.toLocaleString('id-ID', { maximumFractionDigits: 1 })}×`,
-        ...(ditolak ? [`${ditolak} ditolak`] : []),
+        fmt('{0} entri', num(entri.length)),
+        fmt('total hasil {0}', fmtSize(total)),
+        fmt('rasio mengembang {0}×', rasio.toLocaleString(en ? 'en-US' : 'id-ID', { maximumFractionDigits: 1 })),
+        ...(ditolak ? [fmt('{0} ditolak', ditolak)] : []),
         ...(hasil.versi ? [`${hasil.versi}`] : []),
       ]) {
         const chip = document.createElement('span');
@@ -312,18 +401,18 @@
         ringkas.append(chip);
       }
       warn(rasio > 100
-        ? `Peringatan: arsip mengembang ${rasio.toFixed(0)}× dari ukuran berkasnya — pola arsip bom. Cap per entri/total tetap ditegakkan sebelum ekstraksi.`
+        ? fmt('Peringatan: arsip mengembang {0}× dari ukuran berkasnya — pola arsip bom. Cap per entri/total tetap ditegakkan sebelum ekstraksi.', rasio.toFixed(0))
         : '');
-      status('Daftar isi terbaca lokal. Centang berkas, ketuk nama untuk pratinjau, atau unduh terpilih sebagai ZIP.');
+      status(tr('Daftar isi terbaca lokal. Centang berkas, ketuk nama untuk pratinjau, atau unduh terpilih sebagai ZIP.'));
       renderPohon();
     }
     async function buka(file: File, password?: string) {
       if (file.size > CAP_ARSIP_BYTES) {
-        warn(`Arsip ${formatUkuran(file.size)} melewati batas ${formatUkuran(CAP_ARSIP_BYTES)} — ditolak sebelum dibuka.`);
+        warn(fmt('Arsip {0} melewati batas {1} — ditolak sebelum dibuka.', fmtSize(file.size), fmtSize(CAP_ARSIP_BYTES)));
         return;
       }
       berkas = file; warn('');
-      status(`Membuka ${file.name} (${formatUkuran(file.size)}) lokal di worker…`);
+      status(fmt('Membuka {0} ({1}) lokal di worker…', file.name, fmtSize(file.size)));
       try {
         const bytes = await file.arrayBuffer();
         const hasil = password === undefined
@@ -333,13 +422,13 @@
           mentah = hasil.entries; entri = mentah.map(klasifikasiEntri);
           if (!entri.length || entri.every((e) => e.kind === 'dir')) {
             $('[data-ex-password]').hidden = false;
-            status('Arsip terenkripsi — masukkan password untuk melihat isinya.');
+            status(tr('Arsip terenkripsi — masukkan password untuk melihat isinya.'));
             $<HTMLInputElement>('[data-ex-pw]').focus();
             return;
           }
           tampilDaftar(hasil);
           $('[data-ex-password]').hidden = false;
-          status('Sebagian isi terenkripsi — masukkan password agar ekstraksi berhasil.');
+          status(tr('Sebagian isi terenkripsi — masukkan password agar ekstraksi berhasil.'));
           return;
         }
         tampilDaftar(hasil);
@@ -352,8 +441,8 @@
             try { await ekstrakSatu(uji); }
             catch (err: any) {
               $('[data-ex-password]').hidden = false;
-              warn(`Password salah atau enkripsi tidak didukung build ini (${err?.message ?? err}) — coba lagi.`);
-              status('Menunggu password arsip yang benar.');
+              warn(fmt('Password salah atau enkripsi tidak didukung build ini ({0}) — coba lagi.', trE(String(err?.message ?? err))));
+              status(tr('Menunggu password arsip yang benar.'));
             }
           }
         }
@@ -361,11 +450,11 @@
         const pesan = String(e?.message ?? e);
         if (/passphrase|encrypt/i.test(pesan)) {
           $('[data-ex-password]').hidden = false;
-          warn(password ? 'Password salah atau enkripsi tidak didukung build ini — coba lagi, atau nyatakan apa adanya: sebagian enkripsi header tidak bisa dibuka di browser.' : 'Arsip terenkripsi — masukkan password.');
-          status('Menunggu password arsip.');
+          warn(tr(password ? 'Password salah atau enkripsi tidak didukung build ini — coba lagi, atau nyatakan apa adanya: sebagian enkripsi header tidak bisa dibuka di browser.' : 'Arsip terenkripsi — masukkan password.'));
+          status(tr('Menunggu password arsip.'));
         } else {
-          warn(`Gagal membuka arsip: ${pesan}`);
-          status('Arsip tidak terbaca. Periksa berkasnya, atau coba format lain.');
+          warn(fmt('Gagal membuka arsip: {0}', trE(pesan)));
+          status(tr('Arsip tidak terbaca. Periksa berkasnya, atau coba format lain.'));
         }
       }
     }
@@ -379,35 +468,35 @@
     async function unduhSatu(index: number) {
       const e = entri[index];
       try {
-        status(`Mengekstrak ${e.name}…`);
+        status(fmt('Mengekstrak {0}…', e.name));
         const data = await ekstrakSatu(index);
         const budget = new ByteBudget({ maxEntryBytes: CAP_ENTRI_BYTES, maxTotalBytes: CAP_TOTAL_BYTES });
         budget.beginEntry(); budget.add(data.length);
         unduhBlob(new Blob([data as BlobPart], { type: 'application/octet-stream' }),
           sanitizeDownloadName(e.name));
-        status(`${e.name} terunduh (${formatUkuran(data.length)}). Isi tidak dijalankan.`);
+        status(fmt('{0} terunduh ({1}). Isi tidak dijalankan.', e.name, fmtSize(data.length)));
       } catch (err: any) {
-        warn(`Entri "${e.name}" gagal diekstrak: ${err?.message ?? err} — entri lain tetap bisa diambil.`);
+        warn(fmt('Entri "{0}" gagal diekstrak: {1} — entri lain tetap bisa diambil.', e.name, trE(String(err?.message ?? err))));
       }
     }
     async function pratinjau(index: number) {
       const e = entri[index];
       const panel = $('[data-ex-pratinjau]');
       const isi = $('[data-ex-pratinjau-isi]');
-      $('[data-ex-pratinjau-judul]').textContent = `Pratinjau — ${e.name}`;
+      $('[data-ex-pratinjau-judul]').textContent = fmt('Pratinjau — {0}', e.name);
       panel.hidden = false; isi.textContent = '';
       if (e.rejectedReason) {
-        isi.textContent = `Ditolak: ${e.rejectedReason}`;
+        isi.textContent = fmt('Ditolak: {0}', trE(e.rejectedReason));
         return;
       }
       const jenis = jenisPratinjau(e.name, e.uncompressedSize);
       if (!jenis) {
         isi.textContent = e.kind === 'dir'
-          ? 'Folder — lipat/buka lewat tombol panah di pohon.'
-          : `Tidak ada pratinjau aman untuk berkas ini (${formatUkuran(e.uncompressedSize)}). Unduh untuk membuka di aplikasi lain.`;
+          ? tr('Folder — lipat/buka lewat tombol panah di pohon.')
+          : fmt('Tidak ada pratinjau aman untuk berkas ini ({0}). Unduh untuk membuka di aplikasi lain.', fmtSize(e.uncompressedSize));
         return;
       }
-      isi.textContent = 'Mengekstrak untuk pratinjau…';
+      isi.textContent = tr('Mengekstrak untuk pratinjau…');
       try {
         const data = await ekstrakSatu(index);
         isi.textContent = '';
@@ -422,14 +511,14 @@
           isi.append(pre);
         }
       } catch (err: any) {
-        isi.textContent = `Pratinjau gagal: ${err?.message ?? err}`;
+        isi.textContent = fmt('Pratinjau gagal: {0}', trE(String(err?.message ?? err)));
       }
     }
     $('[data-ex-zip]').addEventListener('click', async () => {
       const indeks = [...terpilih].sort((a, b) => a - b);
       const totalDeklarasi = indeks.reduce((s, i) => s + entri[i].uncompressedSize, 0);
       if (totalDeklarasi > CAP_TOTAL_BYTES) {
-        warn(`Total terpilih ${formatUkuran(totalDeklarasi)} melewati batas ${formatUkuran(CAP_TOTAL_BYTES)} — kurangi centang.`);
+        warn(fmt('Total terpilih {0} melewati batas {1} — kurangi centang.', fmtSize(totalDeklarasi), fmtSize(CAP_TOTAL_BYTES)));
         return;
       }
       dibatalkan = false;
@@ -442,8 +531,8 @@
         const isiZip: Record<string, Uint8Array> = {};
         const dipakai = new Set<string>();
         for (const [n, i] of indeks.entries()) {
-          if (dibatalkan) throw new Error('Dibatalkan pengguna.');
-          status(`Mengekstrak ${n + 1}/${indeks.length}: ${entri[i].name}…`);
+          if (dibatalkan) throw new Error(trE('Dibatalkan pengguna.'));
+          status(fmt('Mengekstrak {0}/{1}: {2}…', n + 1, indeks.length, entri[i].name));
           try {
             const data = await ekstrakSatu(i);
             budget.beginEntry(); budget.add(data.length);
@@ -453,17 +542,17 @@
             isiZip[nama] = data;
           } catch (err: any) {
             if (dibatalkan) throw err;
-            gagal.push(`${entri[i].name}: ${err?.message ?? err}`);
+            gagal.push(`${entri[i].name}: ${trE(String(err?.message ?? err))}`);
           }
         }
-        if (!Object.keys(isiZip).length) throw new Error('Tidak ada entri yang berhasil diekstrak.');
+        if (!Object.keys(isiZip).length) throw new Error(trE('Tidak ada entri yang berhasil diekstrak.'));
         const zip = zipSync(isiZip, { level: 0 });
-        const namaZip = `${(berkas?.name ?? 'arsip').replace(/\.[^.]+$/, '')}-terpilih.zip`;
+        const namaZip = `${(berkas?.name ?? (en ? 'archive' : 'arsip')).replace(/\.[^.]+$/, '')}${en ? '-selected.zip' : '-terpilih.zip'}`;
         unduhBlob(new Blob([zip as BlobPart], { type: 'application/zip' }), namaZip);
-        status(`${Object.keys(isiZip).length} berkas terunduh sebagai ${namaZip} (${formatUkuran(zip.length)}).`);
-        warn(gagal.length ? `Entri gagal (sisanya berhasil): ${gagal.join('; ')}` : '');
+        status(fmt('{0} berkas terunduh sebagai {1} ({2}).', Object.keys(isiZip).length, namaZip, fmtSize(zip.length)));
+        warn(gagal.length ? fmt('Entri gagal (sisanya berhasil): {0}', gagal.join('; ')) : '');
       } catch (err: any) {
-        warn(`Unduh ZIP gagal: ${err?.message ?? err}`);
+        warn(fmt('Unduh ZIP gagal: {0}', trE(String(err?.message ?? err))));
       } finally {
         $('[data-ex-batal]').hidden = true;
       }
@@ -471,9 +560,9 @@
     $('[data-ex-batal]').addEventListener('click', () => {
       dibatalkan = true;
       worker?.terminate(); worker = null;
-      menunggu.forEach((w) => w.reject(new Error('Dibatalkan pengguna.')));
+      menunggu.forEach((w) => w.reject(new Error(trE('Dibatalkan pengguna.'))));
       menunggu.clear();
-      status('Ekstraksi dibatalkan; worker dihentikan. Buka ulang arsip untuk melanjutkan.');
+      status(tr('Ekstraksi dibatalkan; worker dihentikan. Buka ulang arsip untuk melanjutkan.'));
     });
     $<HTMLInputElement>('[data-ex-cari]').addEventListener('input', renderPohon);
     $('[data-ex-semua]').addEventListener('click', () => {
@@ -486,7 +575,7 @@
       if (f) buka(f);
     });
     $('[data-ex-contoh]').addEventListener('click', () => {
-      buka(new File([contohRar() as BlobPart], 'contoh.rar', { type: 'application/vnd.rar' }));
+      buka(new File([contohRar(locale) as BlobPart], en ? 'sample.rar' : 'contoh.rar', { type: 'application/vnd.rar' }));
     });
     const drop = $('[data-ex-drop]');
     drop.addEventListener('dragover', (ev) => { ev.preventDefault(); drop.classList.add('ex-seret'); });

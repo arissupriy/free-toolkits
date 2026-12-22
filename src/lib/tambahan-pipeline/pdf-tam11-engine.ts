@@ -284,7 +284,8 @@ export async function terapkanEditPdf(
 // ---- Contoh fiktif ----
 
 /** PDF contoh tabel: hal.1 bergaris, hal.2 tanpa garis. */
-export async function contohPdfTabel(): Promise<ArrayBuffer> {
+export async function contohPdfTabel(locale: 'id' | 'en' = 'id'): Promise<ArrayBuffer> {
+  const en = locale === 'en';
   const doc = await PDFDocument.create();
   const biasa = await doc.embedFont(StandardFonts.Helvetica);
   const tebal = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -296,11 +297,17 @@ export async function contohPdfTabel(): Promise<ArrayBuffer> {
   });
 
   const p1 = doc.addPage([595.28, 841.89]);
-  tulis(p1, 'Laporan Penjualan Contoh', 56, 770, 20, true);
-  tulis(p1, 'Dokumen fiktif untuk mencoba PDF ke Excel — tabel bergaris di bawah.', 56, 742);
+  tulis(p1, en ? 'Sample Sales Report' : 'Laporan Penjualan Contoh', 56, 770, 20, true);
+  tulis(p1, en ? 'Fictional document for trying PDF to Excel — ruled table below.' : 'Dokumen fiktif untuk mencoba PDF ke Excel — tabel bergaris di bawah.', 56, 742);
   const kolomX = [56, 240, 320, 440, 520];
   const barisY = [700, 676, 652, 628, 604, 580];
-  const tabel1 = [
+  const tabel1 = en ? [
+    ['Product', 'Qty', 'Unit price', 'Total'],
+    ['Arabica Coffee 1kg', '12', '185.000', '2.220.000'],
+    ['Jasmine Tea 500g', '30', '42.000', '1.260.000'],
+    ['Palm Sugar 1kg', '8', '38.000', '304.000'],
+    ['Total sales this month', '', '', '3.784.000'],
+  ] : [
     ['Produk', 'Qty', 'Harga satuan', 'Total'],
     ['Kopi Arabika 1kg', '12', '185.000', '2.220.000'],
     ['Teh Melati 500g', '30', '42.000', '1.260.000'],
@@ -324,12 +331,18 @@ export async function contohPdfTabel(): Promise<ArrayBuffer> {
       if (sel) tulis(p1, sel, kolomX[ci] + 6, barisY[ri] - 17, 11, ri === 0);
     });
   });
-  tulis(p1, 'Angka memakai format Indonesia: ribuan titik, desimal koma.', 56, 540);
+  tulis(p1, en ? 'Numbers use Indonesian format: dot thousands, comma decimals.' : 'Angka memakai format Indonesia: ribuan titik, desimal koma.', 56, 540);
 
   const p2 = doc.addPage([595.28, 841.89]);
-  tulis(p2, 'Stok Gudang Contoh', 56, 770, 20, true);
-  tulis(p2, 'Tabel tanpa garis — kolom ditebak dari jarak antar teks.', 56, 742);
-  const tabel2 = [
+  tulis(p2, en ? 'Sample Warehouse Stock' : 'Stok Gudang Contoh', 56, 770, 20, true);
+  tulis(p2, en ? 'Borderless table — columns guessed from text spacing.' : 'Tabel tanpa garis — kolom ditebak dari jarak antar teks.', 56, 742);
+  const tabel2 = en ? [
+    ['Code', 'Item', 'Stock (kg)', 'Price'],
+    ['00123', 'Palm sugar', '3,5', '38.000'],
+    ['00456', 'Cocoa powder', '12,25', '67.000'],
+    ['00789', 'Robusta coffee', '120', '1.250.000'],
+    ['01011', 'Jasmine tea', '45,75', '42.000'],
+  ] : [
     ['Kode', 'Barang', 'Stok (kg)', 'Harga'],
     ['00123', 'Gula aren', '3,5', '38.000'],
     ['00456', 'Kakao bubuk', '12,25', '67.000'],
@@ -342,8 +355,8 @@ export async function contohPdfTabel(): Promise<ArrayBuffer> {
       tulis(p2, sel, kolom2[ci], 700 - ri * 26, 11, ri === 0);
     });
   });
-  tulis(p2, 'Kode berawalan nol tetap teks dan tidak berubah jadi angka.', 56, 560);
-  doc.setTitle('Contoh tabel PDF ke Excel');
+  tulis(p2, en ? 'Codes with leading zeros stay text and do not become numbers.' : 'Kode berawalan nol tetap teks dan tidak berubah jadi angka.', 56, 560);
+  doc.setTitle(en ? 'Sample PDF to Excel tables' : 'Contoh tabel PDF ke Excel');
   return toBuffer(await doc.save());
 }
 

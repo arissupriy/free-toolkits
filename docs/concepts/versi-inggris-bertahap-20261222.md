@@ -47,11 +47,13 @@ Inggris di samping Bahasa Indonesia; dikerjakan per part, SEO dijaga.
 
 ## Pembagian part (388 tool / 18 kategori)
 
-Status terukur 2026-12-22 (akhir Part 3): **134 tool EN /
-8 kategori EN / 151 halaman EN** (134 tool + 8 kategori + beranda +
-mega-indeks + 7 halaman info), build 567 halaman, sitemap 566 URL
-ber-alternate hreflang. Tes kebocoran `tests/i18n-en.test.mjs`
-memindai HTML mentah seluruh `dist/en/**`.
+Status terukur 2026-12-22 (akhir Part 4, lokal): **239 tool EN /
+11 kategori EN / 259 halaman EN** (239 tool + 11 kategori + beranda +
+mega-indeks + 7 halaman info), build 675 halaman, sitemap 674 URL
+(415 ID + 259 EN) ber-alternate hreflang. Tes kebocoran
+`tests/i18n-en.test.mjs` memindai HTML mentah seluruh `dist/en/**`.
+Sisa belum Inggris: 149 tool = Part 5 (47) + Part 6 (34) + Part 7
+Lab Keamanan (68).
 
 - **Part 1 — SELESAI, LIVE 2026-12-22**: infrastruktur i18n + beranda EN
   + kategori EN yang terisi + halaman trust EN
@@ -70,34 +72,44 @@ memindai HTML mentah seluruh `dist/en/**`.
   social-image-maker, screenshot-studio; chunk C1–C3) + Pusat Privasi
   EN (`/en/privacy-center/`) & benchmark EN (`/en/benchmark/`, chunk D).
   Total Part 2: +32 tool EN (18 → 50) + 2 halaman info EN.
-- **Part 3 — SELESAI lokal 2026-12-22, menunggu milestone Aris**:
+- **Part 3 — SELESAI, LIVE 2026-12-22**:
   Developer/Kode (34/34), Kriptografi (19/19), Audit Keamanan/AppSec
   (22/22), Jaringan/DevOps (12/12) — +84 tool EN (50 → 134), +2
   kategori EN baru (AppSec, Jaringan), sitemap 480 → 566. Pesan engine
   Go (dev/crypto/sec) diterjemahkan sisi klien via modul engine-i18n
   per pipeline; data khas Indonesia (mock-data, diceware) tetap data
   Indonesia dengan UI/SEO Inggris yang menjelaskannya.
-- **Part 4**: Teks & Penulisan, Desain/CSS/Warna/SVG, Arsip/File/CSV,
-  Audio/Video/Media, **plus 31 tool gambar/PDF bespoke yang belum
-  tertugaskan rencana awal** (workspace khas per tool, bukan konfigurasi
-  generik): app-icon-letter-favicon, bandingkan-pdf,
-  batch-image-processor, dokumen-ke-pdf-lanjutan, editor-excel-xlsx,
-  efek-gambar-suite, foto-profil-frame-caption, gabung-gambar-pro,
-  green-screen-signature, hapus-background, heic-ke-jpg, image-compare,
-  image-cropper, image-viewer-dimensions, markdown-to-pdf, ocr-gambar,
-  ocr-pdf, pdf-atur-halaman-pro, pdf-booklet, pdf-inspector-pro,
-  pdf-ke-excel, pdf-ke-word, pixelate-tool,
-  placeholder-image-generator, potong-halaman-pdf, pratinjau-docx,
-  redaksi-pdf, screenshot-mockup, sensor-wajah, twibbon, word-ke-pdf.
-  Alasan penugasan ke Part 4 (bukan Part 2b): pekerjaan UI bespoke-nya
-  sekelas dengan beban media/desain Part 4, dan Part 3 yang permintaan
-  globalnya tertinggi tidak tertunda; Aris bisa mengalihkan.
-- **Part 5**: Matematika/Statistik/Konversi, Keuangan/Bisnis,
-  Acak/Permainan/Kreator, Tes Perangkat & Ketik.
-- **Part 6**: khas Indonesia — Karier & Administrasi Indonesia,
-  Kalkulator Gaji/Pajak/UMKM, Islami & Budaya (dataset resmi tetap,
-  penjelasan Inggris).
-- **Part 7**: Lab Keamanan 68 misi (dunia virtual + hint + penilaian).
+- **Part 4 — SELESAI lokal 2026-12-22, menunggu milestone Aris**
+  (chunk A–L): Manipulasi Teks & Penulisan 20/20, Desain/CSS/Warna/SVG
+  19/19, Arsip/File/Biner/CSV 18/18 (+16 baru; 2 sudah Inggris dari
+  part sebelumnya), Audio/Video/Media Lokal 19/19, **plus 31 tool
+  gambar/PDF bespoke** (workspace khas per tool, bukan konfigurasi
+  generik): 17 gambar bespoke → Gambar & Grafik tuntas 45/45, dan 14
+  PDF bespoke → Dokumen & PDF tuntas 30/30. Daftar bespoke:
+  app-icon-letter-favicon, bandingkan-pdf, batch-image-processor,
+  dokumen-ke-pdf-lanjutan, editor-excel-xlsx, efek-gambar-suite,
+  foto-profil-frame-caption, gabung-gambar-pro, green-screen-signature,
+  hapus-background, heic-ke-jpg, image-compare, image-cropper,
+  image-viewer-dimensions, markdown-to-pdf, ocr-gambar, ocr-pdf,
+  pdf-atur-halaman-pro, pdf-booklet, pdf-inspector-pro, pdf-ke-excel,
+  pdf-ke-word, pixelate-tool, placeholder-image-generator,
+  potong-halaman-pdf, pratinjau-docx, redaksi-pdf, screenshot-mockup,
+  sensor-wajah, twibbon, word-ke-pdf. Total Part 4: +105 tool EN
+  (134 → 239), +3 kategori EN baru (Teks, Desain, Audio/Video; Arsip
+  sudah punya halaman EN) → 11 kategori EN, 10 kategori tuntas penuh
+  (kategori EN ke-11, Acak/Permainan/Kreator, baru 1/13 lewat
+  social-image-maker dari Part 2), sitemap 566 → 674, build 567 → 675.
+  Alasan penugasan bespoke ke Part 4 (bukan Part 2b) tercatat di
+  riwayat dokumen ini: pekerjaan UI bespoke-nya sekelas beban
+  media/desain Part 4, dan Part 3 tidak tertunda.
+- **Part 5** (47 tool tersisa): Matematika/Statistik/Konversi 13,
+  Keuangan/Bisnis/Produktivitas 12, Acak/Permainan/Kreator Sosial
+  12 tersisa (1/13 sudah Inggris), Tes Perangkat & Ketik 10.
+- **Part 6** (34 tool): khas Indonesia — Karier & Administrasi
+  Indonesia 10, Kalkulator Gaji/Pajak/UMKM 14, Islami & Budaya 10
+  (dataset resmi tetap, penjelasan Inggris).
+- **Part 7** (68 tool): Lab Keamanan 68 misi (dunia virtual + hint +
+  penilaian).
 
 Setiap part: overlay + workspace Inggris + tes kebocoran bahasa +
 hreflang/sitemap terverifikasi + screenshot desktop/mobile, milestone

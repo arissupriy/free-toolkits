@@ -303,7 +303,8 @@ const escXml = (s: string) => s.replace(/&/g, '&amp;')
   .replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** DOCX contoh surat + tabel + daftar (OOXML minimal). */
-export function contohDocx(): ArrayBuffer {
+export function contohDocx(locale: 'id' | 'en' = 'id'): ArrayBuffer {
+  const en = locale === 'en';
   const p = (teks: string, gaya?: string, bold = false) =>
     `<w:p>${gaya ? `<w:pPr><w:pStyle w:val="${gaya}"/></w:pPr>` : ''}`
     + `<w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}`
@@ -312,7 +313,7 @@ export function contohDocx(): ArrayBuffer {
     `<w:tc><w:tcPr><w:tcW w:w="0" w:type="auto"/></w:tcPr>${p(teks, undefined, bold)}</w:tc>`;
   const barisTabel = (selBaris: string[], bold = false) =>
     `<w:tr>${selBaris.map((s) => sel(s, bold)).join('')}</w:tr>`;
-  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  const documentXmlId = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
 ${p('Surat Keterangan Contoh', 'Heading1')}
 ${p('Nomor: 001/CONTOH/2026 — dokumen fiktif untuk mencoba konverter.')}
@@ -332,6 +333,27 @@ ${p('Demikian surat keterangan contoh ini dibuat dengan sebenarnya untuk dipergu
 ${p('Jakarta, 14 Desember 2026')}
 ${p('PT Maju Bersama', undefined, true)}
 </w:body></w:document>`;
+  const documentXmlEn = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+${p('Sample Reference Letter', 'Heading1')}
+${p('Number: 001/SAMPLE/2026 — a fictional document for trying the converter.')}
+${p('The undersigned certifies that Budi Santoso is a sample employee at PT Maju Bersama, and this letter is made for legitimate administrative purposes. This long paragraph is deliberately written at length so line wrapping and page breaks in the preview can be seen working as they should on A4 paper.')}
+${p('Details', 'Heading2')}
+${p('Base salary and allowances are detailed in the following table. These figures are fictional.')}
+<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>
+${barisTabel(['Component', 'Amount', 'Note'], true)}
+${barisTabel(['Base salary', '$6,500', 'Per month'])}
+${barisTabel(['Transport allowance', '$750', 'Per month'])}
+${barisTabel(['Meal allowance', '$550', '22 workdays'])}
+</w:tbl>
+${p('Notes', 'Heading2')}
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>This letter is valid for three months from issuance.</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>A copy is kept by the personnel department.</w:t></w:r></w:p>
+${p('This sample reference letter is made truthfully to be used as appropriate.')}
+${p('Jakarta, 14 December 2026')}
+${p('PT Maju Bersama', undefined, true)}
+</w:body></w:document>`;
+  const documentXml = en ? documentXmlEn : documentXmlId;
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
@@ -362,7 +384,8 @@ ${p('PT Maju Bersama', undefined, true)}
 }
 
 /** PDF contoh laporan 2 halaman: judul, paragraf, tabel. */
-export async function contohPdfLaporan(): Promise<ArrayBuffer> {
+export async function contohPdfLaporan(locale: 'id' | 'en' = 'id'): Promise<ArrayBuffer> {
+  const en = locale === 'en';
   const doc = await PDFDocument.create();
   const biasa = await doc.embedFont(StandardFonts.Helvetica);
   const tebal = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -373,14 +396,20 @@ export async function contohPdfLaporan(): Promise<ArrayBuffer> {
     x, y, size, font: bold ? tebal : biasa, color: rgb(0.1, 0.12, 0.18),
   });
   const p1 = doc.addPage([595.28, 841.89]);
-  tulis(p1, 'Laporan Penjualan Contoh', 56, 770, 20, true);
-  tulis(p1, 'Periode November 2026 — dokumen fiktif untuk mencoba konverter.', 56, 742, 11);
-  tulis(p1, 'Ringkasan', 56, 706, 15, true);
-  tulis(p1, 'Penjualan bulan ini naik dibanding bulan lalu, terutama', 56, 684, 11);
-  tulis(p1, 'dari kanal daring. Tabel berikut merinci penjualan per', 56, 668, 11);
-  tulis(p1, 'kategori produk selama periode berjalan.', 56, 652, 11);
+  tulis(p1, en ? 'Sample Sales Report' : 'Laporan Penjualan Contoh', 56, 770, 20, true);
+  tulis(p1, en ? 'November 2026 period — a fictional document for trying the converter.' : 'Periode November 2026 — dokumen fiktif untuk mencoba konverter.', 56, 742, 11);
+  tulis(p1, en ? 'Summary' : 'Ringkasan', 56, 706, 15, true);
+  tulis(p1, en ? 'Sales rose this month compared with last month, mainly' : 'Penjualan bulan ini naik dibanding bulan lalu, terutama', 56, 684, 11);
+  tulis(p1, en ? 'from the online channel. The following table details sales by' : 'dari kanal daring. Tabel berikut merinci penjualan per', 56, 668, 11);
+  tulis(p1, en ? 'product category during the current period.' : 'kategori produk selama periode berjalan.', 56, 652, 11);
   const kolomX = [56, 250, 380, 470];
-  const tabel = [
+  const tabel = en ? [
+    ['Category', 'Units', 'Revenue', 'Margin'],
+    ['Electronics', '1,240', '$310k', '18%'],
+    ['Clothing', '2,860', '$214k', '24%'],
+    ['Food', '5,430', '$162k', '15%'],
+    ['Other', '640', '$48k', '12%'],
+  ] : [
     ['Kategori', 'Unit', 'Omzet', 'Margin'],
     ['Elektronik', '1.240', 'Rp 310 jt', '18%'],
     ['Pakaian', '2.860', 'Rp 214 jt', '24%'],
@@ -392,18 +421,18 @@ export async function contohPdfLaporan(): Promise<ArrayBuffer> {
       tulis(p1, selTeks, kolomX[ci], 612 - ri * 22, 11, ri === 0);
     });
   });
-  tulis(p1, 'Catatan', 56, 472, 15, true);
-  tulis(p1, 'Angka di atas adalah contoh dan tidak mewakili perusahaan', 56, 450, 11);
-  tulis(p1, 'mana pun. Konverter merekonstruksi paragraf dan tabel ini', 56, 434, 11);
-  tulis(p1, 'menjadi dokumen Word yang bisa disunting.', 56, 418, 11);
+  tulis(p1, en ? 'Notes' : 'Catatan', 56, 472, 15, true);
+  tulis(p1, en ? 'The figures above are samples and do not represent any' : 'Angka di atas adalah contoh dan tidak mewakili perusahaan', 56, 450, 11);
+  tulis(p1, en ? 'company. The converter reconstructs these paragraphs and' : 'mana pun. Konverter merekonstruksi paragraf dan tabel ini', 56, 434, 11);
+  tulis(p1, en ? 'table into an editable Word document.' : 'menjadi dokumen Word yang bisa disunting.', 56, 418, 11);
   const p2 = doc.addPage([595.28, 841.89]);
-  tulis(p2, 'Lampiran', 56, 770, 20, true);
-  tulis(p2, 'Halaman kedua contoh: paragraf penutup dan tanda tangan.', 56, 742, 11);
-  tulis(p2, 'Demikian laporan contoh ini disusun untuk keperluan', 56, 706, 11);
-  tulis(p2, 'pengujian konversi PDF ke Word tanpa unggah.', 56, 690, 11);
-  tulis(p2, 'Jakarta, 14 Desember 2026', 56, 640, 11);
-  tulis(p2, 'Tim Penjualan Contoh', 56, 600, 11, true);
-  doc.setTitle('Laporan Penjualan Contoh');
+  tulis(p2, en ? 'Appendix' : 'Lampiran', 56, 770, 20, true);
+  tulis(p2, en ? 'Second sample page: closing paragraph and signature.' : 'Halaman kedua contoh: paragraf penutup dan tanda tangan.', 56, 742, 11);
+  tulis(p2, en ? 'This sample report is prepared for testing PDF to Word' : 'Demikian laporan contoh ini disusun untuk keperluan', 56, 706, 11);
+  tulis(p2, en ? 'conversion without upload.' : 'pengujian konversi PDF ke Word tanpa unggah.', 56, 690, 11);
+  tulis(p2, en ? 'Jakarta, 14 December 2026' : 'Jakarta, 14 Desember 2026', 56, 640, 11);
+  tulis(p2, en ? 'Sample Sales Team' : 'Tim Penjualan Contoh', 56, 600, 11, true);
+  doc.setTitle(en ? 'Sample Sales Report' : 'Laporan Penjualan Contoh');
   const bytes = await doc.save();
   return bytes.buffer.slice(
     bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

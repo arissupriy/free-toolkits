@@ -28,13 +28,13 @@ export const CAP_EPUB_BYTES = 100 * 1024 * 1024;
 export const CAP_EPUB_TOTAL = 256 * 1024 * 1024;
 export const CAP_BAB_BYTES = 16 * 1024 * 1024;
 
-export function formatUkuran(n: number): string {
+export function formatUkuran(n: number, locale: 'id' | 'en' = 'id'): string {
   if (!Number.isFinite(n) || n < 0) return '—';
   if (n < 1024) return `${Math.round(n)} B`;
   const satuan = ['KB', 'MB', 'GB'];
   let v = n / 1024; let i = 0;
   while (v >= 1024 && i < satuan.length - 1) { v /= 1024; i++; }
-  return `${v.toLocaleString('id-ID', { maximumFractionDigits: v >= 100 ? 0 : 1 })} ${satuan[i]}`;
+  return `${v.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID', { maximumFractionDigits: v >= 100 ? 0 : 1 })} ${satuan[i]}`;
 }
 
 export interface EntriMentah {
@@ -132,7 +132,12 @@ export function buatRar4(files: Array<{ nama: string; isi: string }>): Uint8Arra
   blok([0x7b, ...u16(0), ...u16(7)]);
   return new Uint8Array(out);
 }
-export function contohRar(): Uint8Array {
+export function contohRar(locale: 'id' | 'en' = 'id'): Uint8Array {
+  if (locale === 'en') return buatRar4([
+    { nama: 'documents/hello.txt', isi: 'Hello from the sample RAR archive!\nThis archive was built in your browser and extracted locally — nothing was uploaded.\n' },
+    { nama: 'documents/notes.md', isi: '# Notes\n\n- Check files, then download them as a ZIP\n- Tap a file name to preview it\n' },
+    { nama: 'read-me-first.txt', isi: 'This tool extracts 7z/RAR (and other libarchive formats); it does not create archives. To create a ZIP use ZIP Creator & Extractor.\n' },
+  ]);
   return buatRar4([
     { nama: 'dokumen/halo.txt', isi: 'Halo dari arsip RAR contoh!\nArsip ini dibangun di browser-mu dan diekstrak lokal — tidak ada yang diunggah.\n' },
     { nama: 'dokumen/catatan.md', isi: '# Catatan\n\n- Centang berkas lalu unduh sebagai ZIP\n- Ketuk nama berkas untuk pratinjau\n' },

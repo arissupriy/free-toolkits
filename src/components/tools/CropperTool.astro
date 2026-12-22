@@ -1,26 +1,41 @@
 ---
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Jatuhkan gambar, klik untuk memilih, atau tempel (Ctrl+V)": "Drop an image, click to choose, or paste (Ctrl+V)",
+  "Bebas": "Free",
+  "Gambar untuk di-crop": "Image to crop",
+  "Area crop. Seret untuk memindah, seret sudut kanan bawah untuk mengubah ukuran, tombol panah memindah, Shift+panah mengubah ukuran, atau ketik angka X Y lebar tinggi di bawah.": "Crop area. Drag to move, drag the bottom-right corner to resize, arrow keys move, Shift+arrows resize, or type X Y width height numbers below.",
+  "Lebar (px)": "Width (px)",
+  "Tinggi (px)": "Height (px)",
+  "Ekspor Hasil Crop": "Export Crop Result",
+  "Hasil: {0} x {1} px": "Result: {0} x {1} px"
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<section class="cropper">
-  <UniversalDropzone id="crop-file" accept="image/*" multiple={false} label="Jatuhkan gambar, klik untuk memilih, atau tempel (Ctrl+V)" />
+<section class="cropper" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <UniversalDropzone id="crop-file" accept="image/*" multiple={false} label={tr('Jatuhkan gambar, klik untuk memilih, atau tempel (Ctrl+V)')} />
   <div class="presets" hidden>
     <span>Preset:</span>
-    <button data-r="0">Bebas</button><button data-r="1">1:1</button><button data-r="1.7778">16:9</button>
+    <button data-r="0">{tr('Bebas')}</button><button data-r="1">1:1</button><button data-r="1.7778">16:9</button>
     <button data-r="0.5625">9:16</button><button data-r="0.8">4:5</button><button data-r="1.3333">4:3</button>
   </div>
   <div class="stage" hidden>
-    <img alt="Gambar untuk di-crop" />
-    <div class="box" tabindex="0" role="slider" aria-label="Area crop. Seret untuk memindah, seret sudut kanan bawah untuk mengubah ukuran, tombol panah memindah, Shift+panah mengubah ukuran, atau ketik angka X Y lebar tinggi di bawah."><i class="handle"></i></div>
+    <img alt={tr('Gambar untuk di-crop')} />
+    <div class="box" tabindex="0" role="slider" aria-label={tr('Area crop. Seret untuk memindah, seret sudut kanan bawah untuk mengubah ukuran, tombol panah memindah, Shift+panah mengubah ukuran, atau ketik angka X Y lebar tinggi di bawah.')}><i class="handle"></i></div>
   </div>
   <div class="nums" hidden>
     <label>X (px)<input type="number" class="num" data-k="x" min="0" inputmode="numeric" /></label>
     <label>Y (px)<input type="number" class="num" data-k="y" min="0" inputmode="numeric" /></label>
-    <label>Lebar (px)<input type="number" class="num" data-k="w" min="1" inputmode="numeric" /></label>
-    <label>Tinggi (px)<input type="number" class="num" data-k="h" min="1" inputmode="numeric" /></label>
+    <label>{tr('Lebar (px)')}<input type="number" class="num" data-k="w" min="1" inputmode="numeric" /></label>
+    <label>{tr('Tinggi (px)')}<input type="number" class="num" data-k="h" min="1" inputmode="numeric" /></label>
   </div>
   <div class="row" hidden>
     <label>Format <select class="fmt"><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option></select></label>
-    <button class="export">Ekspor Hasil Crop</button>
+    <button class="export">{tr('Ekspor Hasil Crop')}</button>
     <span class="info" role="status"></span>
   </div>
 </section>
@@ -50,6 +65,11 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   import { clampPxRect } from '../../lib/retro18.ts';
   function initCropper() {
   const root = document.querySelector<HTMLElement>('.cropper');
+  const locale = (root as HTMLElement | null)?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && (root as HTMLElement).dataset.i18n ? JSON.parse((root as HTMLElement).dataset.i18n!) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (!root || root.dataset.bound) return;
   root.dataset.bound = '1';
   const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
@@ -69,7 +89,7 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     const W = stage.clientWidth, H = stage.clientHeight;
     box.style.left = crop.x * W + 'px'; box.style.top = crop.y * H + 'px';
     box.style.width = crop.w * W + 'px'; box.style.height = crop.h * H + 'px';
-    info.textContent = `Hasil: ${Math.round(crop.w * nat.w)} x ${Math.round(crop.h * nat.h)} px`;
+    info.textContent = tf('Hasil: {0} x {1} px', Math.round(crop.w * nat.w), Math.round(crop.h * nat.h));
     // Field numerik mengikuti seretan (kecuali yang sedang diketik).
     const px = { x: Math.round(crop.x * nat.w), y: Math.round(crop.y * nat.h), w: Math.round(crop.w * nat.w), h: Math.round(crop.h * nat.h) };
     nums.querySelectorAll<HTMLInputElement>('.num').forEach((el) => {

@@ -4,24 +4,40 @@
 // html2canvas/jsPDF — teks hasil cetak tetap tajam & bisa diseleksi).
 // Parsing marked 18, sanitasi DOMPurify 3.5, print via blob: URL iframe
 // (CSP frame-src 'self' blob:).
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Muat contoh": "Load sample",
+  "Cetak / Simpan sebagai PDF": "Print / Save as PDF",
+  "Pratinjau": "Preview",
+  "# Judul dokumen\n\nTulis Markdown di sini…": "# Document title\n\nWrite Markdown here…",
+  "Saat dialog cetak terbuka, pilih tujuan": "When the print dialog opens, choose the",
+  "untuk menyimpan sebagai PDF. Semua diproses lokal — Markdown kamu tidak dikirim ke mana pun.": "destination to save as PDF. Everything is processed locally — your Markdown is not sent anywhere.",
+  "Tulis atau muat contoh Markdown dulu.": "Write or load sample Markdown first.",
+  "Dialog cetak dibuka — pilih \"Save as PDF\" sebagai tujuan.": "Print dialog opened — choose \"Save as PDF\" as the destination.",
+  "Gagal membuka dialog cetak: {0}": "Failed to open the print dialog: {0}",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="mdtool">
+<div class="mdtool" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="md-actions">
-    <button type="button" class="btn btn-ghost text-sm md-sample">Muat contoh</button>
-    <button type="button" class="btn btn-primary md-print">Cetak / Simpan sebagai PDF</button>
+    <button type="button" class="btn btn-ghost text-sm md-sample">{tr('Muat contoh')}</button>
+    <button type="button" class="btn btn-primary md-print">{tr('Cetak / Simpan sebagai PDF')}</button>
   </div>
   <div class="md-grid">
     <label class="md-pane">
       <span class="md-pane-title">Markdown</span>
-      <textarea class="md-input" rows="18" spellcheck="false" placeholder="# Judul dokumen&#10;&#10;Tulis Markdown di sini…"></textarea>
+      <textarea class="md-input" rows="18" spellcheck="false" placeholder={tr('# Judul dokumen\n\nTulis Markdown di sini…')}></textarea>
     </label>
     <div class="md-pane">
-      <span class="md-pane-title">Pratinjau</span>
+      <span class="md-pane-title">{tr('Pratinjau')}</span>
       <div class="mdpv md-preview" aria-live="polite"></div>
     </div>
   </div>
   <p class="md-status text-sm" role="status"></p>
-  <p class="md-hint">Saat dialog cetak terbuka, pilih tujuan <strong>“Save as PDF”</strong> untuk menyimpan sebagai PDF. Semua diproses lokal — Markdown kamu tidak dikirim ke mana pun.</p>
+  <p class="md-hint">{tr('Saat dialog cetak terbuka, pilih tujuan')}{' '}<strong>“Save as PDF”</strong>{' '}{tr('untuk menyimpan sebagai PDF. Semua diproses lokal — Markdown kamu tidak dikirim ke mana pun.')}</p>
 </div>
 
 <style>
@@ -59,7 +75,14 @@
   import { marked } from 'marked';
   import DOMPurify from 'dompurify';
 
-  const SAMPLE = `# Laporan Mingguan
+  const rootEl = document.querySelector<HTMLElement>('.mdtool');
+  const locale = rootEl?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && rootEl?.dataset.i18n ? JSON.parse(rootEl!.dataset.i18n!) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+
+  const SAMPLE_ID = `# Laporan Mingguan
 
 ## Ringkasan
 
@@ -83,6 +106,32 @@ console.log('privasi:', lokal);
 | Merge PDF | pdf-lib |
 | Compress PDF | pdfcpu (Wasm) |
 `;
+
+  const SAMPLE_EN = `# Weekly Report
+
+## Summary
+
+Every tool runs **100% locally** in the browser — no file is uploaded.
+
+- Merge & Split PDF done
+- Watermark and page numbers next
+- *No* data leaves the device
+
+## Code Example
+
+\`\`\`js
+const local = true;
+console.log('privacy:', local);
+\`\`\`
+
+> Print this document with the button above, then choose "Save as PDF".
+
+| Tool | Engine |
+| --- | --- |
+| Merge PDF | pdf-lib |
+| Compress PDF | pdfcpu (Wasm) |
+`;
+  const SAMPLE = en ? SAMPLE_EN : SAMPLE_ID;
 
   // Stylesheet cetak: dokumen vektor asli dari mesin cetak browser.
   const PRINT_CSS = `
@@ -131,8 +180,8 @@ console.log('privasi:', lokal);
     });
 
     root.querySelector<HTMLButtonElement>('.md-print')!.addEventListener('click', () => {
-      if (!input.value.trim()) { status.textContent = 'Tulis atau muat contoh Markdown dulu.'; return; }
-      const docHtml = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Markdown — free-toolkits</title><style>${PRINT_CSS}</style></head><body>${sanitize(input.value)}</body></html>`;
+      if (!input.value.trim()) { status.textContent = tr('Tulis atau muat contoh Markdown dulu.'); return; }
+      const docHtml = `<!DOCTYPE html><html lang="${en ? 'en' : 'id'}"><head><meta charset="utf-8"><title>Markdown — free-toolkits</title><style>${PRINT_CSS}</style></head><body>${sanitize(input.value)}</body></html>`;
       const blob = new Blob([docHtml], { type: 'text/html' });
       const url = URL.createObjectURL(blob);
       const iframe = document.createElement('iframe');
@@ -145,9 +194,9 @@ console.log('privasi:', lokal);
           try {
             iframe.contentWindow?.focus();
             iframe.contentWindow?.print();
-            status.textContent = 'Dialog cetak dibuka — pilih "Save as PDF" sebagai tujuan.';
+            status.textContent = tr('Dialog cetak dibuka — pilih "Save as PDF" sebagai tujuan.');
           } catch (e) {
-            status.textContent = 'Gagal membuka dialog cetak: ' + (e as Error).message;
+            status.textContent = tf('Gagal membuka dialog cetak: {0}', (e as Error).message);
           }
           setTimeout(() => { iframe.remove(); URL.revokeObjectURL(url); }, 60000);
         }, 60);

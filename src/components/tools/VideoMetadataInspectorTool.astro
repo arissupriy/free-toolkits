@@ -1,5 +1,8 @@
 ---
 import MedCard from '../media/MedCard.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
 
 // Keputusan desain (MED-8, delta 11-19): SATU berkas, TIGA lapis
 // progresif — lapis 1 parser box MP4 instan (mp4probe atas potongan
@@ -14,37 +17,140 @@ import MedCard from '../media/MedCard.astro';
 // Cap 2 GB ditegakkan sebelum baca (delta 11-13). Berkas tak dikenal
 // ditolak jujur + tautan #93. Bukan ffprobe; tanpa perbandingan dua
 // berkas (delta 11-19); tanpa localStorage (delta 11-20).
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Berkas media": "Media file",
+  "Berkas video/audio (maks 2 GB — batas kebijakan tool, dibaca per potongan). Seret & letakkan di sini atau pilih:": "Video/audio file (max 2 GB — this tool’s policy limit, read in chunks). Drag & drop here or choose:",
+  "Pilih berkas video atau audio": "Choose a video or audio file",
+  "Inspeksi oleh MediaInfo + parser JS lokal — bukan ffprobe. Berkas tidak diunggah; dibaca per potongan di perangkatmu. Codec tidak pernah ditebak dari ekstensi berkas, dan tool ini tidak menyimpan apa pun.": "Inspection by MediaInfo + local JS parsers — not ffprobe. Your file is not uploaded; it is read in chunks on your device. Codecs are never guessed from the file extension, and this tool stores nothing.",
+  "Ringkasan": "Summary",
+  "Belum ada berkas. Muat video atau audio untuk melihat resolusi, codec, durasi, bitrate, dan tag-nya — tiga lapis inspeksi berjalan progresif: instan (parser box MP4), tag (music-metadata), lalu dalam (MediaInfo).": "No file yet. Load a video or audio to see its resolution, codecs, duration, bitrate, and tags — three inspection layers run progressively: instant (MP4 box parser), tags (music-metadata), then deep (MediaInfo).",
+  "Status lapis inspeksi": "Inspection layer status",
+  "Lapis 1 · Instan": "Layer 1 · Instant",
+  "Lapis 2 · Tag": "Layer 2 · Tags",
+  "Lapis 3 · Dalam (MediaInfo)": "Layer 3 · Deep (MediaInfo)",
+  "menunggu": "waiting",
+  "Berkas ini tidak dikenali sebagai media.": "This file is not recognized as media.",
+  "Ketiga lapis tidak menemukan kontainer video/audio yang terbaca di dalamnya — ekstensi berkas tidak dipakai sebagai bukti codec.": "None of the three layers found a readable video/audio container in it — the file extension is not used as codec evidence.",
+  "Untuk mengidentifikasi jenis berkas dari magic bytes-nya, pakai": "To identify a file type from its magic bytes, use the",
+  "Detektor Jenis Berkas (#93)": "File Type Detector (#93)",
+  "Kartu fakta": "Fact cards",
+  "Kartu fakta terkelompok (Kontainer / Video / Audio / Subtitle / Tag) tampil di sini sesudah berkas diinspeksi, dari lapis terdalam yang tersedia.": "Grouped fact cards (Container / Video / Audio / Subtitle / Tags) appear here after a file is inspected, from the deepest available layer.",
+  "Resolusi": "Resolution",
+  "Codec video": "Video codec",
+  "Codec audio": "Audio codec",
+  "Durasi": "Duration",
+  "Bitrate keseluruhan": "Overall bitrate",
+  "Ukuran berkas": "File size",
+  "Rasio aspek": "Aspect ratio",
+  "menunggu lapis": "waiting for a layer",
+  "tidak terbaca": "unreadable",
+  "Berkas": "File",
+  "Lapis 3 · MediaInfo": "Layer 3 · MediaInfo",
+  "Kontainer": "Container",
+  "Tag": "Tags",
+  "Salin JSON": "Copy JSON",
+  "Tersalin": "Copied",
+  "Gagal menyalin": "Copy failed",
+  "Salin JSON grup {0}": "Copy JSON for the {0} group",
+  "Format kontainer": "Container format",
+  "Profil format": "Format profile",
+  "Codec ID kontainer": "Container codec ID",
+  "Frame rate keseluruhan": "Overall frame rate",
+  "Aplikasi encoder": "Encoder application",
+  "Library encoder": "Encoder library",
+  "Tanggal encode": "Encoded date",
+  "Tanggal tag": "Tagged date",
+  "Berkas diubah": "File modified",
+  "Streamable (moov di depan)": "Streamable (moov at front)",
+  "Profil": "Profile",
+  "Lebar (px)": "Width (px)",
+  "Tinggi (px)": "Height (px)",
+  "Rasio aspek tampil": "Display aspect ratio",
+  "Durasi track": "Track duration",
+  "Bahasa": "Language",
+  "Judul track": "Track title",
+  "Channel": "Channels",
+  "Layout channel": "Channel layout",
+  "Kompresi": "Compression",
+  "Format subtitle": "Subtitle format",
+  "Judul": "Title",
+  "Artis": "Artist",
+  "Artis album": "Album artist",
+  "Album": "Album",
+  "Tahun": "Year",
+  "Genre": "Genre",
+  "Komposer": "Composer",
+  "Nomor track": "Track number",
+  "Nomor disc": "Disc number",
+  "Komentar": "Comment",
+  "Kontainer (music-metadata)": "Container (music-metadata)",
+  "Jenis tag": "Tag types",
+  "ya": "yes",
+  "tidak": "no",
+  "Tag umum (music-metadata)": "Common tags (music-metadata)",
+  "Format (music-metadata)": "Format (music-metadata)",
+  "Tidak ada tag terbaca di berkas ini.": "No tags readable in this file.",
+  "Lapis 2 · music-metadata": "Layer 2 · music-metadata",
+  "Tidak ada fakta kontainer terbaca.": "No container facts readable.",
+  "Tidak ada track video terbaca (berkas audio saja?).": "No video track readable (audio-only file?).",
+  "Tidak ada track audio terbaca.": "No audio track readable.",
+  "Tidak ada track subtitle tertanam terbaca.": "No embedded subtitle track readable.",
+  "Track video {0}": "Video track {0}",
+  "Track audio {0}": "Audio track {0}",
+  "Track subtitle {0}": "Subtitle track {0}",
+  "{0} · {1} track": "{0} · {1} tracks",
+  "memindai box…": "scanning boxes…",
+  "bukan MP4 — lapis ini hanya untuk box ISO-BMFF": "not MP4 — this layer is only for ISO-BMFF boxes",
+  " · moov di ekor berkas": " · moov at the end of the file",
+  "Durasi (mvhd)": "Duration (mvhd)",
+  "{0} ({1} dtk)": "{0} ({1} sec)",
+  "membaca tag…": "reading tags…",
+  "tidak terbaca sebagai media bertag": "not readable as tagged media",
+  "tidak terbaca (bukan format bertag yang dikenal)": "unreadable (not a known tagged format)",
+  "{0} · {1} tag": "{0} · {1} tags",
+  " · tanpa tag": " · no tags",
+  "memuat MediaInfo…": "loading MediaInfo…",
+  "gagal: {0}": "failed: {0}",
+  "error tak dikenal": "unknown error",
+  "Worker MediaInfo gagal dimuat": "MediaInfo worker failed to load",
+  "tidak ada track media terbaca": "no media track readable",
+  "{0} · {1} video · {2} audio · {3} subtitle": "{0} · {1} video · {2} audio · {3} subtitles",
+  "Berkas {0} melebihi batas kebijakan 2 GB tool ini — inspeksi dibatalkan sebelum berkas dibaca.": "The {0} file exceeds this tool’s 2 GB policy limit — inspection cancelled before the file was read.",
+  "Berkas kosong (0 byte) — tidak ada yang bisa diinspeksi.": "Empty file (0 bytes) — nothing to inspect.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
 
-<div data-file-tool="video-metadata-inspector">
-  <MedCard label="Berkas media">
+<div data-file-tool="video-metadata-inspector" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <MedCard label={tr('Berkas media')}>
     <label class="vmi-drop" data-vmi-drop>
-      <span class="med-field-label">Berkas video/audio (maks 2 GB — batas kebijakan tool, dibaca per potongan). Seret &amp; letakkan di sini atau pilih:</span>
-      <span class="med-field-box"><input class="med-field-input" data-vmi-file type="file" accept="video/*,audio/*,.mkv,.avi,.mov,.webm,.mp4,.m4a,.mp3,.flac,.ogg,.wav" aria-label="Pilih berkas video atau audio" /></span>
+      <span class="med-field-label">{tr('Berkas video/audio (maks 2 GB — batas kebijakan tool, dibaca per potongan). Seret & letakkan di sini atau pilih:')}</span>
+      <span class="med-field-box"><input class="med-field-input" data-vmi-file type="file" accept="video/*,audio/*,.mkv,.avi,.mov,.webm,.mp4,.m4a,.mp3,.flac,.ogg,.wav" aria-label={tr('Pilih berkas video atau audio')} /></span>
     </label>
     <p class="med-msg" data-vmi-msg role="status"></p>
-    <p class="med-warn">Inspeksi oleh MediaInfo + parser JS lokal — bukan ffprobe. Berkas tidak diunggah; dibaca per potongan di perangkatmu. Codec tidak pernah ditebak dari ekstensi berkas, dan tool ini tidak menyimpan apa pun.</p>
+    <p class="med-warn">{tr('Inspeksi oleh MediaInfo + parser JS lokal — bukan ffprobe. Berkas tidak diunggah; dibaca per potongan di perangkatmu. Codec tidak pernah ditebak dari ekstensi berkas, dan tool ini tidak menyimpan apa pun.')}</p>
   </MedCard>
 
-  <MedCard label="Ringkasan">
-    <p class="med-note" data-vmi-empty>Belum ada berkas. Muat video atau audio untuk melihat resolusi, codec, durasi, bitrate, dan tag-nya — tiga lapis inspeksi berjalan progresif: instan (parser box MP4), tag (music-metadata), lalu dalam (MediaInfo).</p>
+  <MedCard label={tr('Ringkasan')}>
+    <p class="med-note" data-vmi-empty>{tr('Belum ada berkas. Muat video atau audio untuk melihat resolusi, codec, durasi, bitrate, dan tag-nya — tiga lapis inspeksi berjalan progresif: instan (parser box MP4), tag (music-metadata), lalu dalam (MediaInfo).')}</p>
     <div data-vmi-result hidden>
       <p class="vmi-fileline" data-vmi-fileline></p>
-      <div class="vmi-layers" role="group" aria-label="Status lapis inspeksi">
-        <span class="vmi-layer" data-vmi-layer="1"><strong>Lapis 1 · Instan</strong><span data-vmi-layer-status>menunggu</span></span>
-        <span class="vmi-layer" data-vmi-layer="2"><strong>Lapis 2 · Tag</strong><span data-vmi-layer-status>menunggu</span></span>
-        <span class="vmi-layer" data-vmi-layer="3"><strong>Lapis 3 · Dalam (MediaInfo)</strong><span data-vmi-layer-status>menunggu</span></span>
+      <div class="vmi-layers" role="group" aria-label={tr('Status lapis inspeksi')}>
+        <span class="vmi-layer" data-vmi-layer="1"><strong>{tr('Lapis 1 · Instan')}</strong><span data-vmi-layer-status>{tr('menunggu')}</span></span>
+        <span class="vmi-layer" data-vmi-layer="2"><strong>{tr('Lapis 2 · Tag')}</strong><span data-vmi-layer-status>{tr('menunggu')}</span></span>
+        <span class="vmi-layer" data-vmi-layer="3"><strong>{tr('Lapis 3 · Dalam (MediaInfo)')}</strong><span data-vmi-layer-status>{tr('menunggu')}</span></span>
       </div>
       <div class="vmi-summary" data-vmi-summary></div>
       <div class="vmi-reject" data-vmi-reject hidden>
-        <p><strong>Berkas ini tidak dikenali sebagai media.</strong> Ketiga lapis tidak menemukan kontainer video/audio yang terbaca di dalamnya — ekstensi berkas tidak dipakai sebagai bukti codec.</p>
-        <p>Untuk mengidentifikasi jenis berkas dari magic bytes-nya, pakai <a href="/tools/file-type-detector/">Detektor Jenis Berkas (#93)</a>.</p>
+        <p><strong>{tr('Berkas ini tidak dikenali sebagai media.')}</strong> {tr('Ketiga lapis tidak menemukan kontainer video/audio yang terbaca di dalamnya — ekstensi berkas tidak dipakai sebagai bukti codec.')}</p>
+        <p>{tr('Untuk mengidentifikasi jenis berkas dari magic bytes-nya, pakai')} <a href={en ? '/en/tools/file-type-detector/' : '/tools/file-type-detector/'}>{tr('Detektor Jenis Berkas (#93)')}</a>.</p>
       </div>
     </div>
   </MedCard>
 
-  <MedCard label="Kartu fakta">
-    <p class="med-note" data-vmi-groups-empty>Kartu fakta terkelompok (Kontainer / Video / Audio / Subtitle / Tag) tampil di sini sesudah berkas diinspeksi, dari lapis terdalam yang tersedia.</p>
+  <MedCard label={tr('Kartu fakta')}>
+    <p class="med-note" data-vmi-groups-empty>{tr('Kartu fakta terkelompok (Kontainer / Video / Audio / Subtitle / Tag) tampil di sini sesudah berkas diinspeksi, dari lapis terdalam yang tersedia.')}</p>
     <div data-vmi-groups></div>
   </MedCard>
 </div>
@@ -98,10 +204,17 @@ import MedCard from '../media/MedCard.astro';
 </style>
 
 <script>
+  import { translateMediaMsg } from '../../lib/media-i18n.ts';
   import { probeMp4, INSPECT_MAX_BYTES } from '../../lib/media-pipeline/mp4probe.ts';
   import type { Mp4Probe } from '../../lib/media-pipeline/mp4probe.ts';
 
   const root = document.querySelector('[data-file-tool="video-metadata-inspector"]');
+    const locale = (root as HTMLElement).dataset.locale === 'en' ? 'en' : 'id';
+    const en = locale === 'en';
+    const DICT: Record<string, string> = en && (root as HTMLElement).dataset.i18n ? JSON.parse((root as HTMLElement).dataset.i18n!) : {};
+    const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+    const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const trE = (m: string) => (en ? translateMediaMsg(m) : m);
   if (root) {
     const $ = (s: string) => root.querySelector(s) as HTMLElement;
     const fileInput = $('[data-vmi-file]') as HTMLInputElement;
@@ -119,7 +232,7 @@ import MedCard from '../media/MedCard.astro';
     let worker: Worker | null = null;
 
     // ---------- format ----------
-    const idNum = (n: number, digits = 1) => n.toFixed(digits).replace('.', ',');
+    const idNum = (n: number, digits = 1) => en ? n.toFixed(digits) : n.toFixed(digits).replace('.', ',');
     function fmtBytes(b: number): string {
       if (b >= 1024 ** 3) return `${idNum(b / 1024 ** 3, 2)} GB`;
       if (b >= 1024 ** 2) return `${idNum(b / 1024 ** 2)} MB`;
@@ -170,13 +283,13 @@ import MedCard from '../media/MedCard.astro';
         card.dataset.vmiSum = def.key;
         const label = document.createElement('span');
         label.className = 'vmi-sum-label';
-        label.textContent = def.label;
+        label.textContent = tr(def.label);
         const value = document.createElement('span');
         value.className = 'vmi-sum-value';
         value.textContent = '—';
         const src = document.createElement('span');
         src.className = 'vmi-sum-src';
-        src.textContent = 'menunggu lapis';
+        src.textContent = tr('menunggu lapis');
         card.append(label, value, src);
         summaryEl.append(card);
         sumEls.set(def.key, { value, src });
@@ -191,7 +304,7 @@ import MedCard from '../media/MedCard.astro';
       const els = sumEls.get(key);
       if (els) {
         els.value.textContent = value;
-        els.src.textContent = srcLabel;
+        els.src.textContent = tr(srcLabel);
       }
     }
 
@@ -235,10 +348,10 @@ import MedCard from '../media/MedCard.astro';
         chev.textContent = '▶';
         const titleWrap = document.createElement('span');
         const title = document.createElement('span');
-        title.textContent = group.title;
+        title.textContent = tr(group.title);
         const meta = document.createElement('span');
         meta.className = 'vmi-group-meta';
-        meta.textContent = group.meta ? ` · ${group.meta}` : '';
+        meta.textContent = group.meta ? ` · ${tr(group.meta)}` : '';
         titleWrap.append(title, meta);
         toggle.append(chev, titleWrap);
         toggle.addEventListener('click', () => {
@@ -249,13 +362,13 @@ import MedCard from '../media/MedCard.astro';
         const copy = document.createElement('button');
         copy.type = 'button';
         copy.className = 'vmi-copy';
-        copy.textContent = 'Salin JSON';
-        copy.setAttribute('aria-label', `Salin JSON grup ${group.title}`);
+        copy.textContent = tr('Salin JSON');
+        copy.setAttribute('aria-label', tf('Salin JSON grup {0}', tr(group.title)));
         copy.addEventListener('click', async () => {
           const text = JSON.stringify(group.raw ?? {}, null, 2);
           try {
             await navigator.clipboard.writeText(text);
-            copy.textContent = 'Tersalin';
+            copy.textContent = tr('Tersalin');
           } catch {
             const ta = document.createElement('textarea');
             ta.value = text;
@@ -263,10 +376,10 @@ import MedCard from '../media/MedCard.astro';
             ta.style.opacity = '0';
             document.body.append(ta);
             ta.select();
-            copy.textContent = document.execCommand('copy') ? 'Tersalin' : 'Gagal menyalin';
+            copy.textContent = document.execCommand('copy') ? tr('Tersalin') : tr('Gagal menyalin');
             ta.remove();
           }
-          setTimeout(() => { copy.textContent = 'Salin JSON'; }, 1400);
+          setTimeout(() => { copy.textContent = tr('Salin JSON'); }, 1400);
         });
         head.append(toggle, copy);
         const body = document.createElement('div');
@@ -274,14 +387,14 @@ import MedCard from '../media/MedCard.astro';
         if (!hasRows) {
           const p = document.createElement('p');
           p.className = 'vmi-group-empty';
-          p.textContent = group.emptyText;
+          p.textContent = tr(group.emptyText);
           body.append(p);
         }
         for (const section of group.sections) {
           if (section.title) {
             const h = document.createElement('p');
             h.className = 'vmi-track-title';
-            h.textContent = section.title;
+            h.textContent = tr(section.title);
             body.append(h);
           }
           const dl = document.createElement('dl');
@@ -290,7 +403,7 @@ import MedCard from '../media/MedCard.astro';
             const div = document.createElement('div');
             div.className = 'vmi-fact';
             const dt = document.createElement('dt');
-            dt.textContent = row.label;
+            dt.textContent = tr(row.label);
             const dd = document.createElement('dd');
             dd.textContent = row.value;
             div.append(dt, dd);
@@ -402,7 +515,7 @@ import MedCard from '../media/MedCard.astro';
 
     // ---------- lapis 1 ----------
     async function runLayer1(file: File, token: number): Promise<Mp4Probe> {
-      setLayer(1, 'run', 'memindai box…');
+      setLayer(1, 'run', tr('memindai box…'));
       const head = new Uint8Array(await file.slice(0, Math.min(HEAD_BYTES, file.size)).arrayBuffer());
       let probe = probeMp4(head);
       let tailUsed = false;
@@ -424,7 +537,7 @@ import MedCard from '../media/MedCard.astro';
       }
       if (token !== opToken) return probe;
       if (!probe.isMp4) {
-        setLayer(1, 'done', 'bukan MP4 — lapis ini hanya untuk box ISO-BMFF');
+        setLayer(1, 'done', tr('bukan MP4 — lapis ini hanya untuk box ISO-BMFF'));
         return probe;
       }
       const vide = probe.tracks.find((t) => t.handler === 'vide' && t.width && t.height);
@@ -436,11 +549,11 @@ import MedCard from '../media/MedCard.astro';
         setSummary('durasi', fmtDuration(probe.durationSec), 1, 'Lapis 1 · Instan');
       }
       const brandText = probe.majorBrand ? `MP4/MOV · brand ${probe.majorBrand}` : 'MP4/MOV';
-      setLayer(1, 'done', `${brandText} · ${probe.tracks.length} track${tailUsed ? ' · moov di ekor berkas' : ''}`);
+      setLayer(1, 'done', tf('{0} · {1} track', brandText, probe.tracks.length) + (tailUsed ? tr(' · moov di ekor berkas') : ''));
       const rows: FactRow[] = [];
       if (probe.majorBrand) rows.push({ label: 'Major brand (ftyp)', value: probe.majorBrand });
       if (probe.compatibleBrands?.length) rows.push({ label: 'Compatible brands', value: probe.compatibleBrands.join(', ') });
-      if (probe.durationSec !== undefined) rows.push({ label: 'Durasi (mvhd)', value: `${fmtDuration(probe.durationSec)} (${idNum(probe.durationSec, 2)} dtk)` });
+      if (probe.durationSec !== undefined) rows.push({ label: 'Durasi (mvhd)', value: tf('{0} ({1} dtk)', fmtDuration(probe.durationSec), idNum(probe.durationSec, 2)) });
       probe.tracks.forEach((t, i) => {
         rows.push({
           label: `Track ${i + 1} (hdlr)`,
@@ -457,7 +570,7 @@ import MedCard from '../media/MedCard.astro';
 
     // ---------- lapis 2 ----------
     async function runLayer2(file: File, token: number): Promise<boolean> {
-      setLayer(2, 'run', 'membaca tag…');
+      setLayer(2, 'run', tr('membaca tag…'));
       try {
         const { parseBlob } = await import('music-metadata');
         const meta = await parseBlob(file, { skipCovers: true });
@@ -466,7 +579,7 @@ import MedCard from '../media/MedCard.astro';
         const common = meta.common as Record<string, unknown>;
         const recognized = Boolean(f.container || f.codec || f.hasAudio || f.hasVideo);
         if (!recognized) {
-          setLayer(2, 'fail', 'tidak terbaca sebagai media bertag');
+          setLayer(2, 'fail', tr('tidak terbaca sebagai media bertag'));
           return false;
         }
         const dur = f.containerDuration ?? f.duration;
@@ -504,7 +617,7 @@ import MedCard from '../media/MedCard.astro';
         if (f.sampleRate) formatRows.push({ label: 'Sample rate', value: `${f.sampleRate} Hz` });
         if (f.numberOfChannels) formatRows.push({ label: 'Channel', value: String(f.numberOfChannels) });
         if (f.bitsPerSample) formatRows.push({ label: 'Bit depth', value: String(f.bitsPerSample) });
-        if (f.lossless !== undefined) formatRows.push({ label: 'Lossless', value: f.lossless ? 'ya' : 'tidak' });
+        if (f.lossless !== undefined) formatRows.push({ label: 'Lossless', value: tr(f.lossless ? 'ya' : 'tidak') });
         if (f.tool) formatRows.push({ label: 'Encoder (tool)', value: f.tool });
         const sections: FactSection[] = [];
         if (tagRows.length) sections.push({ title: 'Tag umum (music-metadata)', rows: tagRows });
@@ -515,17 +628,17 @@ import MedCard from '../media/MedCard.astro';
           raw: { common: meta.common, format: { ...f, audioMD5: undefined } },
           open: tagRows.length > 0,
         });
-        setLayer(2, 'done', `${f.container ?? 'media'}${tagRows.length ? ` · ${tagRows.length} tag` : ' · tanpa tag'}`);
+        setLayer(2, 'done', tagRows.length ? tf('{0} · {1} tag', f.container ?? 'media', tagRows.length) : `${f.container ?? 'media'}${tr(' · tanpa tag')}`);
         return true;
       } catch {
-        if (token === opToken) setLayer(2, 'fail', 'tidak terbaca (bukan format bertag yang dikenal)');
+        if (token === opToken) setLayer(2, 'fail', tr('tidak terbaca (bukan format bertag yang dikenal)'));
         return false;
       }
     }
 
     // ---------- lapis 3 ----------
     function runLayer3(file: File, token: number): Promise<boolean> {
-      setLayer(3, 'run', 'memuat MediaInfo…');
+      setLayer(3, 'run', tr('memuat MediaInfo…'));
       return new Promise((resolve) => {
         if (worker) worker.terminate();
         worker = new Worker(
@@ -539,7 +652,7 @@ import MedCard from '../media/MedCard.astro';
           if (worker === current) worker = null;
           if (token !== opToken) { resolve(false); return; }
           if (!data.ok) {
-            setLayer(3, 'fail', `gagal: ${data.error ?? 'error tak dikenal'}`);
+            setLayer(3, 'fail', tf('gagal: {0}', data.error ? trE(data.error) : tr('error tak dikenal')));
             resolve(false);
             return;
           }
@@ -548,7 +661,7 @@ import MedCard from '../media/MedCard.astro';
         current.onerror = () => {
           current.terminate();
           if (worker === current) worker = null;
-          if (token === opToken) setLayer(3, 'fail', 'Worker MediaInfo gagal dimuat');
+          if (token === opToken) setLayer(3, 'fail', tr('Worker MediaInfo gagal dimuat'));
           resolve(false);
         };
         current.postMessage({ file });
@@ -562,7 +675,7 @@ import MedCard from '../media/MedCard.astro';
       const texts = tracks.filter((t) => t['@type'] === 'Text');
       const recognized = Boolean(general && str(general, 'Format')) || videos.length > 0 || audios.length > 0;
       if (!recognized) {
-        setLayer(3, 'done', 'tidak ada track media terbaca');
+        setLayer(3, 'done', tr('tidak ada track media terbaca'));
         return false;
       }
       // Ringkasan dari lapis terdalam.
@@ -598,34 +711,34 @@ import MedCard from '../media/MedCard.astro';
         });
       }
       upsertGroup({
-        id: 'video', title: 'Video', meta: videos.length ? `Lapis 3 · MediaInfo · ${videos.length} track` : 'Lapis 3 · MediaInfo',
+        id: 'video', title: 'Video', meta: videos.length ? tf('{0} · {1} track', tr('Lapis 3 · MediaInfo'), videos.length) : 'Lapis 3 · MediaInfo',
         sections: videos.map((t, i) => ({
-          title: videos.length > 1 ? `Track video ${i + 1}` : undefined,
+          title: videos.length > 1 ? tf('Track video {0}', i + 1) : undefined,
           rows: rowsFrom(t, VIDEO_DEFS),
         })),
         emptyText: 'Tidak ada track video terbaca (berkas audio saja?).',
         raw: videos, open: videos.length > 0,
       });
       upsertGroup({
-        id: 'audio', title: 'Audio', meta: audios.length ? `Lapis 3 · MediaInfo · ${audios.length} track` : 'Lapis 3 · MediaInfo',
+        id: 'audio', title: 'Audio', meta: audios.length ? tf('{0} · {1} track', tr('Lapis 3 · MediaInfo'), audios.length) : 'Lapis 3 · MediaInfo',
         sections: audios.map((t, i) => ({
-          title: audios.length > 1 ? `Track audio ${i + 1}` : undefined,
+          title: audios.length > 1 ? tf('Track audio {0}', i + 1) : undefined,
           rows: rowsFrom(t, AUDIO_DEFS),
         })),
         emptyText: 'Tidak ada track audio terbaca.',
         raw: audios, open: audios.length > 0,
       });
       upsertGroup({
-        id: 'subtitle', title: 'Subtitle', meta: texts.length ? `Lapis 3 · MediaInfo · ${texts.length} track` : 'Lapis 3 · MediaInfo',
+        id: 'subtitle', title: 'Subtitle', meta: texts.length ? tf('{0} · {1} track', tr('Lapis 3 · MediaInfo'), texts.length) : 'Lapis 3 · MediaInfo',
         sections: texts.map((t, i) => ({
-          title: texts.length > 1 ? `Track subtitle ${i + 1}` : undefined,
+          title: texts.length > 1 ? tf('Track subtitle {0}', i + 1) : undefined,
           rows: rowsFrom(t, TEXT_DEFS),
         })),
         emptyText: 'Tidak ada track subtitle tertanam terbaca.',
         raw: texts, open: texts.length > 0,
       });
       const formatName = general ? str(general, 'Format') : undefined;
-      setLayer(3, 'done', `${formatName ?? 'media'} · ${videos.length} video · ${audios.length} audio · ${texts.length} subtitle`);
+      setLayer(3, 'done', tf('{0} · {1} video · {2} audio · {3} subtitle', formatName ?? 'media', videos.length, audios.length, texts.length));
       return true;
     }
 
@@ -634,11 +747,11 @@ import MedCard from '../media/MedCard.astro';
       const token = ++opToken;
       msg.textContent = '';
       if (file.size > INSPECT_MAX_BYTES) {
-        msg.textContent = `Berkas ${fmtBytes(file.size)} melebihi batas kebijakan 2 GB tool ini — inspeksi dibatalkan sebelum berkas dibaca.`;
+        msg.textContent = tf('Berkas {0} melebihi batas kebijakan 2 GB tool ini — inspeksi dibatalkan sebelum berkas dibaca.', fmtBytes(file.size));
         return;
       }
       if (file.size === 0) {
-        msg.textContent = 'Berkas kosong (0 byte) — tidak ada yang bisa diinspeksi.';
+        msg.textContent = tr('Berkas kosong (0 byte) — tidak ada yang bisa diinspeksi.');
         return;
       }
       groups = [];
@@ -649,9 +762,9 @@ import MedCard from '../media/MedCard.astro';
       resultWrap.hidden = false;
       fileLine.textContent = `${file.name} · ${fmtBytes(file.size)}`;
       setSummary('ukuran', fmtBytes(file.size), 0, 'Berkas');
-      setLayer(1, 'run', 'menunggu');
-      setLayer(2, 'run', 'menunggu');
-      setLayer(3, 'run', 'menunggu');
+      setLayer(1, 'run', tr('menunggu'));
+      setLayer(2, 'run', tr('menunggu'));
+      setLayer(3, 'run', tr('menunggu'));
 
       const probe = await runLayer1(file, token);
       if (token !== opToken) return;
@@ -660,7 +773,7 @@ import MedCard from '../media/MedCard.astro';
       for (const def of SUM_DEFS) {
         if (!sumState.has(def.key)) {
           const els = sumEls.get(def.key);
-          if (els) els.src.textContent = 'tidak terbaca';
+          if (els) els.src.textContent = tr('tidak terbaca');
         }
       }
       if (!probe.isMp4 && !tagOk && !deepOk) {

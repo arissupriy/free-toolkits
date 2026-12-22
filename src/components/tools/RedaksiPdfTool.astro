@@ -7,83 +7,202 @@
 // verifikasi mengekstrak teks hasil dan membuktikan
 // teks teredaksi tidak ditemukan (sebelum vs sesudah).
 // Bukan kotak hitam di atas teks yang masih bisa disalin.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Redaksi permanen, bukan sekadar ditutup.": "Permanent redaction, not merely covered up.",
+  "Halaman yang diredaksi diganti gambar raster — teks di bawah kotak hitam benar-benar hilang dari berkas, bukan tertutup. Metadata, anotasi, dan tautan dibersihkan; panel verifikasi membuktikannya dengan ekstraksi teks sesudah proses. Dokumen tidak diunggah. Beda alat:": "Redacted pages are replaced with raster images — text under the black box is truly gone from the file, not covered. Metadata, annotations, and links are cleaned; the verification panel proves it with text extraction after processing. The document is not uploaded. Different tools:",
+  "crop margin": "crop margins",
+  "hanya menyembunyikan isi,": "only hides content,",
+  "menyamarkan teks tempel,": "masks pasted text,",
+  "mengunci berkas dengan sandi, dan": "locks a file with a password, and",
+  "mengambil lapisan teks yang ada.": "takes the existing text layer.",
+  "Pratinjau halaman dan kotak redaksi": "Page preview and redaction boxes",
+  "Halaman PDF. Seret di atas halaman untuk membuat kotak redaksi; seret kotak untuk memindah, handle sudut untuk mengubah ukuran. Alternatif non-gesture: tombol Tambah kotak dan stepper tepi di panel.": "PDF page. Drag over the page to create a redaction box; drag a box to move it, corner handles to resize. Non-gesture alternative: the Add box button and edge steppers in the panel.",
+  "Halaman sebelumnya": "Previous page",
+  "← Sebelumnya": "← Previous",
+  "Memuat contoh…": "Loading sample…",
+  "Halaman berikutnya": "Next page",
+  "Berikutnya →": "Next →",
+  "Perkecil pratinjau": "Zoom out preview",
+  "Perbesar pratinjau": "Zoom in preview",
+  "＋ Tambah kotak": "＋ Add box",
+  "Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari \"3201\" lalu redaksi semua kemunculan.": "Fictional payslip sample — drag a box over the ID/salary, or search \"3201\" then redact every occurrence.",
+  "Redaksi permanen": "Permanent redaction",
+  "Unduh PDF teredaksi": "Download redacted PDF",
+  "Panel verifikasi redaksi": "Redaction verification panel",
+  "Verifikasi: ekstraksi teks sebelum vs sesudah": "Verification: text extraction before vs after",
+  "Verifikasi berjalan lokal: teks berkas hasil diekstrak ulang dengan pdf.js dan dicari istilah yang diredaksi. Halaman raster tidak punya lapisan teks sama sekali; halaman lain tetap vektor dan bisa dicari.": "Verification runs locally: the result file's text is re-extracted with pdf.js and searched for the redacted terms. Raster pages have no text layer at all; other pages stay vector and searchable.",
+  "Dokumen, cari teks, dan daftar area": "Document, text search, and area list",
+  "1 · Dokumenmu": "1 · Your document",
+  "Unggah PDF (tidak dikirim ke mana pun)": "Upload PDF (never sent anywhere)",
+  "Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).": "No file yet — the fictional 3-page payslip sample is shown. Labeled limits: max 50 MB and 500 pages (tab memory).",
+  "2 · Cari teks, redaksi semua kemunculan": "2 · Search text, redact every occurrence",
+  "Kata / nomor, mis. 3201 atau 8.500.000": "Word / number, e.g. 3201 or 8,500",
+  "Teks yang dicari untuk diredaksi": "Text to search for redaction",
+  "Cari": "Search",
+  "Halaman scan tanpa lapisan teks tidak bisa dicari — redaksi visual dengan seret kotak tetap bisa dan dinyatakan.": "Scanned pages without a text layer cannot be searched — visual redaction by dragging boxes still works and is declared.",
+  "Redaksi semua kemunculan": "Redact every occurrence",
+  "3 · Area redaksi": "3 · Redaction areas",
+  "Kotak terpilih — atur tepi dengan stepper (alternatif seret):": "Selected box — set its edges with the steppers (drag alternative):",
+  "Hapus kotak terpilih": "Delete selected box",
+  "4 · Kualitas raster halaman teredaksi": "4 · Raster quality of redacted pages",
+  "DPI raster": "Raster DPI",
+  "150 DPI · kecil": "150 DPI · small",
+  "200 DPI · seimbang": "200 DPI · balanced",
+  "300 DPI · tajam": "300 DPI · sharp",
+  "Halaman teredaksi menjadi gambar JPEG dan kehilangan teks yang bisa dicari — harga permanensi. Halaman tanpa kotak tetap vektor; anotasi/tautan/metadata semua halaman dibersihkan dan dinyatakan.": "Redacted pages become JPEG images and lose searchable text — the price of permanence. Pages without boxes stay vector; annotations/links/metadata of all pages are cleaned and declared.",
+  "Strip halaman, lencana menunjukkan jumlah area per halaman": "Page strip, badges show the area count per page",
+  "Engine dan lisensi": "Engine and licenses",
+  "Engine & lisensi": "Engine & licenses",
+  "Engine:": "Engine:",
+  "(render + ekstraksi verifikasi) dan": "(rendering + verification extraction) and",
+  "(MIT, tulis PDF hasil), dimuat lazy hanya di halaman ini. Metode: halaman teredaksi diraster dan diganti gambar, objek yatim salinan sumber dibuang dari berkas, metadata diganti generik. Redaksi tidak menghapus salinan lain yang sudah kamu bagikan.": "(MIT, writes the result PDF), loaded lazily only on this page. Method: redacted pages are rasterized and replaced with images, orphaned source-copy objects are discarded from the file, metadata is replaced with generic values. Redaction does not delete other copies you have already shared.",
+  "Redaksi permanen · {0} area di {1} halaman ({2} DPI)": "Permanent redaction · {0} area(s) on {1} page(s) ({2} DPI)",
+  "Redaksi permanen — tambahkan kotak dulu": "Permanent redaction — add a box first",
+  "Kotak redaksi halaman {0}": "Redaction box on page {0}",
+  " untuk \"{0}\"": " for \"{0}\"",
+  ". Ketuk untuk memilih, seret untuk memindah.": ". Tap to select, drag to move.",
+  "REDAKSI": "REDACTED",
+  "Handle sudut {0} kotak redaksi": "Redaction box {0} corner handle",
+  "Belum ada area. Seret di atas halaman, tekan Tambah kotak, atau pakai cari-teks.": "No areas yet. Drag over the page, press Add box, or use text search.",
+  "P{0}": "P{0}",
+  "\"{0}\" · {1}%×{2}% halaman": "\"{0}\" · {1}%×{2}% of page",
+  "Kotak manual · {0}%×{1}% halaman": "Manual box · {0}%×{1}% of page",
+  "({0} area, {1} halaman)": "({0} area(s), {1} page(s))",
+  "Kiri %": "Left %",
+  "Atas %": "Top %",
+  "Lebar %": "Width %",
+  "Tinggi %": "Height %",
+  "Kurangi {0} 1 persen": "Decrease {0} by 1 percent",
+  "{0} kotak terpilih": "Selected box {0}",
+  "Tambah {0} 1 persen": "Increase {0} by 1 percent",
+  "Kotak terpilih dihapus.": "Selected box deleted.",
+  "Kotak ditambah di halaman {0}. Seret untuk memindah, atau atur stepper tepi di panel.": "Box added on page {0}. Drag to move it, or set the edge steppers in the panel.",
+  "Lihat halaman {0}": "View page {0}",
+  "…dan {0} halaman lain (strip dibatasi 24 agar ringan).": "…and {0} more page(s) (strip capped at 24 to stay light).",
+  "Halaman {0} dari {1}": "Page {0} of {1}",
+  "Halaman {0} tanpa lapisan teks (kemungkinan scan) — redaksi visual seret kotak tetap bisa; cari-teks tidak menemukan apa pun di halaman ini.": "Page {0} has no text layer (possibly a scan) — visual redaction by dragging boxes still works; text search finds nothing on this page.",
+  "{0} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu redaksi di sini.": "{0} is password-protected. Open it first with the Unlock PDF tool, then redact it here.",
+  "{0} bukan PDF yang valid atau rusak.": "{0} is not a valid PDF or is damaged.",
+  "Dokumen {0} halaman melewati batas berlabel {1} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.": "The {0}-page document exceeds the labeled {1}-page limit for this tool (tab memory). Split it first with the split PDF tool.",
+  "{0} · {1} halaman · {2} — dibaca lokal, tidak dikirim.": "{0} · {1} pages · {2} — read locally, never sent.",
+  "{0} siap diredaksi: {1} halaman. Seret kotak atau pakai cari-teks.": "{0} ready to redact: {1} pages. Drag boxes or use text search.",
+  "Contoh gagal dimuat: {0}": "Sample failed to load: {0}",
+  "Berkas {0} melewati batas berlabel {1} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.": "The {0} file exceeds the labeled {1} limit for this tool (tab memory). Shrink it first with the compress PDF tool.",
+  "{0} bukan PDF (tanda %PDF- tidak ditemukan).": "{0} is not a PDF (no %PDF- signature found).",
+  "Mencari \"{0}\" di {1} halaman…": "Searching \"{0}\" across {1} page(s)…",
+  "\"{0}\" ditemukan {1} kali di halaman {2}.": "\"{0}\" found {1} time(s) on page(s) {2}.",
+  " {0} halaman tanpa lapisan teks tidak bisa dicari (redaksi visual manual).": " {0} page(s) without a text layer cannot be searched (manual visual redaction).",
+  "Redaksi semua {0} kemunculan \"{1}\"": "Redact all {0} occurrence(s) of \"{1}\"",
+  "\"{0}\" tidak ditemukan di lapisan teks {1} halaman.": "\"{0}\" not found in the text layer of {1} page(s).",
+  " {0} halaman tanpa lapisan teks (scan) — isinya hanya bisa diredaksi visual dengan seret kotak.": " {0} page(s) without a text layer (scan) — their content can only be redacted visually by dragging boxes.",
+  " Periksa ejaan/format nomornya, atau seret kotak manual.": " Check the spelling/number format, or drag a box manually.",
+  "{0} area redaksi untuk \"{1}\" ditambahkan. Periksa kotaknya, lalu tekan Redaksi permanen.": "{0} redaction area(s) for \"{1}\" added. Check the boxes, then press Permanent redaction.",
+  "Semua kemunculan itu sudah ada di daftar area.": "All those occurrences are already in the area list.",
+  "Kotak ditambah. Seret untuk memindah, handle sudut untuk mengubah ukuran, atau stepper di panel.": "Box added. Drag to move it, corner handles to resize, or the steppers in the panel.",
+  "Meraster halaman {0} pada {1} DPI dan membakar kotak hitam ke piksel…": "Rasterizing page {0} at {1} DPI and burning the black boxes into the pixels…",
+  "Render raster gagal.": "Raster rendering failed.",
+  "Menyusun PDF hasil: halaman raster + halaman lain vektor tanpa anotasi/metadata…": "Assembling the result PDF: raster pages + other pages vector without annotations/metadata…",
+  "Memverifikasi: mengekstrak teks berkas hasil…": "Verifying: extracting the result file's text…",
+  "sebelum {0}× ditemukan → sesudah {1}×": "before found {0}× → after {1}×",
+  "✓ tidak ditemukan": "✓ not found",
+  "⚠ masih ada — periksa halaman lain": "⚠ still present — check other pages",
+  "Halaman {0} (raster)": "Page {0} (raster)",
+  "lapisan teks {0} karakter → {1} karakter": "text layer {0} characters → {1} characters",
+  "✓ tanpa lapisan teks": "✓ no text layer",
+  "⚠ masih berteks": "⚠ still has text",
+  "Metadata judul": "Title metadata",
+  "(kosong)": "(empty)",
+  "✓ dibersihkan": "✓ cleaned",
+  "Objek yatim sumber": "Orphaned source objects",
+  "{0} objek tak terjangkau (anotasi/salinan halaman) dibuang dari berkas": "{0} unreachable object(s) (annotations/page copies) discarded from the file",
+  "Unduh {0} · {1} halaman · {2}": "Download {0} · {1} pages · {2}",
+  "Redaksi selesai dan terverifikasi: {0} area di {1} halaman raster, {2} halaman lain tetap vektor. Unduh berkas teredaksinya.": "Redaction done and verified: {0} area(s) on {1} raster page(s), {2} other page(s) stay vector. Download the redacted file.",
+  "Redaksi selesai, tetapi verifikasi menemukan istilah yang masih ada di halaman yang belum diredaksi — periksa panel verifikasi dan tambahkan area di halaman itu.": "Redaction done, but verification found terms still present on pages not yet redacted — check the verification panel and add areas on those pages.",
+  "Peringatan verifikasi: teks yang dicari masih ditemukan di berkas hasil (kemungkinan halaman lain yang belum diredaksi). Jangan bagikan dulu sebelum bersih.": "Verification warning: the searched text is still found in the result file (possibly on another page not yet redacted). Do not share it before it is clean.",
+  "Terunduh: {0} · {1}. Ingat: salinan lama yang sudah dibagikan tidak ikut terhapus.": "Downloaded: {0} · {1}. Remember: old copies already shared are not deleted along with it.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="rd-root" data-file-tool="redaksi-pdf">
+<div class="rd-root" data-file-tool="redaksi-pdf" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="rd-banner" role="note">
-    <strong>Redaksi permanen, bukan sekadar ditutup.</strong>
-    <span>Halaman yang diredaksi diganti gambar raster — teks di bawah kotak hitam benar-benar hilang dari berkas, bukan tertutup. Metadata, anotasi, dan tautan dibersihkan; panel verifikasi membuktikannya dengan ekstraksi teks sesudah proses. Dokumen tidak diunggah. Beda alat: <a href="/tools/potong-halaman-pdf/">crop margin</a> hanya menyembunyikan isi, <a href="/tools/pii-redact/">PII Redact</a> menyamarkan teks tempel, <a href="/tools/protect-pdf/">Protect PDF</a> mengunci berkas dengan sandi, dan <a href="/tools/pdf-extract-text/">Extract Text</a> mengambil lapisan teks yang ada.</span>
+    <strong>{tr('Redaksi permanen, bukan sekadar ditutup.')}</strong>{' '}
+    <span>{tr('Halaman yang diredaksi diganti gambar raster — teks di bawah kotak hitam benar-benar hilang dari berkas, bukan tertutup. Metadata, anotasi, dan tautan dibersihkan; panel verifikasi membuktikannya dengan ekstraksi teks sesudah proses. Dokumen tidak diunggah. Beda alat:')}{' '}<a href={en ? '/en/tools/potong-halaman-pdf/' : '/tools/potong-halaman-pdf/'}>{tr('crop margin')}</a>{' '}{tr('hanya menyembunyikan isi,')}{' '}<a href={en ? '/en/tools/pii-redact/' : '/tools/pii-redact/'}>PII Redact</a>{' '}{tr('menyamarkan teks tempel,')}{' '}<a href={en ? '/en/tools/protect-pdf/' : '/tools/protect-pdf/'}>Protect PDF</a>{' '}{tr('mengunci berkas dengan sandi, dan')}{' '}<a href={en ? '/en/tools/pdf-extract-text/' : '/tools/pdf-extract-text/'}>Extract Text</a>{' '}{tr('mengambil lapisan teks yang ada.')}</span>
   </div>
 
   <div class="rd-layout">
-    <section class="rd-panggung" aria-label="Pratinjau halaman dan kotak redaksi">
+    <section class="rd-panggung" aria-label={tr('Pratinjau halaman dan kotak redaksi')}>
       <div class="rd-halaman-scroll">
         <div class="rd-halaman" data-rd-halaman>
-          <canvas data-rd-kanvas aria-label="Halaman PDF. Seret di atas halaman untuk membuat kotak redaksi; seret kotak untuk memindah, handle sudut untuk mengubah ukuran. Alternatif non-gesture: tombol Tambah kotak dan stepper tepi di panel."></canvas>
+          <canvas data-rd-kanvas aria-label={tr('Halaman PDF. Seret di atas halaman untuk membuat kotak redaksi; seret kotak untuk memindah, handle sudut untuk mengubah ukuran. Alternatif non-gesture: tombol Tambah kotak dan stepper tepi di panel.')}></canvas>
           <div class="rd-kotak-layer" data-rd-kotak></div>
         </div>
       </div>
       <div class="rd-nav">
-        <button type="button" class="rd-btn" data-rd-sebelum aria-label="Halaman sebelumnya">← Sebelumnya</button>
-        <span class="rd-nav-info" data-rd-nav-info role="status">Memuat contoh…</span>
-        <button type="button" class="rd-btn" data-rd-sesudah aria-label="Halaman berikutnya">Berikutnya →</button>
+        <button type="button" class="rd-btn" data-rd-sebelum aria-label={tr('Halaman sebelumnya')}>{tr('← Sebelumnya')}</button>
+        <span class="rd-nav-info" data-rd-nav-info role="status">{tr('Memuat contoh…')}</span>
+        <button type="button" class="rd-btn" data-rd-sesudah aria-label={tr('Halaman berikutnya')}>{tr('Berikutnya →')}</button>
       </div>
       <div class="rd-nav rd-nav-zoom">
         <span class="rd-zoom-label">Zoom</span>
-        <button type="button" class="rd-btn rd-btn-zoom" data-rd-zoom-kurang aria-label="Perkecil pratinjau">−</button>
+        <button type="button" class="rd-btn rd-btn-zoom" data-rd-zoom-kurang aria-label={tr('Perkecil pratinjau')}>−</button>
         <output data-rd-zoom-nilai>100%</output>
-        <button type="button" class="rd-btn rd-btn-zoom" data-rd-zoom-tambah aria-label="Perbesar pratinjau">+</button>
-        <button type="button" class="rd-btn" data-rd-tambah-kotak>＋ Tambah kotak</button>
+        <button type="button" class="rd-btn rd-btn-zoom" data-rd-zoom-tambah aria-label={tr('Perbesar pratinjau')}>+</button>
+        <button type="button" class="rd-btn" data-rd-tambah-kotak>{tr('＋ Tambah kotak')}</button>
       </div>
-      <p class="rd-status" data-rd-status role="status">Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari "3201" lalu redaksi semua kemunculan.</p>
+      <p class="rd-status" data-rd-status role="status">{tr('Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari "3201" lalu redaksi semua kemunculan.')}</p>
       <p class="rd-peringatan" data-rd-peringatan role="alert" hidden></p>
-      <button type="button" class="rd-primer" data-rd-proses disabled>Redaksi permanen</button>
-      <button type="button" class="rd-primer rd-unduh" data-rd-unduh hidden>Unduh PDF teredaksi</button>
+      <button type="button" class="rd-primer" data-rd-proses disabled>{tr('Redaksi permanen')}</button>
+      <button type="button" class="rd-primer rd-unduh" data-rd-unduh hidden>{tr('Unduh PDF teredaksi')}</button>
 
-      <div class="rd-verifikasi" data-rd-verifikasi hidden aria-label="Panel verifikasi redaksi">
-        <h3 class="rd-h">Verifikasi: ekstraksi teks sebelum vs sesudah</h3>
+      <div class="rd-verifikasi" data-rd-verifikasi hidden aria-label={tr('Panel verifikasi redaksi')}>
+        <h3 class="rd-h">{tr('Verifikasi: ekstraksi teks sebelum vs sesudah')}</h3>
         <div data-rd-verifikasi-isi></div>
-        <p class="rd-note">Verifikasi berjalan lokal: teks berkas hasil diekstrak ulang dengan pdf.js dan dicari istilah yang diredaksi. Halaman raster tidak punya lapisan teks sama sekali; halaman lain tetap vektor dan bisa dicari.</p>
+        <p class="rd-note">{tr('Verifikasi berjalan lokal: teks berkas hasil diekstrak ulang dengan pdf.js dan dicari istilah yang diredaksi. Halaman raster tidak punya lapisan teks sama sekali; halaman lain tetap vektor dan bisa dicari.')}</p>
       </div>
     </section>
 
-    <section class="rd-panel" aria-label="Dokumen, cari teks, dan daftar area">
-      <h3 class="rd-h">1 · Dokumenmu</h3>
+    <section class="rd-panel" aria-label={tr('Dokumen, cari teks, dan daftar area')}>
+      <h3 class="rd-h">{tr('1 · Dokumenmu')}</h3>
       <label class="rd-unggah">
         <input type="file" accept="application/pdf,.pdf" data-rd-file hidden />
-        <span>Unggah PDF (tidak dikirim ke mana pun)</span>
+        <span>{tr('Unggah PDF (tidak dikirim ke mana pun)')}</span>
       </label>
-      <p class="rd-note" data-rd-file-note>Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).</p>
+      <p class="rd-note" data-rd-file-note>{tr('Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).')}</p>
 
-      <h3 class="rd-h">2 · Cari teks, redaksi semua kemunculan</h3>
+      <h3 class="rd-h">{tr('2 · Cari teks, redaksi semua kemunculan')}</h3>
       <form class="rd-cari" data-rd-cari-form>
-        <input type="text" data-rd-cari-input placeholder="Kata / nomor, mis. 3201 atau 8.500.000" aria-label="Teks yang dicari untuk diredaksi" autocomplete="off" />
-        <button type="submit" class="rd-btn">Cari</button>
+        <input type="text" data-rd-cari-input placeholder={tr('Kata / nomor, mis. 3201 atau 8.500.000')} aria-label={tr('Teks yang dicari untuk diredaksi')} autocomplete="off" />
+        <button type="submit" class="rd-btn">{tr('Cari')}</button>
       </form>
-      <p class="rd-note" data-rd-cari-note>Halaman scan tanpa lapisan teks tidak bisa dicari — redaksi visual dengan seret kotak tetap bisa dan dinyatakan.</p>
-      <button type="button" class="rd-btn rd-cari-semua" data-rd-cari-semua hidden>Redaksi semua kemunculan</button>
+      <p class="rd-note" data-rd-cari-note>{tr('Halaman scan tanpa lapisan teks tidak bisa dicari — redaksi visual dengan seret kotak tetap bisa dan dinyatakan.')}</p>
+      <button type="button" class="rd-btn rd-cari-semua" data-rd-cari-semua hidden>{tr('Redaksi semua kemunculan')}</button>
 
-      <h3 class="rd-h">3 · Area redaksi <span class="rd-note" data-rd-area-jumlah></span></h3>
+      <h3 class="rd-h">{tr('3 · Area redaksi')}{' '}<span class="rd-note" data-rd-area-jumlah></span></h3>
       <div class="rd-area-list" data-rd-area-list></div>
       <div class="rd-stepper-wrap" data-rd-stepper-wrap hidden>
-        <p class="rd-note">Kotak terpilih — atur tepi dengan stepper (alternatif seret):</p>
+        <p class="rd-note">{tr('Kotak terpilih — atur tepi dengan stepper (alternatif seret):')}</p>
         <div class="rd-stepper-baris" data-rd-stepper></div>
-        <button type="button" class="rd-btn rd-hapus-kotak" data-rd-hapus-kotak>Hapus kotak terpilih</button>
+        <button type="button" class="rd-btn rd-hapus-kotak" data-rd-hapus-kotak>{tr('Hapus kotak terpilih')}</button>
       </div>
 
-      <h3 class="rd-h">4 · Kualitas raster halaman teredaksi</h3>
-      <div class="rd-chip-baris" role="group" aria-label="DPI raster">
-        <button type="button" class="rd-chip" data-rd-dpi="150" aria-pressed="false">150 DPI · kecil</button>
-        <button type="button" class="rd-chip" data-rd-dpi="200" aria-pressed="true">200 DPI · seimbang</button>
-        <button type="button" class="rd-chip" data-rd-dpi="300" aria-pressed="false">300 DPI · tajam</button>
+      <h3 class="rd-h">{tr('4 · Kualitas raster halaman teredaksi')}</h3>
+      <div class="rd-chip-baris" role="group" aria-label={tr('DPI raster')}>
+        <button type="button" class="rd-chip" data-rd-dpi="150" aria-pressed="false">{tr('150 DPI · kecil')}</button>
+        <button type="button" class="rd-chip" data-rd-dpi="200" aria-pressed="true">{tr('200 DPI · seimbang')}</button>
+        <button type="button" class="rd-chip" data-rd-dpi="300" aria-pressed="false">{tr('300 DPI · tajam')}</button>
       </div>
-      <p class="rd-note">Halaman teredaksi menjadi gambar JPEG dan kehilangan teks yang bisa dicari — harga permanensi. Halaman tanpa kotak tetap vektor; anotasi/tautan/metadata semua halaman dibersihkan dan dinyatakan.</p>
-      <div class="rd-strip" data-rd-strip aria-label="Strip halaman, lencana menunjukkan jumlah area per halaman"></div>
+      <p class="rd-note">{tr('Halaman teredaksi menjadi gambar JPEG dan kehilangan teks yang bisa dicari — harga permanensi. Halaman tanpa kotak tetap vektor; anotasi/tautan/metadata semua halaman dibersihkan dan dinyatakan.')}</p>
+      <div class="rd-strip" data-rd-strip aria-label={tr('Strip halaman, lencana menunjukkan jumlah area per halaman')}></div>
     </section>
   </div>
 
-  <section class="rd-panel" aria-label="Engine dan lisensi">
-    <h3 class="rd-h">Engine &amp; lisensi</h3>
-    <p class="rd-note">Engine: <strong>pdf.js</strong> (render + ekstraksi verifikasi) dan <strong>pdf-lib 1.17.1</strong> (MIT, tulis PDF hasil), dimuat lazy hanya di halaman ini. Metode: halaman teredaksi diraster dan diganti gambar, objek yatim salinan sumber dibuang dari berkas, metadata diganti generik. Redaksi tidak menghapus salinan lain yang sudah kamu bagikan.</p>
+  <section class="rd-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="rd-h">{tr('Engine & lisensi')}</h3>
+    <p class="rd-note">{tr('Engine:')}{' '}<strong>pdf.js</strong>{' '}{tr('(render + ekstraksi verifikasi) dan')}{' '}<strong>pdf-lib 1.17.1</strong>{' '}{tr('(MIT, tulis PDF hasil), dimuat lazy hanya di halaman ini. Metode: halaman teredaksi diraster dan diganti gambar, objek yatim salinan sumber dibuang dari berkas, metadata diganti generik. Redaksi tidak menghapus salinan lain yang sudah kamu bagikan.')}</p>
   </section>
 </div>
 
@@ -211,14 +330,20 @@
   } from '../../lib/tambahan-pipeline/pdf-tam9.ts';
   import { formatUkuran } from '../../lib/tambahan-pipeline/heic-ocr.ts';
   import { isPdfBytes } from '../../lib/pdf-pipeline/types.ts';
+  import { translatePdfMsg, formatSizeEn } from '../../lib/pdf-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="redaksi-pdf"]');
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const halamanEl = $<HTMLElement>('[data-rd-halaman]');
     const kotakLayer = $<HTMLElement>('[data-rd-kotak]');
     let buffer: ArrayBuffer | null = null;
-    let nama = 'contoh-slip-gaji.pdf';
+    let nama = en ? 'sample-payslip.pdf' : 'contoh-slip-gaji.pdf';
     let opened: { doc: any; destroy(): Promise<void> } | null = null;
     let halaman = 0;
     let aktif = 1;
@@ -238,15 +363,16 @@
       const el = $<HTMLElement>('[data-rd-peringatan]');
       el.textContent = p; el.hidden = !p;
     };
-    const namaHasil = () => `${nama.replace(/\.pdf$/i, '')}-teredaksi.pdf`;
+    const namaHasil = () => `${nama.replace(/\.pdf$/i, '')}${en ? '-redacted' : '-teredaksi'}.pdf`;
+    const ukuran = (n: number) => en ? formatSizeEn(n) : formatUkuran(n);
 
     function labelProses() {
       const btn = $<HTMLButtonElement>('[data-rd-proses]');
       const halamanTeredaksi = new Set(areas.map((a) => a.halaman)).size;
       btn.disabled = !buffer || areas.length === 0;
       btn.textContent = areas.length
-        ? `Redaksi permanen · ${areas.length} area di ${halamanTeredaksi} halaman (${dpi} DPI)`
-        : 'Redaksi permanen — tambahkan kotak dulu';
+        ? tf('Redaksi permanen · {0} area di {1} halaman ({2} DPI)', areas.length, halamanTeredaksi, dpi)
+        : tr('Redaksi permanen — tambahkan kotak dulu');
     }
 
     function gambarKotak() {
@@ -261,11 +387,13 @@
         el.style.height = `${area.kotak.tinggi * 100}%`;
         el.setAttribute('role', 'button');
         el.setAttribute('aria-label',
-          `Kotak redaksi halaman ${area.halaman}${area.label ? ` untuk "${area.label}"` : ''}. Ketuk untuk memilih, seret untuk memindah.`);
+          tf('Kotak redaksi halaman {0}', area.halaman)
+          + (area.label ? tf(' untuk "{0}"', area.label) : '')
+          + tr('. Ketuk untuk memilih, seret untuk memindah.'));
         if (area.kotak.lebar >= 0.16 && area.kotak.tinggi >= 0.03) {
           const label = document.createElement('span');
           label.className = 'rd-kotak-label';
-          label.textContent = 'REDAKSI';
+          label.textContent = tr('REDAKSI');
           el.appendChild(label);
         }
         if (area.id === terpilih) {
@@ -274,7 +402,7 @@
             h.type = 'button';
             h.className = `rd-handle rd-handle-${sudut}`;
             h.dataset.rdHandle = sudut;
-            h.setAttribute('aria-label', `Handle sudut ${sudut} kotak redaksi`);
+            h.setAttribute('aria-label', tf('Handle sudut {0} kotak redaksi', sudut));
             el.appendChild(h);
           }
         }
@@ -286,7 +414,7 @@
       if (!areas.length) {
         const p = document.createElement('p');
         p.className = 'rd-note';
-        p.textContent = 'Belum ada area. Seret di atas halaman, tekan Tambah kotak, atau pakai cari-teks.';
+        p.textContent = tr('Belum ada area. Seret di atas halaman, tekan Tambah kotak, atau pakai cari-teks.');
         list.appendChild(p);
       }
       for (const area of [...areas].sort((a, b) => a.halaman - b.halaman || a.kotak.atas - b.kotak.atas)) {
@@ -295,11 +423,11 @@
         b.className = 'rd-area-item' + (area.id === terpilih ? ' rd-terpilih' : '');
         const lencana = document.createElement('span');
         lencana.className = 'rd-area-lencana';
-        lencana.textContent = `H${area.halaman}`;
+        lencana.textContent = tf('P{0}', area.halaman);
         const teks = document.createElement('span');
         teks.textContent = area.label
-          ? `"${area.label}" · ${Math.round(area.kotak.lebar * 100)}%×${Math.round(area.kotak.tinggi * 100)}% halaman`
-          : `Kotak manual · ${Math.round(area.kotak.lebar * 100)}%×${Math.round(area.kotak.tinggi * 100)}% halaman`;
+          ? tf('"{0}" · {1}%×{2}% halaman', area.label, Math.round(area.kotak.lebar * 100), Math.round(area.kotak.tinggi * 100))
+          : tf('Kotak manual · {0}%×{1}% halaman', Math.round(area.kotak.lebar * 100), Math.round(area.kotak.tinggi * 100));
         b.append(lencana, teks);
         b.addEventListener('click', () => {
           terpilih = area.id;
@@ -309,7 +437,7 @@
         list.appendChild(b);
       }
       $('[data-rd-area-jumlah]').textContent = areas.length
-        ? `(${areas.length} area, ${new Set(areas.map((a) => a.halaman)).size} halaman)` : '';
+        ? tf('({0} area, {1} halaman)', areas.length, new Set(areas.map((a) => a.halaman)).size) : '';
       root.querySelectorAll<HTMLElement>('.rd-thumb').forEach((thumb) => {
         const n = Number(thumb.dataset.rdThumb);
         const jumlah = areas.filter((a) => a.halaman === n).length;
@@ -336,10 +464,10 @@
     for (const [tepi, label] of TEPI) {
       const baris = document.createElement('div');
       baris.className = 'rd-stepper';
-      baris.innerHTML = `<span>${label}</span>
-        <button type="button" data-rd-kurang="${tepi}" aria-label="Kurangi ${label} 1 persen">−</button>
-        <input type="number" min="0" max="100" step="1" data-rd-persen="${tepi}" aria-label="${label} kotak terpilih" />
-        <button type="button" data-rd-tambah="${tepi}" aria-label="Tambah ${label} 1 persen">+</button>`;
+      baris.innerHTML = `<span>${tr(label)}</span>
+        <button type="button" data-rd-kurang="${tepi}" aria-label="${tf('Kurangi {0} 1 persen', tr(label))}">−</button>
+        <input type="number" min="0" max="100" step="1" data-rd-persen="${tepi}" aria-label="${tf('{0} kotak terpilih', tr(label))}" />
+        <button type="button" data-rd-tambah="${tepi}" aria-label="${tf('Tambah {0} 1 persen', tr(label))}">+</button>`;
       stepperWrap.appendChild(baris);
     }
     function sinkronStepper() {
@@ -382,7 +510,7 @@
       hasilBlob = null;
       $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
       gambarKotak();
-      status('Kotak terpilih dihapus.');
+      status(tr('Kotak terpilih dihapus.'));
     });
     $<HTMLButtonElement>('[data-rd-tambah-kotak]').addEventListener('click', () => {
       const area: AreaRedaksi = {
@@ -392,7 +520,7 @@
       areas.push(area);
       terpilih = area.id;
       gambarKotak();
-      status(`Kotak ditambah di halaman ${aktif}. Seret untuk memindah, atau atur stepper tepi di panel.`);
+      status(tf('Kotak ditambah di halaman {0}. Seret untuk memindah, atau atur stepper tepi di panel.', aktif));
     });
 
     async function teksHalamanCache(n: number) {
@@ -416,7 +544,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'rd-thumb' + (n === aktif ? ' rd-aktif' : '');
-        btn.setAttribute('aria-label', `Lihat halaman ${n}`);
+        btn.setAttribute('aria-label', tf('Lihat halaman {0}', n));
         btn.dataset.rdThumb = String(n);
         const { canvas } = await renderHalaman(opened.doc, n, 160);
         btn.appendChild(canvas);
@@ -430,7 +558,7 @@
       if (halaman > tampil) {
         const note = document.createElement('span');
         note.className = 'rd-note';
-        note.textContent = `…dan ${halaman - tampil} halaman lain (strip dibatasi 24 agar ringan).`;
+        note.textContent = tf('…dan {0} halaman lain (strip dibatasi 24 agar ringan).', halaman - tampil);
         strip.appendChild(note);
       }
       gambarKotak();
@@ -445,7 +573,7 @@
       const hasilRender = await renderHalaman(opened.doc, aktif, 900, kanvas);
       if (seq !== renderSeq) return;
       halamanEl.style.aspectRatio = `${hasilRender.lebarPt} / ${hasilRender.tinggiPt}`;
-      $('[data-rd-nav-info]').textContent = `Halaman ${aktif} dari ${halaman}`;
+      $('[data-rd-nav-info]').textContent = tf('Halaman {0} dari {1}', aktif, halaman);
       $<HTMLButtonElement>('[data-rd-sebelum]').disabled = aktif === 1;
       $<HTMLButtonElement>('[data-rd-sesudah]').disabled = aktif >= halaman;
       root.querySelectorAll<HTMLElement>('.rd-thumb').forEach((el) =>
@@ -453,7 +581,7 @@
       const t = await teksHalamanCache(aktif);
       if (seq !== renderSeq) return;
       if (!t.teks.trim()) {
-        status(`Halaman ${aktif} tanpa lapisan teks (kemungkinan scan) — redaksi visual seret kotak tetap bisa; cari-teks tidak menemukan apa pun di halaman ini.`);
+        status(tf('Halaman {0} tanpa lapisan teks (kemungkinan scan) — redaksi visual seret kotak tetap bisa; cari-teks tidak menemukan apa pun di halaman ini.', aktif));
       }
       gambarKotak();
     }
@@ -466,13 +594,13 @@
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (/password/i.test(msg) || (e as { name?: string })?.name === 'PasswordException') {
-          throw new Error(`${namaBaru} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu redaksi di sini.`);
+          throw new Error(tf('{0} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu redaksi di sini.', namaBaru));
         }
-        throw new Error(`${namaBaru} bukan PDF yang valid atau rusak.`);
+        throw new Error(tf('{0} bukan PDF yang valid atau rusak.', namaBaru));
       }
       if (baru.doc.numPages > CAP_REDAKSI_HALAMAN) {
         await baru.destroy().catch(() => undefined);
-        throw new Error(`Dokumen ${baru.doc.numPages} halaman melewati batas berlabel ${CAP_REDAKSI_HALAMAN} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.`);
+        throw new Error(tf('Dokumen {0} halaman melewati batas berlabel {1} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.', baru.doc.numPages, CAP_REDAKSI_HALAMAN));
       }
       if (opened) await opened.destroy().catch(() => undefined);
       opened = baru;
@@ -489,11 +617,11 @@
         judulAsli = String((meta?.info as any)?.Title ?? '');
       } catch { judulAsli = ''; }
       $('[data-rd-file-note]').textContent = isContoh
-        ? 'Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).'
-        : `${nama} · ${halaman} halaman · ${formatUkuran(buf.byteLength)} — dibaca lokal, tidak dikirim.`;
+        ? tr('Belum ada berkas — contoh slip gaji fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).')
+        : tf('{0} · {1} halaman · {2} — dibaca lokal, tidak dikirim.', nama, halaman, ukuran(buf.byteLength));
       status(isContoh
-        ? 'Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari "3201" lalu redaksi semua kemunculan.'
-        : `${nama} siap diredaksi: ${halaman} halaman. Seret kotak atau pakai cari-teks.`);
+        ? tr('Contoh slip gaji fiktif — seret kotak di atas NIK/gaji, atau cari "3201" lalu redaksi semua kemunculan.')
+        : tf('{0} siap diredaksi: {1} halaman. Seret kotak atau pakai cari-teks.', nama, halaman));
       peringatan('');
       await keHalaman(1);
       await renderStrip();
@@ -503,9 +631,9 @@
       try {
         const { contohRedaksi } = await import(
           '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
-        await muatBuffer(await contohRedaksi(), 'contoh-slip-gaji.pdf', true);
+        await muatBuffer(await contohRedaksi(locale), en ? 'sample-payslip.pdf' : 'contoh-slip-gaji.pdf', true);
       } catch (e) {
-        status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : String(e)}`);
+        status(tf('Contoh gagal dimuat: {0}', en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e))));
       }
     })();
 
@@ -514,15 +642,15 @@
       if (!file) return;
       try {
         if (file.size > CAP_PDF_BYTES) {
-          throw new Error(`Berkas ${formatUkuran(file.size)} melewati batas berlabel ${formatUkuran(CAP_PDF_BYTES)} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.`);
+          throw new Error(tf('Berkas {0} melewati batas berlabel {1} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.', ukuran(file.size), ukuran(CAP_PDF_BYTES)));
         }
         const buf = await file.arrayBuffer();
         if (!isPdfBytes(new Uint8Array(buf.slice(0, 1030)))) {
-          throw new Error(`${file.name} bukan PDF (tanda %PDF- tidak ditemukan).`);
+          throw new Error(tf('{0} bukan PDF (tanda %PDF- tidak ditemukan).', file.name));
         }
         await muatBuffer(buf, file.name, false);
       } catch (e) {
-        peringatan(e instanceof Error ? e.message : String(e));
+        peringatan(en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e)));
       }
     });
 
@@ -532,7 +660,7 @@
       const query = $<HTMLInputElement>('[data-rd-cari-input]').value.trim();
       if (!query || !opened) return;
       const note = $('[data-rd-cari-note]');
-      note.textContent = `Mencari "${query}" di ${halaman} halaman…`;
+      note.textContent = tf('Mencari "{0}" di {1} halaman…', query, halaman);
       const temuan: Array<{ halaman: number; kotak: KotakArea }> = [];
       let halamanTanpaTeks = 0;
       for (let n = 1; n <= halaman; n++) {
@@ -546,17 +674,17 @@
       const btn = $<HTMLButtonElement>('[data-rd-cari-semua]');
       if (temuan.length) {
         const perHalaman = [...new Set(temuan.map((t) => t.halaman))];
-        note.textContent = `"${query}" ditemukan ${temuan.length} kali di halaman ${perHalaman.join(', ')}.`
-          + (halamanTanpaTeks ? ` ${halamanTanpaTeks} halaman tanpa lapisan teks tidak bisa dicari (redaksi visual manual).` : '');
+        note.textContent = tf('"{0}" ditemukan {1} kali di halaman {2}.', query, temuan.length, perHalaman.join(', '))
+          + (halamanTanpaTeks ? tf(' {0} halaman tanpa lapisan teks tidak bisa dicari (redaksi visual manual).', halamanTanpaTeks) : '');
         btn.hidden = false;
-        btn.textContent = `Redaksi semua ${temuan.length} kemunculan "${query}"`;
+        btn.textContent = tf('Redaksi semua {0} kemunculan "{1}"', temuan.length, query);
         if (temuan[0].halaman !== aktif) void keHalaman(temuan[0].halaman);
       } else {
         btn.hidden = true;
-        note.textContent = `"${query}" tidak ditemukan di lapisan teks ${halaman} halaman.`
+        note.textContent = tf('"{0}" tidak ditemukan di lapisan teks {1} halaman.', query, halaman)
           + (halamanTanpaTeks
-            ? ` ${halamanTanpaTeks} halaman tanpa lapisan teks (scan) — isinya hanya bisa diredaksi visual dengan seret kotak.`
-            : ' Periksa ejaan/format nomornya, atau seret kotak manual.');
+            ? tf(' {0} halaman tanpa lapisan teks (scan) — isinya hanya bisa diredaksi visual dengan seret kotak.', halamanTanpaTeks)
+            : tr(' Periksa ejaan/format nomornya, atau seret kotak manual.'));
       }
     });
     $<HTMLButtonElement>('[data-rd-cari-semua]').addEventListener('click', () => {
@@ -578,8 +706,8 @@
       $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
       gambarKotak();
       status(ditambah
-        ? `${ditambah} area redaksi untuk "${cariTerakhir.query}" ditambahkan. Periksa kotaknya, lalu tekan Redaksi permanen.`
-        : 'Semua kemunculan itu sudah ada di daftar area.');
+        ? tf('{0} area redaksi untuk "{1}" ditambahkan. Periksa kotaknya, lalu tekan Redaksi permanen.', ditambah, cariTerakhir.query)
+        : tr('Semua kemunculan itu sudah ada di daftar area.'));
     });
 
     root.querySelectorAll<HTMLButtonElement>('[data-rd-dpi]').forEach((btn) => {
@@ -705,7 +833,7 @@
             kiri: area.kotak.kiri - 0.15, atas: area.kotak.atas - 0.03,
             lebar: 0.3, tinggi: 0.06,
           });
-          status('Kotak ditambah. Seret untuk memindah, handle sudut untuk mengubah ukuran, atau stepper di panel.');
+          status(tr('Kotak ditambah. Seret untuk memindah, handle sudut untuk mengubah ukuran, atau stepper di panel.'));
         }
         hasilBlob = null;
         $<HTMLButtonElement>('[data-rd-unduh]').hidden = true;
@@ -728,7 +856,7 @@
         const { renderHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
         const raster = [];
         for (const n of halamanTeredaksi) {
-          status(`Meraster halaman ${n} pada ${dpi} DPI dan membakar kotak hitam ke piksel…`);
+          status(tf('Meraster halaman {0} pada {1} DPI dan membakar kotak hitam ke piksel…', n, dpi));
           const page = await opened.doc.getPage(n);
           const dasar = page.getViewport({ scale: 1 });
           page.cleanup();
@@ -743,21 +871,21 @@
               area.kotak.lebar * canvas.width, area.kotak.tinggi * canvas.height);
           }
           const blob = await new Promise<Blob>((res, rej) =>
-            canvas.toBlob((b) => (b ? res(b) : rej(new Error('Render raster gagal.'))),
+            canvas.toBlob((b) => (b ? res(b) : rej(new Error(tr('Render raster gagal.')))),
               'image/jpeg', 0.87));
           raster.push({
             halaman: n, jpeg: new Uint8Array(await blob.arrayBuffer()),
             lebarPt, tinggiPt,
           });
         }
-        status('Menyusun PDF hasil: halaman raster + halaman lain vektor tanpa anotasi/metadata…');
+        status(tr('Menyusun PDF hasil: halaman raster + halaman lain vektor tanpa anotasi/metadata…'));
         const { redaksiPdf } = await import(
           '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
         const out = await redaksiPdf(buffer, nama, raster);
         hasilBlob = new Blob([out.buffer], { type: 'application/pdf' });
 
         // Verifikasi: ekstraksi sebelum vs sesudah.
-        status('Memverifikasi: mengekstrak teks berkas hasil…');
+        status(tr('Memverifikasi: mengekstrak teks berkas hasil…'));
         const teksSebelum: string[] = [];
         for (let n = 1; n <= halaman; n++) {
           teksSebelum.push((await teksHalamanCache(n)).teks);
@@ -794,37 +922,37 @@
           const sebelum = hitungKemunculan(teksSebelum.join('\n'), q);
           const sesudah = hitungKemunculan(teksSesudah.join('\n'), q);
           if (sesudah > 0) semuaBersih = false;
-          baris(`"${q}"`, `sebelum ${sebelum}× ditemukan → sesudah ${sesudah}×`,
-            sesudah === 0 ? '✓ tidak ditemukan' : '⚠ masih ada — periksa halaman lain',
+          baris(`"${q}"`, tf('sebelum {0}× ditemukan → sesudah {1}×', sebelum, sesudah),
+            sesudah === 0 ? tr('✓ tidak ditemukan') : tr('⚠ masih ada — periksa halaman lain'),
             sesudah === 0 ? 'rd-verif-ok' : 'rd-verif-awas');
         }
         for (const n of halamanTeredaksi) {
           const sebelum = teksSebelum[n - 1]?.trim().length ?? 0;
           const sesudah = teksSesudah[n - 1]?.trim().length ?? 0;
-          baris(`Halaman ${n} (raster)`,
-            `lapisan teks ${sebelum} karakter → ${sesudah} karakter`,
-            sesudah === 0 ? '✓ tanpa lapisan teks' : '⚠ masih berteks',
+          baris(tf('Halaman {0} (raster)', n),
+            tf('lapisan teks {0} karakter → {1} karakter', sebelum, sesudah),
+            sesudah === 0 ? tr('✓ tanpa lapisan teks') : tr('⚠ masih berteks'),
             sesudah === 0 ? 'rd-verif-ok' : 'rd-verif-awas');
           if (sesudah > 0) semuaBersih = false;
         }
-        baris('Metadata judul',
-          `"${judulAsli || '(kosong)'}" → "${judulSesudah || '(kosong)'}"`,
-          '✓ dibersihkan', 'rd-verif-ok');
-        baris('Objek yatim sumber',
-          `${out.objekYatimDibuang} objek tak terjangkau (anotasi/salinan halaman) dibuang dari berkas`,
+        baris(tr('Metadata judul'),
+          `"${judulAsli || tr('(kosong)')}" → "${judulSesudah || tr('(kosong)')}"`,
+          tr('✓ dibersihkan'), 'rd-verif-ok');
+        baris(tr('Objek yatim sumber'),
+          tf('{0} objek tak terjangkau (anotasi/salinan halaman) dibuang dari berkas', out.objekYatimDibuang),
           '✓', 'rd-verif-ok');
         $<HTMLElement>('[data-rd-verifikasi]').hidden = false;
         const unduh = $<HTMLButtonElement>('[data-rd-unduh]');
         unduh.hidden = false;
-        unduh.textContent = `Unduh ${namaHasil()} · ${out.halaman} halaman · ${formatUkuran(hasilBlob.size)}`;
+        unduh.textContent = tf('Unduh {0} · {1} halaman · {2}', namaHasil(), out.halaman, ukuran(hasilBlob.size));
         status(semuaBersih
-          ? `Redaksi selesai dan terverifikasi: ${areas.length} area di ${halamanTeredaksi.length} halaman raster, ${out.halaman - halamanTeredaksi.length} halaman lain tetap vektor. Unduh berkas teredaksinya.`
-          : 'Redaksi selesai, tetapi verifikasi menemukan istilah yang masih ada di halaman yang belum diredaksi — periksa panel verifikasi dan tambahkan area di halaman itu.');
+          ? tf('Redaksi selesai dan terverifikasi: {0} area di {1} halaman raster, {2} halaman lain tetap vektor. Unduh berkas teredaksinya.', areas.length, halamanTeredaksi.length, out.halaman - halamanTeredaksi.length)
+          : tr('Redaksi selesai, tetapi verifikasi menemukan istilah yang masih ada di halaman yang belum diredaksi — periksa panel verifikasi dan tambahkan area di halaman itu.'));
         if (!semuaBersih) {
-          peringatan('Peringatan verifikasi: teks yang dicari masih ditemukan di berkas hasil (kemungkinan halaman lain yang belum diredaksi). Jangan bagikan dulu sebelum bersih.');
+          peringatan(tr('Peringatan verifikasi: teks yang dicari masih ditemukan di berkas hasil (kemungkinan halaman lain yang belum diredaksi). Jangan bagikan dulu sebelum bersih.'));
         }
       } catch (e) {
-        peringatan(e instanceof Error ? e.message : String(e));
+        peringatan(en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e)));
       } finally {
         btn.disabled = false;
         labelProses();
@@ -838,7 +966,7 @@
       a.download = namaHasil();
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      status(`Terunduh: ${namaHasil()} · ${formatUkuran(hasilBlob.size)}. Ingat: salinan lama yang sudah dibagikan tidak ikut terhapus.`);
+      status(tf('Terunduh: {0} · {1}. Ingat: salinan lama yang sudah dibagikan tidak ikut terhapus.', namaHasil(), ukuran(hasilBlob.size)));
     });
     gambarKotak();
   }

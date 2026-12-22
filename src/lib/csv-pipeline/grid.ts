@@ -25,6 +25,7 @@ export class CsvGridView {
   private headEl: HTMLElement;
   private spacerEl: HTMLElement;
   private metaEl: HTMLElement;
+  private en: boolean;
   private columns: string[] = [];
   private widths: number[] = [];
   private source: CsvGridSource | null = null;
@@ -41,6 +42,7 @@ export class CsvGridView {
     this.headEl = root.querySelector('[data-grid-head]')!;
     this.spacerEl = root.querySelector('[data-grid-spacer]')!;
     this.metaEl = root.querySelector('[data-grid-meta]')!;
+    this.en = root.dataset.locale === 'en';
     this.scrollEl.addEventListener('scroll', () => this.queueRender(), { passive: true });
   }
 
@@ -70,7 +72,7 @@ export class CsvGridView {
         arrow.textContent = this.sortState.dir === 1 ? '▲' : '▼';
         cell.appendChild(arrow);
       }
-      cell.title = this.onSort ? `Urutkan menurut ${name}` : name;
+      cell.title = this.onSort ? (this.en ? `Sort by ${name}` : `Urutkan menurut ${name}`) : name;
       if (this.onSort) cell.addEventListener('click', () => this.onSort?.(i));
       else cell.disabled = true;
       this.headEl.appendChild(cell);
@@ -82,7 +84,7 @@ export class CsvGridView {
     this.cache = { start: 0, rows: [] };
     this.spacerEl.style.height = `${source.total * CSV_ROW_HEIGHT}px`;
     this.scrollEl.scrollTop = 0;
-    this.metaEl.textContent = `${source.total.toLocaleString('id-ID')} baris`;
+    this.metaEl.textContent = this.en ? `${source.total.toLocaleString('en-US')} rows` : `${source.total.toLocaleString('id-ID')} baris`;
     this.queueRender();
   }
 
@@ -90,7 +92,7 @@ export class CsvGridView {
     if (this.source) {
       this.spacerEl.style.height = `${this.source.total * CSV_ROW_HEIGHT}px`;
       this.cache = { start: 0, rows: [] };
-      this.metaEl.textContent = `${this.source.total.toLocaleString('id-ID')} baris`;
+      this.metaEl.textContent = this.en ? `${this.source.total.toLocaleString('en-US')} rows` : `${this.source.total.toLocaleString('id-ID')} baris`;
     }
     this.queueRender();
   }

@@ -64,7 +64,7 @@ function runsHtml(runs: { teks: string; bold?: boolean; italic?: boolean }[]): s
     return t;
   }).join('');
 }
-export function blokKeHtml(blok: Blok[], judul: string): string {
+export function blokKeHtml(blok: Blok[], judul: string, locale: 'id' | 'en' = 'id'): string {
   const isi = blok.map((b) => {
     switch (b.jenis) {
       case 'judul': return `<h${Math.min(6, b.level + 1)}>${runsHtml(b.runs)}</h${Math.min(6, b.level + 1)}>`;
@@ -80,5 +80,5 @@ export function blokKeHtml(blok: Blok[], judul: string): string {
       case 'garis': return '<hr>';
     }
   }).join('\n');
-  return `<!doctype html>\n<html lang="id">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(judul)}</title>\n<style>body{font-family:system-ui,sans-serif;line-height:1.65;max-width:760px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}table{border-collapse:collapse}td,th{border:1px solid #d2d2d7;padding:.4rem .7rem}img{max-width:100%}</style>\n</head>\n<body>\n<h1>${esc(judul)}</h1>\n${isi}\n</body>\n</html>`;
+  return `<!doctype html>\n<html lang="${locale}">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(judul)}</title>\n<style>body{font-family:system-ui,sans-serif;line-height:1.65;max-width:760px;margin:2rem auto;padding:0 1rem;color:#1d1d1f}table{border-collapse:collapse}td,th{border:1px solid #d2d2d7;padding:.4rem .7rem}img{max-width:100%}</style>\n</head>\n<body>\n<h1>${esc(judul)}</h1>\n${isi}\n</body>\n</html>`;
 }

@@ -7,78 +7,166 @@
 // Peringatan memotong teks + crop BUKAN redaksi (isi di luar
 // kotak masih ada di berkas) dinyatakan besar. Judul potong
 // margin membedakan dari delete-pdf-pages (hapus halaman).
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Potong margin, bukan hapus halaman — dan bukan redaksi.": "Crop margins, not delete pages — and not redaction.",
+  "Crop menyembunyikan isi di luar bingkai dari tampilan, tetapi isi itu": "Cropping hides content outside the frame from view, but that content",
+  "masih ada di dalam berkas": "is still inside the file",
+  "dan bisa dimunculkan lagi. Untuk NIK/rekening/data sensitif jangan andalkan crop. Dokumen tidak diunggah; semua lokal di browser.": "and can be brought back. For ID numbers/accounts/sensitive data do not rely on cropping. The document is not uploaded; everything is local in your browser.",
+  "Pratinjau halaman dan bingkai potong": "Page preview and crop frame",
+  "Halaman PDF. Seret bingkai potong atau handle sudutnya; alternatif presisi stepper milimeter di panel. Cubit dua jari untuk zoom.": "PDF page. Drag the crop frame or its corner handles; the millimeter steppers in the panel are the precise alternative. Pinch with two fingers to zoom.",
+  "Handle sudut kiri atas bingkai potong": "Crop frame top-left corner handle",
+  "Handle sudut kanan atas bingkai potong": "Crop frame top-right corner handle",
+  "Handle sudut kiri bawah bingkai potong": "Crop frame bottom-left corner handle",
+  "Handle sudut kanan bawah bingkai potong": "Crop frame bottom-right corner handle",
+  "Halaman sebelumnya": "Previous page",
+  "← Sebelumnya": "← Previous",
+  "Memuat contoh…": "Loading sample…",
+  "Halaman berikutnya": "Next page",
+  "Berikutnya →": "Next →",
+  "Perkecil pratinjau": "Zoom out preview",
+  "Perbesar pratinjau": "Zoom in preview",
+  "Contoh hidup margin lebar — seret bingkainya atau pakai preset Margin otomatis.": "Live wide-margin sample — drag its frame or use the Auto margin preset.",
+  "Unduh PDF hasil potong margin": "Download margin-cropped PDF",
+  "Dokumen, preset, dan cakupan potong": "Document, presets, and crop scope",
+  "1 · Dokumenmu": "1 · Your document",
+  "Unggah PDF (tidak dikirim ke mana pun)": "Upload PDF (never sent anywhere)",
+  "Belum ada berkas — contoh fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).": "No file yet — the fictional 3-page sample is shown. Labeled limits: max 50 MB and 500 pages (tab memory).",
+  "2 · Preset bingkai": "2 · Frame presets",
+  "Preset potong": "Crop presets",
+  "Margin otomatis": "Auto margin",
+  "Rasio A4": "A4 ratio",
+  "Rasio Letter": "Letter ratio",
+  "Persegi": "Square",
+  "Atur ulang": "Reset",
+  "3 · Tepi terbuang (mm)": "3 · Discarded edges (mm)",
+  "4 · Terapkan ke": "4 · Apply to",
+  "Cakupan halaman": "Page scope",
+  "Halaman ini": "This page",
+  "Semua halaman": "All pages",
+  "Rentang": "Range",
+  "Rentang halaman (mis. 1-3,5)": "Page range (e.g. 1-3,5)",
+  "Rentang halaman yang dipotong": "Page range to crop",
+  "Pratinjau halaman lain": "Other-page preview",
+  "Strip halaman dengan bingkai potong": "Page strip with crop frame",
+  "Beda alat: membuang satu halaman utuh itu": "Different tools: discarding a whole page is",
+  "hapus halaman PDF": "delete PDF pages",
+  "; menyusun siap cetak jilid itu": "; imposing ready to print and bind is",
+  "booklet PDF": "PDF booklet",
+  "; memperkecil ukuran berkas itu": "; shrinking file size is",
+  "kompres PDF": "compress PDF",
+  "; memutar/mengurutkan itu": "; rotating/reordering is",
+  ". Di sini margin halaman dipotong. Untuk data sensitif pakai": ". Here page margins are cropped. For sensitive data use",
+  "redaksi PDF permanen": "permanent PDF redaction",
+  "— crop ini bukan penggantinya, isinya masih ada di berkas.": "— this crop is not a substitute, its content is still in the file.",
+  "Unduh {0} · {1}×{2} mm · {3}": "Download {0} · {1}×{2} mm · {3}",
+  "Unduh PDF hasil potong margin · {0}×{1} mm": "Download margin-cropped PDF · {0}×{1} mm",
+  "Rentang halaman tidak valid untuk dokumen {0} halaman. Contoh format: 1-3,5.": "Invalid page range for a {0}-page document. Example format: 1-3,5.",
+  "Kiri": "Left",
+  "Atas": "Top",
+  "Kanan": "Right",
+  "Bawah": "Bottom",
+  "kiri": "left",
+  "atas": "top",
+  "kanan": "right",
+  "bawah": "bottom",
+  "Kurangi tepi {0} 1 milimeter": "Decrease the {0} edge by 1 millimeter",
+  "Tepi {0} terbuang dalam milimeter": "Discarded {0} edge in millimeters",
+  "Tambah tepi {0} 1 milimeter": "Increase the {0} edge by 1 millimeter",
+  "Halaman aktif {0}×{1} mm → sesudah potong {2}×{3} mm.": "Active page {0}×{1} mm → after cropping {2}×{3} mm.",
+  "Peringatan: bingkai memotong {0} item teks pada halaman {1}. Longgarkan bingkai atau pakai Margin otomatis sebelum mengunduh.": "Warning: the frame cuts {0} text item(s) on page {1}. Loosen the frame or use Auto margin before downloading.",
+  "Bingkai yang sama diterapkan ke {0} halaman ({1}). Halaman berukuran campur dipotong per halaman dengan fraksi yang sama.": "The same frame is applied to {0} page(s) ({1}). Mixed-size pages are cropped per page with the same fraction.",
+  "Rentang tidak valid untuk dokumen {0} halaman. Contoh format: 1-3,5.": "Invalid range for a {0}-page document. Example format: 1-3,5.",
+  "Lihat halaman {0}": "View page {0}",
+  "…dan {0} halaman lain (strip dibatasi 24 agar ringan).": "…and {0} more page(s) (strip capped at 24 to stay light).",
+  "Halaman {0} dari {1}": "Page {0} of {1}",
+  "Dokumen {0} halaman melewati batas berlabel {1} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.": "The {0}-page document exceeds the labeled {1}-page limit for this tool (tab memory). Split it first with the split PDF tool.",
+  "{0} · {1} halaman · {2} — dibaca lokal, tidak dikirim.": "{0} · {1} pages · {2} — read locally, never sent.",
+  "{0} siap dipotong marginnya: {1} halaman.": "{0} ready for margin cropping: {1} pages.",
+  "Contoh gagal dimuat: {0}": "Sample failed to load: {0}",
+  "Berkas {0} melewati batas berlabel 50 MB untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.": "The {0} file exceeds the labeled 50 MB limit for this tool (tab memory). Shrink it first with the compress PDF tool.",
+  "{0} bukan PDF (tanda %PDF- tidak ditemukan).": "{0} is not a PDF (no %PDF- signature found).",
+  "Margin otomatis tidak tersedia: halaman {0} tidak punya lapisan teks terdeteksi (mungkin hasil scan). Atur bingkai manual.": "Auto margin unavailable: page {0} has no detected text layer (possibly a scan). Set the frame manually.",
+  "Bingkai mengikuti gabungan teks terdeteksi + bantalan 2%. Periksa sebelum mengunduh.": "The frame follows the union of detected text + 2% padding. Check before downloading.",
+  "Belum ada dokumen yang dimuat.": "No document loaded yet.",
+  "Terunduh: {0} · {1} · {2} halaman dipotong marginnya. Ingat: isi di luar bingkai masih ada di berkas — crop bukan redaksi.": "Downloaded: {0} · {1} · {2} page(s) margin-cropped. Remember: content outside the frame is still in the file — cropping is not redaction.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="cp-root" data-file-tool="potong-halaman-pdf">
+<div class="cp-root" data-file-tool="potong-halaman-pdf" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="cp-banner" role="note">
-    <strong>Potong margin, bukan hapus halaman — dan bukan redaksi.</strong>
-    <span>Crop menyembunyikan isi di luar bingkai dari tampilan, tetapi isi itu <em>masih ada di dalam berkas</em> dan bisa dimunculkan lagi. Untuk NIK/rekening/data sensitif jangan andalkan crop. Dokumen tidak diunggah; semua lokal di browser.</span>
+    <strong>{tr('Potong margin, bukan hapus halaman — dan bukan redaksi.')}</strong>{' '}
+    <span>{tr('Crop menyembunyikan isi di luar bingkai dari tampilan, tetapi isi itu')}{' '}<em>{tr('masih ada di dalam berkas')}</em>{' '}{tr('dan bisa dimunculkan lagi. Untuk NIK/rekening/data sensitif jangan andalkan crop. Dokumen tidak diunggah; semua lokal di browser.')}</span>
   </div>
 
   <div class="cp-layout">
-    <section class="cp-panggung" aria-label="Pratinjau halaman dan bingkai potong">
+    <section class="cp-panggung" aria-label={tr('Pratinjau halaman dan bingkai potong')}>
       <div class="cp-halaman-scroll" data-cp-scroll>
         <div class="cp-halaman" data-cp-halaman>
-          <canvas data-cp-kanvas aria-label="Halaman PDF. Seret bingkai potong atau handle sudutnya; alternatif presisi stepper milimeter di panel. Cubit dua jari untuk zoom."></canvas>
+          <canvas data-cp-kanvas aria-label={tr('Halaman PDF. Seret bingkai potong atau handle sudutnya; alternatif presisi stepper milimeter di panel. Cubit dua jari untuk zoom.')}></canvas>
           <div class="cp-bingkai" data-cp-bingkai>
-            <button type="button" class="cp-handle cp-handle-nw" data-cp-handle="nw" aria-label="Handle sudut kiri atas bingkai potong"></button>
-            <button type="button" class="cp-handle cp-handle-ne" data-cp-handle="ne" aria-label="Handle sudut kanan atas bingkai potong"></button>
-            <button type="button" class="cp-handle cp-handle-sw" data-cp-handle="sw" aria-label="Handle sudut kiri bawah bingkai potong"></button>
-            <button type="button" class="cp-handle cp-handle-se" data-cp-handle="se" aria-label="Handle sudut kanan bawah bingkai potong"></button>
+            <button type="button" class="cp-handle cp-handle-nw" data-cp-handle="nw" aria-label={tr('Handle sudut kiri atas bingkai potong')}></button>
+            <button type="button" class="cp-handle cp-handle-ne" data-cp-handle="ne" aria-label={tr('Handle sudut kanan atas bingkai potong')}></button>
+            <button type="button" class="cp-handle cp-handle-sw" data-cp-handle="sw" aria-label={tr('Handle sudut kiri bawah bingkai potong')}></button>
+            <button type="button" class="cp-handle cp-handle-se" data-cp-handle="se" aria-label={tr('Handle sudut kanan bawah bingkai potong')}></button>
           </div>
         </div>
       </div>
       <div class="cp-nav">
-        <button type="button" class="cp-btn" data-cp-sebelum aria-label="Halaman sebelumnya">← Sebelumnya</button>
-        <span class="cp-nav-info" data-cp-nav-info role="status">Memuat contoh…</span>
-        <button type="button" class="cp-btn" data-cp-sesudah aria-label="Halaman berikutnya">Berikutnya →</button>
+        <button type="button" class="cp-btn" data-cp-sebelum aria-label={tr('Halaman sebelumnya')}>{tr('← Sebelumnya')}</button>
+        <span class="cp-nav-info" data-cp-nav-info role="status">{tr('Memuat contoh…')}</span>
+        <button type="button" class="cp-btn" data-cp-sesudah aria-label={tr('Halaman berikutnya')}>{tr('Berikutnya →')}</button>
       </div>
       <div class="cp-nav cp-nav-zoom">
         <span class="cp-zoom-label">Zoom</span>
-        <button type="button" class="cp-btn cp-btn-zoom" data-cp-zoom-kurang aria-label="Perkecil pratinjau">−</button>
+        <button type="button" class="cp-btn cp-btn-zoom" data-cp-zoom-kurang aria-label={tr('Perkecil pratinjau')}>−</button>
         <output data-cp-zoom-nilai>100%</output>
-        <button type="button" class="cp-btn cp-btn-zoom" data-cp-zoom-tambah aria-label="Perbesar pratinjau">+</button>
+        <button type="button" class="cp-btn cp-btn-zoom" data-cp-zoom-tambah aria-label={tr('Perbesar pratinjau')}>+</button>
       </div>
-      <p class="cp-status" data-cp-status role="status">Contoh hidup margin lebar — seret bingkainya atau pakai preset Margin otomatis.</p>
+      <p class="cp-status" data-cp-status role="status">{tr('Contoh hidup margin lebar — seret bingkainya atau pakai preset Margin otomatis.')}</p>
       <p class="cp-peringatan" data-cp-peringatan role="alert" hidden></p>
-      <button type="button" class="cp-primer" data-cp-unduh>Unduh PDF hasil potong margin</button>
+      <button type="button" class="cp-primer" data-cp-unduh>{tr('Unduh PDF hasil potong margin')}</button>
     </section>
 
-    <section class="cp-panel" aria-label="Dokumen, preset, dan cakupan potong">
-      <h3 class="cp-h">1 · Dokumenmu</h3>
+    <section class="cp-panel" aria-label={tr('Dokumen, preset, dan cakupan potong')}>
+      <h3 class="cp-h">{tr('1 · Dokumenmu')}</h3>
       <label class="cp-unggah">
         <input type="file" accept="application/pdf,.pdf" data-cp-file hidden />
-        <span>Unggah PDF (tidak dikirim ke mana pun)</span>
+        <span>{tr('Unggah PDF (tidak dikirim ke mana pun)')}</span>
       </label>
-      <p class="cp-note" data-cp-file-note>Belum ada berkas — contoh fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).</p>
+      <p class="cp-note" data-cp-file-note>{tr('Belum ada berkas — contoh fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).')}</p>
 
-      <h3 class="cp-h">2 · Preset bingkai</h3>
-      <div class="cp-chip-baris" role="group" aria-label="Preset potong">
-        <button type="button" class="cp-chip" data-cp-preset="otomatis">Margin otomatis</button>
-        <button type="button" class="cp-chip" data-cp-preset="a4">Rasio A4</button>
-        <button type="button" class="cp-chip" data-cp-preset="letter">Rasio Letter</button>
-        <button type="button" class="cp-chip" data-cp-preset="persegi">Persegi</button>
-        <button type="button" class="cp-chip" data-cp-preset="reset">Atur ulang</button>
+      <h3 class="cp-h">{tr('2 · Preset bingkai')}</h3>
+      <div class="cp-chip-baris" role="group" aria-label={tr('Preset potong')}>
+        <button type="button" class="cp-chip" data-cp-preset="otomatis">{tr('Margin otomatis')}</button>
+        <button type="button" class="cp-chip" data-cp-preset="a4">{tr('Rasio A4')}</button>
+        <button type="button" class="cp-chip" data-cp-preset="letter">{tr('Rasio Letter')}</button>
+        <button type="button" class="cp-chip" data-cp-preset="persegi">{tr('Persegi')}</button>
+        <button type="button" class="cp-chip" data-cp-preset="reset">{tr('Atur ulang')}</button>
       </div>
 
-      <h3 class="cp-h">3 · Tepi terbuang (mm)</h3>
+      <h3 class="cp-h">{tr('3 · Tepi terbuang (mm)')}</h3>
       <div class="cp-stepper-baris" data-cp-stepper></div>
       <p class="cp-note" data-cp-dimensi></p>
 
-      <h3 class="cp-h">4 · Terapkan ke</h3>
-      <div class="cp-chip-baris" role="group" aria-label="Cakupan halaman">
-        <button type="button" class="cp-chip" data-cp-scope="ini" aria-pressed="true">Halaman ini</button>
-        <button type="button" class="cp-chip" data-cp-scope="semua" aria-pressed="false">Semua halaman</button>
-        <button type="button" class="cp-chip" data-cp-scope="rentang" aria-pressed="false">Rentang</button>
+      <h3 class="cp-h">{tr('4 · Terapkan ke')}</h3>
+      <div class="cp-chip-baris" role="group" aria-label={tr('Cakupan halaman')}>
+        <button type="button" class="cp-chip" data-cp-scope="ini" aria-pressed="true">{tr('Halaman ini')}</button>
+        <button type="button" class="cp-chip" data-cp-scope="semua" aria-pressed="false">{tr('Semua halaman')}</button>
+        <button type="button" class="cp-chip" data-cp-scope="rentang" aria-pressed="false">{tr('Rentang')}</button>
       </div>
       <label class="cp-rentang" data-cp-rentang-wrap hidden>
-        <span>Rentang halaman (mis. 1-3,5)</span>
-        <input type="text" data-cp-rentang value="1-2" inputmode="numeric" aria-label="Rentang halaman yang dipotong" />
+        <span>{tr('Rentang halaman (mis. 1-3,5)')}</span>
+        <input type="text" data-cp-rentang value="1-2" inputmode="numeric" aria-label={tr('Rentang halaman yang dipotong')} />
       </label>
       <p class="cp-note" data-cp-scope-note></p>
 
-      <h3 class="cp-h">Pratinjau halaman lain</h3>
-      <div class="cp-strip" data-cp-strip aria-label="Strip halaman dengan bingkai potong"></div>
-      <p class="cp-note">Beda alat: membuang satu halaman utuh itu <a href="/tools/delete-pdf-pages/">hapus halaman PDF</a>; menyusun siap cetak jilid itu <a href="/tools/pdf-booklet/">booklet PDF</a>; memperkecil ukuran berkas itu <a href="/tools/compress-pdf/">kompres PDF</a>; memutar/mengurutkan itu <a href="/tools/rotate-reorder-pdf/">rotate &amp; reorder</a>. Di sini margin halaman dipotong. Untuk data sensitif pakai <a href="/tools/redaksi-pdf/">redaksi PDF permanen</a> — crop ini bukan penggantinya, isinya masih ada di berkas.</p>
+      <h3 class="cp-h">{tr('Pratinjau halaman lain')}</h3>
+      <div class="cp-strip" data-cp-strip aria-label={tr('Strip halaman dengan bingkai potong')}></div>
+      <p class="cp-note">{tr('Beda alat: membuang satu halaman utuh itu')}{' '}<a href={en ? '/en/tools/delete-pdf-pages/' : '/tools/delete-pdf-pages/'}>{tr('hapus halaman PDF')}</a>{tr('; menyusun siap cetak jilid itu')}{' '}<a href={en ? '/en/tools/pdf-booklet/' : '/tools/pdf-booklet/'}>{tr('booklet PDF')}</a>{tr('; memperkecil ukuran berkas itu')}{' '}<a href={en ? '/en/tools/compress-pdf/' : '/tools/compress-pdf/'}>{tr('kompres PDF')}</a>{tr('; memutar/mengurutkan itu')}{' '}<a href={en ? '/en/tools/rotate-reorder-pdf/' : '/tools/rotate-reorder-pdf/'}>rotate &amp; reorder</a>{tr('. Di sini margin halaman dipotong. Untuk data sensitif pakai')}{' '}<a href={en ? '/en/tools/redaksi-pdf/' : '/tools/redaksi-pdf/'}>{tr('redaksi PDF permanen')}</a>{' '}{tr('— crop ini bukan penggantinya, isinya masih ada di berkas.')}</p>
     </section>
   </div>
 </div>
@@ -199,8 +287,14 @@
     type CropFraksi, type KotakFraksi,
   } from '../../lib/tambahan-pipeline/pdf-tam2.ts';
   import { isPdfBytes } from '../../lib/pdf-pipeline/types.ts';
+  import { translatePdfMsg } from '../../lib/pdf-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="potong-halaman-pdf"]');
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const halamanEl = $<HTMLElement>('[data-cp-halaman]');
@@ -208,7 +302,7 @@
     const MAKS_BYTE = 50 * 1024 * 1024;
     const MAKS_HALAMAN = 500;
     let buffer: ArrayBuffer | null = null;
-    let nama = 'contoh-margin.pdf';
+    let nama = en ? 'sample-margins.pdf' : 'contoh-margin.pdf';
     let contoh = true;
     let opened: { doc: any; destroy(): Promise<void> } | null = null;
     let halaman = 0;
@@ -225,7 +319,7 @@
 
     const status = (p: string) => { $('[data-cp-status]').textContent = p; };
     const kb = (n: number) => n >= 1024 * 1024
-      ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+      ? `${(n / 1024 / 1024).toFixed(1).replace('.', en ? '.' : ',')} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
     const mm1 = (v: number) => v.toFixed(0);
 
@@ -236,20 +330,20 @@
     }
     const kunciHasil = () =>
       `${nama}|${halaman}|${JSON.stringify(crop)}|${scope}|${targetHalaman()?.join(',')}`;
-    const namaHasil = () => `${nama.replace(/\.pdf$/i, '')}-potong-margin.pdf`;
+    const namaHasil = () => `${nama.replace(/\.pdf$/i, '')}${en ? '-cropped-margins' : '-potong-margin'}.pdf`;
 
     function perbaruiLabelUnduh() {
       const d = dimensiSesudahCrop(lebarMm, tinggiMm, crop);
       const btn = $<HTMLButtonElement>('[data-cp-unduh]');
       btn.textContent = hasil && hasil.kunci === kunciHasil()
-        ? `Unduh ${namaHasil()} · ${mm1(d.lebarMm)}×${mm1(d.tinggiMm)} mm · ${kb(hasil.blob.size)}`
-        : `Unduh PDF hasil potong margin · ${mm1(d.lebarMm)}×${mm1(d.tinggiMm)} mm`;
+        ? tf('Unduh {0} · {1}×{2} mm · {3}', namaHasil(), mm1(d.lebarMm), mm1(d.tinggiMm), kb(hasil.blob.size))
+        : tf('Unduh PDF hasil potong margin · {0}×{1} mm', mm1(d.lebarMm), mm1(d.tinggiMm));
     }
 
     async function buatHasil(): Promise<Blob | null> {
       if (!buffer) return null;
       const target = targetHalaman();
-      if (!target) throw new Error(`Rentang halaman tidak valid untuk dokumen ${halaman} halaman. Contoh format: 1-3,5.`);
+      if (!target) throw new Error(tf('Rentang halaman tidak valid untuk dokumen {0} halaman. Contoh format: 1-3,5.', halaman));
       if (hasil && hasil.kunci === kunciHasil()) return hasil.blob;
       const { potongMarginPdf } = await import(
         '../../lib/tambahan-pipeline/pdf-tam2-engine.ts');
@@ -274,10 +368,10 @@
     for (const [tepi, label] of TEPI) {
       const baris = document.createElement('div');
       baris.className = 'cp-stepper';
-      baris.innerHTML = `<span>${label}</span>
-        <button type="button" data-cp-kurang="${tepi}" aria-label="Kurangi tepi ${label.toLowerCase()} 1 milimeter">−</button>
-        <input type="number" min="0" step="1" data-cp-mm="${tepi}" aria-label="Tepi ${label.toLowerCase()} terbuang dalam milimeter" />
-        <button type="button" data-cp-tambah="${tepi}" aria-label="Tambah tepi ${label.toLowerCase()} 1 milimeter">+</button>`;
+      baris.innerHTML = `<span>${tr(label)}</span>
+        <button type="button" data-cp-kurang="${tepi}" aria-label="${tf('Kurangi tepi {0} 1 milimeter', tr(label.toLowerCase()))}">−</button>
+        <input type="number" min="0" step="1" data-cp-mm="${tepi}" aria-label="${tf('Tepi {0} terbuang dalam milimeter', tr(label.toLowerCase()))}" />
+        <button type="button" data-cp-tambah="${tepi}" aria-label="${tf('Tambah tepi {0} 1 milimeter', tr(label.toLowerCase()))}">+</button>`;
       stepperWrap.appendChild(baris);
     }
     const mmTepi = (tepi: keyof CropFraksi) =>
@@ -311,21 +405,21 @@
       }
       const d = dimensiSesudahCrop(lebarMm, tinggiMm, crop);
       $('[data-cp-dimensi]').textContent =
-        `Halaman aktif ${mm1(lebarMm)}×${mm1(tinggiMm)} mm → sesudah potong ${mm1(d.lebarMm)}×${mm1(d.tinggiMm)} mm.`;
+        tf('Halaman aktif {0}×{1} mm → sesudah potong {2}×{3} mm.', mm1(lebarMm), mm1(tinggiMm), mm1(d.lebarMm), mm1(d.tinggiMm));
       const terpotong = teksTerpotong(kotakTeks, crop);
       const peringatan = $<HTMLElement>('[data-cp-peringatan]');
       if (terpotong > 0) {
         peringatan.hidden = false;
         peringatan.textContent =
-          `Peringatan: bingkai memotong ${terpotong} item teks pada halaman ${aktif}. Longgarkan bingkai atau pakai Margin otomatis sebelum mengunduh.`;
+          tf('Peringatan: bingkai memotong {0} item teks pada halaman {1}. Longgarkan bingkai atau pakai Margin otomatis sebelum mengunduh.', terpotong, aktif);
       } else {
         peringatan.hidden = true;
       }
       const target = targetHalaman();
       $('[data-cp-scope-note]').textContent = !halaman ? ''
         : target
-          ? `Bingkai yang sama diterapkan ke ${target.length} halaman (${target.join(', ')}). Halaman berukuran campur dipotong per halaman dengan fraksi yang sama.`
-          : `Rentang tidak valid untuk dokumen ${halaman} halaman. Contoh format: 1-3,5.`;
+          ? tf('Bingkai yang sama diterapkan ke {0} halaman ({1}). Halaman berukuran campur dipotong per halaman dengan fraksi yang sama.', target.length, target.join(', '))
+          : tf('Rentang tidak valid untuk dokumen {0} halaman. Contoh format: 1-3,5.', halaman);
       // Bingkai mini di strip mengikuti crop hidup.
       root.querySelectorAll<HTMLElement>('.cp-thumb-bingkai').forEach((el) => {
         el.style.left = `${crop.kiri * 100}%`;
@@ -346,7 +440,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'cp-thumb' + (n === aktif ? ' cp-aktif' : '');
-        btn.setAttribute('aria-label', `Lihat halaman ${n}`);
+        btn.setAttribute('aria-label', tf('Lihat halaman {0}', n));
         btn.dataset.cpThumb = String(n);
         const { canvas } = await renderHalaman(opened.doc, n, 160);
         btn.appendChild(canvas);
@@ -363,7 +457,7 @@
       if (halaman > tampil) {
         const note = document.createElement('span');
         note.className = 'cp-note';
-        note.textContent = `…dan ${halaman - tampil} halaman lain (strip dibatasi 24 agar ringan).`;
+        note.textContent = tf('…dan {0} halaman lain (strip dibatasi 24 agar ringan).', halaman - tampil);
         strip.appendChild(note);
       }
       sinkronBingkai();
@@ -384,7 +478,7 @@
       const teks = await teksHalaman(opened.doc, aktif);
       if (seq !== renderSeq) return;
       kotakTeks = teks.kotak;
-      $('[data-cp-nav-info]').textContent = `Halaman ${aktif} dari ${halaman}`;
+      $('[data-cp-nav-info]').textContent = tf('Halaman {0} dari {1}', aktif, halaman);
       $<HTMLButtonElement>('[data-cp-sebelum]').disabled = aktif === 1;
       $<HTMLButtonElement>('[data-cp-sesudah]').disabled = aktif >= halaman;
       root.querySelectorAll<HTMLElement>('.cp-thumb').forEach((el) =>
@@ -397,7 +491,7 @@
       const baru = await openPdf(buf);
       if (baru.doc.numPages > MAKS_HALAMAN) {
         await baru.destroy().catch(() => undefined);
-        throw new Error(`Dokumen ${baru.doc.numPages} halaman melewati batas berlabel ${MAKS_HALAMAN} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.`);
+        throw new Error(tf('Dokumen {0} halaman melewati batas berlabel {1} halaman untuk tool ini (memori tab). Bagi dulu dengan tool pisah PDF.', baru.doc.numPages, MAKS_HALAMAN));
       }
       if (opened) await opened.destroy().catch(() => undefined);
       opened = baru;
@@ -407,11 +501,11 @@
       halaman = baru.doc.numPages;
       hasil = null;
       $('[data-cp-file-note]').textContent = isContoh
-        ? 'Belum ada berkas — contoh fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).'
-        : `${nama} · ${halaman} halaman · ${kb(buf.byteLength)} — dibaca lokal, tidak dikirim.`;
+        ? tr('Belum ada berkas — contoh fiktif 3 halaman yang tampil. Batas berlabel: maks 50 MB dan 500 halaman (memori tab).')
+        : tf('{0} · {1} halaman · {2} — dibaca lokal, tidak dikirim.', nama, halaman, kb(buf.byteLength));
       status(isContoh
-        ? 'Contoh hidup margin lebar — seret bingkainya atau pakai preset Margin otomatis.'
-        : `${nama} siap dipotong marginnya: ${halaman} halaman.`);
+        ? tr('Contoh hidup margin lebar — seret bingkainya atau pakai preset Margin otomatis.')
+        : tf('{0} siap dipotong marginnya: {1} halaman.', nama, halaman));
       await keHalaman(1);
       await renderStrip();
     }
@@ -420,9 +514,9 @@
       try {
         const { contohCrop } = await import(
           '../../lib/tambahan-pipeline/pdf-tam2-engine.ts');
-        await muatBuffer(await contohCrop(), 'contoh-margin.pdf', true);
+        await muatBuffer(await contohCrop(locale), en ? 'sample-margins.pdf' : 'contoh-margin.pdf', true);
       } catch (e) {
-        status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : String(e)}`);
+        status(tf('Contoh gagal dimuat: {0}', en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e))));
       }
     })();
 
@@ -431,15 +525,15 @@
       if (!file) return;
       try {
         if (file.size > MAKS_BYTE) {
-          throw new Error(`Berkas ${kb(file.size)} melewati batas berlabel 50 MB untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.`);
+          throw new Error(tf('Berkas {0} melewati batas berlabel 50 MB untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.', kb(file.size)));
         }
         const buf = await file.arrayBuffer();
         if (!isPdfBytes(new Uint8Array(buf.slice(0, 1030)))) {
-          throw new Error(`${file.name} bukan PDF (tanda %PDF- tidak ditemukan).`);
+          throw new Error(tf('{0} bukan PDF (tanda %PDF- tidak ditemukan).', file.name));
         }
         await muatBuffer(buf, file.name, false);
       } catch (e) {
-        status(e instanceof Error ? e.message : String(e));
+        status(en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e)));
       }
     });
 
@@ -449,11 +543,11 @@
         if (preset === 'otomatis') {
           const otomatis = cropMarginOtomatis(kotakTeks);
           if (!otomatis) {
-            status(`Margin otomatis tidak tersedia: halaman ${aktif} tidak punya lapisan teks terdeteksi (mungkin hasil scan). Atur bingkai manual.`);
+            status(tf('Margin otomatis tidak tersedia: halaman {0} tidak punya lapisan teks terdeteksi (mungkin hasil scan). Atur bingkai manual.', aktif));
             return;
           }
           crop = otomatis;
-          status('Bingkai mengikuti gabungan teks terdeteksi + bantalan 2%. Periksa sebelum mengunduh.');
+          status(tr('Bingkai mengikuti gabungan teks terdeteksi + bantalan 2%. Periksa sebelum mengunduh.'));
         } else if (preset === 'a4') crop = cropPresetRasio(lebarMm, tinggiMm, 210 / 297);
         else if (preset === 'letter') crop = cropPresetRasio(lebarMm, tinggiMm, 216 / 279);
         else if (preset === 'persegi') crop = cropPresetRasio(lebarMm, tinggiMm, 1);
@@ -577,7 +671,7 @@
       btn.disabled = true;
       try {
         const blob = await buatHasil();
-        if (!blob) throw new Error('Belum ada dokumen yang dimuat.');
+        if (!blob) throw new Error(tr('Belum ada dokumen yang dimuat.'));
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -585,9 +679,9 @@
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 4000);
         const target = targetHalaman() ?? [];
-        status(`Terunduh: ${namaHasil()} · ${kb(blob.size)} · ${target.length} halaman dipotong marginnya. Ingat: isi di luar bingkai masih ada di berkas — crop bukan redaksi.`);
+        status(tf('Terunduh: {0} · {1} · {2} halaman dipotong marginnya. Ingat: isi di luar bingkai masih ada di berkas — crop bukan redaksi.', namaHasil(), kb(blob.size), target.length));
       } catch (e) {
-        status(e instanceof Error ? e.message : String(e));
+        status(en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e)));
       } finally {
         btn.disabled = false;
         perbaruiLabelUnduh();

@@ -9,87 +9,163 @@
 // PDF scan tanpa lapisan teks diarahkan ke ocr-pdf, bukan
 // DOCX kosong diam-diam. Beda dari pdf-extract-text (teks
 // polos lapisan existing) dan ocr-pdf (scan -> searchable).
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Dokumen tidak diunggah.": "The document is not uploaded.",
+  "Konversi berjalan di browser-mu dan merekonstruksi paragraf, judul, dan tabel kasar menjadi Word yang bisa disunting — bukan layout persis: kolom koran, rumus, dan tata letak kompleks bisa bergeser, dan gambar tertanam belum ikut di versi ini. Untuk teks polos saja pakai": "Conversion runs in your browser and reconstructs paragraphs, headings, and rough tables into editable Word — not exact layout: newspaper columns, formulas, and complex layouts can shift, and embedded images do not carry over in this version. For plain text only use",
+  "; PDF hasil scan tanpa lapisan teks perlu": "; a scanned PDF without a text layer needs",
+  "dulu. Arah sebaliknya:": "first. The opposite direction:",
+  "Pilih PDF dan pratinjau blok": "Choose a PDF and block preview",
+  "Pilih berkas PDF": "Choose a PDF file",
+  "(maks 50 MB, 200 halaman) — atau seret ke sini. Contoh laporan fiktif 2 halaman di bawah sudah terisi untuk dicoba.": "(max 50 MB, 200 pages) — or drag it here. The fictional 2-page report sample below is already filled in to try.",
+  "Contoh laporan": "Report sample",
+  "Contoh scan": "Scan sample",
+  "Memuat contoh…": "Loading sample…",
+  "PDF ini tidak punya lapisan teks (kemungkinan hasil scan).": "This PDF has no text layer (probably a scan).",
+  "Tidak ada teks yang bisa direkonstruksi menjadi Word — mengunduh DOCX kosong tidak ada gunanya. Jalankan": "There is no text to reconstruct into Word — downloading an empty DOCX is pointless. Run",
+  "dulu untuk memberi lapisan teks, lalu kembali ke sini.": "first to add a text layer, then come back here.",
+  "← Halaman": "← Page",
+  "Halaman —": "Page —",
+  "Halaman →": "Page →",
+  "Legenda warna blok": "Block color legend",
+  "Judul": "Heading",
+  "Paragraf": "Paragraph",
+  "Tabel kasar": "Rough table",
+  "Pratinjau halaman PDF": "PDF page preview",
+  "Ketuk blok berwarna untuk melihat isinya di daftar blok. Blok adalah tebakan struktur dari posisi + ukuran font — periksa sebelum mengunduh.": "Tap a colored block to see its contents in the block list. Blocks are structure guesses from position + font size — check before downloading.",
+  "Rentang halaman": "Page range",
+  "Semua halaman": "All pages",
+  "Halaman ini": "This page",
+  "Kustom": "Custom",
+  "Rentang kustom (contoh: 1-3, 5)": "Custom range (example: 1-3, 5)",
+  "Rentang halaman kustom, contoh 1-3, 5": "Custom page range, example 1-3, 5",
+  "Penggabungan paragraf": "Paragraph merging",
+  "Gabung paragraf": "Merge paragraphs",
+  "Pertahankan jeda baris": "Keep line breaks",
+  "Ringkasan hasil": "Result summary",
+  "Halaman": "Pages",
+  "Tabel": "Tables",
+  "Unduh DOCX": "Download DOCX",
+  "Blok halaman ini": "Blocks on this page",
+  "Engine dan lisensi": "Engine and licenses",
+  "Engine & lisensi": "Engine & licenses",
+  "Baca PDF:": "PDF reading:",
+  "(Apache-2.0, self-host). Tulis DOCX:": "(Apache-2.0, self-hosted). DOCX writing:",
+  "teks lisensi": "license text",
+  "), dimuat lazy hanya di halaman ini. Untuk anotasi, tanda tangan, dan isi formulir di atas PDF yang sama pakai": "), loaded lazily only on this page. For annotations, signatures, and form filling on the same PDF use",
+  "— tool ini khusus konversi menjadi Word yang bisa disunting.": "— this tool is specifically for conversion into editable Word.",
+  "Halaman {0} dari {1}": "Page {0} of {1}",
+  "Blok {0}: {1}": "Block {0}: {1}",
+  "judul": "heading",
+  "paragraf": "paragraph",
+  "tabel": "table",
+  "Tidak ada blok teks di halaman ini.": "No text blocks on this page.",
+  "Tabel kasar · {0} baris": "Rough table · {0} rows",
+  "(kosong)": "(empty)",
+  "Peringatan fidelitas: hasil adalah rekonstruksi paragraf/judul/tabel kasar, bukan layout persis. Gambar tertanam, rumus, header/footer, dan nomor halaman tidak ikut.": "Fidelity warning: the result is a paragraph/heading/rough-table reconstruction, not exact layout. Embedded images, formulas, headers/footers, and page numbers do not carry over.",
+  " Tata letak dua kolom terdeteksi dan diurutkan kolom kiri lalu kanan.": " A two-column layout was detected and ordered left column then right.",
+  "Menyiapkan DOCX…": "Preparing DOCX…",
+  "Unduh {0} · {1} halaman · {2}": "Download {0} · {1} pages · {2}",
+  "Gagal membuat DOCX.": "Failed to create the DOCX.",
+  "PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.": "This PDF is password-protected. Open it first with the Unlock PDF tool, then try again here.",
+  "Berkas ini bukan PDF yang valid atau rusak.": "This file is not a valid PDF or is damaged.",
+  "PDF {0} halaman melebihi batas berlabel {1} halaman (memori tab). Pisah dokumennya dulu.": "This {0}-page PDF exceeds the labeled {1}-page limit (tab memory). Split the document first.",
+  "{0} · {1} · {2} halaman — dibaca lokal, tidak diunggah.": "{0} · {1} · {2} pages — read locally, not uploaded.",
+  "Dibatalkan pengguna.": "Cancelled by the user.",
+  "Halaman {0}/{1}": "Page {0}/{1}",
+  "Gagal membaca PDF.": "Failed to read the PDF.",
+  "Pembacaan dibatalkan.": "Reading cancelled.",
+  "Contoh gagal dimuat.": "Sample failed to load.",
+  "Berkas {0} melebihi batas berlabel 50 MB (memori tab).": "The {0} file exceeds the labeled 50 MB limit (tab memory).",
+  "Berkas ini bukan PDF (magic bytes tidak cocok). Untuk Word menjadi PDF, pakai tool Word ke PDF.": "This file is not a PDF (magic bytes do not match). For Word to PDF, use the Word to PDF tool.",
+  "Membaca {0} secara lokal…": "Reading {0} locally…",
+  "DOCX diunduh: {0} · {1}. Periksa hasilnya di Word — rekonstruksi, bukan layout persis.": "DOCX downloaded: {0} · {1}. Check the result in Word — a reconstruction, not exact layout.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="pw-root" data-file-tool="pdf-ke-word">
+<div class="pw-root" data-file-tool="pdf-ke-word" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="pw-banner" role="note">
-    <strong>Dokumen tidak diunggah.</strong>
-    <span>Konversi berjalan di browser-mu dan merekonstruksi paragraf, judul, dan tabel kasar menjadi Word yang bisa disunting — bukan layout persis: kolom koran, rumus, dan tata letak kompleks bisa bergeser, dan gambar tertanam belum ikut di versi ini. Untuk teks polos saja pakai <a href="/tools/pdf-extract-text/">Extract Text PDF</a>; PDF hasil scan tanpa lapisan teks perlu <a href="/tools/ocr-pdf/">OCR PDF</a> dulu. Arah sebaliknya: <a href="/tools/word-ke-pdf/">Word ke PDF</a>.</span>
+    <strong>{tr('Dokumen tidak diunggah.')}</strong>{' '}
+    <span>{tr('Konversi berjalan di browser-mu dan merekonstruksi paragraf, judul, dan tabel kasar menjadi Word yang bisa disunting — bukan layout persis: kolom koran, rumus, dan tata letak kompleks bisa bergeser, dan gambar tertanam belum ikut di versi ini. Untuk teks polos saja pakai')}{' '}<a href={en ? '/en/tools/pdf-extract-text/' : '/tools/pdf-extract-text/'}>Extract Text PDF</a>{tr('; PDF hasil scan tanpa lapisan teks perlu')}{' '}<a href={en ? '/en/tools/ocr-pdf/' : '/tools/ocr-pdf/'}>OCR PDF</a>{' '}{tr('dulu. Arah sebaliknya:')}{' '}<a href={en ? '/en/tools/word-ke-pdf/' : '/tools/word-ke-pdf/'}>{en ? 'Word to PDF' : 'Word ke PDF'}</a>.</span>
   </div>
 
-  <section class="pw-panel" aria-label="Pilih PDF dan pratinjau blok">
+  <section class="pw-panel" aria-label={tr('Pilih PDF dan pratinjau blok')}>
     <div class="pw-drop" data-pw-drop>
-      <p><strong>Pilih berkas PDF</strong> (maks 50 MB, 200 halaman) — atau seret ke sini. Contoh laporan fiktif 2 halaman di bawah sudah terisi untuk dicoba.</p>
+      <p><strong>{tr('Pilih berkas PDF')}</strong>{' '}{tr('(maks 50 MB, 200 halaman) — atau seret ke sini. Contoh laporan fiktif 2 halaman di bawah sudah terisi untuk dicoba.')}</p>
       <div class="pw-aksi">
-        <button type="button" class="pw-primer" data-pw-pilih>Pilih berkas PDF</button>
-        <button type="button" class="pw-btn" data-pw-contoh>Contoh laporan</button>
-        <button type="button" class="pw-btn" data-pw-contoh-scan>Contoh scan</button>
+        <button type="button" class="pw-primer" data-pw-pilih>{tr('Pilih berkas PDF')}</button>
+        <button type="button" class="pw-btn" data-pw-contoh>{tr('Contoh laporan')}</button>
+        <button type="button" class="pw-btn" data-pw-contoh-scan>{tr('Contoh scan')}</button>
       </div>
       <input type="file" data-pw-file hidden accept=".pdf,application/pdf"
-        aria-label="Pilih berkas PDF" />
-      <p class="pw-note" data-pw-info>Memuat contoh…</p>
+        aria-label={tr('Pilih berkas PDF')} />
+      <p class="pw-note" data-pw-info>{tr('Memuat contoh…')}</p>
     </div>
     <p class="pw-warn" data-pw-warn role="alert" hidden></p>
     <div class="pw-scan" data-pw-scan hidden>
-      <strong>PDF ini tidak punya lapisan teks (kemungkinan hasil scan).</strong>
-      <span>Tidak ada teks yang bisa direkonstruksi menjadi Word — mengunduh DOCX kosong tidak ada gunanya. Jalankan <a href="/tools/ocr-pdf/">OCR PDF</a> dulu untuk memberi lapisan teks, lalu kembali ke sini.</span>
+      <strong>{tr('PDF ini tidak punya lapisan teks (kemungkinan hasil scan).')}</strong>
+      <span>{tr('Tidak ada teks yang bisa direkonstruksi menjadi Word — mengunduh DOCX kosong tidak ada gunanya. Jalankan')}{' '}<a href={en ? '/en/tools/ocr-pdf/' : '/tools/ocr-pdf/'}>OCR PDF</a>{' '}{tr('dulu untuk memberi lapisan teks, lalu kembali ke sini.')}</span>
     </div>
 
     <div class="pw-nav">
-      <button type="button" class="pw-btn" data-pw-sebelum>← Halaman</button>
-      <span class="pw-nav-info" data-pw-nav-info role="status">Halaman —</span>
-      <button type="button" class="pw-btn" data-pw-sesudah>Halaman →</button>
+      <button type="button" class="pw-btn" data-pw-sebelum>{tr('← Halaman')}</button>
+      <span class="pw-nav-info" data-pw-nav-info role="status">{tr('Halaman —')}</span>
+      <button type="button" class="pw-btn" data-pw-sesudah>{tr('Halaman →')}</button>
     </div>
-    <div class="pw-legenda" aria-label="Legenda warna blok">
-      <span><i class="pw-swatch pw-swatch-judul"></i>Judul</span>
-      <span><i class="pw-swatch pw-swatch-paragraf"></i>Paragraf</span>
-      <span><i class="pw-swatch pw-swatch-tabel"></i>Tabel kasar</span>
+    <div class="pw-legenda" aria-label={tr('Legenda warna blok')}>
+      <span><i class="pw-swatch pw-swatch-judul"></i>{tr('Judul')}</span>
+      <span><i class="pw-swatch pw-swatch-paragraf"></i>{tr('Paragraf')}</span>
+      <span><i class="pw-swatch pw-swatch-tabel"></i>{tr('Tabel kasar')}</span>
     </div>
 
     <div class="pw-layout">
       <div class="pw-utama">
         <div class="pw-halaman-wrap" data-pw-halaman-wrap>
-          <canvas data-pw-kanvas aria-label="Pratinjau halaman PDF"></canvas>
+          <canvas data-pw-kanvas aria-label={tr('Pratinjau halaman PDF')}></canvas>
           <div class="pw-overlay" data-pw-overlay></div>
         </div>
-        <p class="pw-note">Ketuk blok berwarna untuk melihat isinya di daftar blok. Blok adalah tebakan struktur dari posisi + ukuran font — periksa sebelum mengunduh.</p>
+        <p class="pw-note">{tr('Ketuk blok berwarna untuk melihat isinya di daftar blok. Blok adalah tebakan struktur dari posisi + ukuran font — periksa sebelum mengunduh.')}</p>
       </div>
       <div class="pw-samping">
-        <h3 class="pw-h">Rentang halaman</h3>
-        <div class="pw-chips" data-pw-rentang role="group" aria-label="Rentang halaman">
-          <button type="button" class="pw-chip" data-rentang="semua" aria-pressed="true">Semua halaman</button>
-          <button type="button" class="pw-chip" data-rentang="ini" aria-pressed="false">Halaman ini</button>
-          <button type="button" class="pw-chip" data-rentang="kustom" aria-pressed="false">Kustom</button>
+        <h3 class="pw-h">{tr('Rentang halaman')}</h3>
+        <div class="pw-chips" data-pw-rentang role="group" aria-label={tr('Rentang halaman')}>
+          <button type="button" class="pw-chip" data-rentang="semua" aria-pressed="true">{tr('Semua halaman')}</button>
+          <button type="button" class="pw-chip" data-rentang="ini" aria-pressed="false">{tr('Halaman ini')}</button>
+          <button type="button" class="pw-chip" data-rentang="kustom" aria-pressed="false">{tr('Kustom')}</button>
         </div>
         <label class="pw-label" data-pw-kustom-wrap hidden>
-          Rentang kustom (contoh: 1-3, 5)
+          {tr('Rentang kustom (contoh: 1-3, 5)')}
           <input type="text" data-pw-kustom inputmode="numeric"
-            placeholder="1-3, 5" aria-label="Rentang halaman kustom, contoh 1-3, 5" />
+            placeholder="1-3, 5" aria-label={tr('Rentang halaman kustom, contoh 1-3, 5')} />
         </label>
-        <div class="pw-chips" data-pw-gabung role="group" aria-label="Penggabungan paragraf">
-          <button type="button" class="pw-chip" data-gabung="ya" aria-pressed="true">Gabung paragraf</button>
-          <button type="button" class="pw-chip" data-gabung="tidak" aria-pressed="false">Pertahankan jeda baris</button>
+        <div class="pw-chips" data-pw-gabung role="group" aria-label={tr('Penggabungan paragraf')}>
+          <button type="button" class="pw-chip" data-gabung="ya" aria-pressed="true">{tr('Gabung paragraf')}</button>
+          <button type="button" class="pw-chip" data-gabung="tidak" aria-pressed="false">{tr('Pertahankan jeda baris')}</button>
         </div>
 
-        <h3 class="pw-h">Ringkasan hasil</h3>
+        <h3 class="pw-h">{tr('Ringkasan hasil')}</h3>
         <dl class="pw-stats">
-          <div class="pw-stat"><dt>Halaman</dt><dd data-pw-stat-halaman>—</dd></div>
-          <div class="pw-stat"><dt>Paragraf</dt><dd data-pw-stat-paragraf>—</dd></div>
-          <div class="pw-stat"><dt>Tabel</dt><dd data-pw-stat-tabel>—</dd></div>
-          <div class="pw-stat"><dt>Judul</dt><dd data-pw-stat-judul>—</dd></div>
+          <div class="pw-stat"><dt>{tr('Halaman')}</dt><dd data-pw-stat-halaman>—</dd></div>
+          <div class="pw-stat"><dt>{tr('Paragraf')}</dt><dd data-pw-stat-paragraf>—</dd></div>
+          <div class="pw-stat"><dt>{tr('Tabel')}</dt><dd data-pw-stat-tabel>—</dd></div>
+          <div class="pw-stat"><dt>{tr('Judul')}</dt><dd data-pw-stat-judul>—</dd></div>
         </dl>
         <p class="pw-fidelitas" data-pw-fidelitas></p>
         <p class="pw-status" data-pw-status role="status"></p>
-        <button type="button" class="pw-primer pw-unduh" data-pw-unduh disabled>Unduh DOCX</button>
+        <button type="button" class="pw-primer pw-unduh" data-pw-unduh disabled>{tr('Unduh DOCX')}</button>
 
-        <h3 class="pw-h">Blok halaman ini</h3>
+        <h3 class="pw-h">{tr('Blok halaman ini')}</h3>
         <div class="pw-blok-list" data-pw-blok-list></div>
       </div>
     </div>
   </section>
 
-  <section class="pw-panel" aria-label="Engine dan lisensi">
-    <h3 class="pw-h">Engine &amp; lisensi</h3>
-    <p class="pw-note">Baca PDF: <strong>pdf.js</strong> (Apache-2.0, self-host). Tulis DOCX: <strong>docx 9.16.2</strong> (MIT, <a href="/licenses/docx-MIT.txt">teks lisensi</a>), dimuat lazy hanya di halaman ini. Untuk anotasi, tanda tangan, dan isi formulir di atas PDF yang sama pakai <a href="/tools/edit-pdf/">Edit PDF</a> — tool ini khusus konversi menjadi Word yang bisa disunting.</p>
+  <section class="pw-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="pw-h">{tr('Engine & lisensi')}</h3>
+    <p class="pw-note">{tr('Baca PDF:')}{' '}<strong>pdf.js</strong>{' '}{tr('(Apache-2.0, self-host). Tulis DOCX:')}{' '}<strong>docx 9.16.2</strong>{' '}(MIT, <a href="/licenses/docx-MIT.txt">{tr('teks lisensi')}</a>{tr('), dimuat lazy hanya di halaman ini. Untuk anotasi, tanda tangan, dan isi formulir di atas PDF yang sama pakai')}{' '}<a href={en ? '/en/tools/edit-pdf/' : '/tools/edit-pdf/'}>Edit PDF</a>{' '}{tr('— tool ini khusus konversi menjadi Word yang bisa disunting.')}</p>
   </section>
 </div>
 
@@ -216,12 +292,18 @@
   } from '../../lib/tambahan-pipeline/office.ts';
   import type { Blok, BlokPdf, ItemPdf }
     from '../../lib/tambahan-pipeline/office.ts';
+  import { translatePdfMsg } from '../../lib/pdf-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="pdf-ke-word"]');
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const kb = (n: number) => n >= 1048576
-      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      ? `${(n / 1048576).toFixed(2).replace('.', en ? '.' : ',')} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
     const status = (p: string) => { $('[data-pw-status]').textContent = p; };
     const warn = (p: string) => {
@@ -237,7 +319,7 @@
       typeof import('../../lib/pdf-pipeline/pdfjs-renderer.ts').openPdf>> | null = null;
     let totalHalaman = 0;
     let halamanAktif = 1;
-    let namaSumber = 'contoh-laporan.pdf';
+    let namaSumber = en ? 'sample-report.pdf' : 'contoh-laporan.pdf';
     let perHalaman = new Map<number, HalamanData>();
     let blokPerHalaman = new Map<number, BlokPdf[]>();
     let kolomPerHalaman = new Map<number, number>();
@@ -336,7 +418,7 @@
       if (!doc) return;
       const token = ++tokenRender;
       $('[data-pw-nav-info]').textContent =
-        `Halaman ${halamanAktif} dari ${totalHalaman}`;
+        tf('Halaman {0} dari {1}', halamanAktif, totalHalaman);
       const { renderHalaman } = await import(
         '../../lib/pdf-pipeline/page-canvas.ts');
       const kanvas = $<HTMLCanvasElement>('[data-pw-kanvas]');
@@ -366,7 +448,7 @@
         btn.style.height = `${Math.max(3, b.kotak.tinggi / hasil.tinggiPt * 100)}%`;
         btn.style.animationDelay = `${Math.min(i, 10) * 45}ms`;
         btn.setAttribute('aria-label',
-          `Blok ${b.jenisLabel}: ${teksBlok(b.blok).slice(0, 90)}`);
+          tf('Blok {0}: {1}', tr(b.jenisLabel), teksBlok(b.blok).slice(0, 90)));
         btn.addEventListener('click', () => pilihBlok(i, true));
         return btn;
       }));
@@ -378,7 +460,7 @@
       if (!blocks.length) {
         const p = document.createElement('p');
         p.className = 'pw-note';
-        p.textContent = 'Tidak ada blok teks di halaman ini.';
+        p.textContent = tr('Tidak ada blok teks di halaman ini.');
         daftar.replaceChildren(p);
         return;
       }
@@ -391,10 +473,10 @@
         const jenis = document.createElement('span');
         jenis.className = 'pw-blok-jenis';
         jenis.textContent = b.jenisLabel === 'tabel'
-          ? `Tabel kasar · ${b.blok.jenis === 'tabel' ? b.blok.baris.length : 0} baris`
-          : b.jenisLabel;
+          ? tf('Tabel kasar · {0} baris', b.blok.jenis === 'tabel' ? b.blok.baris.length : 0)
+          : tr(b.jenisLabel);
         btn.append(jenis, document.createTextNode(
-          teksBlok(b.blok).slice(0, 220) || '(kosong)'));
+          teksBlok(b.blok).slice(0, 220) || tr('(kosong)')));
         btn.addEventListener('click', () => pilihBlok(i, false));
         return btn;
       }));
@@ -428,31 +510,29 @@
       }
       const stat = statistikBlok(semuaBlok);
       $('[data-pw-stat-halaman]').textContent =
-        halaman.length.toLocaleString('id-ID');
+        halaman.length.toLocaleString(en ? 'en-US' : 'id-ID');
       $('[data-pw-stat-paragraf]').textContent =
-        stat.paragraf.toLocaleString('id-ID');
+        stat.paragraf.toLocaleString(en ? 'en-US' : 'id-ID');
       $('[data-pw-stat-tabel]').textContent =
-        stat.tabel.toLocaleString('id-ID');
+        stat.tabel.toLocaleString(en ? 'en-US' : 'id-ID');
       $('[data-pw-stat-judul]').textContent =
-        stat.judul.toLocaleString('id-ID');
+        stat.judul.toLocaleString(en ? 'en-US' : 'id-ID');
       const adaKolom = halaman.some((n) => (kolomPerHalaman.get(n) ?? 1) > 1);
       $('[data-pw-fidelitas]').textContent = adaTeks
-        ? 'Peringatan fidelitas: hasil adalah rekonstruksi paragraf/judul/'
-          + 'tabel kasar, bukan layout persis. Gambar tertanam, rumus, '
-          + 'header/footer, dan nomor halaman tidak ikut.'
+        ? tr('Peringatan fidelitas: hasil adalah rekonstruksi paragraf/judul/tabel kasar, bukan layout persis. Gambar tertanam, rumus, header/footer, dan nomor halaman tidak ikut.')
           + (adaKolom
-            ? ' Tata letak dua kolom terdeteksi dan diurutkan kolom kiri lalu kanan.'
+            ? tr(' Tata letak dua kolom terdeteksi dan diurutkan kolom kiri lalu kanan.')
             : '')
         : '';
       $('[data-pw-scan]').hidden = !(totalHalaman > 0 && !adaTeks && !error);
       if (error || !adaTeks || !halaman.length) {
         tombol.disabled = true;
-        tombol.textContent = 'Unduh DOCX';
-        if (error) status(error);
+        tombol.textContent = tr('Unduh DOCX');
+        if (error) status(en ? translatePdfMsg(error) : error);
         return;
       }
       tombol.disabled = true;
-      tombol.textContent = 'Menyiapkan DOCX…';
+      tombol.textContent = tr('Menyiapkan DOCX…');
       try {
         const { buatDocxDariHalaman } = await import(
           '../../lib/tambahan-pipeline/office-engine.ts');
@@ -462,14 +542,14 @@
         if (token !== tokenDocx) return;
         docxCache = { kunci: halaman.join(','), blob };
         tombol.disabled = false;
-        tombol.textContent = `Unduh ${namaHasilOffice(namaSumber, 'docx')}`
-          + ` · ${halaman.length} halaman · ${kb(blob.size)}`;
+        tombol.textContent = tf('Unduh {0} · {1} halaman · {2}',
+          namaHasilOffice(namaSumber, 'docx'), halaman.length, kb(blob.size));
         status('');
       } catch (e) {
         if (token !== tokenDocx) return;
         tombol.disabled = true;
-        tombol.textContent = 'Unduh DOCX';
-        warn(e instanceof Error ? e.message : 'Gagal membuat DOCX.');
+        tombol.textContent = tr('Unduh DOCX');
+        warn(e instanceof Error ? (en ? translatePdfMsg(e.message) : e.message) : tr('Gagal membuat DOCX.'));
       }
     }
 
@@ -490,14 +570,14 @@
       } catch (e) {
         const pesan = e instanceof Error ? e.message : '';
         warn(/password|encrypt/i.test(pesan)
-          ? 'PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.'
-          : 'Berkas ini bukan PDF yang valid atau rusak.');
+          ? tr('PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.')
+          : tr('Berkas ini bukan PDF yang valid atau rusak.'));
         return;
       }
       if (dibuka.doc.numPages > CAP_PDF_WORD_HALAMAN) {
         await dibuka.destroy();
-        warn(`PDF ${dibuka.doc.numPages} halaman melebihi batas berlabel `
-          + `${CAP_PDF_WORD_HALAMAN} halaman (memori tab). Pisah dokumennya dulu.`);
+        warn(tf('PDF {0} halaman melebihi batas berlabel {1} halaman (memori tab). Pisah dokumennya dulu.',
+          dibuka.doc.numPages, CAP_PDF_WORD_HALAMAN));
         return;
       }
       if (doc) await doc.destroy().catch(() => undefined);
@@ -509,23 +589,24 @@
       blokPerHalaman = new Map();
       kolomPerHalaman = new Map();
       $('[data-pw-info]').textContent =
-        `${nama} · ${kb(buffer.byteLength)} · ${totalHalaman} halaman — dibaca lokal, tidak diunggah.`;
+        tf('{0} · {1} · {2} halaman — dibaca lokal, tidak diunggah.',
+          nama, kb(buffer.byteLength), totalHalaman);
       // Dokumen panjang: daftarkan bg-job + progres nyata.
       if (totalHalaman > 20) {
         const { registerJob, setProgress, setAbort, completeJob, failJob } =
           await import('../../lib/jobs/store.ts');
-        const job = registerJob('pdf-ke-word', 'PDF ke Word Online');
+        const job = registerJob('pdf-ke-word', en ? 'PDF to Word Online' : 'PDF ke Word Online');
         setAbort(job, () => { batalMuat = true; });
         try {
           for (let n = 1; n <= totalHalaman; n++) {
-            if (batalMuat) throw new Error('Dibatalkan pengguna.');
+            if (batalMuat) throw new Error(tr('Dibatalkan pengguna.'));
             await itemHalaman(n);
-            setProgress(job, n / totalHalaman, `Halaman ${n}/${totalHalaman}`);
+            setProgress(job, n / totalHalaman, tf('Halaman {0}/{1}', n, totalHalaman));
           }
           completeJob(job);
         } catch (e) {
-          failJob(job, e instanceof Error ? e.message : 'Gagal membaca PDF.');
-          if (batalMuat) { status('Pembacaan dibatalkan.'); return; }
+          failJob(job, e instanceof Error ? (en ? translatePdfMsg(e.message) : e.message) : tr('Gagal membaca PDF.'));
+          if (batalMuat) { status(tr('Pembacaan dibatalkan.')); return; }
           throw e;
         }
       }
@@ -533,35 +614,34 @@
     }
 
     async function muatContoh(scan: boolean) {
-      status('Memuat contoh…');
+      status(tr('Memuat contoh…'));
       try {
         const engine = await import(
           '../../lib/tambahan-pipeline/office-engine.ts');
         if (scan) {
-          await muatBuffer(await engine.contohPdfScan(), 'contoh-scan.pdf');
+          await muatBuffer(await engine.contohPdfScan(locale), en ? 'sample-scan.pdf' : 'contoh-scan.pdf');
         } else {
-          await muatBuffer(await engine.contohPdfLaporan(), 'contoh-laporan.pdf');
+          await muatBuffer(await engine.contohPdfLaporan(locale), en ? 'sample-report.pdf' : 'contoh-laporan.pdf');
         }
         status('');
       } catch (e) {
-        warn(e instanceof Error ? e.message : 'Contoh gagal dimuat.');
+        warn(e instanceof Error ? (en ? translatePdfMsg(e.message) : e.message) : tr('Contoh gagal dimuat.'));
       }
     }
 
     async function muatBerkas(file: File) {
       warn('');
       if (file.size > CAP_PDF_WORD_BYTES) {
-        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 50 MB (memori tab).`);
+        warn(tf('Berkas {0} melebihi batas berlabel 50 MB (memori tab).', kb(file.size)));
         return;
       }
       const buffer = await file.arrayBuffer();
       const head = new TextDecoder().decode(buffer.slice(0, 5));
       if (head !== '%PDF-') {
-        warn('Berkas ini bukan PDF (magic bytes tidak cocok). '
-          + 'Untuk Word menjadi PDF, pakai tool Word ke PDF.');
+        warn(tr('Berkas ini bukan PDF (magic bytes tidak cocok). Untuk Word menjadi PDF, pakai tool Word ke PDF.'));
         return;
       }
-      status(`Membaca ${file.name} secara lokal…`);
+      status(tf('Membaca {0} secara lokal…', file.name));
       await muatBuffer(buffer, file.name);
       status('');
     }
@@ -640,8 +720,8 @@
       a.download = namaHasilOffice(namaSumber, 'docx');
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      status(`DOCX diunduh: ${a.download} · ${kb(docxCache.blob.size)}. `
-        + 'Periksa hasilnya di Word — rekonstruksi, bukan layout persis.');
+      status(tf('DOCX diunduh: {0} · {1}. Periksa hasilnya di Word — rekonstruksi, bukan layout persis.',
+        a.download, kb(docxCache.blob.size)));
     });
 
     void muatContoh(false);

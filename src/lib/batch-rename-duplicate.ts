@@ -143,11 +143,11 @@ export function kelompokDuplikat(berkas: BerkasHash[]): {
   };
 }
 
-export function formatUkuran(byte: number): string {
+export function formatUkuran(byte: number, locale: 'id' | 'en' = 'id'): string {
   if (byte < 1024) return `${byte} B`;
   const satuan = ['KB', 'MB', 'GB'];
   let nilai = byte;
   let i = -1;
   while (nilai >= 1024 && i < satuan.length - 1) { nilai /= 1024; i++; }
-  return `${nilai.toLocaleString('id-ID', { maximumFractionDigits: nilai >= 100 ? 0 : 1 })} ${satuan[i]}`;
+  return `${nilai.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID', { maximumFractionDigits: nilai >= 100 ? 0 : 1 })} ${satuan[i]}`;
 }

@@ -48,25 +48,53 @@ function cell(text: string, bold = false, shade?: string, width = 2600): string 
  * sebagai peta path -> XML; komponen men-zip-nya dengan JSZip lalu
  * merender seperti berkas pengguna. Isi fiktif, dinyatakan di UI.
  */
-export function sampleDocxParts(): Record<string, string> {
+export function sampleDocxParts(locale: 'id' | 'en' = 'id'): Record<string, string> {
+  const en = locale === 'en';
+  const L = en ? {
+    alamat: 'Jl. Merdeka No. 10, Yogyakarta — fictional sample document',
+    judul: 'Price Quotation Letter', tanggal: 'Yogyakarta, 19 December 2026',
+    kepada: 'Dear Sir/Madam,',
+    pembuka: 'With respect, we hereby submit a price quotation for your office needs. This sample document is made locally in the browser to show the layout-faithful preview: headings, justified paragraphs, a ruled table with a colored head, and page header and footer.',
+    barang: 'Item', jumlah: 'Quantity', harga: 'Unit price',
+    kertas: 'A4 paper 80 gsm', kertasQty: '20 reams', kertasHarga: '$52.00',
+    tinta: 'Black printer ink', tintaQty: '5 bottles', tintaHarga: '$68.50',
+    map: 'Plastic folder', mapQty: '50 pcs', mapHarga: '$4.25',
+    penutup: 'The prices above exclude shipping and are valid for 14 days from issuance. Payment can be made by bank transfer no later than 7 days after the goods are received.',
+    hormat: 'Sincerely,', bagian: 'Sales Department',
+    header: 'PT Arunika Nusantara — fictional sample document',
+    footer: 'Local preview at arc.ai.id — files are not uploaded',
+  } : {
+    alamat: 'Jl. Merdeka No. 10, Yogyakarta — contoh dokumen fiktif',
+    judul: 'Surat Penawaran Harga', tanggal: 'Yogyakarta, 19 Desember 2026',
+    kepada: 'Kepada Yth. Bapak/Ibu Pimpinan,',
+    pembuka: 'Dengan hormat, berikut kami sampaikan penawaran harga untuk kebutuhan kantor Anda. Dokumen contoh ini dibuat lokal di browser untuk menunjukkan pratinjau setia-layout: judul, paragraf rata kiri-kanan, tabel bergaris dengan kepala berwarna, serta header dan footer halaman.',
+    barang: 'Barang', jumlah: 'Jumlah', harga: 'Harga satuan',
+    kertas: 'Kertas A4 80 gsm', kertasQty: '20 rim', kertasHarga: 'Rp52.000',
+    tinta: 'Tinta printer hitam', tintaQty: '5 botol', tintaHarga: 'Rp68.500',
+    map: 'Map folder plastik', mapQty: '50 pcs', mapHarga: 'Rp4.250',
+    penutup: 'Harga di atas belum termasuk ongkos kirim dan berlaku 14 hari sejak surat ini diterbitkan. Pembayaran dapat dilakukan melalui transfer bank paling lambat 7 hari setelah barang diterima.',
+    hormat: 'Hormat kami,', bagian: 'Bagian Penjualan',
+    header: 'PT Arunika Nusantara — dokumen contoh fiktif',
+    footer: 'Pratinjau lokal di arc.ai.id — berkas tidak diunggah',
+  };
   const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>
 ${p('PT Arunika Nusantara', { bold: true, size: 16, align: 'center' })}
-${p('Jl. Merdeka No. 10, Yogyakarta — contoh dokumen fiktif', { align: 'center' })}
-${p('Surat Penawaran Harga', { style: 'Heading1' })}
-${p('Yogyakarta, 19 Desember 2026')}
-${p('Kepada Yth. Bapak/Ibu Pimpinan,')}
-${p('Dengan hormat, berikut kami sampaikan penawaran harga untuk kebutuhan kantor Anda. Dokumen contoh ini dibuat lokal di browser untuk menunjukkan pratinjau setia-layout: judul, paragraf rata kiri-kanan, tabel bergaris dengan kepala berwarna, serta header dan footer halaman.')}
+${p(L.alamat, { align: 'center' })}
+${p(L.judul, { style: 'Heading1' })}
+${p(L.tanggal)}
+${p(L.kepada)}
+${p(L.pembuka)}
 <w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3400"/><w:gridCol w:w="1700"/><w:gridCol w:w="2600"/></w:tblGrid>
-<w:tr>${cell('Barang', true, 'D9E2F3', 3400)}${cell('Jumlah', true, 'D9E2F3', 1700)}${cell('Harga satuan', true, 'D9E2F3', 2600)}</w:tr>
-<w:tr>${cell('Kertas A4 80 gsm', false, undefined, 3400)}${cell('20 rim', false, undefined, 1700)}${cell('Rp52.000')}</w:tr>
-<w:tr>${cell('Tinta printer hitam', false, undefined, 3400)}${cell('5 botol', false, undefined, 1700)}${cell('Rp68.500')}</w:tr>
-<w:tr>${cell('Map folder plastik', false, undefined, 3400)}${cell('50 pcs', false, undefined, 1700)}${cell('Rp4.250')}</w:tr>
+<w:tr>${cell(L.barang, true, 'D9E2F3', 3400)}${cell(L.jumlah, true, 'D9E2F3', 1700)}${cell(L.harga, true, 'D9E2F3', 2600)}</w:tr>
+<w:tr>${cell(L.kertas, false, undefined, 3400)}${cell(L.kertasQty, false, undefined, 1700)}${cell(L.kertasHarga)}</w:tr>
+<w:tr>${cell(L.tinta, false, undefined, 3400)}${cell(L.tintaQty, false, undefined, 1700)}${cell(L.tintaHarga)}</w:tr>
+<w:tr>${cell(L.map, false, undefined, 3400)}${cell(L.mapQty, false, undefined, 1700)}${cell(L.mapHarga)}</w:tr>
 </w:tbl>
-${p('Harga di atas belum termasuk ongkos kirim dan berlaku 14 hari sejak surat ini diterbitkan. Pembayaran dapat dilakukan melalui transfer bank paling lambat 7 hari setelah barang diterima.')}
-${p('Hormat kami,', {})}
+${p(L.penutup)}
+${p(L.hormat, {})}
 ${p('Sari Wulandari', { bold: true })}
-${p('Bagian Penjualan')}
+${p(L.bagian)}
 <w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:footerReference w:type="default" r:id="rId2"/>
 <w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr>
 </w:body></w:document>`;
@@ -88,9 +116,9 @@ ${p('Bagian Penjualan')}
 </w:styles>`;
 
   const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:hdr xmlns:w="${W}">${p('PT Arunika Nusantara — dokumen contoh fiktif', { size: 9, align: 'right' })}</w:hdr>`;
+<w:hdr xmlns:w="${W}">${p(L.header, { size: 9, align: 'right' })}</w:hdr>`;
   const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="${W}">${p('Pratinjau lokal di arc.ai.id — berkas tidak diunggah', { size: 9, align: 'center' })}</w:ftr>`;
+<w:ftr xmlns:w="${W}">${p(L.footer, { size: 9, align: 'center' })}</w:ftr>`;
 
   return {
     '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

@@ -5,12 +5,75 @@
 // byte terpilih via DataView + Float16 manual; pencarian berjalan di
 // Worker. Hash TIDAK dihitung di sini — itu wilayah #57 (delta 06-15a).
 import UniversalDropzone from '../ui/UniversalDropzone.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Jatuhkan file apa pun di sini, atau klik untuk memilih": "Drop any file here, or click to choose",
+  "File dibaca per jendela langsung dari disk — tidak diunggah, tidak disimpan, tidak dimuat utuh ke RAM.": "The file is read window by window directly from disk — not uploaded, not stored, not loaded whole into RAM.",
+  "Contoh: file biner buatan browser": "Example: browser-made binary file",
+  "Deteksi format file ini → #94": "Detect this file's format → #94",
+  "Hitung hash file ini → #57": "Hash this file → #57",
+  "Jendela": "Window",
+  "← Jendela sebelumnya": "← Previous window",
+  "Jendela berikutnya →": "Next window →",
+  "Belum ada file": "No file yet",
+  "Ke offset": "Go to offset",
+  "1024 atau 0x400": "1024 or 0x400",
+  "Pergi": "Go",
+  "Cara memilih byte": "Byte selection method",
+  "Ketuk awal–akhir": "Tap start–end",
+  "Seret pilih": "Drag to select",
+  "Ketuk byte awal, lalu byte akhir.": "Tap the start byte, then the end byte.",
+  "Grid hex file. Ketuk byte awal lalu byte akhir untuk memilih rentang, atau fokus lalu pakai tombol panah; Shift+panah memperluas rentang.": "File hex grid. Tap the start byte then the end byte to select a range, or focus and use the arrow keys; Shift+arrow extends the range.",
+  "Mode pencarian": "Search mode",
+  "Teks": "Text",
+  "Pola hex yang dicari": "Hex pattern to search",
+  "Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF": "Hex pattern, e.g. 50 4B 03 04 or DE AD ?? EF",
+  "Encoding teks pratinjau": "Text preview encoding",
+  "Cari di seluruh file": "Search the whole file",
+  "Batal": "Cancel",
+  "Ketuk byte awal lalu byte akhir pada grid (atau seret, atau tombol panah sesudah grid difokuskan) untuk melihat nilainya dalam berbagai tipe data. Maks 16 byte ditafsirkan.": "Tap the start byte then the end byte on the grid (or drag, or use arrow keys after focusing the grid) to see its value in various data types. At most 16 bytes are interpreted.",
+  "Hasil pencarian": "Search results",
+  "Belum ada pencarian. Klik offset hasil untuk melompat ke byte tersebut.": "No search yet. Click a result offset to jump to that byte.",
+  "Siap — pilih file untuk mulai memeriksa byte-nya.": "Ready — choose a file to start inspecting its bytes.",
+  "File kosong (0 byte)": "Empty file (0 bytes)",
+  "Jendela {0} – {1} · {2} dari {3} · {4} baris": "Window {0} – {1} · {2} of {3} · {4} rows",
+  "Rentang {0} – {1} ({2} byte{3})": "Range {0} – {1} ({2} bytes{3})",
+  ", 16 pertama ditafsirkan": ", first 16 interpreted",
+  "Awal {0} terpasang — ketuk byte akhir.": "Start {0} set — tap the end byte.",
+  "Terpilih {0} (1 byte)": "Selected {0} (1 byte)",
+  "Terpilih {0} – {1} ({2} byte)": "Selected {0} – {1} ({2} bytes)",
+  "Seret pada grid untuk memilih rentang.": "Drag on the grid to select a range.",
+  "{0} · klaim MIME browser: {1} · terakhir diubah {2}": "{0} · browser MIME claim: {1} · last modified {2}",
+  "(kosong)": "(empty)",
+  "{0} terbuka — jendela dibaca per potongan, file utuh tidak dimuat ke RAM.": "{0} is open — windows are read in chunks, the whole file is not loaded into RAM.",
+  "Offset tidak valid — gunakan desimal (1024) atau hex (0x400).": "Invalid offset — use decimal (1024) or hex (0x400).",
+  "Offset {0} di luar ukuran file ({1}).": "Offset {0} is outside the file size ({1}).",
+  "Teks yang dicari, mis. %PDF- atau ustar": "Text to search, e.g. %PDF- or ustar",
+  "Pencarian dibatalkan.": "Search cancelled.",
+  "Buka file dulu sebelum mencari.": "Open a file before searching.",
+  "Pola hex tidak valid: {0}": "Invalid hex pattern: {0}",
+  "Teks pencarian kosong.": "Empty search text.",
+  "Mencari…": "Searching…",
+  "Mencari… {0} dari {1} terperiksa · {2} temuan": "Searching… {0} of {1} checked · {2} hits",
+  "{0} temuan{1}": "{0} hits{1}",
+  " (dibatasi 10.000)": " (capped at 10,000)",
+  "Selesai: {0} temuan{1}.": "Done: {0} hits{1}.",
+  " — hasil dibatasi 10.000 temuan pertama; persempit pola untuk hasil lengkap": " — results capped at the first 10,000 hits; narrow the pattern for complete results",
+  "Selesai: pola tidak ditemukan di file ini.": "Done: the pattern was not found in this file.",
+  "Menampilkan 500 tombol lompat pertama dari {0} temuan.": "Showing the first 500 jump buttons of {0} hits.",
+  "Pencarian gagal: {0}": "Search failed: {0}",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
+const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
 ---
-<div data-file-tool="hex-viewer">
-  <UniversalDropzone id="hv-input" accept="" multiple={false} label="Jatuhkan file apa pun di sini, atau klik untuk memilih" />
-  <p class="dev-pane-meta mt-2">File dibaca per jendela langsung dari disk — tidak diunggah, tidak disimpan, tidak dimuat utuh ke RAM.</p>
+<div data-file-tool="hex-viewer" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <UniversalDropzone id="hv-input" accept="" multiple={false} label={tr('Jatuhkan file apa pun di sini, atau klik untuk memilih')} />
+  <p class="dev-pane-meta mt-2">{tr('File dibaca per jendela langsung dari disk — tidak diunggah, tidak disimpan, tidak dimuat utuh ke RAM.')}</p>
   <div class="dev-actions mt-2">
-    <button type="button" id="hv-sample" class="btn btn-ghost text-sm">Contoh: file biner buatan browser</button>
+    <button type="button" id="hv-sample" class="btn btn-ghost text-sm">{tr('Contoh: file biner buatan browser')}</button>
   </div>
 
   <div id="hv-info" class="hv-info" hidden>
@@ -19,8 +82,8 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       <span id="hv-meta" class="hv-info-meta"></span>
     </div>
     <div class="hv-info-links">
-      <a class="btn btn-ghost" href="/tools/file-type-detector/">Deteksi format file ini → #94</a>
-      <a class="btn btn-ghost" href="/tools/file-checksum-verifier/">Hitung hash file ini → #57</a>
+      <a class="btn btn-ghost" href={en ? '/en/tools/file-type-detector/' : '/tools/file-type-detector/'}>{tr('Deteksi format file ini → #94')}</a>
+      <a class="btn btn-ghost" href={en ? '/en/tools/file-checksum-verifier/' : '/tools/file-checksum-verifier/'}>{tr('Hitung hash file ini → #57')}</a>
     </div>
   </div>
 
@@ -29,50 +92,50 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
       <div class="dev-pane-bar">
         <span class="dev-pane-label">Hex viewer</span>
         <div class="dev-pane-tools">
-          <label class="hv-tool-label">Jendela
+          <label class="hv-tool-label">{tr('Jendela')}
             <select id="hv-window-size" class="field-select">
               <option value="1048576">1 MiB</option>
               <option value="4194304" selected>4 MiB</option>
               <option value="16777216">16 MiB</option>
             </select>
           </label>
-          <button type="button" id="hv-prev" class="btn btn-ghost">← Jendela sebelumnya</button>
-          <button type="button" id="hv-next" class="btn btn-ghost">Jendela berikutnya →</button>
+          <button type="button" id="hv-prev" class="btn btn-ghost">{tr('← Jendela sebelumnya')}</button>
+          <button type="button" id="hv-next" class="btn btn-ghost">{tr('Jendela berikutnya →')}</button>
         </div>
       </div>
       <div class="hv-navrow">
-        <span id="hv-window-info" class="dev-pane-meta">Belum ada file</span>
+        <span id="hv-window-info" class="dev-pane-meta">{tr('Belum ada file')}</span>
         <form id="hv-goto-form" class="hv-goto">
-          <label for="hv-goto">Ke offset</label>
-          <input id="hv-goto" class="field-input" type="text" inputmode="numeric" placeholder="1024 atau 0x400" />
-          <button type="submit" class="btn btn-ghost">Pergi</button>
+          <label for="hv-goto">{tr('Ke offset')}</label>
+          <input id="hv-goto" class="field-input" type="text" inputmode="numeric" placeholder={tr('1024 atau 0x400')} />
+          <button type="submit" class="btn btn-ghost">{tr('Pergi')}</button>
         </form>
       </div>
       <div class="hv-selbar">
-        <div class="dev-seg" role="group" aria-label="Cara memilih byte">
-          <button type="button" class="dev-seg-btn" id="hv-sel-tap" aria-pressed="true">Ketuk awal–akhir</button>
-          <button type="button" class="dev-seg-btn" id="hv-sel-drag" aria-pressed="false">Seret pilih</button>
+        <div class="dev-seg" role="group" aria-label={tr('Cara memilih byte')}>
+          <button type="button" class="dev-seg-btn" id="hv-sel-tap" aria-pressed="true">{tr('Ketuk awal–akhir')}</button>
+          <button type="button" class="dev-seg-btn" id="hv-sel-drag" aria-pressed="false">{tr('Seret pilih')}</button>
         </div>
-        <span id="hv-sel-readout" class="hv-sel-readout" role="status">Ketuk byte awal, lalu byte akhir.</span>
+        <span id="hv-sel-readout" class="hv-sel-readout" role="status">{tr('Ketuk byte awal, lalu byte akhir.')}</span>
       </div>
-      <div id="hv-grid" class="hv-grid" tabindex="0" aria-label="Grid hex file. Ketuk byte awal lalu byte akhir untuk memilih rentang, atau fokus lalu pakai tombol panah; Shift+panah memperluas rentang.">
+      <div id="hv-grid" class="hv-grid" tabindex="0" aria-label={tr('Grid hex file. Ketuk byte awal lalu byte akhir untuk memilih rentang, atau fokus lalu pakai tombol panah; Shift+panah memperluas rentang.')}>
         <div id="hv-spacer" class="hv-spacer">
           <div id="hv-rows" class="hv-rows"></div>
         </div>
       </div>
       <div class="hv-searchbar">
-        <div class="dev-seg" role="group" aria-label="Mode pencarian">
+        <div class="dev-seg" role="group" aria-label={tr('Mode pencarian')}>
           <button type="button" class="dev-seg-btn" id="hv-mode-hex" aria-pressed="true">Hex</button>
-          <button type="button" class="dev-seg-btn" id="hv-mode-text" aria-pressed="false">Teks</button>
+          <button type="button" class="dev-seg-btn" id="hv-mode-text" aria-pressed="false">{tr('Teks')}</button>
         </div>
-        <input id="hv-pattern" aria-label="Pola hex yang dicari" class="field-input hv-pattern" type="text" placeholder="Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF" />
-        <select id="hv-encoding" aria-label="Encoding teks pratinjau" class="field-select" hidden>
+        <input id="hv-pattern" aria-label={tr('Pola hex yang dicari')} class="field-input hv-pattern" type="text" placeholder={tr('Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF')} />
+        <select id="hv-encoding" aria-label={tr('Encoding teks pratinjau')} class="field-select" hidden>
           <option value="ascii">ASCII</option>
           <option value="utf-16le">UTF-16LE</option>
           <option value="utf-16be">UTF-16BE</option>
         </select>
-        <button type="button" id="hv-search" class="btn btn-primary hv-primary">Cari di seluruh file</button>
-        <button type="button" id="hv-search-cancel" class="btn btn-ghost" hidden>Batal</button>
+        <button type="button" id="hv-search" class="btn btn-primary hv-primary">{tr('Cari di seluruh file')}</button>
+        <button type="button" id="hv-search-cancel" class="btn btn-ghost" hidden>{tr('Batal')}</button>
       </div>
       <p id="hv-search-status" class="dev-pane-meta" role="status"></p>
     </section>
@@ -80,16 +143,16 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     <section class="dev-pane">
       <div class="dev-pane-bar"><span class="dev-pane-label">Data inspector</span></div>
       <div id="hv-inspector" class="hv-inspector">
-        <p class="dev-pane-meta">Ketuk byte awal lalu byte akhir pada grid (atau seret, atau tombol panah sesudah grid difokuskan) untuk melihat nilainya dalam berbagai tipe data. Maks 16 byte ditafsirkan.</p>
+        <p class="dev-pane-meta">{tr('Ketuk byte awal lalu byte akhir pada grid (atau seret, atau tombol panah sesudah grid difokuskan) untuk melihat nilainya dalam berbagai tipe data. Maks 16 byte ditafsirkan.')}</p>
       </div>
-      <div class="dev-pane-bar hv-hits-bar"><span class="dev-pane-label">Hasil pencarian</span><span id="hv-hits-count" class="dev-pane-meta"></span></div>
+      <div class="dev-pane-bar hv-hits-bar"><span class="dev-pane-label">{tr('Hasil pencarian')}</span><span id="hv-hits-count" class="dev-pane-meta"></span></div>
       <div id="hv-hits" class="hv-hits">
-        <p class="dev-pane-meta">Belum ada pencarian. Klik offset hasil untuk melompat ke byte tersebut.</p>
+        <p class="dev-pane-meta">{tr('Belum ada pencarian. Klik offset hasil untuk melompat ke byte tersebut.')}</p>
       </div>
     </section>
   </div>
 
-  <p class="mt-3"><span class="dev-status" role="status" data-hv-status><span class="dot"></span><span data-status-text>Siap — pilih file untuk mulai memeriksa byte-nya.</span></span></p>
+  <p class="mt-3"><span class="dev-status" role="status" data-hv-status><span class="dot"></span><span data-status-text>{tr('Siap — pilih file untuk mulai memeriksa byte-nya.')}</span></span></p>
 </div>
 
 <script>
@@ -98,8 +161,18 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   import { formatBytes, setStatus, bindSingleDropzone } from '../../lib/file-pipeline/ui-helpers.ts';
   import { hexKeyMove, tapRange } from '../../lib/retro18.ts';
   import type { HexSearchResponse } from '../../workers/hex-search-worker.ts';
+  import { translateFileMsg } from '../../lib/file-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="hex-viewer"]')!;
+  const locale = root.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const num = (n: number) => n.toLocaleString(en ? 'en-US' : 'id-ID');
+  const dec = (s: string) => (en ? s : s.replace('.', ','));
+  const trE = (m: string) => (en ? translateFileMsg(m) : m);
+
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(`#${id}`)!;
   const setSt = (msg: string, kind: 'idle' | 'ok' | 'err' = 'idle') => setStatus(root, '[data-hv-status]', msg, kind);
   const ROW_BYTES = 16;
@@ -137,8 +210,8 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     renderRows();
     const end = windowStart + windowBuf.length;
     $('hv-window-info').textContent = file.size === 0
-      ? 'File kosong (0 byte)'
-      : `Jendela ${formatOffset(windowStart)} – ${formatOffset(Math.max(windowStart, end - 1))} · ${formatBytes(windowBuf.length)} dari ${formatBytes(file.size)} · ${totalRows.toLocaleString('id-ID')} baris`;
+      ? tr('File kosong (0 byte)')
+      : fmt('Jendela {0} – {1} · {2} dari {3} · {4} baris', formatOffset(windowStart), formatOffset(Math.max(windowStart, end - 1)), formatBytes(windowBuf.length), formatBytes(file.size), num(totalRows));
     ($('hv-prev') as HTMLButtonElement).disabled = windowStart === 0;
     ($('hv-next') as HTMLButtonElement).disabled = end >= file.size;
   }
@@ -213,14 +286,14 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     const b0 = bytes[0];
     head.textContent = selEnd - selStart === 1
       ? `Offset ${formatOffset(selStart)} (${selStart}) — byte 0x${byteHex(b0)}${b0 >= 0x20 && b0 < 0x7f ? ` '${String.fromCharCode(b0)}'` : ''}`
-      : `Rentang ${formatOffset(selStart)} – ${formatOffset(selEnd - 1)} (${selEnd - selStart} byte${selEnd - selStart > 16 ? ', 16 pertama ditafsirkan' : ''})`;
+      : fmt('Rentang {0} – {1} ({2} byte{3})', formatOffset(selStart), formatOffset(selEnd - 1), selEnd - selStart, selEnd - selStart > 16 ? tr(', 16 pertama ditafsirkan') : '');
     box.appendChild(head);
     const table = document.createElement('div');
     table.className = 'hv-insp-table';
     for (const row of interpretBytes(bytes)) {
       const label = document.createElement('span');
       label.className = 'hv-insp-label';
-      label.textContent = row.label;
+      label.textContent = trE(row.label);
       const value = document.createElement('span');
       value.className = 'hv-insp-value';
       value.textContent = row.value;
@@ -241,13 +314,13 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
   function updateSelReadout() {
     const el = $('hv-sel-readout');
     if (tapAnchor !== null) {
-      el.textContent = `Awal ${formatOffset(tapAnchor)} terpasang — ketuk byte akhir.`;
+      el.textContent = fmt('Awal {0} terpasang — ketuk byte akhir.', formatOffset(tapAnchor));
     } else if (selStart >= 0 && selEnd > selStart) {
       el.textContent = selEnd - selStart === 1
-        ? `Terpilih ${formatOffset(selStart)} (1 byte)`
-        : `Terpilih ${formatOffset(selStart)} – ${formatOffset(selEnd - 1)} (${(selEnd - selStart).toLocaleString('id-ID')} byte)`;
+        ? fmt('Terpilih {0} (1 byte)', formatOffset(selStart))
+        : fmt('Terpilih {0} – {1} ({2} byte)', formatOffset(selStart), formatOffset(selEnd - 1), num(selEnd - selStart));
     } else {
-      el.textContent = selMode === 'tap' ? 'Ketuk byte awal, lalu byte akhir.' : 'Seret pada grid untuk memilih rentang.';
+      el.textContent = selMode === 'tap' ? tr('Ketuk byte awal, lalu byte akhir.') : tr('Seret pada grid untuk memilih rentang.');
     }
   }
 
@@ -339,10 +412,10 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     $('hv-hits-count').textContent = '';
     $('hv-info').hidden = false;
     $('hv-name').textContent = f.name;
-    $('hv-meta').textContent = `${formatBytes(f.size)} · klaim MIME browser: ${f.type || '(kosong)'} · terakhir diubah ${new Date(f.lastModified).toLocaleString('id-ID')}`;
+    $('hv-meta').textContent = fmt('{0} · klaim MIME browser: {1} · terakhir diubah {2}', formatBytes(f.size), f.type || tr('(kosong)'), new Date(f.lastModified).toLocaleString(en ? 'en-US' : 'id-ID'));
     void loadWindow(0).then(() => {
       if (f.size > 0) selectRange(0, 0);
-      setSt(`${f.name} terbuka — jendela dibaca per potongan, file utuh tidak dimuat ke RAM.`, 'ok');
+      setSt(fmt('{0} terbuka — jendela dibaca per potongan, file utuh tidak dimuat ke RAM.', f.name), 'ok');
     });
   }
 
@@ -353,13 +426,13 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     // yang menarik dilihat di inspector.
     const bytes = new Uint8Array([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-      ...new TextEncoder().encode('free-toolkits hex viewer — contoh biner. '),
+      ...new TextEncoder().encode(en ? 'free-toolkits hex viewer — binary example. ' : 'free-toolkits hex viewer — contoh biner. '),
       0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x3f,
       0xde, 0xad, 0xbe, 0xef, 0x00, 0x3c,
-      ...new TextEncoder().encode(' Float16 0x3C00 = 1.0; pola DE AD BE EF bisa dicari.'),
+      ...new TextEncoder().encode(en ? ' Float16 0x3C00 = 1.0; the DE AD BE EF pattern is searchable.' : ' Float16 0x3C00 = 1.0; pola DE AD BE EF bisa dicari.'),
       0x00, 0x01, 0x02, 0x03, 0xfe, 0xff, 0x7f, 0x80,
     ]);
-    loadFile(new File([bytes as BlobPart], 'contoh-biner.bin', { type: 'application/octet-stream' }));
+    loadFile(new File([bytes as BlobPart], en ? 'binary-example.bin' : 'contoh-biner.bin', { type: 'application/octet-stream' }));
   });
 
   ($('hv-window-size') as unknown as HTMLSelectElement).addEventListener('change', (e) => {
@@ -372,8 +445,8 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     e.preventDefault();
     const raw = ($('hv-goto') as unknown as HTMLInputElement).value.trim();
     const n = /^0x/i.test(raw) ? parseInt(raw, 16) : parseInt(raw, 10);
-    if (!Number.isFinite(n) || n < 0) { setSt('Offset tidak valid — gunakan desimal (1024) atau hex (0x400).', 'err'); return; }
-    if (file && n >= file.size) { setSt(`Offset ${n} di luar ukuran file (${formatBytes(file.size)}).`, 'err'); return; }
+    if (!Number.isFinite(n) || n < 0) { setSt(tr('Offset tidak valid — gunakan desimal (1024) atau hex (0x400).'), 'err'); return; }
+    if (file && n >= file.size) { setSt(fmt('Offset {0} di luar ukuran file ({1}).', n, formatBytes(file.size)), 'err'); return; }
     void seekTo(n);
   });
 
@@ -386,8 +459,8 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     modeText.setAttribute('aria-pressed', String(m === 'text'));
     ($('hv-encoding') as unknown as HTMLSelectElement).hidden = m === 'hex';
     ($('hv-pattern') as unknown as HTMLInputElement).placeholder = m === 'hex'
-      ? 'Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF'
-      : 'Teks yang dicari, mis. %PDF- atau ustar';
+      ? tr('Pola hex, mis. 50 4B 03 04 atau DE AD ?? EF')
+      : tr('Teks yang dicari, mis. %PDF- atau ustar');
   }
   modeHex.addEventListener('click', () => setMode('hex'));
   modeText.addEventListener('click', () => setMode('text'));
@@ -400,19 +473,19 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
 
   $('hv-search-cancel').addEventListener('click', () => {
     stopSearch();
-    $('hv-search-status').textContent = 'Pencarian dibatalkan.';
+    $('hv-search-status').textContent = tr('Pencarian dibatalkan.');
   });
 
   $('hv-search').addEventListener('click', () => {
-    if (!file) { setSt('Buka file dulu sebelum mencari.', 'err'); return; }
+    if (!file) { setSt(tr('Buka file dulu sebelum mencari.'), 'err'); return; }
     const raw = ($('hv-pattern') as unknown as HTMLInputElement).value;
     let pattern: HexPattern;
     if (searchMode === 'hex') {
       const parsed = parseHexPattern(raw);
-      if (!parsed.ok) { setSt(`Pola hex tidak valid: ${parsed.error}`, 'err'); return; }
+      if (!parsed.ok) { setSt(fmt('Pola hex tidak valid: {0}', trE(parsed.error)), 'err'); return; }
       pattern = parsed.pattern;
     } else {
-      if (!raw) { setSt('Teks pencarian kosong.', 'err'); return; }
+      if (!raw) { setSt(tr('Teks pencarian kosong.'), 'err'); return; }
       const encSel = ($('hv-encoding') as unknown as HTMLSelectElement).value as 'ascii' | 'utf-16le' | 'utf-16be';
       const bytes = encodeTextPattern(raw, encSel);
       pattern = { bytes, mask: new Uint8Array(bytes.length).fill(0xff) };
@@ -420,23 +493,23 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
     stopSearch();
     hitSet = new Set();
     const status = $('hv-search-status');
-    status.textContent = 'Mencari…';
+    status.textContent = tr('Mencari…');
     ($('hv-search-cancel') as HTMLButtonElement).hidden = false;
     searchWorker = new Worker(new URL('../../workers/hex-search-worker.ts', import.meta.url), { type: 'module' });
     searchWorker.onmessage = (e: MessageEvent<HexSearchResponse>) => {
       const msg = e.data;
       if (msg.type === 'progress') {
-        status.textContent = `Mencari… ${formatBytes(msg.scanned)} dari ${formatBytes(msg.total)} terperiksa · ${msg.hits} temuan`;
+        status.textContent = fmt('Mencari… {0} dari {1} terperiksa · {2} temuan', formatBytes(msg.scanned), formatBytes(msg.total), num(msg.hits));
       } else if (msg.type === 'done') {
         stopSearch();
         hitSet = new Set(msg.hits);
         renderRows();
         const hitsBox = $('hv-hits');
         hitsBox.replaceChildren();
-        $('hv-hits-count').textContent = `${msg.hits.length} temuan${msg.truncated ? ' (dibatasi 10.000)' : ''}`;
+        $('hv-hits-count').textContent = fmt('{0} temuan{1}', num(msg.hits.length), msg.truncated ? tr(' (dibatasi 10.000)') : '');
         status.textContent = msg.hits.length
-          ? `Selesai: ${msg.hits.length} temuan${msg.truncated ? ' — hasil dibatasi 10.000 temuan pertama; persempit pola untuk hasil lengkap' : ''}.`
-          : 'Selesai: pola tidak ditemukan di file ini.';
+          ? fmt('Selesai: {0} temuan{1}.', num(msg.hits.length), msg.truncated ? tr(' — hasil dibatasi 10.000 temuan pertama; persempit pola untuk hasil lengkap') : '')
+          : tr('Selesai: pola tidak ditemukan di file ini.');
         for (const h of msg.hits.slice(0, 500)) {
           const btn = document.createElement('button');
           btn.type = 'button';
@@ -448,12 +521,12 @@ import UniversalDropzone from '../ui/UniversalDropzone.astro';
         if (msg.hits.length > 500) {
           const note = document.createElement('p');
           note.className = 'dev-pane-meta';
-          note.textContent = `Menampilkan 500 tombol lompat pertama dari ${msg.hits.length} temuan.`;
+          note.textContent = fmt('Menampilkan 500 tombol lompat pertama dari {0} temuan.', num(msg.hits.length));
           hitsBox.appendChild(note);
         }
       } else {
         stopSearch();
-        setSt(`Pencarian gagal: ${msg.message}`, 'err');
+        setSt(fmt('Pencarian gagal: {0}', trE(msg.message)), 'err');
       }
     };
     searchWorker.postMessage({ type: 'search', file, pattern, windowBytes: 4 * 1024 * 1024, maxHits: 10000 });

@@ -260,7 +260,7 @@ export async function jalankanKonversi(o: OpsiKonversi): Promise<HasilKonversi> 
  *  encoder browser sendiri (bukan berkas unduhan):
  *  pemandangan animasi + melodi sine. null bila browser
  *  tidak dapat meng-encode video sama sekali. */
-export async function buatContohVideo(): Promise<File | null> {
+export async function buatContohVideo(locale: 'id' | 'en' = 'id'): Promise<File | null> {
   const probe = await probeKeluaran();
   if (!probe.mp4 && !probe.webm) return null;
   const m = await mb();
@@ -320,9 +320,9 @@ export async function buatContohVideo(): Promise<File | null> {
     ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,.92)';
     ctx.font = '800 30px system-ui, sans-serif';
-    ctx.fillText(`Contoh video · ${t.toFixed(1)} dtk`, 24, 48);
+    ctx.fillText(locale === 'en' ? `Sample video · ${t.toFixed(1)} s` : `Contoh video · ${t.toFixed(1)} dtk`, 24, 48);
     ctx.font = '600 17px system-ui, sans-serif';
-    ctx.fillText('digenerate lokal di browser-mu', 24, 76);
+    ctx.fillText(locale === 'en' ? 'generated locally in your browser' : 'digenerate lokal di browser-mu', 24, 76);
   };
   const totalBingkai = FPS * DURASI;
   for (let i = 0; i < totalBingkai; i++) {
@@ -347,7 +347,7 @@ export async function buatContohVideo(): Promise<File | null> {
   await output.finalize();
   const buf: ArrayBuffer | null = target.buffer;
   if (!buf) return null;
-  return new File([buf], `contoh-video.${format}`,
+  return new File([buf], `${locale === 'en' ? 'sample-video' : 'contoh-video'}.${format}`,
     { type: format === 'mp4' ? 'video/mp4' : 'video/webm' });
 }
 

@@ -5,81 +5,154 @@
 // src/lib/audio-joiner.ts; decode bercap + ekspor WAV/MP3 memakai
 // audio-pipeline yang ada (dimuat dinamis). Zero-upload.
 import EditorChrome from '../ui/EditorChrome.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Klip dan aksi": "Clips and actions",
+  "Klip": "Clips",
+  "Aksi": "Actions",
+  "Putar hasil": "Play result",
+  "Ekspor WAV": "Export WAV",
+  "Ekspor MP3": "Export MP3",
+  "Timeline hasil gabungan": "Joined result timeline",
+  "Belum ada klip": "No clips yet",
+  "Contoh 2 klip": "2-clip sample",
+  "▶ Putar": "▶ Play",
+  "Waveform hasil gabungan; area merah adalah senyap yang akan dibuang": "Joined result waveform; red areas are silence that will be removed",
+  "Gelombang": "Waveform",
+  "Senyap dibuang": "Silence removed",
+  "Batas klip": "Clip boundaries",
+  "Muat beberapa berkas audio (maks. 20 klip; tiap berkas maks. 100 MB / 20 menit terdecode) atau mulai dari contoh. Urutan klip diatur di panel Klip.": "Load several audio files (max. 20 clips; each file max. 100 MB / 20 minutes decoded) or start from the sample. Clip order is set in the Clips panel.",
+  "Siap.": "Ready.",
+  "Tambah berkas audio (boleh banyak)": "Add audio files (multiple allowed)",
+  "Format mengikuti dukungan decode browsermu (MP3/WAV/OGG/M4A lazimnya). Sample rate berbeda di-resample linear ke rate klip pertama — dinyatakan jujur, bukan resampler studio.": "Formats follow your browser's decode support (MP3/WAV/OGG/M4A typically). Different sample rates are linearly resampled to the first clip's rate — stated honestly, not a studio resampler.",
+  "Gabung": "Join",
+  "Gabung & efek": "Join & effects",
+  "Jeda antar klip (detik)": "Gap between clips (seconds)",
+  "Crossfade antar klip (detik, menggantikan jeda)": "Crossfade between clips (seconds, replaces the gap)",
+  "Fade in (detik)": "Fade in (seconds)",
+  "Fade out (detik)": "Fade out (seconds)",
+  "Kanal keluaran": "Output channels",
+  "Otomatis (stereo bila ada klip stereo)": "Automatic (stereo if any clip is stereo)",
+  "Balik arah (reverse) hasil akhir": "Reverse the final result",
+  "Senyap": "Silence",
+  "Buang senyap": "Remove silence",
+  "Aktifkan pembuangan senyap": "Enable silence removal",
+  "Ambang senyap:": "Silence threshold:",
+  "Senyap minimum dibuang (detik)": "Minimum silence removed (seconds)",
+  "Padding tepi segmen (detik)": "Segment edge padding (seconds)",
+  "Belum ada klip untuk dianalisis.": "No clips to analyse yet.",
+  "Jeda lebih pendek dari minimum dipertahankan (napas alami). Potongan segmen bersifat keras; padding menjaga awal kata.": "Gaps shorter than the minimum are kept (natural breath). Segment cuts are hard; padding protects word starts.",
+  "Hasil": "Result",
+  "Hasil & ekspor": "Result & export",
+  "Belum ada hasil.": "No result yet.",
+  "Unduh WAV": "Download WAV",
+  "Unduh MP3 192 kbps": "Download MP3 192 kbps",
+  "WAV menyimpan PCM apa adanya (MP3→WAV tidak menaikkan kualitas). MP3 memakai encoder lamejs yang dimuat malas. Untuk memotong satu berkas pakai": "WAV stores PCM as-is (MP3→WAV does not raise quality). MP3 uses the lazily loaded lamejs encoder. To cut a single file use",
+  "{0} klip → {1}": "{0} clips → {1}",
+  "{0} segmen senyap ({1}) akan dibuang dari {2} hasil gabungan.": "{0} silence segments ({1}) will be removed from the {2} joined result.",
+  "Tidak ada senyap ≥ {0} detik di bawah {1} dBFS pada hasil gabungan.": "No silence ≥ {0} seconds below {1} dBFS in the joined result.",
+  "Durasi gabungan:": "Joined duration:",
+  "Durasi akhir:": "Final duration:",
+  "Waveform akan tampil di sini": "The waveform will appear here",
+  "Naikkan klip {0}": "Move clip {0} up",
+  "Turunkan klip {0}": "Move clip {0} down",
+  "Hapus klip {0}": "Delete clip {0}",
+  "Klip {0}": "Clip {0}",
+  "Belum ada klip.": "No clips yet.",
+  "Men-decode {0} berkas lokal…": "Decoding {0} local files…",
+  "Batas {0} klip tercapai.": "The {0}-clip limit has been reached.",
+  "{0} klip siap digabung.": "{0} clips ready to join.",
+  "Gagal decode: {0}": "Decode failed: {0}",
+  "contoh-{0}hz.wav": "sample-{0}hz.wav",
+  "Contoh dimuat: dua nada dengan senyap panjang — lihat area merah yang akan dibuang.": "Sample loaded: two tones with long silence — see the red areas that will be removed.",
+  "Belum ada hasil untuk diputar.": "No result to play yet.",
+  "Putaran dihentikan.": "Playback stopped.",
+  "Memutar hasil akhir… ketuk Putar lagi untuk berhenti.": "Playing the final result… tap Play again to stop.",
+  "Belum ada hasil untuk diekspor.": "No result to export yet.",
+  "Membuat {0} lokal…": "Making {0} locally…",
+  "gabungan-audio.{0}": "joined-audio.{0}",
+  "{0} diunduh ({1} KB).": "{0} downloaded ({1} KB).",
+  "Ekspor gagal: {0}": "Export failed: {0}",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<section class="ajx ed-root" data-audio-joiner data-editor-root data-editor-export="[data-export-wav]">
-  <EditorChrome title="Audio Joiner & Silence Remover" />
+<section class="ajx ed-root" data-audio-joiner data-editor-root data-editor-export="[data-export-wav]" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <EditorChrome title="Audio Joiner & Silence Remover" locale={locale} />
   <div class="ed-layout ed-layout--rail-lebar">
-    <div data-editor-region="rail" aria-label="Klip dan aksi">
-      <p class="ed-rail-label">Klip</p>
+    <div data-editor-region="rail" aria-label={tr('Klip dan aksi')}>
+      <p class="ed-rail-label">{tr('Klip')}</p>
       <div data-rail-clips></div>
-      <p class="ed-rail-label">Aksi</p>
-      <button type="button" class="ed-rail-btn" data-play><span class="ed-rail-ico" aria-hidden="true">▶</span><span>Putar hasil</span></button>
-      <button type="button" class="ed-rail-btn" data-export-wav><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>Ekspor WAV</span></button>
-      <button type="button" class="ed-rail-btn" data-export-mp3><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>Ekspor MP3</span></button>
+      <p class="ed-rail-label">{tr('Aksi')}</p>
+      <button type="button" class="ed-rail-btn" data-play><span class="ed-rail-ico" aria-hidden="true">▶</span><span>{tr('Putar hasil')}</span></button>
+      <button type="button" class="ed-rail-btn" data-export-wav><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>{tr('Ekspor WAV')}</span></button>
+      <button type="button" class="ed-rail-btn" data-export-mp3><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>{tr('Ekspor MP3')}</span></button>
     </div>
 
     <div data-editor-region="stage">
       <div class="ed-optionsbar">
-        <strong>Timeline hasil gabungan</strong>
-        <span class="ajx-chip" data-duration-chip role="status" aria-live="polite">Belum ada klip</span>
+        <strong>{tr('Timeline hasil gabungan')}</strong>
+        <span class="ajx-chip" data-duration-chip role="status" aria-live="polite">{tr('Belum ada klip')}</span>
         <span class="ajx-spacer"></span>
-        <button type="button" class="ajx-btn" data-sample>Contoh 2 klip</button>
-        <button type="button" class="ajx-btn ajx-btn-primary" data-play>▶ Putar</button>
+        <button type="button" class="ajx-btn" data-sample>{tr('Contoh 2 klip')}</button>
+        <button type="button" class="ajx-btn ajx-btn-primary" data-play>{tr('▶ Putar')}</button>
       </div>
       <div class="ajx-wave-wrap">
-        <canvas data-wave width="1200" height="300" aria-label="Waveform hasil gabungan; area merah adalah senyap yang akan dibuang"></canvas>
+        <canvas data-wave width="1200" height="300" aria-label={tr('Waveform hasil gabungan; area merah adalah senyap yang akan dibuang')}></canvas>
         <div class="ajx-legend">
-          <span><i class="ajx-sw ajx-sw-wave"></i> Gelombang</span>
-          <span><i class="ajx-sw ajx-sw-silence"></i> Senyap dibuang</span>
-          <span><i class="ajx-sw ajx-sw-clip"></i> Batas klip</span>
+          <span><i class="ajx-sw ajx-sw-wave"></i> {tr('Gelombang')}</span>
+          <span><i class="ajx-sw ajx-sw-silence"></i> {tr('Senyap dibuang')}</span>
+          <span><i class="ajx-sw ajx-sw-clip"></i> {tr('Batas klip')}</span>
         </div>
       </div>
-      <p class="ajx-note" data-stage-note>Muat beberapa berkas audio (maks. 20 klip; tiap berkas maks. 100 MB / 20 menit terdecode) atau mulai dari contoh. Urutan klip diatur di panel Klip.</p>
-      <p class="ajx-status" data-status role="status" aria-live="polite">Siap.</p>
+      <p class="ajx-note" data-stage-note>{tr('Muat beberapa berkas audio (maks. 20 klip; tiap berkas maks. 100 MB / 20 menit terdecode) atau mulai dari contoh. Urutan klip diatur di panel Klip.')}</p>
+      <p class="ajx-status" data-status role="status" aria-live="polite">{tr('Siap.')}</p>
     </div>
 
     <aside data-editor-region="inspector">
-      <section data-editor-panel="Klip">
-        <h3 class="ajx-h">Klip</h3>
-        <label class="ajx-file">Tambah berkas audio (boleh banyak)
+      <section data-editor-panel={tr('Klip')}>
+        <h3 class="ajx-h">{tr('Klip')}</h3>
+        <label class="ajx-file">{tr('Tambah berkas audio (boleh banyak)')}
           <input type="file" accept="audio/*" multiple data-files />
         </label>
         <div data-clip-list></div>
-        <p class="ajx-note">Format mengikuti dukungan decode browsermu (MP3/WAV/OGG/M4A lazimnya). Sample rate berbeda di-resample linear ke rate klip pertama — dinyatakan jujur, bukan resampler studio.</p>
+        <p class="ajx-note">{tr('Format mengikuti dukungan decode browsermu (MP3/WAV/OGG/M4A lazimnya). Sample rate berbeda di-resample linear ke rate klip pertama — dinyatakan jujur, bukan resampler studio.')}</p>
       </section>
 
-      <section data-editor-panel="Gabung">
-        <h3 class="ajx-h">Gabung &amp; efek</h3>
-        <label class="ajx-field">Jeda antar klip (detik)<input type="number" min="0" max="10" step="0.1" value="0.3" data-gap inputmode="decimal" /></label>
-        <label class="ajx-field">Crossfade antar klip (detik, menggantikan jeda)<input type="number" min="0" max="10" step="0.1" value="0" data-crossfade inputmode="decimal" /></label>
+      <section data-editor-panel={tr('Gabung')}>
+        <h3 class="ajx-h">{tr('Gabung & efek')}</h3>
+        <label class="ajx-field">{tr('Jeda antar klip (detik)')}<input type="number" min="0" max="10" step="0.1" value="0.3" data-gap inputmode="decimal" /></label>
+        <label class="ajx-field">{tr('Crossfade antar klip (detik, menggantikan jeda)')}<input type="number" min="0" max="10" step="0.1" value="0" data-crossfade inputmode="decimal" /></label>
         <div class="ajx-grid2">
-          <label class="ajx-field">Fade in (detik)<input type="number" min="0" max="30" step="0.1" value="0" data-fade-in inputmode="decimal" /></label>
-          <label class="ajx-field">Fade out (detik)<input type="number" min="0" max="30" step="0.1" value="0" data-fade-out inputmode="decimal" /></label>
+          <label class="ajx-field">{tr('Fade in (detik)')}<input type="number" min="0" max="30" step="0.1" value="0" data-fade-in inputmode="decimal" /></label>
+          <label class="ajx-field">{tr('Fade out (detik)')}<input type="number" min="0" max="30" step="0.1" value="0" data-fade-out inputmode="decimal" /></label>
         </div>
-        <label class="ajx-field">Kanal keluaran
-          <select data-channels><option value="auto">Otomatis (stereo bila ada klip stereo)</option><option value="1">Mono</option><option value="2">Stereo</option></select>
+        <label class="ajx-field">{tr('Kanal keluaran')}
+          <select data-channels><option value="auto">{tr('Otomatis (stereo bila ada klip stereo)')}</option><option value="1">Mono</option><option value="2">Stereo</option></select>
         </label>
-        <label class="ajx-check"><input type="checkbox" data-reverse /> Balik arah (reverse) hasil akhir</label>
+        <label class="ajx-check"><input type="checkbox" data-reverse /> {tr('Balik arah (reverse) hasil akhir')}</label>
       </section>
 
-      <section data-editor-panel="Senyap">
-        <h3 class="ajx-h">Buang senyap</h3>
-        <label class="ajx-check"><input type="checkbox" data-silence-on checked /> Aktifkan pembuangan senyap</label>
-        <label class="ajx-field">Ambang senyap: <output data-threshold-out>-45 dBFS</output>
+      <section data-editor-panel={tr('Senyap')}>
+        <h3 class="ajx-h">{tr('Buang senyap')}</h3>
+        <label class="ajx-check"><input type="checkbox" data-silence-on checked /> {tr('Aktifkan pembuangan senyap')}</label>
+        <label class="ajx-field">{tr('Ambang senyap:')} <output data-threshold-out>-45 dBFS</output>
           <input type="range" min="-70" max="-20" step="1" value="-45" data-threshold />
         </label>
-        <label class="ajx-field">Senyap minimum dibuang (detik)<input type="number" min="0.1" max="10" step="0.1" value="0.6" data-min-silence inputmode="decimal" /></label>
-        <label class="ajx-field">Padding tepi segmen (detik)<input type="number" min="0" max="2" step="0.02" value="0.08" data-padding inputmode="decimal" /></label>
-        <p class="ajx-note" data-silence-stats aria-live="polite">Belum ada klip untuk dianalisis.</p>
-        <p class="ajx-note">Jeda lebih pendek dari minimum dipertahankan (napas alami). Potongan segmen bersifat keras; padding menjaga awal kata.</p>
+        <label class="ajx-field">{tr('Senyap minimum dibuang (detik)')}<input type="number" min="0.1" max="10" step="0.1" value="0.6" data-min-silence inputmode="decimal" /></label>
+        <label class="ajx-field">{tr('Padding tepi segmen (detik)')}<input type="number" min="0" max="2" step="0.02" value="0.08" data-padding inputmode="decimal" /></label>
+        <p class="ajx-note" data-silence-stats aria-live="polite">{tr('Belum ada klip untuk dianalisis.')}</p>
+        <p class="ajx-note">{tr('Jeda lebih pendek dari minimum dipertahankan (napas alami). Potongan segmen bersifat keras; padding menjaga awal kata.')}</p>
       </section>
 
-      <section data-editor-panel="Hasil">
-        <h3 class="ajx-h">Hasil &amp; ekspor</h3>
-        <div class="ajx-totals" data-totals aria-live="polite">Belum ada hasil.</div>
-        <button type="button" class="ajx-btn ajx-btn-primary ajx-wide" data-export-wav>Unduh WAV</button>
-        <button type="button" class="ajx-btn ajx-wide" data-export-mp3>Unduh MP3 192 kbps</button>
-        <p class="ajx-note">WAV menyimpan PCM apa adanya (MP3→WAV tidak menaikkan kualitas). MP3 memakai encoder lamejs yang dimuat malas. Untuk memotong satu berkas pakai <a href="/tools/audio-trimmer/">Audio Trimmer</a>.</p>
+      <section data-editor-panel={tr('Hasil')}>
+        <h3 class="ajx-h">{tr('Hasil & ekspor')}</h3>
+        <div class="ajx-totals" data-totals aria-live="polite">{tr('Belum ada hasil.')}</div>
+        <button type="button" class="ajx-btn ajx-btn-primary ajx-wide" data-export-wav>{tr('Unduh WAV')}</button>
+        <button type="button" class="ajx-btn ajx-wide" data-export-mp3>{tr('Unduh MP3 192 kbps')}</button>
+        <p class="ajx-note">{tr('WAV menyimpan PCM apa adanya (MP3→WAV tidak menaikkan kualitas). MP3 memakai encoder lamejs yang dimuat malas. Untuk memotong satu berkas pakai')} <a href={en ? '/en/tools/audio-trimmer/' : '/tools/audio-trimmer/'}>Audio Trimmer</a>.</p>
       </section>
     </aside>
   </div>
@@ -124,11 +197,18 @@ import EditorChrome from '../ui/EditorChrome.astro';
 </style>
 
 <script>
+  import { translateMediaMsg } from '../../lib/media-i18n.ts';
   import { joinClips, detectSilence, removeSilence, reverseChannels, setChannelCount, applyFades, AUDIO_JOINER_MAX_CLIPS, type KlipAudio } from '../../lib/audio-joiner.ts';
   import { computePeaks } from '../../lib/audio-pipeline/levels.ts';
   import { formatClock } from '../../lib/audio-pipeline/format.ts';
 
   const root = document.querySelector<HTMLElement>('[data-audio-joiner]');
+  const locale = (root as HTMLElement | null)?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && (root as HTMLElement).dataset.i18n ? JSON.parse((root as HTMLElement).dataset.i18n!) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const trE = (m: string) => (en ? translateMediaMsg(m) : m);
   if (root) {
     const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
     const $$ = <T extends HTMLElement>(s: string) => [...root.querySelectorAll<T>(s)];
@@ -145,9 +225,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
     function process() {
       if (!clips.length) {
         joined = null; finalAudio = null;
-        $('[data-duration-chip]').textContent = 'Belum ada klip';
-        $('[data-totals]').textContent = 'Belum ada hasil.';
-        $('[data-silence-stats]').textContent = 'Belum ada klip untuk dianalisis.';
+        $('[data-duration-chip]').textContent = tr('Belum ada klip');
+        $('[data-totals]').textContent = tr('Belum ada hasil.');
+        $('[data-silence-stats]').textContent = tr('Belum ada klip untuk dianalisis.');
         drawWave();
         return;
       }
@@ -173,13 +253,13 @@ import EditorChrome from '../ui/EditorChrome.astro';
       if (chSel !== 'auto') cur = { channels: setChannelCount(cur.channels, Number(chSel) as 1 | 2), sampleRate: cur.sampleRate };
       finalAudio = cur;
       const dur = cur.channels[0].length / cur.sampleRate;
-      $('[data-duration-chip]').textContent = `${clips.length} klip → ${formatClock(dur)}`;
+      $('[data-duration-chip]').textContent = tf('{0} klip → {1}', clips.length, formatClock(dur));
       $('[data-silence-stats]').textContent = seg.removed.length
-        ? `${seg.removed.length} segmen senyap (${formatClock(seg.removedSec)}) akan dibuang dari ${formatClock(joined.durationSec)} hasil gabungan.`
-        : `Tidak ada senyap ≥ ${silenceOpts.minSilenceSec} detik di bawah ${silenceOpts.thresholdDb} dBFS pada hasil gabungan.`;
+        ? tf('{0} segmen senyap ({1}) akan dibuang dari {2} hasil gabungan.', seg.removed.length, formatClock(seg.removedSec), formatClock(joined.durationSec))
+        : tf('Tidak ada senyap ≥ {0} detik di bawah {1} dBFS pada hasil gabungan.', silenceOpts.minSilenceSec, silenceOpts.thresholdDb);
       $('[data-totals]').innerHTML =
-        `Durasi gabungan: <strong>${formatClock(joined.durationSec)}</strong><br>` +
-        `Durasi akhir: <strong>${formatClock(dur)}</strong> · ${cur.channels.length === 2 ? 'Stereo' : 'Mono'} · ${cur.sampleRate} Hz`;
+        `${tr('Durasi gabungan:')} <strong>${formatClock(joined.durationSec)}</strong><br>` +
+        `${tr('Durasi akhir:')} <strong>${formatClock(dur)}</strong> · ${cur.channels.length === 2 ? 'Stereo' : 'Mono'} · ${cur.sampleRate} Hz`;
       drawWave(seg.removed);
     }
 
@@ -190,7 +270,7 @@ import EditorChrome from '../ui/EditorChrome.astro';
       ctx.fillStyle = '#171321'; ctx.fillRect(0, 0, W, H);
       if (!joined || !joined.channels[0].length) {
         ctx.fillStyle = '#a78bfa'; ctx.font = '28px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('Waveform akan tampil di sini', W / 2, H / 2);
+        ctx.fillText(tr('Waveform akan tampil di sini'), W / 2, H / 2);
         return;
       }
       const dur = joined.durationSec;
@@ -223,9 +303,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
         div.className = 'ajx-clip';
         div.innerHTML = `<div class="ajx-clip-name"></div><div class="ajx-clip-meta">${formatClock(dur)} · ${clip.channels.length === 2 ? 'stereo' : 'mono'} · ${clip.sampleRate} Hz</div>
           <div class="ajx-clip-actions">
-            <button type="button" data-act="up" aria-label="Naikkan klip ${i + 1}">↑</button>
-            <button type="button" data-act="down" aria-label="Turunkan klip ${i + 1}">↓</button>
-            <button type="button" data-act="del" aria-label="Hapus klip ${i + 1}">🗑</button>
+            <button type="button" data-act="up" aria-label="${tf('Naikkan klip {0}', i + 1)}">↑</button>
+            <button type="button" data-act="down" aria-label="${tf('Turunkan klip {0}', i + 1)}">↓</button>
+            <button type="button" data-act="del" aria-label="${tf('Hapus klip {0}', i + 1)}">🗑</button>
           </div>`;
         div.querySelector('.ajx-clip-name')!.textContent = `${i + 1}. ${clip.name}`;
         div.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => btn.addEventListener('click', () => {
@@ -239,30 +319,30 @@ import EditorChrome from '../ui/EditorChrome.astro';
         const railBtn = document.createElement('button');
         railBtn.type = 'button';
         railBtn.className = 'ed-rail-btn';
-        railBtn.innerHTML = `<span class="ed-rail-ico" aria-hidden="true">♪</span><span>Klip ${i + 1}</span>`;
-        railBtn.setAttribute('aria-label', `Klip ${i + 1}: ${clip.name}`);
+        railBtn.innerHTML = `<span class="ed-rail-ico" aria-hidden="true">♪</span><span>${tf('Klip {0}', i + 1)}</span>`;
+        railBtn.setAttribute('aria-label', `${tf('Klip {0}', i + 1)}: ${clip.name}`);
         rail.appendChild(railBtn);
       });
-      if (!clips.length) list.innerHTML = '<p class="ajx-note">Belum ada klip.</p>';
+      if (!clips.length) list.innerHTML = `<p class="ajx-note">${tr('Belum ada klip.')}</p>`;
     }
 
     $<HTMLInputElement>('[data-files]').addEventListener('change', async (e) => {
       const files = [...((e.target as HTMLInputElement).files ?? [])];
       if (!files.length) return;
-      status.textContent = `Men-decode ${files.length} berkas lokal…`;
+      status.textContent = tf('Men-decode {0} berkas lokal…', files.length);
       try {
         const { decodeFile } = await import('../../lib/audio-pipeline/decode.ts');
         for (const f of files) {
-          if (clips.length >= AUDIO_JOINER_MAX_CLIPS) { status.textContent = `Batas ${AUDIO_JOINER_MAX_CLIPS} klip tercapai.`; break; }
+          if (clips.length >= AUDIO_JOINER_MAX_CLIPS) { status.textContent = tf('Batas {0} klip tercapai.', AUDIO_JOINER_MAX_CLIPS); break; }
           const buf = await decodeFile(f);
           const channels: Float32Array[] = [];
           for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) channels.push(buf.getChannelData(c).slice());
           clips.push({ name: f.name, channels, sampleRate: buf.sampleRate });
         }
         renderClips(); process();
-        status.textContent = `${clips.length} klip siap digabung.`;
+        status.textContent = tf('{0} klip siap digabung.', clips.length);
       } catch (err) {
-        status.textContent = 'Gagal decode: ' + (err as Error).message;
+        status.textContent = tf('Gagal decode: {0}', trE((err as Error).message));
       }
     });
 
@@ -274,11 +354,11 @@ import EditorChrome from '../ui/EditorChrome.astro';
         const start = Math.round(senyapAwal * sr);
         const end = start + Math.round(bunyi * sr);
         for (let i = start; i < end; i++) ch[i] = Math.sin(2 * Math.PI * freq * i / sr) * 0.5 * Math.min(1, (i - start) / 2000, (end - i) / 2000);
-        return { name: `contoh-${freq}hz.wav`, channels: [ch], sampleRate: sr };
+        return { name: tf('contoh-{0}hz.wav', freq), channels: [ch], sampleRate: sr };
       };
       clips = [buat(440, 1.2, 0.2, 0.9), buat(660, 1.0, 0.8, 0.2)];
       renderClips(); process();
-      status.textContent = 'Contoh dimuat: dua nada dengan senyap panjang — lihat area merah yang akan dibuang.';
+      status.textContent = tr('Contoh dimuat: dua nada dengan senyap panjang — lihat area merah yang akan dibuang.');
     });
 
     ['[data-gap]', '[data-crossfade]', '[data-fade-in]', '[data-fade-out]', '[data-channels]', '[data-reverse]', '[data-silence-on]', '[data-threshold]', '[data-min-silence]', '[data-padding]']
@@ -288,9 +368,9 @@ import EditorChrome from '../ui/EditorChrome.astro';
       }));
 
     async function play() {
-      if (!finalAudio || !finalAudio.channels[0].length) { status.textContent = 'Belum ada hasil untuk diputar.'; return; }
+      if (!finalAudio || !finalAudio.channels[0].length) { status.textContent = tr('Belum ada hasil untuk diputar.'); return; }
       audioCtx ??= new AudioContext();
-      if (playing) { playing.stop(); playing = null; status.textContent = 'Putaran dihentikan.'; return; }
+      if (playing) { playing.stop(); playing = null; status.textContent = tr('Putaran dihentikan.'); return; }
       const buf = audioCtx.createBuffer(finalAudio.channels.length, finalAudio.channels[0].length, finalAudio.sampleRate);
       finalAudio.channels.forEach((ch, c) => buf.copyToChannel(ch as Float32Array<ArrayBuffer>, c));
       const src = audioCtx.createBufferSource();
@@ -300,13 +380,13 @@ import EditorChrome from '../ui/EditorChrome.astro';
       playing = src;
       await audioCtx.resume();
       src.start();
-      status.textContent = 'Memutar hasil akhir… ketuk Putar lagi untuk berhenti.';
+      status.textContent = tr('Memutar hasil akhir… ketuk Putar lagi untuk berhenti.');
     }
     $$<HTMLButtonElement>('[data-play]').forEach((b) => b.addEventListener('click', play));
 
     async function exportAudio(format: 'wav' | 'mp3') {
-      if (!finalAudio || !finalAudio.channels[0].length) { status.textContent = 'Belum ada hasil untuk diekspor.'; return; }
-      status.textContent = `Membuat ${format.toUpperCase()} lokal…`;
+      if (!finalAudio || !finalAudio.channels[0].length) { status.textContent = tr('Belum ada hasil untuk diekspor.'); return; }
+      status.textContent = tf('Membuat {0} lokal…', format.toUpperCase());
       try {
         let blob: Blob;
         if (format === 'wav') {
@@ -325,12 +405,12 @@ import EditorChrome from '../ui/EditorChrome.astro';
         }
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `gabungan-audio.${format}`;
+        a.download = tf('gabungan-audio.{0}', format);
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-        status.textContent = `${format.toUpperCase()} diunduh (${(blob.size / 1024).toFixed(0)} KB).`;
+        status.textContent = tf('{0} diunduh ({1} KB).', format.toUpperCase(), (blob.size / 1024).toFixed(0));
       } catch (err) {
-        status.textContent = 'Ekspor gagal: ' + (err as Error).message;
+        status.textContent = tf('Ekspor gagal: {0}', trE((err as Error).message));
       }
     }
     $$<HTMLButtonElement>('[data-export-wav]').forEach((b) => b.addEventListener('click', () => exportAudio('wav')));

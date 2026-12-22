@@ -86,6 +86,8 @@ export function rawCellText(v: unknown): string {
 
 const nfId = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 10 });
 const nfId2 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nfEn = new Intl.NumberFormat('en-US', { maximumFractionDigits: 10 });
+const nfEn2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
  * Tampilan sel di grid: nilai + format angka umum Excel yang dikenali
@@ -93,21 +95,23 @@ const nfId2 = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 2, maximum
  * lain tampil nilai polos — dinyatakan sebagai pendekatan tampilan,
  * format aslinya tetap utuh di berkas ekspor.
  */
-export function displayCellText(v: unknown, numFmt?: string): string {
+export function displayCellText(v: unknown, numFmt?: string, locale: 'id' | 'en' = 'id'): string {
   if (v === null || v === undefined) return '';
-  if (isFormulaValue(v)) return displayCellText(v.result, numFmt);
+  if (isFormulaValue(v)) return displayCellText(v.result, numFmt, locale);
+  const nf = locale === 'en' ? nfEn : nfId;
+  const nf2 = locale === 'en' ? nfEn2 : nfId2;
   if (v instanceof Date) {
-    return v.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    return v.toLocaleDateString(locale === 'en' ? 'en-US' : 'id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
   }
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   if (typeof v === 'number') {
     const f = (numFmt ?? '').toLowerCase();
-    if (f.includes('%')) return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(v * 100) + '%';
-    if (/rp|idr/.test(f)) return 'Rp' + nfId.format(Math.round(v));
-    if (f.includes('$')) return '$' + nfId2.format(v);
-    if (f.includes('€')) return '€' + nfId2.format(v);
-    if (/0\.00/.test(f)) return nfId2.format(v);
-    if (/#,##0/.test(f)) return nfId.format(v);
+    if (f.includes('%')) return new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'id-ID', { maximumFractionDigits: 2 }).format(v * 100) + '%';
+    if (/rp|idr/.test(f)) return 'Rp' + nf.format(Math.round(v));
+    if (f.includes('$')) return '$' + nf2.format(v);
+    if (f.includes('€')) return '€' + nf2.format(v);
+    if (/0\.00/.test(f)) return nf2.format(v);
+    if (/#,##0/.test(f)) return nf.format(v);
     return String(v);
   }
   return rawCellText(v);

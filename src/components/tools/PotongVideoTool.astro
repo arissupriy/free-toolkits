@@ -10,93 +10,185 @@
  // Codec tak terdecode disebut namanya. Beda dari
  // video-frame-extractor (gambar diam) dan
  // audio-trimmer (berkas audio); bukan editor video.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Video tidak diunggah.": "Your video is not uploaded.",
+  "Pemotongan berjalan 100% lokal di browser-mu — tanpa akun, tanpa watermark. Ini pemotong rentang, bukan editor video (tanpa transisi/teks). Mau gambar diam dari video? Pakai": "Trimming runs 100% locally in your browser — no account, no watermark. This is a range trimmer, not a video editor (no transitions/text). Want a still image from the video? Use the",
+  "Ekstraktor Frame": "Frame Extractor",
+  ". Mau memperkecil ukuran?": ". Want to shrink the size?",
+  "Kompres Video": "Compress Video",
+  "Pilih video dan potong rentangnya": "Choose a video and trim its range",
+  "Pilih berkas video": "Choose a video file",
+  "(maks 200 MB, 30 menit) — atau seret ke sini. Contoh video di bawah digenerate lokal di browser-mu untuk dicoba.": "(max 200 MB, 30 minutes) — or drag it here. The sample video below is generated locally in your browser to try.",
+  "Contoh video": "Sample video",
+  "Menyiapkan contoh video lokal…": "Preparing the local sample video…",
+  "Kemampuan browser ini": "This browser’s capabilities",
+  "Pemutar video sumber": "Source video player",
+  "Putar segmen terpilih": "Play the selected segment",
+  "▶ Putar segmen": "▶ Play segment",
+  "Loop: nyala": "Loop: on",
+  "Timeline potong video": "Video trim timeline",
+  "Handle awal potongan": "Trim start handle",
+  "Handle akhir potongan": "Trim end handle",
+  "Seret handle ungu untuk memilih rentang. Ketuk timeline untuk melompat; handle juga bisa digeser dengan tombol panah keyboard.": "Drag the purple handles to choose the range. Tap the timeline to jump; handles can also be moved with the keyboard arrow keys.",
+  "Awal (mm:ss.ms)": "Start (mm:ss.ms)",
+  "Awal mundur 0,1 detik": "Start back 0.1 seconds",
+  "Awal maju 0,1 detik": "Start forward 0.1 seconds",
+  "Akhir (mm:ss.ms)": "End (mm:ss.ms)",
+  "Akhir mundur 0,1 detik": "End back 0.1 seconds",
+  "Akhir maju 0,1 detik": "End forward 0.1 seconds",
+  "Durasi hasil": "Result duration",
+  "Mode potong": "Trim mode",
+  "Salin paket": "Packet copy",
+  "Cepat, kualitas persis sama, tanpa re-encode. Batas potong mengikuti keyframe terdekat — hasil bisa mulai sedikit sebelum titik pilihanmu.": "Fast, quality exactly the same, no re-encode. Cut boundaries follow the nearest keyframe — the result may start slightly before your chosen point.",
+  "Re-encode presisi": "Precise re-encode",
+  "Potong tepat di titik pilihan dengan encode ulang (WebCodecs). Lebih lambat, tergantung perangkat; tanpa janji waktu.": "Cut exactly at your chosen point with re-encoding (WebCodecs). Slower, device-dependent; no time promise.",
+  "Format hasil": "Output format",
+  "Perkiraan ukuran hasil": "Estimated result size",
+  "Perkiraan dari bitrate rata-rata sumber; ukuran terukur tampil sesudah proses.": "Estimated from the source average bitrate; the measured size shows after processing.",
+  "Batal": "Cancel",
+  "Potong video": "Trim video",
+  "Hasil potongan": "Trim result",
+  "Pemutar hasil potongan": "Trim result player",
+  "Unduh hasil": "Download result",
+  "Engine dan lisensi": "Engine and licence",
+  "Engine & lisensi": "Engine & licence",
+  "Demux/mux + konversi:": "Demux/mux + conversion:",
+  "(MPL-2.0,": "(MPL-2.0,",
+  "teks lisensi": "licence text",
+  ") di atas WebCodecs browser-mu, dimuat lazy hanya di halaman ini. Format hasil yang ditawarkan adalah hasil probe": ") on top of your browser’s WebCodecs, loaded lazily only on this page. The output formats offered are the result of an",
+  "di browser ini — bukan daftar janji. Beda dari": "probe in this browser — not a promise list. Unlike the",
+  "(mengambil gambar diam) dan": "(grabs still images) and the",
+  "(memotong berkas audio pada waveform): di sini rentang videonya yang dipotong. Subtitle untuk hasil potongan bisa digeser waktunya di": "(cuts audio files on a waveform): here the video’s range itself is cut. Subtitles for the trimmed result can be time-shifted in the",
+  "Konverter Subtitle": "Subtitle Converter",
+  "{0} ({1} dtk)": "{0} ({1} sec)",
+  "±{0} dari {1}": "±{0} of {1}",
+  "Perkiraan proporsi bitrate rata-rata sumber; batas keyframe bisa menambah sedikit media. Ukuran terukur tampil sesudah proses.": "Estimated as a proportion of the source average bitrate; keyframe boundaries may add a little media. The measured size shows after processing.",
+  "Perkiraan dari bitrate target mendekati sumber; ukuran terukur tampil sesudah proses.": "Estimated from a target bitrate near the source; the measured size shows after processing.",
+  "Codec video sumber {0} tidak dapat didecode browser ini, jadi re-encode presisi dan thumbnail tidak tersedia. Mode salin-paket tetap bisa karena paket disalin tanpa decode.": "This browser cannot decode the source {0} video codec, so precise re-encode and thumbnails are unavailable. Packet-copy mode still works because packets are copied without decoding.",
+  "Salin paket: hasil mulai di keyframe terdekat sebelum titik awalmu — periksa pemutar hasil untuk melihat batas sebenarnya.": "Packet copy: the result starts at the nearest keyframe before your start point — check the result player to see the actual boundary.",
+  "Re-encode presisi: batas tepat di titik pilihan; kecepatan tergantung encoder perangkatmu, tanpa janji waktu.": "Precise re-encode: boundaries exactly at your chosen points; speed depends on your device’s encoder, with no time promise.",
+  " Trek audio {0} tidak bisa di-encode ulang ke {1} di browser ini — hasil akan tanpa audio; pilih format lain untuk mempertahankannya.": " The {0} audio track cannot be re-encoded to {1} in this browser — the result will have no audio; choose another format to keep it.",
+  "Salin paket hanya ke kontainer yang menampung codec sumber {0}; format lain nonaktif.": "Packet copy only into a container that holds the source {0} codec; other formats are disabled.",
+  "Format yang tampil aktif adalah yang terprobe bisa di-encode browser ini.": "The formats shown active are those probed encodable by this browser.",
+  "Berkas {0} melebihi batas berlabel 200 MB (memori tab: hasil ditampung utuh di RAM).": "The {0} file exceeds the labelled 200 MB limit (tab memory: the result is held whole in RAM).",
+  "Membaca metadata video…": "Reading video metadata…",
+  "Durasi {0} melebihi batas berlabel 30 menit.": "Duration {0} exceeds the labelled 30-minute limit.",
+  " · tanpa audio": " · no audio",
+  " — dibaca lokal, tidak diunggah.": " — read locally, not uploaded.",
+  "Codec {0} tidak terdecode di browser ini; pemutar dan thumbnail mungkin kosong, salin-paket tetap jalan.": "The {0} codec is not decodable in this browser; the player and thumbnails may be empty, packet copy still works.",
+  "Video gagal dibaca.": "The video could not be read.",
+  "Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate. Pilih berkas videomu — mode salin-paket tetap bisa jalan tanpa encoder.": "This browser cannot encode video, so the sample cannot be generated. Choose your own video file — packet-copy mode still works without an encoder.",
+  "Contoh gagal dibuat.": "The sample could not be made.",
+  "bisa": "yes",
+  "tidak": "no",
+  "❚❚ Jeda": "❚❚ Pause",
+  "Loop: mati": "Loop: off",
+  "Format waktu “{0}” tidak terbaca — pakai mm:ss.ms, contoh 00:01.500.": "Time format “{0}” unreadable — use mm:ss.ms, e.g. 00:01.500.",
+  "Menyalin paket…": "Copying packets…",
+  "Meng-encode ulang segmen…": "Re-encoding the segment…",
+  "Potong Video Online": "Trim Video Online",
+  "Menyalin paket": "Copying packets",
+  "Unduh {0} · {1}": "Download {0} · {1}",
+  "Hasil terukur: {0}": "Measured result: {0}",
+  ", durasi {0}": ", duration {0}",
+  ", format {0}, mode salin paket (batas keyframe).": ", format {0}, packet-copy mode (keyframe boundaries).",
+  ", format {0}, mode re-encode presisi.": ", format {0}, precise re-encode mode.",
+  "Selesai. Periksa pemutar hasil, lalu unduh.": "Done. Check the result player, then download.",
+  "Pemotongan gagal.": "Trimming failed.",
+  "Pemotongan dibatalkan; hasil parsial dibuang.": "Trimming cancelled; the partial result was discarded.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="pv-root" data-file-tool="potong-video">
+<div class="pv-root" data-file-tool="potong-video" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="pv-banner" role="note">
-    <strong>Video tidak diunggah.</strong>
-    <span>Pemotongan berjalan 100% lokal di browser-mu — tanpa akun, tanpa watermark. Ini pemotong rentang, bukan editor video (tanpa transisi/teks). Mau gambar diam dari video? Pakai <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a>. Mau memperkecil ukuran? <a href="/tools/kompres-video/">Kompres Video</a>.</span>
+    <strong>{tr('Video tidak diunggah.')}</strong>{' '}
+    <span>{tr('Pemotongan berjalan 100% lokal di browser-mu — tanpa akun, tanpa watermark. Ini pemotong rentang, bukan editor video (tanpa transisi/teks). Mau gambar diam dari video? Pakai')} <a href={en ? '/en/tools/video-frame-extractor/' : '/tools/video-frame-extractor/'}>{tr('Ekstraktor Frame')}</a>{tr('. Mau memperkecil ukuran?')} <a href={en ? '/en/tools/kompres-video/' : '/tools/kompres-video/'}>{tr('Kompres Video')}</a>.</span>
   </div>
 
-  <section class="pv-panel" aria-label="Pilih video dan potong rentangnya">
+  <section class="pv-panel" aria-label={tr('Pilih video dan potong rentangnya')}>
     <div class="pv-drop" data-pv-drop>
-      <p><strong>Pilih berkas video</strong> (maks 200 MB, 30 menit) — atau seret ke sini. Contoh video di bawah digenerate lokal di browser-mu untuk dicoba.</p>
+      <p><strong>{tr('Pilih berkas video')}</strong> {tr('(maks 200 MB, 30 menit) — atau seret ke sini. Contoh video di bawah digenerate lokal di browser-mu untuk dicoba.')}</p>
       <div class="pv-aksi">
-        <button type="button" class="pv-primer" data-pv-pilih>Pilih berkas video</button>
-        <button type="button" class="pv-btn" data-pv-contoh>Contoh video</button>
+        <button type="button" class="pv-primer" data-pv-pilih>{tr('Pilih berkas video')}</button>
+        <button type="button" class="pv-btn" data-pv-contoh>{tr('Contoh video')}</button>
       </div>
       <input type="file" data-pv-file hidden accept="video/*,.mkv,.mov,.webm,.mp4,.m4v"
-        aria-label="Pilih berkas video" />
-      <p class="pv-note" data-pv-info>Menyiapkan contoh video lokal…</p>
-      <div class="pv-probe" data-pv-probe aria-label="Kemampuan browser ini"></div>
+        aria-label={tr('Pilih berkas video')} />
+      <p class="pv-note" data-pv-info>{tr('Menyiapkan contoh video lokal…')}</p>
+      <div class="pv-probe" data-pv-probe aria-label={tr('Kemampuan browser ini')}></div>
     </div>
     <p class="pv-warn" data-pv-warn role="alert" hidden></p>
 
     <div class="pv-kerja" data-pv-kerja hidden>
       <div class="pv-pemutar-wrap">
         <video data-pv-pemutar playsinline preload="metadata"
-          aria-label="Pemutar video sumber"></video>
+          aria-label={tr('Pemutar video sumber')}></video>
       </div>
       <div class="pv-transport">
-        <button type="button" class="pv-putar" data-pv-putar aria-label="Putar segmen terpilih">▶ Putar segmen</button>
-        <button type="button" class="pv-btn pv-loop" data-pv-loop aria-pressed="true">Loop: nyala</button>
+        <button type="button" class="pv-putar" data-pv-putar aria-label={tr('Putar segmen terpilih')}>{tr('▶ Putar segmen')}</button>
+        <button type="button" class="pv-btn pv-loop" data-pv-loop aria-pressed="true">{tr('Loop: nyala')}</button>
         <span class="pv-waktu" data-pv-waktu role="status">00:00.000 / 00:00.000</span>
       </div>
 
-      <div class="pv-timeline" data-pv-timeline aria-label="Timeline potong video">
+      <div class="pv-timeline" data-pv-timeline aria-label={tr('Timeline potong video')}>
         <div class="pv-strip" data-pv-strip></div>
         <div class="pv-redup pv-redup-kiri" data-pv-redup-kiri></div>
         <div class="pv-redup pv-redup-kanan" data-pv-redup-kanan></div>
         <div class="pv-rentang" data-pv-rentang></div>
         <div class="pv-playhead" data-pv-playhead></div>
         <div class="pv-handle" data-pv-handle-awal role="slider" tabindex="0"
-          aria-label="Handle awal potongan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          aria-label={tr('Handle awal potongan')} aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <span class="pv-grip"></span>
         </div>
         <div class="pv-handle" data-pv-handle-akhir role="slider" tabindex="0"
-          aria-label="Handle akhir potongan" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          aria-label={tr('Handle akhir potongan')} aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
           <span class="pv-grip"></span>
         </div>
       </div>
-      <p class="pv-note">Seret handle ungu untuk memilih rentang. Ketuk timeline untuk melompat; handle juga bisa digeser dengan tombol panah keyboard.</p>
+      <p class="pv-note">{tr('Seret handle ungu untuk memilih rentang. Ketuk timeline untuk melompat; handle juga bisa digeser dengan tombol panah keyboard.')}</p>
 
       <div class="pv-numerik">
         <div class="pv-kolom">
-          <label for="pv-awal">Awal (mm:ss.ms)</label>
+          <label for="pv-awal">{tr('Awal (mm:ss.ms)')}</label>
           <div class="pv-stepper">
-            <button type="button" class="pv-nudge" data-pv-nudge="awal:-0.1" aria-label="Awal mundur 0,1 detik">−0,1</button>
+            <button type="button" class="pv-nudge" data-pv-nudge="awal:-0.1" aria-label={tr('Awal mundur 0,1 detik')}>{en ? '−0.1' : '−0,1'}</button>
             <input id="pv-awal" data-pv-awal inputmode="decimal" autocomplete="off" />
-            <button type="button" class="pv-nudge" data-pv-nudge="awal:0.1" aria-label="Awal maju 0,1 detik">+0,1</button>
+            <button type="button" class="pv-nudge" data-pv-nudge="awal:0.1" aria-label={tr('Awal maju 0,1 detik')}>{en ? '+0.1' : '+0,1'}</button>
           </div>
         </div>
         <div class="pv-kolom">
-          <label for="pv-akhir">Akhir (mm:ss.ms)</label>
+          <label for="pv-akhir">{tr('Akhir (mm:ss.ms)')}</label>
           <div class="pv-stepper">
-            <button type="button" class="pv-nudge" data-pv-nudge="akhir:-0.1" aria-label="Akhir mundur 0,1 detik">−0,1</button>
+            <button type="button" class="pv-nudge" data-pv-nudge="akhir:-0.1" aria-label={tr('Akhir mundur 0,1 detik')}>{en ? '−0.1' : '−0,1'}</button>
             <input id="pv-akhir" data-pv-akhir inputmode="decimal" autocomplete="off" />
-            <button type="button" class="pv-nudge" data-pv-nudge="akhir:0.1" aria-label="Akhir maju 0,1 detik">+0,1</button>
+            <button type="button" class="pv-nudge" data-pv-nudge="akhir:0.1" aria-label={tr('Akhir maju 0,1 detik')}>{en ? '+0.1' : '+0,1'}</button>
           </div>
         </div>
         <div class="pv-kolom pv-durasi-kolom">
-          <span class="pv-label">Durasi hasil</span>
+          <span class="pv-label">{tr('Durasi hasil')}</span>
           <strong data-pv-durasi-hasil>—</strong>
         </div>
       </div>
 
-      <h3 class="pv-h">Mode potong</h3>
-      <div class="pv-mode" role="radiogroup" aria-label="Mode potong">
+      <h3 class="pv-h">{tr('Mode potong')}</h3>
+      <div class="pv-mode" role="radiogroup" aria-label={tr('Mode potong')}>
         <button type="button" class="pv-kartu" data-pv-mode="salin" role="radio" aria-checked="true">
-          <strong>Salin paket</strong>
-          <span>Cepat, kualitas persis sama, tanpa re-encode. Batas potong mengikuti keyframe terdekat — hasil bisa mulai sedikit sebelum titik pilihanmu.</span>
+          <strong>{tr('Salin paket')}</strong>
+          <span>{tr('Cepat, kualitas persis sama, tanpa re-encode. Batas potong mengikuti keyframe terdekat — hasil bisa mulai sedikit sebelum titik pilihanmu.')}</span>
         </button>
         <button type="button" class="pv-kartu" data-pv-mode="presisi" role="radio" aria-checked="false">
-          <strong>Re-encode presisi</strong>
-          <span>Potong tepat di titik pilihan dengan encode ulang (WebCodecs). Lebih lambat, tergantung perangkat; tanpa janji waktu.</span>
+          <strong>{tr('Re-encode presisi')}</strong>
+          <span>{tr('Potong tepat di titik pilihan dengan encode ulang (WebCodecs). Lebih lambat, tergantung perangkat; tanpa janji waktu.')}</span>
         </button>
       </div>
       <p class="pv-note" data-pv-mode-note></p>
 
-      <h3 class="pv-h">Format hasil</h3>
-      <div class="pv-chip-row" role="radiogroup" aria-label="Format hasil">
+      <h3 class="pv-h">{tr('Format hasil')}</h3>
+      <div class="pv-chip-row" role="radiogroup" aria-label={tr('Format hasil')}>
         <button type="button" class="pv-chip" data-pv-format="mp4" role="radio" aria-checked="false">MP4 · H.264</button>
         <button type="button" class="pv-chip" data-pv-format="webm" role="radio" aria-checked="false">WebM · VP9</button>
       </div>
@@ -104,36 +196,36 @@
 
       <div class="pv-meter-wrap">
         <div class="pv-meter-kepala">
-          <span>Perkiraan ukuran hasil</span>
+          <span>{tr('Perkiraan ukuran hasil')}</span>
           <strong data-pv-meter-nilai>—</strong>
         </div>
         <div class="pv-meter"><div class="pv-meter-isi" data-pv-meter-isi></div></div>
-        <p class="pv-note" data-pv-meter-note>Perkiraan dari bitrate rata-rata sumber; ukuran terukur tampil sesudah proses.</p>
+        <p class="pv-note" data-pv-meter-note>{tr('Perkiraan dari bitrate rata-rata sumber; ukuran terukur tampil sesudah proses.')}</p>
       </div>
 
       <p class="pv-status" data-pv-status role="status"></p>
       <div class="pv-progres" data-pv-progres-wrap hidden>
         <div class="pv-meter pv-meter-progres"><div class="pv-meter-isi pv-progres-isi" data-pv-progres-isi></div></div>
         <span data-pv-progres-teks>0%</span>
-        <button type="button" class="pv-btn" data-pv-batal>Batal</button>
+        <button type="button" class="pv-btn" data-pv-batal>{tr('Batal')}</button>
       </div>
-      <button type="button" class="pv-primer pv-ekspor" data-pv-ekspor>Potong video</button>
+      <button type="button" class="pv-primer pv-ekspor" data-pv-ekspor>{tr('Potong video')}</button>
 
       <div class="pv-hasil" data-pv-hasil hidden>
-        <h3 class="pv-h">Hasil potongan</h3>
+        <h3 class="pv-h">{tr('Hasil potongan')}</h3>
         <div class="pv-pemutar-wrap">
           <video data-pv-pemutar-hasil controls playsinline preload="metadata"
-            aria-label="Pemutar hasil potongan"></video>
+            aria-label={tr('Pemutar hasil potongan')}></video>
         </div>
         <p class="pv-note" data-pv-hasil-note></p>
-        <a class="pv-primer pv-unduh" data-pv-unduh href="#" download>Unduh hasil</a>
+        <a class="pv-primer pv-unduh" data-pv-unduh href="#" download>{tr('Unduh hasil')}</a>
       </div>
     </div>
   </section>
 
-  <section class="pv-panel" aria-label="Engine dan lisensi">
-    <h3 class="pv-h">Engine &amp; lisensi</h3>
-    <p class="pv-note">Demux/mux + konversi: <strong>mediabunny 1.66.6</strong> (MPL-2.0, <a href="/licenses/mediabunny-MPL-2.0.txt">teks lisensi</a>) di atas WebCodecs browser-mu, dimuat lazy hanya di halaman ini. Format hasil yang ditawarkan adalah hasil probe <em>isConfigSupported</em> di browser ini — bukan daftar janji. Beda dari <a href="/tools/video-frame-extractor/">Ekstraktor Frame</a> (mengambil gambar diam) dan <a href="/tools/audio-trimmer/">Audio Trimmer</a> (memotong berkas audio pada waveform): di sini rentang videonya yang dipotong. Subtitle untuk hasil potongan bisa digeser waktunya di <a href="/tools/subtitle-converter-time-shifter/">Konverter Subtitle</a>.</p>
+  <section class="pv-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="pv-h">{tr('Engine & lisensi')}</h3>
+    <p class="pv-note">{tr('Demux/mux + konversi:')} <strong>mediabunny 1.66.6</strong> {tr('(MPL-2.0,')} <a href="/licenses/mediabunny-MPL-2.0.txt">{tr('teks lisensi')}</a>{tr(') di atas WebCodecs browser-mu, dimuat lazy hanya di halaman ini. Format hasil yang ditawarkan adalah hasil probe')} <em>isConfigSupported</em> {tr('di browser ini — bukan daftar janji. Beda dari')} <a href={en ? '/en/tools/video-frame-extractor/' : '/tools/video-frame-extractor/'}>{tr('Ekstraktor Frame')}</a> {tr('(mengambil gambar diam) dan')} <a href={en ? '/en/tools/audio-trimmer/' : '/tools/audio-trimmer/'}>Audio Trimmer</a> {tr('(memotong berkas audio pada waveform): di sini rentang videonya yang dipotong. Subtitle untuk hasil potongan bisa digeser waktunya di')} <a href={en ? '/en/tools/subtitle-converter-time-shifter/' : '/tools/subtitle-converter-time-shifter/'}>{tr('Konverter Subtitle')}</a>.</p>
   </section>
 </div>
 
@@ -276,6 +368,7 @@
 </style>
 
 <script>
+  import { translateMediaMsg } from '../../lib/media-i18n.ts';
   import {
     CAP_VIDEO_BYTES, CAP_VIDEO_DURASI_DTK, formatWaktu, jepitRentang,
     labelCodec, namaHasil, parseWaktu, perkiraanPotong,
@@ -283,11 +376,18 @@
   import type { InfoVideo, ProbeKeluaran } from '../../lib/tambahan-pipeline/video-engine.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="potong-video"]');
+    const locale = root!.dataset.locale === 'en' ? 'en' : 'id';
+    const en = locale === 'en';
+    const DICT: Record<string, string> = en && root!.dataset.i18n ? JSON.parse(root!.dataset.i18n) : {};
+    const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+    const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const trE = (m: string) => (en ? translateMediaMsg(m) : m);
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const kb = (n: number) => n >= 1048576
-      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      ? `${en ? (n / 1048576).toFixed(2) : (n / 1048576).toFixed(2).replace('.', ',')} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
+    const codecLabel = (c: string | null | undefined) => trE(labelCodec(c));
     const status = (p: string) => { $('[data-pv-status]').textContent = p; };
     const warn = (p: string) => {
       const el = $('[data-pv-warn]');
@@ -336,7 +436,7 @@
       $<HTMLInputElement>('[data-pv-awal]').value = formatWaktu(awal);
       $<HTMLInputElement>('[data-pv-akhir]').value = formatWaktu(akhir);
       $('[data-pv-durasi-hasil]').textContent =
-        `${formatWaktu(akhir - awal)} (${(akhir - awal).toFixed(1).replace('.', ',')} dtk)`;
+        tf('{0} ({1} dtk)', formatWaktu(akhir - awal), en ? (akhir - awal).toFixed(1) : (akhir - awal).toFixed(1).replace('.', ','));
       const bitrate = Math.min(20_000_000,
         Math.max(200_000, Math.round(info.bitrateRataBps * 0.9)));
       const perkiraan = perkiraanPotong({
@@ -344,12 +444,12 @@
         durasiPotong: akhir - awal, mode, bitrateTargetBps: bitrate,
       });
       $('[data-pv-meter-nilai]').textContent =
-        `±${kb(perkiraan)} dari ${kb(berkas?.size ?? 0)}`;
+        tf('±{0} dari {1}', kb(perkiraan), kb(berkas?.size ?? 0));
       $('[data-pv-meter-isi]').style.width =
         `${Math.min(100, (perkiraan / Math.max(1, berkas?.size ?? 1)) * 100)}%`;
       $('[data-pv-meter-note]').textContent = mode === 'salin'
-        ? 'Perkiraan proporsi bitrate rata-rata sumber; batas keyframe bisa menambah sedikit media. Ukuran terukur tampil sesudah proses.'
-        : 'Perkiraan dari bitrate target mendekati sumber; ukuran terukur tampil sesudah proses.';
+        ? tr('Perkiraan proporsi bitrate rata-rata sumber; batas keyframe bisa menambah sedikit media. Ukuran terukur tampil sesudah proses.')
+        : tr('Perkiraan dari bitrate target mendekati sumber; ukuran terukur tampil sesudah proses.');
     }
 
     function aturRentang(a: number, b: number) {
@@ -369,10 +469,10 @@
       });
       $('[data-pv-mode-note]').textContent = !info ? ''
         : !info.bisaDecodeVideo
-          ? `Codec video sumber ${labelCodec(info.codecVideo)} tidak dapat didecode browser ini, jadi re-encode presisi dan thumbnail tidak tersedia. Mode salin-paket tetap bisa karena paket disalin tanpa decode.`
+          ? tf('Codec video sumber {0} tidak dapat didecode browser ini, jadi re-encode presisi dan thumbnail tidak tersedia. Mode salin-paket tetap bisa karena paket disalin tanpa decode.', codecLabel(info.codecVideo))
           : mode === 'salin'
-            ? 'Salin paket: hasil mulai di keyframe terdekat sebelum titik awalmu — periksa pemutar hasil untuk melihat batas sebenarnya.'
-            : 'Re-encode presisi: batas tepat di titik pilihan; kecepatan tergantung encoder perangkatmu, tanpa janji waktu.';
+            ? tr('Salin paket: hasil mulai di keyframe terdekat sebelum titik awalmu — periksa pemutar hasil untuk melihat batas sebenarnya.')
+            : tr('Re-encode presisi: batas tepat di titik pilihan; kecepatan tergantung encoder perangkatmu, tanpa janji waktu.');
       root.querySelectorAll<HTMLButtonElement>('[data-pv-format]').forEach((el) => {
         const f = el.dataset.pvFormat as 'mp4' | 'webm';
         el.setAttribute('aria-checked', String(f === format));
@@ -380,12 +480,12 @@
       });
       const audioNote = info?.adaAudio && mode === 'presisi' && probe
         && ((format === 'mp4' && !probe.aac) || (format === 'webm' && !probe.opus))
-        ? ` Trek audio ${labelCodec(info.codecAudio)} tidak bisa di-encode ulang ke ${format === 'mp4' ? 'AAC' : 'Opus'} di browser ini — hasil akan tanpa audio; pilih format lain untuk mempertahankannya.`
+        ? tf(' Trek audio {0} tidak bisa di-encode ulang ke {1} di browser ini — hasil akan tanpa audio; pilih format lain untuk mempertahankannya.', codecLabel(info.codecAudio), format === 'mp4' ? 'AAC' : 'Opus')
         : '';
       $('[data-pv-format-note]').textContent = !info ? ''
         : (mode === 'salin'
-          ? `Salin paket hanya ke kontainer yang menampung codec sumber ${labelCodec(info.codecVideo)}; format lain nonaktif.`
-          : 'Format yang tampil aktif adalah yang terprobe bisa di-encode browser ini.') + audioNote;
+          ? tf('Salin paket hanya ke kontainer yang menampung codec sumber {0}; format lain nonaktif.', codecLabel(info.codecVideo))
+          : tr('Format yang tampil aktif adalah yang terprobe bisa di-encode browser ini.')) + audioNote;
       $<HTMLButtonElement>('[data-pv-ekspor]').disabled =
         sibuk || !berkas || !formatBisa(format);
       gambarRentang();
@@ -394,16 +494,16 @@
     async function muatBerkas(file: File) {
       warn('');
       if (file.size > CAP_VIDEO_BYTES) {
-        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 200 MB (memori tab: hasil ditampung utuh di RAM).`);
+        warn(tf('Berkas {0} melebihi batas berlabel 200 MB (memori tab: hasil ditampung utuh di RAM).', kb(file.size)));
         return;
       }
-      status('Membaca metadata video…');
+      status(tr('Membaca metadata video…'));
       try {
         const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
         if (!probe) probe = await engine.probeKeluaran();
         const terbaca = await engine.periksaVideo(file);
         if (terbaca.durasi > CAP_VIDEO_DURASI_DTK) {
-          warn(`Durasi ${formatWaktu(terbaca.durasi)} melebihi batas berlabel 30 menit.`);
+          warn(tf('Durasi {0} melebihi batas berlabel 30 menit.', formatWaktu(terbaca.durasi)));
           status('');
           return;
         }
@@ -415,16 +515,16 @@
         $('[data-pv-kerja]').hidden = false;
         $('[data-pv-hasil]').hidden = true;
         $('[data-pv-info]').textContent =
-          `${file.name} · ${kb(file.size)} · ${info.lebar}×${info.tinggi} · `
-          + `${formatWaktu(info.durasi)} · video ${labelCodec(info.codecVideo)}`
-          + (info.adaAudio ? ` · audio ${labelCodec(info.codecAudio)}` : ' · tanpa audio')
-          + ' — dibaca lokal, tidak diunggah.';
+          `${en ? file.name.replace(/^contoh-video/, 'sample-video') : file.name} · ${kb(file.size)} · ${info.lebar}×${info.tinggi} · `
+          + `${formatWaktu(info.durasi)} · video ${codecLabel(info.codecVideo)}`
+          + (info.adaAudio ? ` · audio ${codecLabel(info.codecAudio)}` : tr(' · tanpa audio'))
+          + tr(' — dibaca lokal, tidak diunggah.');
         mode = salinCocok('mp4') || salinCocok('webm') ? 'salin' : 'presisi';
         format = formatBisa('mp4') ? 'mp4' : 'webm';
         aturRentang(info.durasi * 0.15, info.durasi * 0.85);
         gambarModeFormat();
         status(info.bisaDecodeVideo ? '' :
-          `Codec ${labelCodec(info.codecVideo)} tidak terdecode di browser ini; pemutar dan thumbnail mungkin kosong, salin-paket tetap jalan.`);
+          tf('Codec {0} tidak terdecode di browser ini; pemutar dan thumbnail mungkin kosong, salin-paket tetap jalan.', codecLabel(info.codecVideo)));
         const strip = $('[data-pv-strip]');
         strip.innerHTML = '';
         const thumbs = await engine.stripThumbnail(file, info.durasi, 10, 160);
@@ -435,27 +535,27 @@
             : '<div class="pv-thumb"></div>').join('')
           : Array.from({ length: 10 }, () => '<div class="pv-thumb"></div>').join('');
       } catch (e) {
-        warn(e instanceof Error ? e.message : 'Video gagal dibaca.');
+        warn(e instanceof Error ? trE(e.message) : tr('Video gagal dibaca.'));
         status('');
       }
     }
 
     async function muatContoh() {
-      status('Menyiapkan contoh video lokal…');
+      status(tr('Menyiapkan contoh video lokal…'));
       try {
         const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
         if (!probe) probe = await engine.probeKeluaran();
         gambarProbe();
-        const contoh = await engine.buatContohVideo();
+        const contoh = await engine.buatContohVideo(locale);
         if (!contoh) {
           $('[data-pv-info]').textContent =
-            'Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate. Pilih berkas videomu — mode salin-paket tetap bisa jalan tanpa encoder.';
+            tr('Browser ini tidak dapat meng-encode video, jadi contoh tidak bisa digenerate. Pilih berkas videomu — mode salin-paket tetap bisa jalan tanpa encoder.');
           status('');
           return;
         }
         await muatBerkas(contoh);
       } catch (e) {
-        warn(e instanceof Error ? e.message : 'Contoh gagal dibuat.');
+        warn(e instanceof Error ? trE(e.message) : tr('Contoh gagal dibuat.'));
         status('');
       }
     }
@@ -463,10 +563,10 @@
     function gambarProbe() {
       if (!probe) return;
       const chip = (label: string, ya: boolean) =>
-        `<span class="pv-probe-chip ${ya ? 'pv-ya' : 'pv-tidak'}">${label}: ${ya ? 'bisa' : 'tidak'}</span>`;
+        `<span class="pv-probe-chip ${ya ? 'pv-ya' : 'pv-tidak'}">${label}: ${ya ? tr('bisa') : tr('tidak')}</span>`;
       $('[data-pv-probe]').innerHTML =
         chip('Encode MP4/H.264', probe.mp4) + chip('Encode WebM/VP9', probe.webm)
-        + chip('Salin paket', true);
+        + chip(tr('Salin paket'), true);
     }
 
     // --- interaksi timeline ---
@@ -526,16 +626,16 @@
       void pemutar.play();
     });
     pemutar.addEventListener('play', () => {
-      $('[data-pv-putar]').textContent = '❚❚ Jeda';
+      $('[data-pv-putar]').textContent = tr('❚❚ Jeda');
     });
     pemutar.addEventListener('pause', () => {
-      $('[data-pv-putar]').textContent = '▶ Putar segmen';
+      $('[data-pv-putar]').textContent = tr('▶ Putar segmen');
     });
     $('[data-pv-loop]').addEventListener('click', (e) => {
       loopNyala = !loopNyala;
       const el = e.currentTarget as HTMLButtonElement;
       el.setAttribute('aria-pressed', String(loopNyala));
-      el.textContent = `Loop: ${loopNyala ? 'nyala' : 'mati'}`;
+      el.textContent = loopNyala ? tr('Loop: nyala') : tr('Loop: mati');
     });
 
     root.querySelectorAll<HTMLButtonElement>('[data-pv-nudge]').forEach((el) => {
@@ -552,7 +652,7 @@
       el.addEventListener('change', () => {
         const t = parseWaktu(el.value);
         if (t === null) {
-          warn(`Format waktu "${el.value}" tidak terbaca — pakai mm:ss.ms, contoh 00:01.500.`);
+          warn(tf('Format waktu “{0}” tidak terbaca — pakai mm:ss.ms, contoh 00:01.500.', el.value));
           gambarRentang();
           return;
         }
@@ -590,11 +690,11 @@
       const teks = $('[data-pv-progres-teks]');
       isi.style.width = '0%';
       teks.textContent = '0%';
-      status(mode === 'salin' ? 'Menyalin paket…' : 'Meng-encode ulang segmen…');
+      status(mode === 'salin' ? tr('Menyalin paket…') : tr('Meng-encode ulang segmen…'));
       let batalFn: (() => void) | null = null;
       $('[data-pv-batal]').onclick = () => batalFn?.();
       const jobs = await import('../../lib/jobs/store.ts');
-      const job = jobs.registerJob('potong-video', 'Potong Video Online');
+      const job = jobs.registerJob('potong-video', tr('Potong Video Online'));
       jobs.setAbort(job.id, () => batalFn?.());
       try {
         const engine = await import('../../lib/tambahan-pipeline/video-engine.ts');
@@ -613,11 +713,11 @@
             isi.style.width = `${persen}%`;
             teks.textContent = `${persen}%`;
             jobs.setProgress(job.id, persen,
-              mode === 'salin' ? 'Menyalin paket' : 'Re-encode presisi');
+              mode === 'salin' ? tr('Menyalin paket') : tr('Re-encode presisi'));
           },
           onMulai: (batal) => { batalFn = batal; },
         });
-        const nama = namaHasil(berkas.name, 'potong', format);
+        const nama = namaHasil(en ? berkas.name.replace(/^contoh-video/, 'sample-video') : berkas.name, en ? 'trimmed' : 'potong', format);
         if (urlHasil) URL.revokeObjectURL(urlHasil);
         urlHasil = URL.createObjectURL(hasil.blob);
         const pemutarHasil = $<HTMLVideoElement>('[data-pv-pemutar-hasil]');
@@ -626,32 +726,32 @@
         unduh.href = urlHasil;
         unduh.download = nama;
         const labelHasil = (durasiTerukur: number | null) => {
-          unduh.textContent = `Unduh ${nama} · ${kb(hasil.blob.size)}`
+          unduh.textContent = tf('Unduh {0} · {1}', nama, kb(hasil.blob.size))
             + (durasiTerukur ? ` · ${formatWaktu(durasiTerukur)}` : '');
           $('[data-pv-hasil-note]').textContent =
-            `Hasil terukur: ${kb(hasil.blob.size)}`
-            + (durasiTerukur ? `, durasi ${formatWaktu(durasiTerukur)}` : '')
-            + `, format ${format.toUpperCase()}, mode ${mode === 'salin' ? 'salin paket (batas keyframe)' : 're-encode presisi'}.`
-            + (hasil.dibuang.length ? ` ${hasil.dibuang.join(' ')}` : '');
+            tf('Hasil terukur: {0}', kb(hasil.blob.size))
+            + (durasiTerukur ? tf(', durasi {0}', formatWaktu(durasiTerukur)) : '')
+            + tf(mode === 'salin' ? ', format {0}, mode salin paket (batas keyframe).' : ', format {0}, mode re-encode presisi.', format.toUpperCase())
+            + (hasil.dibuang.length ? ` ${hasil.dibuang.map((d) => trE(d)).join(' ')}` : '');
         };
         labelHasil(null);
         pemutarHasil.onloadedmetadata = () =>
           labelHasil(Number.isFinite(pemutarHasil.duration) ? pemutarHasil.duration : null);
         $('[data-pv-hasil]').hidden = false;
-        status('Selesai. Periksa pemutar hasil, lalu unduh.');
+        status(tr('Selesai. Periksa pemutar hasil, lalu unduh.'));
         jobs.completeJob(job.id, [{
           filename: nama, mimeType: hasil.blob.type,
           buffer: await hasil.blob.arrayBuffer(),
         }]);
       } catch (e) {
-        const pesan = e instanceof Error ? e.message : 'Pemotongan gagal.';
+        const pesan = e instanceof Error ? e.message : tr('Pemotongan gagal.');
         if (pesan === 'Dibatalkan pengguna.') {
-          status('Pemotongan dibatalkan; hasil parsial dibuang.');
-          jobs.failJob(job.id, pesan);
+          status(tr('Pemotongan dibatalkan; hasil parsial dibuang.'));
+          jobs.failJob(job.id, trE(pesan));
         } else {
-          warn(pesan);
+          warn(trE(pesan));
           status('');
-          jobs.failJob(job.id, pesan);
+          jobs.failJob(job.id, trE(pesan));
         }
       } finally {
         sibuk = false;

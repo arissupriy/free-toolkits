@@ -7,87 +7,162 @@
 // ditangani baru/hilang; scan hanya visual dinyatakan.
 // Diff teks kebenaran utama, visual pendukung. Beda dari
 // diff-checker (teks umum): di sini dua PDF per halaman.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Kedua dokumen tidak diunggah.": "Neither document is uploaded.",
+  "Perbandingan berjalan lokal di browser. Diff teks adalah kebenaran utama — PDF yang dibuat ulang hampir selalu berbeda piksel walau isinya sama, jadi slider visual adalah pendukung. Penyelarasan sejajar nomor halaman; halaman sisipan di tengah menggeser penyelarasan dan dinyatakan apa adanya.": "The comparison runs locally in your browser. The text diff is the main truth — a regenerated PDF almost always differs in pixels even when its content is the same, so the visual slider is supporting evidence. Alignment is by page number; a page inserted in the middle shifts the alignment, stated as-is.",
+  "A · PDF lama (tidak dikirim)": "A · Old PDF (never sent)",
+  "B · PDF baru (tidak dikirim)": "B · New PDF (never sent)",
+  "Contoh hidup revisi perjanjian fiktif — unggah dua PDF-mu untuk membandingkannya. Batas berlabel: maks 50 MB dan 200 halaman per berkas.": "Live fictional agreement-revision sample — upload your two PDFs to compare them. Labeled limits: max 50 MB and 200 pages per file.",
+  "Ringkasan perbedaan": "Difference summary",
+  "halaman berubah": "changed pages",
+  "kata berubah": "changed words",
+  "sama": "same",
+  "baru / hilang": "new / missing",
+  "Peta halaman": "Page map",
+  "Peta halaman — ketuk untuk melompat": "Page map — tap to jump",
+  "berubah": "changed",
+  "baru di B": "new in B",
+  "hilang dari A": "missing from A",
+  "Slider sebelum sesudah per halaman": "Before/after slider per page",
+  "Halaman PDF lama": "Old PDF page",
+  "Halaman PDF baru": "New PDF page",
+  "A · lama": "A · old",
+  "B · baru": "B · new",
+  "Geser pembanding": "Drag the comparison",
+  "Posisi slider sebelum sesudah dalam persen": "Before/after slider position in percent",
+  "Halaman sebelumnya": "Previous page",
+  "← Sebelumnya": "← Previous",
+  "Memuat contoh…": "Loading sample…",
+  "Halaman berikutnya": "Next page",
+  "Berikutnya →": "Next →",
+  "Diff teks halaman aktif": "Active-page text diff",
+  "Diff teks": "Text diff",
+  "Perubahan berikutnya ↓": "Next change ↓",
+  "Unduh laporan diff (HTML)": "Download diff report (HTML)",
+  "Salin ringkasan": "Copy summary",
+  "Beda alat: membandingkan teks tempel umum itu": "Different tools: comparing general pasted text is",
+  "; mengambil teks satu PDF itu": "; extracting one PDF's text is",
+  "ekstrak teks PDF": "extract PDF text",
+  "; menyatukan berkas itu": "; combining files is",
+  "gabung PDF": "merge PDF",
+  "; mengurutkan halaman itu": "; reordering pages is",
+  ". Di sini dua versi PDF dibandingkan per halaman dan per kata. Perubahan gambar/tanda tangan hanya terlihat visual, tidak terdaftar sebagai kata.": ". Here two PDF versions are compared per page and per word. Image/signature changes are only visible visually, not registered as words.",
+  "PDF lama": "Old PDF",
+  "PDF baru": "New PDF",
+  "{0} {1} halaman melewati batas berlabel {2} halaman per berkas untuk tool ini (memori tab).": "{0} at {1} pages exceeds the labeled {2}-page limit per file for this tool (tab memory).",
+  "halaman {0} — {1}": "page {0} — {1}",
+  "(halaman ini tidak ada di A)": "(this page does not exist in A)",
+  "(tidak ada lapisan teks di A — mungkin hasil scan; hanya diff visual)": "(no text layer in A — possibly a scan; visual diff only)",
+  "(halaman ini tidak ada di B)": "(this page does not exist in B)",
+  "(tidak ada lapisan teks di B — mungkin hasil scan; hanya diff visual)": "(no text layer in B — possibly a scan; visual diff only)",
+  "Halaman ini sangat panjang: diff dihitung per baris agar tetap selesai, bukan per kata.": "This page is very long: the diff is computed per line so it still finishes, not per word.",
+  "Tidak ada di A": "Not in A",
+  "Tidak ada di B": "Not in B",
+  "Halaman {0} dari {1} — {2}": "Page {0} of {1} — {2}",
+  "Halaman ini tidak punya lapisan teks di kedua berkas (mungkin hasil scan): status sama hanya secara teks — periksa slider visualnya.": "This page has no text layer in either file (possibly a scan): a same status is text-only — check its visual slider.",
+  "Geser handle atau slider untuk membandingkan tampilan A (kiri) dan B (kanan).": "Drag the handle or slider to compare the appearance of A (left) and B (right).",
+  "Halaman {0}: {1}, tambah {2} kata, hapus {3} kata": "Page {0}: {1}, {2} words added, {3} words removed",
+  "Unduh laporan diff (HTML) · {0}": "Download diff report (HTML) · {0}",
+  "{0} ({1} halaman) vs {2} ({3} halaman): {4} berubah, {5} baru, {6} hilang, +{7}/−{8} kata.": "{0} ({1} pages) vs {2} ({3} pages): {4} changed, {5} new, {6} missing, +{7}/−{8} words.",
+  " Contoh fiktif.": " Fictional sample.",
+  "{0} · {1} · {2} halaman": "{0} · {1} · {2} pages",
+  "A · contoh-perjanjian-lama.pdf · 4 halaman": "A · sample-agreement-old.pdf · 4 pages",
+  "B · contoh-perjanjian-baru.pdf · 5 halaman": "B · sample-agreement-new.pdf · 5 pages",
+  "Contoh gagal dimuat: {0}": "Sample failed to load: {0}",
+  "Berkas {0} melewati batas berlabel 50 MB per berkas untuk tool ini (memori tab).": "The {0} file exceeds the labeled 50 MB limit per file for this tool (tab memory).",
+  "{0} bukan PDF (tanda %PDF- tidak ditemukan).": "{0} is not a PDF (no %PDF- signature found).",
+  "Tidak ada perubahan teks pada halaman {0}.": "No text changes on page {0}.",
+  "Perubahan {0} dari {1} pada halaman {2}: “{3}”": "Change {0} of {1} on page {2}: “{3}”",
+  "Terunduh: {0} · {1}. Laporan memuat potongan teks yang berubah — perlakukan seperti dokumen aslinya.": "Downloaded: {0} · {1}. The report contains snippets of the changed text — treat it like the original document.",
+  "Ringkasan perbedaan tersalin ke clipboard.": "Difference summary copied to the clipboard.",
+  "Clipboard tidak tersedia di browser ini; unduh laporan HTML-nya saja.": "Clipboard is not available in this browser; download the HTML report instead.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="bp-root" data-file-tool="bandingkan-pdf">
+<div class="bp-root" data-file-tool="bandingkan-pdf" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="bp-banner" role="note">
-    <strong>Kedua dokumen tidak diunggah.</strong>
-    <span>Perbandingan berjalan lokal di browser. Diff teks adalah kebenaran utama — PDF yang dibuat ulang hampir selalu berbeda piksel walau isinya sama, jadi slider visual adalah pendukung. Penyelarasan sejajar nomor halaman; halaman sisipan di tengah menggeser penyelarasan dan dinyatakan apa adanya.</span>
+    <strong>{tr('Kedua dokumen tidak diunggah.')}</strong>{' '}
+    <span>{tr('Perbandingan berjalan lokal di browser. Diff teks adalah kebenaran utama — PDF yang dibuat ulang hampir selalu berbeda piksel walau isinya sama, jadi slider visual adalah pendukung. Penyelarasan sejajar nomor halaman; halaman sisipan di tengah menggeser penyelarasan dan dinyatakan apa adanya.')}</span>
   </div>
 
   <div class="bp-unggah-baris">
     <label class="bp-unggah">
       <input type="file" accept="application/pdf,.pdf" data-bp-file-a hidden />
-      <span data-bp-label-a>A · PDF lama (tidak dikirim)</span>
+      <span data-bp-label-a>{tr('A · PDF lama (tidak dikirim)')}</span>
     </label>
     <label class="bp-unggah bp-unggah-b">
       <input type="file" accept="application/pdf,.pdf" data-bp-file-b hidden />
-      <span data-bp-label-b>B · PDF baru (tidak dikirim)</span>
+      <span data-bp-label-b>{tr('B · PDF baru (tidak dikirim)')}</span>
     </label>
   </div>
-  <p class="bp-status" data-bp-status role="status">Contoh hidup revisi perjanjian fiktif — unggah dua PDF-mu untuk membandingkannya. Batas berlabel: maks 50 MB dan 200 halaman per berkas.</p>
+  <p class="bp-status" data-bp-status role="status">{tr('Contoh hidup revisi perjanjian fiktif — unggah dua PDF-mu untuk membandingkannya. Batas berlabel: maks 50 MB dan 200 halaman per berkas.')}</p>
 
-  <section class="bp-ringkasan" aria-label="Ringkasan perbedaan">
-    <div class="bp-stat"><strong data-bp-stat-berubah>–</strong><span>halaman berubah</span></div>
-    <div class="bp-stat"><strong data-bp-stat-kata>–</strong><span>kata berubah</span></div>
-    <div class="bp-stat"><strong data-bp-stat-sama>–</strong><span>sama</span></div>
-    <div class="bp-stat"><strong data-bp-stat-baru>–</strong><span>baru / hilang</span></div>
+  <section class="bp-ringkasan" aria-label={tr('Ringkasan perbedaan')}>
+    <div class="bp-stat"><strong data-bp-stat-berubah>–</strong><span>{tr('halaman berubah')}</span></div>
+    <div class="bp-stat"><strong data-bp-stat-kata>–</strong><span>{tr('kata berubah')}</span></div>
+    <div class="bp-stat"><strong data-bp-stat-sama>–</strong><span>{tr('sama')}</span></div>
+    <div class="bp-stat"><strong data-bp-stat-baru>–</strong><span>{tr('baru / hilang')}</span></div>
   </section>
 
-  <section class="bp-peta-wrap" aria-label="Peta halaman">
-    <h3 class="bp-h">Peta halaman — ketuk untuk melompat</h3>
+  <section class="bp-peta-wrap" aria-label={tr('Peta halaman')}>
+    <h3 class="bp-h">{tr('Peta halaman — ketuk untuk melompat')}</h3>
     <div class="bp-peta" data-bp-peta></div>
     <p class="bp-legenda">
-      <span class="bp-leg bp-leg-sama"></span> sama
-      <span class="bp-leg bp-leg-berubah"></span> berubah
-      <span class="bp-leg bp-leg-baru"></span> baru di B
-      <span class="bp-leg bp-leg-hilang"></span> hilang dari A
+      <span class="bp-leg bp-leg-sama"></span>{' '}{tr('sama')}
+      <span class="bp-leg bp-leg-berubah"></span>{' '}{tr('berubah')}
+      <span class="bp-leg bp-leg-baru"></span>{' '}{tr('baru di B')}
+      <span class="bp-leg bp-leg-hilang"></span>{' '}{tr('hilang dari A')}
     </p>
   </section>
 
   <div class="bp-layout">
-    <section class="bp-panggung" aria-label="Slider sebelum sesudah per halaman">
+    <section class="bp-panggung" aria-label={tr('Slider sebelum sesudah per halaman')}>
       <div class="bp-ba" data-bp-ba>
-        <canvas data-bp-kanvas-a aria-label="Halaman PDF lama"></canvas>
+        <canvas data-bp-kanvas-a aria-label={tr('Halaman PDF lama')}></canvas>
         <div class="bp-ba-atas" data-bp-ba-atas>
-          <canvas data-bp-kanvas-b aria-label="Halaman PDF baru"></canvas>
+          <canvas data-bp-kanvas-b aria-label={tr('Halaman PDF baru')}></canvas>
         </div>
-        <span class="bp-ba-label bp-ba-label-a">A · lama</span>
-        <span class="bp-ba-label bp-ba-label-b">B · baru</span>
+        <span class="bp-ba-label bp-ba-label-a">{tr('A · lama')}</span>
+        <span class="bp-ba-label bp-ba-label-b">{tr('B · baru')}</span>
         <div class="bp-ba-garis" data-bp-ba-garis>
           <span class="bp-ba-handle" aria-hidden="true">⇔</span>
         </div>
       </div>
       <label class="bp-slider">
-        <span>Geser pembanding <output data-bp-ba-nilai>50%</output></span>
+        <span>{tr('Geser pembanding')}{' '}<output data-bp-ba-nilai>50%</output></span>
         <input type="range" data-bp-ba-range min="0" max="100" step="1" value="50"
-          aria-label="Posisi slider sebelum sesudah dalam persen" />
+          aria-label={tr('Posisi slider sebelum sesudah dalam persen')} />
       </label>
       <div class="bp-nav">
-        <button type="button" class="bp-btn" data-bp-sebelum aria-label="Halaman sebelumnya">← Sebelumnya</button>
-        <span class="bp-nav-info" data-bp-nav-info role="status">Memuat contoh…</span>
-        <button type="button" class="bp-btn" data-bp-sesudah aria-label="Halaman berikutnya">Berikutnya →</button>
+        <button type="button" class="bp-btn" data-bp-sebelum aria-label={tr('Halaman sebelumnya')}>{tr('← Sebelumnya')}</button>
+        <span class="bp-nav-info" data-bp-nav-info role="status">{tr('Memuat contoh…')}</span>
+        <button type="button" class="bp-btn" data-bp-sesudah aria-label={tr('Halaman berikutnya')}>{tr('Berikutnya →')}</button>
       </div>
       <p class="bp-note" data-bp-visual-note></p>
     </section>
 
-    <section class="bp-panel" aria-label="Diff teks halaman aktif">
-      <h3 class="bp-h">Diff teks <span data-bp-diff-judul></span></h3>
+    <section class="bp-panel" aria-label={tr('Diff teks halaman aktif')}>
+      <h3 class="bp-h">{tr('Diff teks')}{' '}<span data-bp-diff-judul></span></h3>
       <div class="bp-diff-kolom">
         <div class="bp-diff-sisi">
-          <h4>A · lama</h4>
+          <h4>{tr('A · lama')}</h4>
           <div class="bp-diff-teks" data-bp-diff-a></div>
         </div>
         <div class="bp-diff-sisi">
-          <h4>B · baru</h4>
+          <h4>{tr('B · baru')}</h4>
           <div class="bp-diff-teks" data-bp-diff-b></div>
         </div>
       </div>
-      <button type="button" class="bp-btn bp-btn-lompat" data-bp-lompat>Perubahan berikutnya ↓</button>
+      <button type="button" class="bp-btn bp-btn-lompat" data-bp-lompat>{tr('Perubahan berikutnya ↓')}</button>
       <div class="bp-aksi">
-        <button type="button" class="bp-primer" data-bp-unduh>Unduh laporan diff (HTML)</button>
-        <button type="button" class="bp-btn" data-bp-salin>Salin ringkasan</button>
+        <button type="button" class="bp-primer" data-bp-unduh>{tr('Unduh laporan diff (HTML)')}</button>
+        <button type="button" class="bp-btn" data-bp-salin>{tr('Salin ringkasan')}</button>
       </div>
-      <p class="bp-note">Beda alat: membandingkan teks tempel umum itu <a href="/tools/diff-checker/">diff checker</a>; mengambil teks satu PDF itu <a href="/tools/pdf-extract-text/">ekstrak teks PDF</a>; menyatukan berkas itu <a href="/tools/merge-pdf/">gabung PDF</a>; mengurutkan halaman itu <a href="/tools/rotate-reorder-pdf/">rotate &amp; reorder</a>. Di sini dua versi PDF dibandingkan per halaman dan per kata. Perubahan gambar/tanda tangan hanya terlihat visual, tidak terdaftar sebagai kata.</p>
+      <p class="bp-note">{tr('Beda alat: membandingkan teks tempel umum itu')}{' '}<a href={en ? '/en/tools/diff-checker/' : '/tools/diff-checker/'}>diff checker</a>{tr('; mengambil teks satu PDF itu')}{' '}<a href={en ? '/en/tools/pdf-extract-text/' : '/tools/pdf-extract-text/'}>{tr('ekstrak teks PDF')}</a>{tr('; menyatukan berkas itu')}{' '}<a href={en ? '/en/tools/merge-pdf/' : '/tools/merge-pdf/'}>{tr('gabung PDF')}</a>{tr('; mengurutkan halaman itu')}{' '}<a href={en ? '/en/tools/rotate-reorder-pdf/' : '/tools/rotate-reorder-pdf/'}>rotate &amp; reorder</a>{tr('. Di sini dua versi PDF dibandingkan per halaman dan per kata. Perubahan gambar/tanda tangan hanya terlihat visual, tidak terdaftar sebagai kata.')}</p>
     </section>
   </div>
 </div>
@@ -220,8 +295,14 @@
     type PerbandinganHalaman,
   } from '../../lib/tambahan-pipeline/pdf-tam2.ts';
   import { isPdfBytes } from '../../lib/pdf-pipeline/types.ts';
+  import { translatePdfMsg, statusLabelEn, ringkasanBandingEn, laporanBandingHtmlEn } from '../../lib/pdf-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="bandingkan-pdf"]');
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const MAKS_BYTE = 50 * 1024 * 1024;
@@ -242,7 +323,7 @@
 
     const status = (p: string) => { $('[data-bp-status]').textContent = p; };
     const kb = (n: number) => n >= 1024 * 1024
-      ? `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+      ? `${(n / 1024 / 1024).toFixed(1).replace('.', en ? '.' : ',')} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
 
     async function muatSisi(
@@ -252,7 +333,7 @@
       const opened = await openPdf(buf);
       if (opened.doc.numPages > MAKS_HALAMAN) {
         await opened.destroy().catch(() => undefined);
-        throw new Error(`${label} ${opened.doc.numPages} halaman melewati batas berlabel ${MAKS_HALAMAN} halaman per berkas untuk tool ini (memori tab).`);
+        throw new Error(tf('{0} {1} halaman melewati batas berlabel {2} halaman per berkas untuk tool ini (memori tab).', label, opened.doc.numPages, MAKS_HALAMAN));
       }
       const { teksSemuaHalaman } = await import('../../lib/pdf-pipeline/page-canvas.ts');
       const teks = await teksSemuaHalaman(opened.doc);
@@ -287,7 +368,7 @@
       if (!sisiA || !sisiB || !hasil) return;
       const h = hasil.halaman[aktif - 1];
       $('[data-bp-diff-judul]').textContent =
-        `halaman ${aktif} — ${h?.status ?? ''}`;
+        tf('halaman {0} — {1}', aktif, h ? (en ? statusLabelEn(h.status) : h.status) : '');
       const teksA = sisiA.teks[aktif - 1];
       const teksB = sisiB.teks[aktif - 1];
       const kosong = (el: HTMLElement, pesan: string) => {
@@ -296,10 +377,10 @@
         s.textContent = pesan;
         el.appendChild(s);
       };
-      if (teksA === undefined) kosong(wrapA, '(halaman ini tidak ada di A)');
-      else if (!teksA.trim()) kosong(wrapA, '(tidak ada lapisan teks di A — mungkin hasil scan; hanya diff visual)');
-      if (teksB === undefined) kosong(wrapB, '(halaman ini tidak ada di B)');
-      else if (!teksB.trim()) kosong(wrapB, '(tidak ada lapisan teks di B — mungkin hasil scan; hanya diff visual)');
+      if (teksA === undefined) kosong(wrapA, tr('(halaman ini tidak ada di A)'));
+      else if (!teksA.trim()) kosong(wrapA, tr('(tidak ada lapisan teks di A — mungkin hasil scan; hanya diff visual)'));
+      if (teksB === undefined) kosong(wrapB, tr('(halaman ini tidak ada di B)'));
+      else if (!teksB.trim()) kosong(wrapB, tr('(tidak ada lapisan teks di B — mungkin hasil scan; hanya diff visual)'));
       if (teksA === undefined || teksB === undefined) {
         const target = teksB !== undefined ? wrapB : wrapA;
         const teks = (teksB ?? teksA ?? '').trim();
@@ -329,7 +410,7 @@
         }
       }
       if (d.perBaris) {
-        status('Halaman ini sangat panjang: diff dihitung per baris agar tetap selesai, bukan per kata.');
+        status(tr('Halaman ini sangat panjang: diff dihitung per baris agar tetap selesai, bukan per kata.'));
       }
     }
 
@@ -352,7 +433,7 @@
         ctx.fillStyle = '#fee2e2'; ctx.fillRect(0, 0, kanvasA.width, kanvasA.height);
         ctx.fillStyle = '#991b1b'; ctx.font = '700 34px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('Tidak ada di A', 450, kanvasA.height / 2);
+        ctx.fillText(tr('Tidak ada di A'), 450, kanvasA.height / 2);
       }
       if (seq !== renderSeq) return;
       if (aktif <= sisiB.teks.length) {
@@ -364,12 +445,12 @@
         ctx.fillStyle = '#dbeafe'; ctx.fillRect(0, 0, kanvasB.width, kanvasB.height);
         ctx.fillStyle = '#1e40af'; ctx.font = '700 34px system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('Tidak ada di B', 450, kanvasB.height / 2);
+        ctx.fillText(tr('Tidak ada di B'), 450, kanvasB.height / 2);
       }
       if (seq !== renderSeq) return;
       ba.style.aspectRatio = String(aspek);
       $('[data-bp-nav-info]').textContent =
-        `Halaman ${aktif} dari ${hasil.halaman.length} — ${h.status}`;
+        tf('Halaman {0} dari {1} — {2}', aktif, hasil.halaman.length, en ? statusLabelEn(h.status) : h.status);
       $<HTMLButtonElement>('[data-bp-sebelum]').disabled = aktif === 1;
       $<HTMLButtonElement>('[data-bp-sesudah]').disabled =
         aktif >= hasil.halaman.length;
@@ -377,8 +458,8 @@
         el.classList.toggle('bp-aktif', Number(el.dataset.bpSel) === aktif));
       $('[data-bp-visual-note]').textContent =
         !h.adaTeksA && !h.adaTeksB && h.status !== 'baru' && h.status !== 'hilang'
-          ? 'Halaman ini tidak punya lapisan teks di kedua berkas (mungkin hasil scan): status sama hanya secara teks — periksa slider visualnya.'
-          : 'Geser handle atau slider untuk membandingkan tampilan A (kiri) dan B (kanan).';
+          ? tr('Halaman ini tidak punya lapisan teks di kedua berkas (mungkin hasil scan): status sama hanya secara teks — periksa slider visualnya.')
+          : tr('Geser handle atau slider untuk membandingkan tampilan A (kiri) dan B (kanan).');
       renderDiff();
       aturBa(baPersen);
     }
@@ -399,16 +480,18 @@
         btn.className = `bp-sel bp-sel-${h.status}`;
         btn.dataset.bpSel = String(h.nomor);
         btn.setAttribute('aria-label',
-          `Halaman ${h.nomor}: ${h.status}, tambah ${h.kataTambah} kata, hapus ${h.kataHapus} kata`);
-        btn.innerHTML = `${h.nomor}<small>${h.status}</small>`;
+          tf('Halaman {0}: {1}, tambah {2} kata, hapus {3} kata', h.nomor, en ? statusLabelEn(h.status) : h.status, h.kataTambah, h.kataHapus));
+        btn.innerHTML = `${h.nomor}<small>${en ? statusLabelEn(h.status) : h.status}</small>`;
         btn.addEventListener('click', () => void keHalaman(h.nomor));
         peta.appendChild(btn);
       }
-      const laporan = laporanBandingHtml(infoBanding(), hasil, sisiA.teks, sisiB.teks);
+      const laporan = en
+        ? laporanBandingHtmlEn(infoBanding(), hasil, sisiA.teks, sisiB.teks)
+        : laporanBandingHtml(infoBanding(), hasil, sisiA.teks, sisiB.teks);
       $<HTMLButtonElement>('[data-bp-unduh]').textContent =
-        `Unduh laporan diff (HTML) · ${kb(new Blob([laporan]).size)}`;
-      status(`${sisiA.nama} (${sisiA.teks.length} halaman) vs ${sisiB.nama} (${sisiB.teks.length} halaman): ${r.berubah} berubah, ${r.baru} baru, ${r.hilang} hilang, +${r.kataTambah}/−${r.kataHapus} kata.`
-        + (contoh ? ' Contoh fiktif.' : ''));
+        tf('Unduh laporan diff (HTML) · {0}', kb(new Blob([laporan]).size));
+      status(tf('{0} ({1} halaman) vs {2} ({3} halaman): {4} berubah, {5} baru, {6} hilang, +{7}/−{8} kata.', sisiA.nama, sisiA.teks.length, sisiB.nama, sisiB.teks.length, r.berubah, r.baru, r.hilang, r.kataTambah, r.kataHapus)
+        + (contoh ? tr(' Contoh fiktif.') : ''));
       const pertamaBerubah = hasil.halaman.find((h) => h.status !== 'sama');
       void keHalaman(pertamaBerubah?.nomor ?? 1);
     }
@@ -416,13 +499,13 @@
     async function gantiSisi(
       buf: ArrayBuffer, nama: string, sisi: 'a' | 'b', isContoh: boolean,
     ) {
-      const baru = await muatSisi(buf, nama, sisi === 'a' ? 'PDF lama' : 'PDF baru');
+      const baru = await muatSisi(buf, nama, tr(sisi === 'a' ? 'PDF lama' : 'PDF baru'));
       const lama = sisi === 'a' ? sisiA : sisiB;
       if (lama) await lama.opened.destroy().catch(() => undefined);
       if (sisi === 'a') sisiA = baru; else sisiB = baru;
       contoh = isContoh && contoh;
       $(sisi === 'a' ? '[data-bp-label-a]' : '[data-bp-label-b]').textContent =
-        `${sisi.toUpperCase()} · ${nama} · ${baru.teks.length} halaman`;
+        tf('{0} · {1} · {2} halaman', sisi.toUpperCase(), nama, baru.teks.length);
       renderHasil();
     }
 
@@ -430,14 +513,14 @@
       try {
         const { contohBanding } = await import(
           '../../lib/tambahan-pipeline/pdf-tam2-engine.ts');
-        const c = await contohBanding();
-        sisiA = await muatSisi(c.a, 'contoh-perjanjian-lama.pdf', 'PDF lama');
-        sisiB = await muatSisi(c.b, 'contoh-perjanjian-baru.pdf', 'PDF baru');
-        $('[data-bp-label-a]').textContent = 'A · contoh-perjanjian-lama.pdf · 4 halaman';
-        $('[data-bp-label-b]').textContent = 'B · contoh-perjanjian-baru.pdf · 5 halaman';
+        const c = await contohBanding(locale);
+        sisiA = await muatSisi(c.a, en ? 'sample-agreement-old.pdf' : 'contoh-perjanjian-lama.pdf', tr('PDF lama'));
+        sisiB = await muatSisi(c.b, en ? 'sample-agreement-new.pdf' : 'contoh-perjanjian-baru.pdf', tr('PDF baru'));
+        $('[data-bp-label-a]').textContent = tr('A · contoh-perjanjian-lama.pdf · 4 halaman');
+        $('[data-bp-label-b]').textContent = tr('B · contoh-perjanjian-baru.pdf · 5 halaman');
         renderHasil();
       } catch (e) {
-        status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : String(e)}`);
+        status(tf('Contoh gagal dimuat: {0}', en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e))));
       }
     })();
 
@@ -447,16 +530,16 @@
         if (!file) return;
         try {
           if (file.size > MAKS_BYTE) {
-            throw new Error(`Berkas ${kb(file.size)} melewati batas berlabel 50 MB per berkas untuk tool ini (memori tab).`);
+            throw new Error(tf('Berkas {0} melewati batas berlabel 50 MB per berkas untuk tool ini (memori tab).', kb(file.size)));
           }
           const buf = await file.arrayBuffer();
           if (!isPdfBytes(new Uint8Array(buf.slice(0, 1030)))) {
-            throw new Error(`${file.name} bukan PDF (tanda %PDF- tidak ditemukan).`);
+            throw new Error(tf('{0} bukan PDF (tanda %PDF- tidak ditemukan).', file.name));
           }
           contoh = false;
           await gantiSisi(buf, file.name, sisi, false);
         } catch (e) {
-          status(e instanceof Error ? e.message : String(e));
+          status(en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e)));
         }
       });
     };
@@ -488,7 +571,7 @@
     $<HTMLButtonElement>('[data-bp-lompat]').addEventListener('click', () => {
       const ubah = [...root.querySelectorAll<HTMLElement>('[data-bp-ubah]')];
       if (!ubah.length) {
-        status(`Tidak ada perubahan teks pada halaman ${aktif}.`);
+        status(tf('Tidak ada perubahan teks pada halaman {0}.', aktif));
         return;
       }
       ubah.forEach((el) => el.classList.remove('bp-sorot'));
@@ -496,28 +579,30 @@
       const target = ubah[lompatIdx];
       target.classList.add('bp-sorot');
       target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      status(`Perubahan ${lompatIdx + 1} dari ${ubah.length} pada halaman ${aktif}: “${target.textContent?.trim().slice(0, 80)}”`);
+      status(tf('Perubahan {0} dari {1} pada halaman {2}: “{3}”', lompatIdx + 1, ubah.length, aktif, target.textContent?.trim().slice(0, 80)));
     });
 
     $<HTMLButtonElement>('[data-bp-unduh]').addEventListener('click', () => {
       if (!sisiA || !sisiB || !hasil) return;
-      const laporan = laporanBandingHtml(infoBanding(), hasil, sisiA.teks, sisiB.teks);
+      const laporan = en
+        ? laporanBandingHtmlEn(infoBanding(), hasil, sisiA.teks, sisiB.teks)
+        : laporanBandingHtml(infoBanding(), hasil, sisiA.teks, sisiB.teks);
       const blob = new Blob([laporan], { type: 'text/html' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'laporan-bandingkan-pdf.html';
+      a.download = en ? 'pdf-diff-report.html' : 'laporan-bandingkan-pdf.html';
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      status(`Terunduh: laporan-bandingkan-pdf.html · ${kb(blob.size)}. Laporan memuat potongan teks yang berubah — perlakukan seperti dokumen aslinya.`);
+      status(tf('Terunduh: {0} · {1}. Laporan memuat potongan teks yang berubah — perlakukan seperti dokumen aslinya.', a.download, kb(blob.size)));
     });
     $<HTMLButtonElement>('[data-bp-salin]').addEventListener('click', async () => {
       if (!hasil) return;
       try {
-        await navigator.clipboard.writeText(ringkasanBanding(infoBanding(), hasil));
-        status('Ringkasan perbedaan tersalin ke clipboard.');
+        await navigator.clipboard.writeText(en ? ringkasanBandingEn(infoBanding(), hasil) : ringkasanBanding(infoBanding(), hasil));
+        status(tr('Ringkasan perbedaan tersalin ke clipboard.'));
       } catch {
-        status('Clipboard tidak tersedia di browser ini; unduh laporan HTML-nya saja.');
+        status(tr('Clipboard tidak tersedia di browser ini; unduh laporan HTML-nya saja.'));
       }
     });
   }

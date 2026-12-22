@@ -139,23 +139,26 @@ export function pasanganKontras(palet: string[]): PasanganKontras[] {
   return hasil.sort((a, b) => b.rasio - a.rasio);
 }
 
-export function eksporCss(palet: string[]): string {
-  const baris = palet.map((hex, i) => `  --warna-${i + 1}: ${hex};`).join('\n');
+export function eksporCss(palet: string[], locale: 'id' | 'en' = 'id'): string {
+  const nama = locale === 'en' ? 'color' : 'warna';
+  const baris = palet.map((hex, i) => `  --${nama}-${i + 1}: ${hex};`).join('\n');
   return `:root {\n${baris}\n}`;
 }
 
-export function eksporTailwind(palet: string[]): string {
-  const baris = palet.map((hex, i) => `        warna${i + 1}: '${hex}',`).join('\n');
+export function eksporTailwind(palet: string[], locale: 'id' | 'en' = 'id'): string {
+  const nama = locale === 'en' ? 'color' : 'warna';
+  const baris = palet.map((hex, i) => `        ${nama}${i + 1}: '${hex}',`).join('\n');
   return `// tailwind.config — theme.extend.colors\ncolors: {\n${baris}\n}`;
 }
 
-export function eksporJson(palet: string[]): string {
+export function eksporJson(palet: string[], locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   return JSON.stringify(palet.map((hex, i) => ({
-    nama: `warna-${i + 1}`,
+    [en ? 'name' : 'nama']: `${en ? 'color' : 'warna'}-${i + 1}`,
     hex,
     hsl: (() => { const h = hexKeHsl(hex); return h
       ? { h: Math.round(h.h), s: Math.round(h.s), l: Math.round(h.l) } : null; })(),
-    teksDiAtas: teksDiAtas(hex),
+    [en ? 'textOn' : 'teksDiAtas']: teksDiAtas(hex),
   })), null, 2);
 }
 
@@ -195,9 +198,12 @@ export function cssPola(jenis: JenisPola, depan: string, belakang: string, ukura
 }
 
 /** CSS noise: SVG feTurbulence sebagai data URI (tanpa berkas gambar). */
-export function cssNoise(depan: string, belakang: string, opasitas = 0.55): string {
+export function cssNoise(depan: string, belakang: string, opasitas = 0.55, locale: 'id' | 'en' = 'id'): string {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'>`
     + `<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter>`
     + `<rect width='240' height='240' filter='url(%23n)' opacity='${opasitas}'/></svg>`;
-  return `background-color: ${belakang};\nbackground-image: url("data:image/svg+xml,${svg.replace(/#/g, '%23')}");\n/* warna noise mengikuti kanal SVG; tint dengan overlay ${depan} bila perlu */`;
+  const komentar = locale === 'en'
+    ? `/* noise color follows the SVG channel; tint with a ${depan} overlay if needed */`
+    : `/* warna noise mengikuti kanal SVG; tint dengan overlay ${depan} bila perlu */`;
+  return `background-color: ${belakang};\nbackground-image: url("data:image/svg+xml,${svg.replace(/#/g, '%23')}");\n${komentar}`;
 }

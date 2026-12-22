@@ -113,9 +113,10 @@ export function bandingByte(a: Uint8Array, b: Uint8Array): BandingByte {
     persenSama: maks ? (byteSama / maks) * 100 : 100,
   };
 }
-export function formatBytesFolder(n: number): string {
+export function formatBytesFolder(n: number, locale: 'id' | 'en' = 'id'): string {
+  const dec = (x: string) => (locale === 'en' ? x : x.replace('.', ','));
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1).replace('.', ',')} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 / 1024).toFixed(2).replace('.', ',')} MB`;
-  return `${(n / 1024 ** 3).toFixed(2).replace('.', ',')} GB`;
+  if (n < 1024 * 1024) return `${dec((n / 1024).toFixed(1))} KB`;
+  if (n < 1024 ** 3) return `${dec((n / 1024 / 1024).toFixed(2))} MB`;
+  return `${dec((n / 1024 ** 3).toFixed(2))} GB`;
 }

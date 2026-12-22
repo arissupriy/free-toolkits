@@ -170,8 +170,16 @@ export function scaleToJson(scale: ShadeStepFull[], name: string): string {
  * sejak Sep 2024) — DITAWARKAN sebagai bonus, tidak pernah satu-satunya
  * keluaran (konsep §1.D.8).
  */
-export function relativeColorSnippet(baseHex: string, name: string): string {
+export function relativeColorSnippet(baseHex: string, name: string, locale: 'id' | 'en' = 'id'): string {
   const n = sanitizeScaleName(name);
+  if (locale === 'en') {
+    return [
+      `/* Bonus: relative color (CSS Color 5) — derived by the browser from the base color. */`,
+      `.swatch-light { background: oklch(from ${baseHex} calc(l + 0.18) c h); }`,
+      `.swatch-dark  { background: oklch(from ${baseHex} calc(l - 0.18) c h); }`,
+      `/* The scale variables stay available statically as --${n}-* in the exports above. */`,
+    ].join('\n');
+  }
   return [
     `/* Bonus: relative color (CSS Color 5) — diturunkan browser dari warna dasar. */`,
     `.swatch-terang { background: oklch(from ${baseHex} calc(l + 0.18) c h); }`,

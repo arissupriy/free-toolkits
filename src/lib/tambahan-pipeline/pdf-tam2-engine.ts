@@ -152,20 +152,39 @@ const A5 = { w: 419.53, h: 595.28 };
 const A4 = { w: KERTAS.A4.w, h: KERTAS.A4.h };
 
 /** Contoh booklet: modul 8 halaman A5 bernomor besar. */
-export function contohBooklet(): Promise<ArrayBuffer> {
-  const judul = ['Sampul Modul', 'Daftar Isi', 'Bab 1 · Mulai', 'Bab 2 · Alat',
-    'Bab 3 · Latihan', 'Bab 4 · Kuis', 'Ringkasan', 'Sampul Belakang'];
+export function contohBooklet(locale: 'id' | 'en' = 'id'): Promise<ArrayBuffer> {
+  const en = locale === 'en';
+  const judul = en
+    ? ['Module Cover', 'Contents', 'Chapter 1 · Start', 'Chapter 2 · Tools',
+      'Chapter 3 · Practice', 'Chapter 4 · Quiz', 'Summary', 'Back Cover']
+    : ['Sampul Modul', 'Daftar Isi', 'Bab 1 · Mulai', 'Bab 2 · Alat',
+      'Bab 3 · Latihan', 'Bab 4 · Kuis', 'Ringkasan', 'Sampul Belakang'];
   return buatDokumen(judul.map((j, i) => ({
     ...A5, judul: j,
-    baris: [`Halaman ${i + 1} dari 8`, 'Contoh fiktif untuk pratinjau booklet.', 'Ganti dengan PDF modulmu sendiri.'],
+    baris: en
+      ? [`Page ${i + 1} of 8`, 'Fictional sample for the booklet preview.', 'Replace it with your own module PDF.']
+      : [`Halaman ${i + 1} dari 8`, 'Contoh fiktif untuk pratinjau booklet.', 'Ganti dengan PDF modulmu sendiri.'],
   })));
 }
 
 /** Contoh crop: 3 halaman A4 dengan margin putih lebar. */
-export function contohCrop(): Promise<ArrayBuffer> {
+export function contohCrop(locale: 'id' | 'en' = 'id'): Promise<ArrayBuffer> {
+  const en = locale === 'en';
   return buatDokumen([1, 2, 3].map((n) => ({
-    ...A4, judul: `Dokumen Contoh ${n}`,
-    baris: [
+    ...A4, judul: en ? `Sample Document ${n}` : `Dokumen Contoh ${n}`,
+    baris: en ? [
+      'This text sits in the middle of the page',
+      'with wide white margins on every edge.',
+      'Drag the crop frame to discard the edges,',
+      'or use the Auto margin preset.',
+      '',
+      'A body paragraph of the sample document,',
+      'spread down near the foot of the page, like',
+      'a real document usually is.',
+      '', '', '', '', '', '', '',
+      'Closing line near the foot of the page.',
+      `— page ${n} of 3 —`,
+    ] : [
       'Teks ini berada di tengah halaman',
       'dengan margin putih yang lebar di semua tepi.',
       'Seret bingkai potong untuk membuang tepinya,',
@@ -183,8 +202,26 @@ export function contohCrop(): Promise<ArrayBuffer> {
 
 /** Contoh bandingkan: revisi A 4 halaman vs B 5 halaman
  * (halaman berubah + halaman baru), teks fiktif. */
-export async function contohBanding(): Promise<{ a: ArrayBuffer; b: ArrayBuffer }> {
+export async function contohBanding(
+  locale: 'id' | 'en' = 'id',
+): Promise<{ a: ArrayBuffer; b: ArrayBuffer }> {
   const dasar = (judul: string, baris: string[]) => ({ ...A4, judul, baris });
+  if (locale === 'en') {
+    const a = await buatDokumen([
+      dasar('Cooperation Agreement', ['Article 1 · The parties agree to cooperate', 'for twelve months from signing.']),
+      dasar('Article 2 · Fees', ['The service fee is five million rupiah', 'paid at the start of each month.']),
+      dasar('Article 3 · Term', ['The agreement runs until 31 December 2026', 'and can be extended in writing.']),
+      dasar('Closing', ['This agreement is made in duplicate.', 'Signed in Bandung.']),
+    ]);
+    const b = await buatDokumen([
+      dasar('Cooperation Agreement', ['Article 1 · The parties agree to cooperate', 'for twelve months from signing.']),
+      dasar('Article 2 · Fees', ['The service fee is six million rupiah', 'paid at the start of each month, tax included.']),
+      dasar('Article 3 · Term', ['The agreement runs until 30 June 2027', 'and can be extended in writing.']),
+      dasar('Closing', ['This agreement is made in duplicate.', 'Signed in Bandung.']),
+      dasar('New Appendix', ['This appendix was added in the revision.', 'It lists the additional services.']),
+    ]);
+    return { a, b };
+  }
   const a = await buatDokumen([
     dasar('Perjanjian Kerja Sama', ['Pasal 1 · Para pihak sepakat bekerja sama', 'selama dua belas bulan sejak ditandatangani.']),
     dasar('Pasal 2 · Biaya', ['Biaya layanan sebesar lima juta rupiah', 'dibayar setiap awal bulan.']),

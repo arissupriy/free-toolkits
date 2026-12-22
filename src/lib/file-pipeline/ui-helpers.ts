@@ -2,6 +2,7 @@
 // lewat textContent / DOM API — tidak pernah innerHTML (delta 06-17).
 import type { ArchiveEntryInfo } from './types.ts';
 import { formatBytes } from './client.ts';
+import { translateFileMsg } from '../file-i18n.ts';
 import {
   buildArchiveTree,
   entryDisabled,
@@ -30,7 +31,9 @@ export class FileQueueManager {
   private en: boolean;
 
   constructor(root: HTMLElement) {
-    this.en = root.dataset.locale === 'en';
+    this.en = root.dataset.locale === 'en'
+      || root.querySelector('[data-file-queue]')?.getAttribute('data-locale') === 'en'
+      || root.closest('[data-locale]')?.getAttribute('data-locale') === 'en';
     this.listEl = root.querySelector('[data-fq-list]')!;
     this.metaEl = root.querySelector('[data-fq-meta]');
     const input = root.querySelector<HTMLInputElement>('input[type="file"]');
@@ -163,6 +166,7 @@ export function renderEntryRow(
     depth?: number;
     displayName?: string;
     barFrac?: number;
+    en?: boolean;
   },
 ): HTMLTableRowElement {
   const tr = document.createElement('tr');
@@ -179,7 +183,7 @@ export function renderEntryRow(
   // dikunci nonaktif (lapis UI; core tetap menolaknya juga sebagai
   // pertahanan berlapis). Rumus tunggal: entryDisabled (archive-tree.ts).
   cb.disabled = entryDisabled(entry);
-  cb.setAttribute('aria-label', `Pilih ${entry.name}`);
+  cb.setAttribute('aria-label', opts.en ? `Select ${entry.name}` : `Pilih ${entry.name}`);
   if (!cb.disabled) tr.dataset.selectable = '1';
   label.appendChild(cb);
   tdCheck.appendChild(label);
@@ -194,7 +198,7 @@ export function renderEntryRow(
   if (entry.linkName) {
     const link = document.createElement('span');
     link.className = 'entry-sub';
-    link.textContent = ` → ${entry.linkName} (tidak diikuti)`;
+    link.textContent = opts.en ? ` → ${entry.linkName} (not followed)` : ` → ${entry.linkName} (tidak diikuti)`;
     tdName.appendChild(link);
   }
 
@@ -218,13 +222,13 @@ export function renderEntryRow(
   const tdStatus = document.createElement('td');
   const badges: string[] = [];
   if (entry.isDirectory) badges.push('folder');
-  if (entry.encrypted) badges.push('terenkripsi — tidak didukung di v1');
-  if (entry.rejectedReason) badges.push(`ditolak: ${entry.rejectedReason}`);
+  if (entry.encrypted) badges.push(opts.en ? 'encrypted — not supported in v1' : 'terenkripsi — tidak didukung di v1');
+  if (entry.rejectedReason) badges.push(opts.en ? `rejected: ${translateFileMsg(entry.rejectedReason)}` : `ditolak: ${entry.rejectedReason}`);
   if (entry.kind === 'symlink') badges.push('symlink');
   if (entry.kind === 'hardlink') badges.push('hardlink');
   if (entry.sparse) badges.push('sparse');
-  if (!entry.utf8Name) badges.push('nama non-UTF-8');
-  tdStatus.textContent = badges.join(' · ') || 'siap';
+  if (!entry.utf8Name) badges.push(opts.en ? 'non-UTF-8 name' : 'nama non-UTF-8');
+  tdStatus.textContent = badges.join(' · ') || (opts.en ? 'ready' : 'siap');
   tdStatus.className = entry.rejectedReason || entry.encrypted ? 'entry-warn' : '';
 
   tr.append(tdCheck, tdName, tdSize, tdInfo, tdStatus);
@@ -258,8 +262,10 @@ export class ArchiveListingController {
   private tree: ArchiveTreeNode[] = [];
   private collapsed = new Set<string>();
   private selected = new Set<number>();
+  private en: boolean;
 
   constructor(box: HTMLElement, opts: ArchiveListingOpts) {
+    this.en = box.dataset.locale === 'en';
     this.box = box;
     this.opts = opts;
     this.main = box.querySelector('[data-listing-main]')!;
@@ -314,7 +320,8 @@ export class ArchiveListingController {
     this.render();
   }
 
-  hide(message = 'Belum ada arsip dipilih.'): void {
+  hide(message?: string): void {
+    message ??= this.en ? 'No archive selected yet.' : 'Belum ada arsip dipilih.';
     this.entries = [];
     this.tree = [];
     this.selected.clear();
@@ -333,8 +340,10 @@ export class ArchiveListingController {
       0,
     );
     this.summary.textContent = this.selected.size
-      ? `${this.selected.size} entri terpilih · total ${formatBytes(total)} (menurut header)`
-      : 'Tidak ada entri terpilih.';
+      ? (this.en
+        ? `${this.selected.size} entries selected · total ${formatBytes(total)} (per header)`
+        : `${this.selected.size} entri terpilih · total ${formatBytes(total)} (menurut header)`)
+      : (this.en ? 'No entries selected.' : 'Tidak ada entri terpilih.');
   }
 
   private render(): void {
@@ -362,6 +371,7 @@ export class ArchiveListingController {
             displayName:
               row.depth > 0 ? entry.name.split('/').filter(Boolean).pop() : entry.name,
             barFrac: this.opts.barFrac?.(entry, row.index),
+            en: this.en,
           }),
         );
       }
@@ -371,12 +381,12 @@ export class ArchiveListingController {
       tr.className = 'entry-empty';
       const td = document.createElement('td');
       td.colSpan = 5;
-      td.textContent = 'Tidak ada entri yang cocok dengan filter.';
+      td.textContent = this.en ? 'No entries match the filter.' : 'Tidak ada entri yang cocok dengan filter.';
       tr.appendChild(td);
       this.body.appendChild(tr);
     }
     this.filterMeta.textContent = filter.trim()
-      ? `${visibleEntries} entri cocok`
+      ? (this.en ? `${visibleEntries} entries match` : `${visibleEntries} entri cocok`)
       : '';
     this.renderSummary();
   }
@@ -404,7 +414,9 @@ export class ArchiveListingController {
     btn.setAttribute('aria-expanded', String(row.expanded));
     btn.setAttribute(
       'aria-label',
-      `Folder ${row.path}, ${row.entryCount} entri, ${row.expanded ? 'lipat' : 'buka'}`,
+      this.en
+        ? `Folder ${row.path}, ${row.entryCount} entries, ${row.expanded ? 'collapse' : 'expand'}`
+        : `Folder ${row.path}, ${row.entryCount} entri, ${row.expanded ? 'lipat' : 'buka'}`,
     );
     const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     chevron.setAttribute('class', 'entry-folder-chevron');
@@ -424,7 +436,7 @@ export class ArchiveListingController {
     name.textContent = `${row.name}/`; // teks — nama folder arsip tetap inert
     const meta = document.createElement('span');
     meta.className = 'entry-folder-meta';
-    meta.textContent = `${row.entryCount} entri · ${formatBytes(row.totalSize)}`;
+    meta.textContent = this.en ? `${row.entryCount} entries · ${formatBytes(row.totalSize)}` : `${row.entryCount} entri · ${formatBytes(row.totalSize)}`;
     btn.append(chevron, name, meta);
     btn.addEventListener('click', () => {
       if (this.collapsed.has(row.path)) this.collapsed.delete(row.path);
@@ -517,6 +529,7 @@ export function renderSummary(
 ): void {
   const card = root.querySelector<HTMLElement>(`[data-summary="${prefix}"]`);
   if (!card) return;
+  const en = root.dataset.locale === 'en';
   card.hidden = false;
   const statsBox = card.querySelector<HTMLElement>('[data-summary-stats]')!;
   statsBox.replaceChildren();
@@ -548,7 +561,7 @@ export function renderSummary(
         const eased = 1 - Math.pow(1 - t, 3);
         dd.textContent = t >= 1
           ? v
-          : `${(target * eased).toFixed(decimals).replace('.', ',')}${suffix}`;
+          : `${en ? (target * eased).toFixed(decimals) : (target * eased).toFixed(decimals).replace('.', ',')}${suffix}`;
         if (t < 1) requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);

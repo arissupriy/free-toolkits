@@ -12,91 +12,181 @@
 // PDF scan diarahkan ocr-pdf; tanpa tabel diarahkan
 // pdf-ke-word/extract-text. Beda dari excel-ke-json
 // (spreadsheet existing -> JSON) dan csv-viewer.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Dokumen tidak diunggah.": "The document is not uploaded.",
+  "Tabel diambil dari PDF langsung di browser-mu — laporan keuangan tidak dikirim ke server mana pun. Deteksi tabel bersifat": "Tables are extracted from the PDF right in your browser — financial reports are not sent to any server. Table detection is",
+  "heuristik": "heuristic",
+  ": periksa kisi dan grid hasil (bisa disunting) sebelum mengunduh, terutama tabel tanpa garis dan sel gabungan. PDF hasil scan perlu": ": check the grid overlay and result grid (editable) before downloading, especially borderless tables and merged cells. A scanned PDF needs",
+  "dulu; untuk isi teksnya saja pakai": "first; for just the text content use",
+  "Pilih PDF dan pratinjau kisi tabel": "Choose a PDF and table grid preview",
+  "Pilih berkas PDF": "Choose a PDF file",
+  "(maks 50 MB, 200 halaman) — atau seret ke sini. Contoh tabel fiktif 2 halaman di bawah sudah terisi untuk dicoba.": "(max 50 MB, 200 pages) — or drag it here. The fictional 2-page table sample below is already filled in to try.",
+  "Contoh tabel": "Table sample",
+  "Contoh scan": "Scan sample",
+  "Memuat contoh…": "Loading sample…",
+  "PDF ini tidak punya lapisan teks (kemungkinan hasil scan).": "This PDF has no text layer (probably a scan).",
+  "Tidak ada tabel yang bisa dideteksi — mengunduh sheet kosong tidak ada gunanya. Jalankan": "There are no tables to detect — downloading empty sheets is pointless. Run",
+  "dulu untuk memberi lapisan teks, lalu kembali ke sini. Hasil deteksi sesudah OCR biasanya lebih kasar dan wajib diperiksa.": "first to add a text layer, then come back here. Detection after OCR is usually rougher and must be checked.",
+  "Tidak ada tabel terdeteksi di dokumen ini.": "No tables detected in this document.",
+  "Teksnya ada, tetapi tidak membentuk kisi kolom yang meyakinkan pada sensitivitas ini. Coba naikkan sensitivitas kolom, atau pakai": "The text is there, but it does not form a convincing column grid at this sensitivity. Try raising the column sensitivity, or use",
+  "untuk merekonstruksi isinya menjadi dokumen, dan": "to reconstruct its contents into a document, and",
+  "untuk teks polosnya.": "for its plain text.",
+  "← Halaman": "← Page",
+  "Halaman —": "Page —",
+  "Halaman →": "Page →",
+  "Pratinjau halaman PDF": "PDF page preview",
+  "Ketuk kisi hijau untuk memilih/membatalkan tabel itu; garis tegak adalah batas kolom hasil tebakan. Tabel yang tidak dipilih tidak ikut XLSX.": "Tap a green grid to select/deselect that table; vertical lines are the guessed column boundaries. Deselected tables do not go into the XLSX.",
+  "Sensitivitas deteksi kolom": "Column detection sensitivity",
+  "Rendah (kolom rapat menyatu)": "Low (tight columns merge)",
+  "Tinggi (celah kecil memisah)": "High (small gaps split)",
+  "Menggeser slider mendeteksi ulang kisi seketika dan membuang suntingan grid — atur sensitivitas dulu, baru sunting.": "Moving the slider re-detects grids instantly and discards grid edits — set the sensitivity first, then edit.",
+  "Ringkasan": "Summary",
+  "Tabel terpilih": "Selected tables",
+  "Baris": "Rows",
+  "Sel angka": "Number cells",
+  "Unduh XLSX": "Download XLSX",
+  "XLSX: satu sheet per tabel terpilih, baris pertama tebal. Angka Indonesia (1.250.000, 3,5) menjadi angka sungguhan; kode 00123, tanggal, dan persen tetap teks; sel berawalan = + - @ tidak menjadi formula.": "XLSX: one sheet per selected table, first row bold. Indonesian numbers (1.250.000, 3,5) become real numbers; codes like 00123, dates, and percentages stay text; cells starting with = + - @ do not become formulas.",
+  "Tabel terdeteksi": "Detected tables",
+  "Grid hasil": "Result grid",
+  "Unduh CSV tabel ini": "Download this table as CSV",
+  "Sunting sel langsung di grid — hasil unduh mengikuti suntinganmu. CSV memakai pemisah titik koma dan desimal koma agar langsung rapi di Excel Indonesia, dengan perlindungan formula injection.": "Edit cells directly in the grid — downloads follow your edits. CSV uses semicolon separators and comma decimals so it opens neatly in Indonesian Excel, with formula-injection protection.",
+  "Engine dan lisensi": "Engine and licenses",
+  "Engine & lisensi": "Engine & licenses",
+  "Baca PDF:": "PDF reading:",
+  "(Apache-2.0, self-host). Tulis XLSX:": "(Apache-2.0, self-hosted). XLSX writing:",
+  "teks lisensi": "license text",
+  "), dimuat lazy hanya di halaman ini. Beda dari": "), loaded lazily only on this page. Different from",
+  "(mengonversi spreadsheet yang sudah ada) dan": "(converts an existing spreadsheet) and",
+  "(melihat berkas CSV besar): di sini tabelnya diambil dari dalam PDF.": "(views large CSV files): here the tables are extracted from inside the PDF.",
+  "Halaman {0} dari {1}": "Page {0} of {1}",
+  "Tabel {0} halaman {1}, {2} baris {3} kolom, keyakinan {4} {5} persen. {6}": "Table {0} on page {1}, {2} rows {3} columns, confidence {4} {5} percent. {6}",
+  "Terpilih, ketuk untuk membatalkan.": "Selected, tap to deselect.",
+  "Tidak terpilih, ketuk untuk memilih.": "Not selected, tap to select.",
+  "Tabel {0} · {1}%": "Table {0} · {1}%",
+  " · batal": " · off",
+  "Tinggi": "High",
+  "Sedang": "Medium",
+  "Rendah": "Low",
+  "Belum ada tabel terdeteksi.": "No tables detected yet.",
+  "Hal. {0} · Tabel {1} · {2}×{3} · keyakinan {4} {5}%": "Page {0} · Table {1} · {2}×{3} · confidence {4} {5}%",
+  " · bergaris": " · ruled",
+  " · tanpa garis": " · borderless",
+  " · terpilih": " · selected",
+  " · tidak terpilih": " · not selected",
+  "(kosong)": "(empty)",
+  "Grid hasil — Hal. {0} Tabel {1} ({2} baris × {3} kolom)": "Result grid — Page {0} Table {1} ({2} rows × {3} columns)",
+  "Keyakinan {0} {1}%.": "Confidence {0} {1}%.",
+  "Sel baris {0} kolom {1}": "Cell row {0} column {1}",
+  "{0} dari {1}": "{0} of {1}",
+  "Terlalu banyak sel ({0}) — batas berlabel {1} sel. Batalkan sebagian tabel.": "Too many cells ({0}) — labeled limit {1} cells. Deselect some tables.",
+  "Menyiapkan XLSX…": "Preparing XLSX…",
+  "Unduh {0} · {1} sheet · {2}": "Download {0} · {1} sheet(s) · {2}",
+  "Gagal membuat XLSX.": "Failed to create the XLSX.",
+  "PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.": "This PDF is password-protected. Open it first with the Unlock PDF tool, then try again here.",
+  "Berkas ini bukan PDF yang valid atau rusak.": "This file is not a valid PDF or is damaged.",
+  "PDF {0} halaman melebihi batas berlabel {1} halaman (memori tab). Pisah dokumennya dulu.": "This {0}-page PDF exceeds the labeled {1}-page limit (tab memory). Split the document first.",
+  "{0} · {1} · {2} halaman — dibaca lokal, tidak diunggah.": "{0} · {1} · {2} pages — read locally, not uploaded.",
+  "Dibatalkan pengguna.": "Cancelled by the user.",
+  "Halaman {0}/{1}": "Page {0}/{1}",
+  "Gagal membaca PDF.": "Failed to read the PDF.",
+  "Pembacaan dibatalkan.": "Reading cancelled.",
+  "Contoh gagal dimuat.": "Sample failed to load.",
+  "Berkas {0} melebihi batas berlabel 50 MB (memori tab).": "The {0} file exceeds the labeled 50 MB limit (tab memory).",
+  "Berkas ini bukan PDF (magic bytes tidak cocok).": "This file is not a PDF (magic bytes do not match).",
+  "Membaca {0} secara lokal…": "Reading {0} locally…",
+  "XLSX diunduh: {0} · {1}. Periksa angkanya sebelum dipakai — deteksi tabel adalah heuristik.": "XLSX downloaded: {0} · {1}. Check the figures before using them — table detection is heuristic.",
+  "CSV diunduh: {0} · {1} (pemisah ; desimal koma, anti formula injection).": "CSV downloaded: {0} · {1} (semicolon separator, comma decimals, anti formula injection).",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="px-root" data-file-tool="pdf-ke-excel">
+<div class="px-root" data-file-tool="pdf-ke-excel" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="px-banner" role="note">
-    <strong>Dokumen tidak diunggah.</strong>
-    <span>Tabel diambil dari PDF langsung di browser-mu — laporan keuangan tidak dikirim ke server mana pun. Deteksi tabel bersifat <strong>heuristik</strong>: periksa kisi dan grid hasil (bisa disunting) sebelum mengunduh, terutama tabel tanpa garis dan sel gabungan. PDF hasil scan perlu <a href="/tools/ocr-pdf/">OCR PDF</a> dulu; untuk isi teksnya saja pakai <a href="/tools/pdf-ke-word/">PDF ke Word</a>.</span>
+    <strong>{tr('Dokumen tidak diunggah.')}</strong>{' '}
+    <span>{tr('Tabel diambil dari PDF langsung di browser-mu — laporan keuangan tidak dikirim ke server mana pun. Deteksi tabel bersifat')}{' '}<strong>{tr('heuristik')}</strong>{tr(': periksa kisi dan grid hasil (bisa disunting) sebelum mengunduh, terutama tabel tanpa garis dan sel gabungan. PDF hasil scan perlu')}{' '}<a href={en ? '/en/tools/ocr-pdf/' : '/tools/ocr-pdf/'}>OCR PDF</a>{' '}{tr('dulu; untuk isi teksnya saja pakai')}{' '}<a href={en ? '/en/tools/pdf-ke-word/' : '/tools/pdf-ke-word/'}>{en ? 'PDF to Word' : 'PDF ke Word'}</a>.</span>
   </div>
 
-  <section class="px-panel" aria-label="Pilih PDF dan pratinjau kisi tabel">
+  <section class="px-panel" aria-label={tr('Pilih PDF dan pratinjau kisi tabel')}>
     <div class="px-drop" data-px-drop>
-      <p><strong>Pilih berkas PDF</strong> (maks 50 MB, 200 halaman) — atau seret ke sini. Contoh tabel fiktif 2 halaman di bawah sudah terisi untuk dicoba.</p>
+      <p><strong>{tr('Pilih berkas PDF')}</strong>{' '}{tr('(maks 50 MB, 200 halaman) — atau seret ke sini. Contoh tabel fiktif 2 halaman di bawah sudah terisi untuk dicoba.')}</p>
       <div class="px-aksi">
-        <button type="button" class="px-primer" data-px-pilih>Pilih berkas PDF</button>
-        <button type="button" class="px-btn" data-px-contoh>Contoh tabel</button>
-        <button type="button" class="px-btn" data-px-contoh-scan>Contoh scan</button>
+        <button type="button" class="px-primer" data-px-pilih>{tr('Pilih berkas PDF')}</button>
+        <button type="button" class="px-btn" data-px-contoh>{tr('Contoh tabel')}</button>
+        <button type="button" class="px-btn" data-px-contoh-scan>{tr('Contoh scan')}</button>
       </div>
       <input type="file" data-px-file hidden accept=".pdf,application/pdf"
-        aria-label="Pilih berkas PDF" />
-      <p class="px-note" data-px-info>Memuat contoh…</p>
+        aria-label={tr('Pilih berkas PDF')} />
+      <p class="px-note" data-px-info>{tr('Memuat contoh…')}</p>
     </div>
     <p class="px-warn" data-px-warn role="alert" hidden></p>
     <div class="px-scan" data-px-scan hidden>
-      <strong>PDF ini tidak punya lapisan teks (kemungkinan hasil scan).</strong>
-      <span>Tidak ada tabel yang bisa dideteksi — mengunduh sheet kosong tidak ada gunanya. Jalankan <a href="/tools/ocr-pdf/">OCR PDF</a> dulu untuk memberi lapisan teks, lalu kembali ke sini. Hasil deteksi sesudah OCR biasanya lebih kasar dan wajib diperiksa.</span>
+      <strong>{tr('PDF ini tidak punya lapisan teks (kemungkinan hasil scan).')}</strong>
+      <span>{tr('Tidak ada tabel yang bisa dideteksi — mengunduh sheet kosong tidak ada gunanya. Jalankan')}{' '}<a href={en ? '/en/tools/ocr-pdf/' : '/tools/ocr-pdf/'}>OCR PDF</a>{' '}{tr('dulu untuk memberi lapisan teks, lalu kembali ke sini. Hasil deteksi sesudah OCR biasanya lebih kasar dan wajib diperiksa.')}</span>
     </div>
     <div class="px-scan" data-px-tanpa-tabel hidden>
-      <strong>Tidak ada tabel terdeteksi di dokumen ini.</strong>
-      <span>Teksnya ada, tetapi tidak membentuk kisi kolom yang meyakinkan pada sensitivitas ini. Coba naikkan sensitivitas kolom, atau pakai <a href="/tools/pdf-ke-word/">PDF ke Word</a> untuk merekonstruksi isinya menjadi dokumen, dan <a href="/tools/pdf-extract-text/">Extract Text PDF</a> untuk teks polosnya.</span>
+      <strong>{tr('Tidak ada tabel terdeteksi di dokumen ini.')}</strong>
+      <span>{tr('Teksnya ada, tetapi tidak membentuk kisi kolom yang meyakinkan pada sensitivitas ini. Coba naikkan sensitivitas kolom, atau pakai')}{' '}<a href={en ? '/en/tools/pdf-ke-word/' : '/tools/pdf-ke-word/'}>{en ? 'PDF to Word' : 'PDF ke Word'}</a>{' '}{tr('untuk merekonstruksi isinya menjadi dokumen, dan')}{' '}<a href={en ? '/en/tools/pdf-extract-text/' : '/tools/pdf-extract-text/'}>Extract Text PDF</a>{' '}{tr('untuk teks polosnya.')}</span>
     </div>
 
     <div class="px-nav">
-      <button type="button" class="px-btn" data-px-sebelum>← Halaman</button>
-      <span class="px-nav-info" data-px-nav-info role="status">Halaman —</span>
-      <button type="button" class="px-btn" data-px-sesudah>Halaman →</button>
+      <button type="button" class="px-btn" data-px-sebelum>{tr('← Halaman')}</button>
+      <span class="px-nav-info" data-px-nav-info role="status">{tr('Halaman —')}</span>
+      <button type="button" class="px-btn" data-px-sesudah>{tr('Halaman →')}</button>
     </div>
 
     <div class="px-layout">
       <div class="px-utama">
         <div class="px-halaman-wrap" data-px-halaman-wrap>
-          <canvas data-px-kanvas aria-label="Pratinjau halaman PDF"></canvas>
+          <canvas data-px-kanvas aria-label={tr('Pratinjau halaman PDF')}></canvas>
           <div class="px-overlay" data-px-overlay></div>
         </div>
-        <p class="px-note">Ketuk kisi hijau untuk memilih/membatalkan tabel itu; garis tegak adalah batas kolom hasil tebakan. Tabel yang tidak dipilih tidak ikut XLSX.</p>
+        <p class="px-note">{tr('Ketuk kisi hijau untuk memilih/membatalkan tabel itu; garis tegak adalah batas kolom hasil tebakan. Tabel yang tidak dipilih tidak ikut XLSX.')}</p>
       </div>
       <div class="px-samping">
-        <h3 class="px-h">Sensitivitas deteksi kolom</h3>
+        <h3 class="px-h">{tr('Sensitivitas deteksi kolom')}</h3>
         <label class="px-slider-label">
-          <span>Rendah (kolom rapat menyatu)</span>
+          <span>{tr('Rendah (kolom rapat menyatu)')}</span>
           <span data-px-sens-nilai>55</span>
-          <span>Tinggi (celah kecil memisah)</span>
+          <span>{tr('Tinggi (celah kecil memisah)')}</span>
         </label>
         <input type="range" min="0" max="100" step="1" value="55"
-          data-px-sensitivitas aria-label="Sensitivitas deteksi kolom" />
-        <p class="px-note">Menggeser slider mendeteksi ulang kisi seketika dan membuang suntingan grid — atur sensitivitas dulu, baru sunting.</p>
+          data-px-sensitivitas aria-label={tr('Sensitivitas deteksi kolom')} />
+        <p class="px-note">{tr('Menggeser slider mendeteksi ulang kisi seketika dan membuang suntingan grid — atur sensitivitas dulu, baru sunting.')}</p>
 
-        <h3 class="px-h">Ringkasan</h3>
+        <h3 class="px-h">{tr('Ringkasan')}</h3>
         <dl class="px-stats">
-          <div class="px-stat"><dt>Tabel terpilih</dt><dd data-px-stat-tabel>—</dd></div>
-          <div class="px-stat"><dt>Baris</dt><dd data-px-stat-baris>—</dd></div>
-          <div class="px-stat"><dt>Sel angka</dt><dd data-px-stat-angka>—</dd></div>
+          <div class="px-stat"><dt>{tr('Tabel terpilih')}</dt><dd data-px-stat-tabel>—</dd></div>
+          <div class="px-stat"><dt>{tr('Baris')}</dt><dd data-px-stat-baris>—</dd></div>
+          <div class="px-stat"><dt>{tr('Sel angka')}</dt><dd data-px-stat-angka>—</dd></div>
         </dl>
         <p class="px-status" data-px-status role="status"></p>
-        <button type="button" class="px-primer px-unduh" data-px-unduh disabled>Unduh XLSX</button>
-        <p class="px-note">XLSX: satu sheet per tabel terpilih, baris pertama tebal. Angka Indonesia (1.250.000, 3,5) menjadi angka sungguhan; kode 00123, tanggal, dan persen tetap teks; sel berawalan = + - @ tidak menjadi formula.</p>
+        <button type="button" class="px-primer px-unduh" data-px-unduh disabled>{tr('Unduh XLSX')}</button>
+        <p class="px-note">{tr('XLSX: satu sheet per tabel terpilih, baris pertama tebal. Angka Indonesia (1.250.000, 3,5) menjadi angka sungguhan; kode 00123, tanggal, dan persen tetap teks; sel berawalan = + - @ tidak menjadi formula.')}</p>
 
-        <h3 class="px-h">Tabel terdeteksi</h3>
+        <h3 class="px-h">{tr('Tabel terdeteksi')}</h3>
         <div class="px-tabel-list" data-px-tabel-list></div>
       </div>
     </div>
 
     <div class="px-grid-wrap" data-px-grid-wrap hidden>
       <div class="px-grid-kepala">
-        <h3 class="px-h" data-px-grid-judul>Grid hasil</h3>
-        <button type="button" class="px-btn" data-px-unduh-csv>Unduh CSV tabel ini</button>
+        <h3 class="px-h" data-px-grid-judul>{tr('Grid hasil')}</h3>
+        <button type="button" class="px-btn" data-px-unduh-csv>{tr('Unduh CSV tabel ini')}</button>
       </div>
       <p class="px-note" data-px-grid-catatan></p>
       <div class="px-grid-scroll">
         <table class="px-grid" data-px-grid></table>
       </div>
-      <p class="px-note">Sunting sel langsung di grid — hasil unduh mengikuti suntinganmu. CSV memakai pemisah titik koma dan desimal koma agar langsung rapi di Excel Indonesia, dengan perlindungan formula injection.</p>
+      <p class="px-note">{tr('Sunting sel langsung di grid — hasil unduh mengikuti suntinganmu. CSV memakai pemisah titik koma dan desimal koma agar langsung rapi di Excel Indonesia, dengan perlindungan formula injection.')}</p>
     </div>
   </section>
 
-  <section class="px-panel" aria-label="Engine dan lisensi">
-    <h3 class="px-h">Engine &amp; lisensi</h3>
-    <p class="px-note">Baca PDF: <strong>pdf.js</strong> (Apache-2.0, self-host). Tulis XLSX: <strong>write-excel-file 4.1.13</strong> (MIT, <a href="/licenses/write-excel-file-MIT.txt">teks lisensi</a>), dimuat lazy hanya di halaman ini. Beda dari <a href="/tools/excel-ke-json/">Excel ke JSON</a> (mengonversi spreadsheet yang sudah ada) dan <a href="/tools/csv-viewer/">CSV Viewer</a> (melihat berkas CSV besar): di sini tabelnya diambil dari dalam PDF.</p>
+  <section class="px-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="px-h">{tr('Engine & lisensi')}</h3>
+    <p class="px-note">{tr('Baca PDF:')}{' '}<strong>pdf.js</strong>{' '}{tr('(Apache-2.0, self-host). Tulis XLSX:')}{' '}<strong>write-excel-file 4.1.13</strong>{' '}(MIT, <a href="/licenses/write-excel-file-MIT.txt">{tr('teks lisensi')}</a>{tr('), dimuat lazy hanya di halaman ini. Beda dari')}{' '}<a href={en ? '/en/tools/excel-ke-json/' : '/tools/excel-ke-json/'}>{en ? 'Excel to JSON' : 'Excel ke JSON'}</a>{' '}{tr('(mengonversi spreadsheet yang sudah ada) dan')}{' '}<a href={en ? '/en/tools/csv-viewer/' : '/tools/csv-viewer/'}>CSV Viewer</a>{' '}{tr('(melihat berkas CSV besar): di sini tabelnya diambil dari dalam PDF.')}</p>
   </section>
 </div>
 
@@ -224,12 +314,18 @@
   import type { GarisPdf, TabelTerdeteksi }
     from '../../lib/tambahan-pipeline/pdf-tam11.ts';
   import type { ItemPdf } from '../../lib/tambahan-pipeline/office.ts';
+  import { translatePdfMsg } from '../../lib/pdf-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="pdf-ke-excel"]');
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const kb = (n: number) => n >= 1048576
-      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      ? `${(n / 1048576).toFixed(2).replace('.', en ? '.' : ',')} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
     const status = (p: string) => { $('[data-px-status]').textContent = p; };
     const warn = (p: string) => {
@@ -251,7 +347,7 @@
       typeof import('../../lib/pdf-pipeline/pdfjs-renderer.ts').openPdf>> | null = null;
     let totalHalaman = 0;
     let halamanAktif = 1;
-    let namaSumber = 'contoh-tabel.pdf';
+    let namaSumber = en ? 'sample-tables.pdf' : 'contoh-tabel.pdf';
     let sensitivitas = 55;
     let perHalaman = new Map<number, HalamanData>();
     let semuaTabel: TabelState[] = [];
@@ -345,7 +441,7 @@
       if (!doc) return;
       const token = ++tokenRender;
       $('[data-px-nav-info]').textContent =
-        `Halaman ${halamanAktif} dari ${totalHalaman}`;
+        tf('Halaman {0} dari {1}', halamanAktif, totalHalaman);
       const { renderHalaman } = await import(
         '../../lib/pdf-pipeline/page-canvas.ts');
       const kanvas = $<HTMLCanvasElement>('[data-px-kanvas]');
@@ -373,15 +469,16 @@
         btn.style.animationDelay = `${Math.min(i, 8) * 50}ms`;
         btn.setAttribute('aria-pressed', String(t.terpilih));
         btn.setAttribute('aria-label',
-          `Tabel ${t.indeks} halaman ${t.halaman}, ${t.tabel.baris.length} baris `
-          + `${t.tabel.baris[0]?.length ?? 0} kolom, keyakinan `
-          + `${t.tabel.labelKeyakinan} ${t.tabel.keyakinan} persen. `
-          + (t.terpilih ? 'Terpilih, ketuk untuk membatalkan.'
-            : 'Tidak terpilih, ketuk untuk memilih.'));
+          tf('Tabel {0} halaman {1}, {2} baris {3} kolom, keyakinan {4} {5} persen. {6}',
+            t.indeks, t.halaman, t.tabel.baris.length,
+            t.tabel.baris[0]?.length ?? 0, tr(t.tabel.labelKeyakinan),
+            t.tabel.keyakinan,
+            t.terpilih ? tr('Terpilih, ketuk untuk membatalkan.')
+              : tr('Tidak terpilih, ketuk untuk memilih.')));
         const label = document.createElement('span');
         label.className = 'px-kisi-label';
-        label.textContent = `Tabel ${t.indeks} · ${t.tabel.keyakinan}%`
-          + (t.terpilih ? '' : ' · batal');
+        label.textContent = tf('Tabel {0} · {1}%', t.indeks, t.tabel.keyakinan)
+          + (t.terpilih ? '' : tr(' · batal'));
         btn.append(label);
         for (const batas of t.tabel.batasKolom.slice(1, -1)) {
           const garisEl = document.createElement('span');
@@ -406,7 +503,7 @@
       if (!semuaTabel.length) {
         const p = document.createElement('p');
         p.className = 'px-note';
-        p.textContent = 'Belum ada tabel terdeteksi.';
+        p.textContent = tr('Belum ada tabel terdeteksi.');
         daftar.replaceChildren(p);
         return;
       }
@@ -419,13 +516,14 @@
         btn.setAttribute('aria-pressed', String(t.terpilih));
         const jenis = document.createElement('span');
         jenis.className = 'px-tabel-jenis';
-        jenis.textContent = `Hal. ${t.halaman} · Tabel ${t.indeks} · `
-          + `${t.tabel.baris.length}×${t.tabel.baris[0]?.length ?? 0} · `
-          + `keyakinan ${t.tabel.labelKeyakinan} ${t.tabel.keyakinan}%`
-          + (t.tabel.bergaris ? ' · bergaris' : ' · tanpa garis')
-          + (t.terpilih ? ' · terpilih' : ' · tidak terpilih');
+        jenis.textContent = tf('Hal. {0} · Tabel {1} · {2}×{3} · keyakinan {4} {5}%',
+          t.halaman, t.indeks, t.tabel.baris.length,
+          t.tabel.baris[0]?.length ?? 0, tr(t.tabel.labelKeyakinan),
+          t.tabel.keyakinan)
+          + (t.tabel.bergaris ? tr(' · bergaris') : tr(' · tanpa garis'))
+          + (t.terpilih ? tr(' · terpilih') : tr(' · tidak terpilih'));
         btn.append(jenis, document.createTextNode(
-          (t.barisEdit[0] ?? []).join(' | ').slice(0, 120) || '(kosong)'));
+          (t.barisEdit[0] ?? []).join(' | ').slice(0, 120) || tr('(kosong)')));
         btn.addEventListener('click', () => {
           if (t === fokus) t.terpilih = !t.terpilih;
           fokus = t;
@@ -443,11 +541,13 @@
       wrap.hidden = false;
       const t = fokus;
       $('[data-px-grid-judul]').textContent =
-        `Grid hasil — Hal. ${t.halaman} Tabel ${t.indeks} `
-        + `(${t.tabel.baris.length} baris × ${t.tabel.baris[0]?.length ?? 0} kolom)`;
+        tf('Grid hasil — Hal. {0} Tabel {1} ({2} baris × {3} kolom)',
+          t.halaman, t.indeks, t.tabel.baris.length,
+          t.tabel.baris[0]?.length ?? 0);
       $('[data-px-grid-catatan]').textContent =
-        `Keyakinan ${t.tabel.labelKeyakinan} ${t.tabel.keyakinan}%. `
-        + t.tabel.catatan.join(' ');
+        tf('Keyakinan {0} {1}%.', tr(t.tabel.labelKeyakinan), t.tabel.keyakinan)
+        + ' ' + (en ? t.tabel.catatan.map((c) => translatePdfMsg(c))
+          : t.tabel.catatan).join(' ');
       const tabelEl = $<HTMLTableElement>('[data-px-grid]');
       tabelEl.replaceChildren(...t.barisEdit.map((baris, ri) => {
         const tr = document.createElement('tr');
@@ -458,7 +558,7 @@
           input.className = 'px-sel';
           input.value = sel;
           input.setAttribute('aria-label',
-            `Sel baris ${ri + 1} kolom ${ci + 1}`);
+            tf('Sel baris {0} kolom {1}', ri + 1, ci + 1));
           input.addEventListener('input', () => {
             t.barisEdit[ri][ci] = input.value;
             jadwalkanXlsx();
@@ -477,9 +577,9 @@
       const angka = terpilih.reduce((a, t) => a + t.barisEdit.flat()
         .filter((sel) => typeof nilaiSelExcel(sel) === 'number').length, 0);
       $('[data-px-stat-tabel]').textContent =
-        `${terpilih.length} dari ${semuaTabel.length}`;
-      $('[data-px-stat-baris]').textContent = baris.toLocaleString('id-ID');
-      $('[data-px-stat-angka]').textContent = angka.toLocaleString('id-ID');
+        tf('{0} dari {1}', terpilih.length, semuaTabel.length);
+      $('[data-px-stat-baris]').textContent = baris.toLocaleString(en ? 'en-US' : 'id-ID');
+      $('[data-px-stat-angka]').textContent = angka.toLocaleString(en ? 'en-US' : 'id-ID');
       const adaTeks = [...perHalaman.values()]
         .some((d) => d.items.length > 0);
       $('[data-px-scan]').hidden = !(totalHalaman > 0 && !adaTeks);
@@ -488,7 +588,7 @@
     }
 
     const namaHasil = (ext: string) =>
-      `${namaSumber.replace(/\.[^.]+$/, '').trim() || 'tabel'}.${ext}`;
+      `${namaSumber.replace(/\.[^.]+$/, '').trim() || (en ? 'tables' : 'tabel')}.${ext}`;
 
     async function siapkanXlsx() {
       const token = ++tokenXlsx;
@@ -499,35 +599,35 @@
       if (!terpilih.length || totalSel > CAP_TABEL_SEL) {
         xlsxCache = null;
         tombol.disabled = true;
-        tombol.textContent = 'Unduh XLSX';
+        tombol.textContent = tr('Unduh XLSX');
         if (totalSel > CAP_TABEL_SEL) {
-          status(`Terlalu banyak sel (${totalSel.toLocaleString('id-ID')}) `
-            + `— batas berlabel ${CAP_TABEL_SEL.toLocaleString('id-ID')} sel. `
-            + 'Batalkan sebagian tabel.');
+          status(tf('Terlalu banyak sel ({0}) — batas berlabel {1} sel. Batalkan sebagian tabel.',
+            totalSel.toLocaleString(en ? 'en-US' : 'id-ID'),
+            CAP_TABEL_SEL.toLocaleString(en ? 'en-US' : 'id-ID')));
         }
         return;
       }
       tombol.disabled = true;
-      tombol.textContent = 'Menyiapkan XLSX…';
+      tombol.textContent = tr('Menyiapkan XLSX…');
       try {
         const { tulisXlsxSheets } = await import(
           '../../lib/tambahan-pipeline/excel-engine.ts');
         const dipakai = new Set<string>();
         const blob = await tulisXlsxSheets(terpilih.map((t) => ({
-          sheet: namaSheetTabel(t.halaman, t.indeks, dipakai),
+          sheet: en ? namaSheetTabel(t.halaman, t.indeks, dipakai).replace(/^Hal /, 'Page ').replace(' Tabel ', ' Table ') : namaSheetTabel(t.halaman, t.indeks, dipakai),
           data: t.barisEdit.map((r) => r.map((sel) => nilaiSelExcel(sel))),
         })));
         if (token !== tokenXlsx) return;
         xlsxCache = blob;
         tombol.disabled = false;
-        tombol.textContent = `Unduh ${namaHasil('xlsx')} · `
-          + `${terpilih.length} sheet · ${kb(blob.size)}`;
+        tombol.textContent = tf('Unduh {0} · {1} sheet · {2}',
+          namaHasil('xlsx'), terpilih.length, kb(blob.size));
         status('');
       } catch (e) {
         if (token !== tokenXlsx) return;
         tombol.disabled = true;
-        tombol.textContent = 'Unduh XLSX';
-        warn(e instanceof Error ? e.message : 'Gagal membuat XLSX.');
+        tombol.textContent = tr('Unduh XLSX');
+        warn(e instanceof Error ? (en ? translatePdfMsg(e.message) : e.message) : tr('Gagal membuat XLSX.'));
       }
     }
 
@@ -550,8 +650,8 @@
         el.setAttribute('aria-pressed', String(t.terpilih));
         const label = el.querySelector('.px-kisi-label');
         if (label) {
-          label.textContent = `Tabel ${t.indeks} · ${t.tabel.keyakinan}%`
-            + (t.terpilih ? '' : ' · batal');
+          label.textContent = tf('Tabel {0} · {1}%', t.indeks, t.tabel.keyakinan)
+            + (t.terpilih ? '' : tr(' · batal'));
         }
       });
       jadwalkanXlsx();
@@ -568,14 +668,14 @@
       } catch (e) {
         const pesan = e instanceof Error ? e.message : '';
         warn(/password|encrypt/i.test(pesan)
-          ? 'PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.'
-          : 'Berkas ini bukan PDF yang valid atau rusak.');
+          ? tr('PDF ini dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu coba lagi di sini.')
+          : tr('Berkas ini bukan PDF yang valid atau rusak.'));
         return;
       }
       if (dibuka.doc.numPages > CAP_TABEL_HALAMAN) {
         await dibuka.destroy();
-        warn(`PDF ${dibuka.doc.numPages} halaman melebihi batas berlabel `
-          + `${CAP_TABEL_HALAMAN} halaman (memori tab). Pisah dokumennya dulu.`);
+        warn(tf('PDF {0} halaman melebihi batas berlabel {1} halaman (memori tab). Pisah dokumennya dulu.',
+          dibuka.doc.numPages, CAP_TABEL_HALAMAN));
         return;
       }
       if (doc) await doc.destroy().catch(() => undefined);
@@ -587,22 +687,23 @@
       semuaTabel = [];
       fokus = null;
       $('[data-px-info]').textContent =
-        `${nama} · ${kb(buffer.byteLength)} · ${totalHalaman} halaman — dibaca lokal, tidak diunggah.`;
+        tf('{0} · {1} · {2} halaman — dibaca lokal, tidak diunggah.',
+          nama, kb(buffer.byteLength), totalHalaman);
       if (totalHalaman > 20) {
         const { registerJob, setProgress, setAbort, completeJob, failJob } =
           await import('../../lib/jobs/store.ts');
-        const job = registerJob('pdf-ke-excel', 'PDF ke Excel Online');
+        const job = registerJob('pdf-ke-excel', en ? 'PDF to Excel Online' : 'PDF ke Excel Online');
         setAbort(job, () => { batalMuat = true; });
         try {
           for (let n = 1; n <= totalHalaman; n++) {
-            if (batalMuat) throw new Error('Dibatalkan pengguna.');
+            if (batalMuat) throw new Error(tr('Dibatalkan pengguna.'));
             await dataHalaman(n);
-            setProgress(job, n / totalHalaman, `Halaman ${n}/${totalHalaman}`);
+            setProgress(job, n / totalHalaman, tf('Halaman {0}/{1}', n, totalHalaman));
           }
           completeJob(job);
         } catch (e) {
-          failJob(job, e instanceof Error ? e.message : 'Gagal membaca PDF.');
-          if (batalMuat) { status('Pembacaan dibatalkan.'); return; }
+          failJob(job, e instanceof Error ? (en ? translatePdfMsg(e.message) : e.message) : tr('Gagal membaca PDF.'));
+          if (batalMuat) { status(tr('Pembacaan dibatalkan.')); return; }
           throw e;
         }
       } else {
@@ -615,35 +716,35 @@
     }
 
     async function muatContoh(scan: boolean) {
-      status('Memuat contoh…');
+      status(tr('Memuat contoh…'));
       try {
         if (scan) {
           const engine = await import(
             '../../lib/tambahan-pipeline/office-engine.ts');
-          await muatBuffer(await engine.contohPdfScan(), 'contoh-scan.pdf');
+          await muatBuffer(await engine.contohPdfScan(locale), en ? 'sample-scan.pdf' : 'contoh-scan.pdf');
         } else {
           const engine = await import(
             '../../lib/tambahan-pipeline/pdf-tam11-engine.ts');
-          await muatBuffer(await engine.contohPdfTabel(), 'contoh-tabel.pdf');
+          await muatBuffer(await engine.contohPdfTabel(locale), en ? 'sample-tables.pdf' : 'contoh-tabel.pdf');
         }
         status('');
       } catch (e) {
-        warn(e instanceof Error ? e.message : 'Contoh gagal dimuat.');
+        warn(e instanceof Error ? (en ? translatePdfMsg(e.message) : e.message) : tr('Contoh gagal dimuat.'));
       }
     }
 
     async function muatBerkas(file: File) {
       warn('');
       if (file.size > CAP_TABEL_BYTES) {
-        warn(`Berkas ${kb(file.size)} melebihi batas berlabel 50 MB (memori tab).`);
+        warn(tf('Berkas {0} melebihi batas berlabel 50 MB (memori tab).', kb(file.size)));
         return;
       }
       const buffer = await file.arrayBuffer();
       if (new TextDecoder().decode(buffer.slice(0, 5)) !== '%PDF-') {
-        warn('Berkas ini bukan PDF (magic bytes tidak cocok).');
+        warn(tr('Berkas ini bukan PDF (magic bytes tidak cocok).'));
         return;
       }
-      status(`Membaca ${file.name} secara lokal…`);
+      status(tf('Membaca {0} secara lokal…', file.name));
       await muatBuffer(buffer, file.name);
       status('');
     }
@@ -715,19 +816,20 @@
     $<HTMLButtonElement>('[data-px-unduh]').addEventListener('click', () => {
       if (!xlsxCache) return;
       unduhBlob(xlsxCache, namaHasil('xlsx'));
-      status(`XLSX diunduh: ${namaHasil('xlsx')} · ${kb(xlsxCache.size)}. `
-        + 'Periksa angkanya sebelum dipakai — deteksi tabel adalah heuristik.');
+      status(tf('XLSX diunduh: {0} · {1}. Periksa angkanya sebelum dipakai — deteksi tabel adalah heuristik.',
+        namaHasil('xlsx'), kb(xlsxCache.size)));
     });
     $('[data-px-unduh-csv]').addEventListener('click', () => {
       if (!fokus) return;
       const csv = tabelKeCsv(fokus.barisEdit);
       const blob = new Blob(['\uFEFF' + csv],
         { type: 'text/csv;charset=utf-8' });
-      const nama = `${namaSumber.replace(/\.[^.]+$/, '').trim() || 'tabel'}`
-        + `-hal${fokus.halaman}-tabel${fokus.indeks}.csv`;
+      const nama = `${namaSumber.replace(/\.[^.]+$/, '').trim() || (en ? 'tables' : 'tabel')}`
+        + (en ? `-page${fokus.halaman}-table${fokus.indeks}.csv`
+          : `-hal${fokus.halaman}-tabel${fokus.indeks}.csv`);
       unduhBlob(blob, nama);
-      status(`CSV diunduh: ${nama} · ${kb(blob.size)} `
-        + '(pemisah ; desimal koma, anti formula injection).');
+      status(tf('CSV diunduh: {0} · {1} (pemisah ; desimal koma, anti formula injection).',
+        nama, kb(blob.size)));
     });
 
     void muatContoh(false);

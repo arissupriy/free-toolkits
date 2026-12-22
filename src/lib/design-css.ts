@@ -69,8 +69,9 @@ export function cssTextShadow(x: number, y: number, blur: number, warna: string,
   return `text-shadow: ${bayangan};`;
 }
 export interface OpsiTombol { latar: string; teks: string; radius: number; paddingY: number; paddingX: number; bayangan: boolean }
-export function cssTombol(o: OpsiTombol): string {
-  return `.tombol {
+export function cssTombol(o: OpsiTombol, locale: 'id' | 'en' = 'id'): string {
+  const kelas = locale === 'en' ? 'button' : 'tombol';
+  return `.${kelas} {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -85,9 +86,9 @@ export function cssTombol(o: OpsiTombol): string {
   ${o.bayangan ? 'box-shadow: 0 8px 20px rgba(0,0,0,.18);' : ''}
   transition: transform .15s ease, filter .15s ease;
 }
-.tombol:hover { filter: brightness(1.07); }
-.tombol:active { transform: scale(.97); }
-.tombol:focus-visible { outline: 3px solid ${o.latar}; outline-offset: 2px; }`;
+.${kelas}:hover { filter: brightness(1.07); }
+.${kelas}:active { transform: scale(.97); }
+.${kelas}:focus-visible { outline: 3px solid ${o.latar}; outline-offset: 2px; }`;
 }
 export function cssNoise(opacity: number): string {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='${opacity}'/></svg>`;

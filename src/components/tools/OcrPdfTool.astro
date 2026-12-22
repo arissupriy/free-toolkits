@@ -7,67 +7,152 @@
 // thumbnail progres terisi, sorot kata halaman aktif,
 // bg-jobs + batal nyata, cap 50 halaman berlabel.
 // PDF sudah berlapisan teks ditawari Extract Text.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  "Dokumen tidak diunggah.": "The document is not uploaded.",
+  "Render, OCR, dan penulisan lapisan teks berjalan lokal di browser — arsip dan ijazah tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Foto/scan satu gambar pakai": "Rendering, OCR, and text-layer writing run locally in your browser — archives and diplomas never leave the device. The only download is the engine + language data from this site, its size written on the button before the first download. For a photo/scan of a single image use",
+  "; PDF yang sudah punya lapisan teks cukup": "; a PDF that already has a text layer only needs",
+  "(bukan OCR); berkas hasil besar bisa": "(not OCR); a large result file can be",
+  "dikompres": "compressed",
+  "Pratinjau halaman dan sorot kata OCR": "Page preview and OCR word highlights",
+  "Halaman PDF aktif dengan sorot kotak kata hasil OCR": "Active PDF page with OCR word-box highlights",
+  "Halaman sebelumnya": "Previous page",
+  "← Sebelumnya": "← Previous",
+  "Memuat contoh…": "Loading sample…",
+  "Halaman berikutnya": "Next page",
+  "Berikutnya →": "Next →",
+  "Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.": "Fictional 2-page sample scan — choose a language then press the OCR button.",
+  "Batalkan OCR": "Cancel OCR",
+  "Unduh hasil": "Download result",
+  "Unduh format lain": "Download the other format",
+  "Dokumen, bahasa, hasil, dan strip halaman": "Document, language, result, and page strip",
+  "1 · Dokumenmu": "1 · Your document",
+  "Unggah PDF scan (tidak dikirim ke mana pun)": "Upload scanned PDF (never sent anywhere)",
+  "Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.": "No file yet — the fictional 2-page sample scan is shown. Labeled limits: max 50 pages and 50 MB; OCR roughly ±6 seconds per page.",
+  "2 · Bahasa OCR": "2 · OCR language",
+  "Bahasa OCR": "OCR language",
+  "Indonesia": "Indonesian",
+  "Inggris": "English",
+  "Keduanya": "Both",
+  "3 · Hasil": "3 · Result",
+  "Jenis hasil": "Result type",
+  "Teks .txt": "Text .txt",
+  "PDF searchable = tampilan asli + lapisan teks tak terlihat di posisi kata OCR, bisa dicari (Ctrl+F) dan disalin. Lapisan teks adalah hasil OCR, bukan teks asli — posisi kata perkiraan kotak OCR dan akurasi mengikuti kualitas scan.": "Searchable PDF = the original appearance + an invisible text layer at the OCR word positions, searchable (Ctrl+F) and copyable. The text layer is an OCR result, not the original text — word positions are OCR box estimates and accuracy follows scan quality.",
+  "Strip halaman & progres": "Page strip & progress",
+  "Strip halaman dengan status OCR per halaman": "Page strip with per-page OCR status",
+  "Ketuk thumbnail untuk melihat halaman dan sorot katanya. Halaman yang sudah punya lapisan teks dilewati OCR dan dinyatakan — teks aslinya dipertahankan.": "Tap a thumbnail to see the page and its word highlights. Pages that already have a text layer are skipped by OCR and declared — their original text is preserved.",
+  "Engine dan lisensi": "Engine and licenses",
+  "Engine & lisensi": "Engine & licenses",
+  "Engine:": "Engine:",
+  "(Apache-2.0 —": "(Apache-2.0 —",
+  "notice + hash data bahasa": "notice + language-data hashes",
+  "render,": "rendering,",
+  "(MIT) lapisan teks. Semua self-host, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR; data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu).": "(MIT) text layer. All self-hosted, loaded lazily only on this page after you press the OCR button; Indonesian language data 1,194,182 B, English 2,952,873 B, core ±3.9 MB (one variant matching your device's SIMD).",
+  "Unduh engine + data {0} ±{1} lalu OCR {2} halaman ({3})": "Download engine + {0} data ±{1} then OCR {2} page(s) ({3})",
+  "OCR {0} halaman ({1}, perkiraan {2})": "OCR {0} page(s) ({1}, estimated {2})",
+  "Kata {0}, keyakinan {1} persen": "Word {0}, confidence {1} percent",
+  "Kata \"{0}\" — keyakinan {1}%": "Word \"{0}\" — confidence {1}%",
+  " (rendah, periksa manual)": " (low, check manually)",
+  "Lihat halaman {0}": "View page {0}",
+  "berteks": "has text",
+  "Halaman {0} dari {1}": "Page {0} of {1}",
+  " · sudah berlapisan teks": " · already has a text layer",
+  "{0} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu OCR di sini.": "{0} is password-protected. Open it first with the Unlock PDF tool, then OCR it here.",
+  "{0} bukan PDF yang valid atau rusak.": "{0} is not a valid PDF or is damaged.",
+  "Dokumen {0} halaman melewati cap berlabel {1} halaman untuk OCR (waktu proses per halaman). Bagi dulu dengan tool pisah PDF, lalu OCR per bagian.": "The {0}-page document exceeds the labeled {1}-page cap for OCR (processing time per page). Split it first with the split PDF tool, then OCR each part.",
+  "{0} · {1} halaman · {2} — dibaca lokal, tidak dikirim.": "{0} · {1} pages · {2} — read locally, never sent.",
+  "Semua halaman PDF ini sudah punya lapisan teks — OCR ulang tidak perlu. Ambil teksnya langsung dengan Extract Text from PDF (tautan di banner atas), hasilnya teks asli, bukan tebakan OCR.": "Every page of this PDF already has a text layer — re-OCR is unnecessary. Take its text directly with Extract Text from PDF (link in the banner above); the result is the original text, not an OCR guess.",
+  "PDF sudah bisa dicari/disalin. OCR dinonaktifkan untuk dokumen ini.": "The PDF is already searchable/copyable. OCR is disabled for this document.",
+  "{0} dari {1} halaman sudah berlapisan teks: halaman itu dilewati OCR dan teks aslinya dipertahankan. {2} halaman scan akan di-OCR.": "{0} of {1} pages already have a text layer: those pages are skipped by OCR and their original text is preserved. {2} scanned page(s) will be OCR'd.",
+  "{0} siap OCR: {1} halaman scan, perkiraan {2}.": "{0} ready for OCR: {1} scanned page(s), estimated {2}.",
+  "Contoh gagal dimuat: {0}": "Sample failed to load: {0}",
+  "Berkas {0} melewati batas berlabel {1} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.": "The {0} file exceeds the labeled {1} limit for this tool (tab memory). Shrink it first with the compress PDF tool.",
+  "{0} bukan PDF (tanda %PDF- tidak ditemukan).": "{0} is not a PDF (no %PDF- signature found).",
+  "Unduh {0} · {1} halaman · {2}": "Download {0} · {1} pages · {2}",
+  "Unduh juga .txt · {0}": "Also download .txt · {0}",
+  "Unduh juga PDF searchable · {0}": "Also download searchable PDF · {0}",
+  "Membatalkan OCR…": "Canceling OCR…",
+  "Memuat engine OCR dari situs ini (bukan CDN)…": "Loading the OCR engine from this site (not a CDN)…",
+  "Memuat engine OCR…": "Loading OCR engine…",
+  "Mengunduh data bahasa dari situs ini…": "Downloading language data from this site…",
+  "OCR halaman {0} dari {1} ({2}/{3} halaman scan selesai)…": "OCR page {0} of {1} ({2}/{3} scanned pages done)…",
+  "OCR halaman {0} dari {1}": "OCR page {0} of {1}",
+  "{0} kata": "{0} words",
+  "Menulis lapisan teks tak terlihat ke PDF searchable…": "Writing the invisible text layer into the searchable PDF…",
+  "Menulis lapisan teks…": "Writing text layer…",
+  "--- Halaman {0} ---": "--- Page {0} ---",
+  "(sudah berlapisan teks — ambil dengan Extract Text)": "(already has a text layer — take it with Extract Text)",
+  "(tidak ada teks terdeteksi)": "(no text detected)",
+  "{0} kata dari {1} halaman OCR · keyakinan rata-rata {2}% · {3} kata keyakinan rendah (kuning). Keyakinan engine, bukan jaminan akurasi — periksa nama/angka/nomor manual.": "{0} words from {1} OCR page(s) · average confidence {2}% · {3} low-confidence word(s) (yellow). Engine confidence, not an accuracy guarantee — check names/numbers/IDs manually.",
+  "OCR selesai: {0} kata, lapisan teks tertanam di {1} halaman. Ketuk thumbnail untuk memeriksa sorot kata, lalu unduh hasilnya.": "OCR done: {0} words, text layer embedded in {1} page(s). Tap a thumbnail to check the word highlights, then download the result.",
+  "OCR dibatalkan. Hasil parsial dibuang; tekan tombol OCR untuk mulai lagi.": "OCR canceled. Partial results discarded; press the OCR button to start again.",
+  "OCR gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.": "OCR failed: {0}. Check your connection for the first download, then try again.",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="op-root" data-file-tool="ocr-pdf">
+<div class="op-root" data-file-tool="ocr-pdf" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="op-banner" role="note">
-    <strong>Dokumen tidak diunggah.</strong>
-    <span>Render, OCR, dan penulisan lapisan teks berjalan lokal di browser — arsip dan ijazah tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Foto/scan satu gambar pakai <a href="/tools/ocr-gambar/">OCR Gambar</a>; PDF yang sudah punya lapisan teks cukup <a href="/tools/pdf-extract-text/">Extract Text</a> (bukan OCR); berkas hasil besar bisa <a href="/tools/compress-pdf/">dikompres</a>.</span>
+    <strong>{tr('Dokumen tidak diunggah.')}</strong>{' '}
+    <span>{tr('Render, OCR, dan penulisan lapisan teks berjalan lokal di browser — arsip dan ijazah tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. Foto/scan satu gambar pakai')}{' '}<a href={en ? '/en/tools/ocr-gambar/' : '/tools/ocr-gambar/'}>{en ? 'OCR Image' : 'OCR Gambar'}</a>{tr('; PDF yang sudah punya lapisan teks cukup')}{' '}<a href={en ? '/en/tools/pdf-extract-text/' : '/tools/pdf-extract-text/'}>Extract Text</a>{' '}{tr('(bukan OCR); berkas hasil besar bisa')}{' '}<a href={en ? '/en/tools/compress-pdf/' : '/tools/compress-pdf/'}>{tr('dikompres')}</a>.</span>
   </div>
 
   <div class="op-layout">
-    <section class="op-panggung" aria-label="Pratinjau halaman dan sorot kata OCR">
+    <section class="op-panggung" aria-label={tr('Pratinjau halaman dan sorot kata OCR')}>
       <div class="op-halaman-scroll">
         <div class="op-halaman" data-op-halaman>
-          <canvas data-op-kanvas aria-label="Halaman PDF aktif dengan sorot kotak kata hasil OCR"></canvas>
+          <canvas data-op-kanvas aria-label={tr('Halaman PDF aktif dengan sorot kotak kata hasil OCR')}></canvas>
           <div class="op-kotak-layer" data-op-kotak></div>
         </div>
       </div>
       <div class="op-nav">
-        <button type="button" class="op-btn" data-op-sebelum aria-label="Halaman sebelumnya">← Sebelumnya</button>
-        <span class="op-nav-info" data-op-nav-info role="status">Memuat contoh…</span>
-        <button type="button" class="op-btn" data-op-sesudah aria-label="Halaman berikutnya">Berikutnya →</button>
+        <button type="button" class="op-btn" data-op-sebelum aria-label={tr('Halaman sebelumnya')}>{tr('← Sebelumnya')}</button>
+        <span class="op-nav-info" data-op-nav-info role="status">{tr('Memuat contoh…')}</span>
+        <button type="button" class="op-btn" data-op-sesudah aria-label={tr('Halaman berikutnya')}>{tr('Berikutnya →')}</button>
       </div>
-      <p class="op-status" data-op-status role="status">Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.</p>
+      <p class="op-status" data-op-status role="status">{tr('Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.')}</p>
       <p class="op-peringatan" data-op-peringatan role="alert" hidden></p>
       <div class="op-bar" data-op-bar-wrap hidden><i data-op-bar></i></div>
       <button type="button" class="op-primer" data-op-jalan disabled>OCR PDF</button>
-      <button type="button" class="op-btn op-batal" data-op-batal hidden>Batalkan OCR</button>
-      <button type="button" class="op-primer op-unduh" data-op-unduh hidden>Unduh hasil</button>
-      <button type="button" class="op-btn" data-op-unduh-lain hidden>Unduh format lain</button>
+      <button type="button" class="op-btn op-batal" data-op-batal hidden>{tr('Batalkan OCR')}</button>
+      <button type="button" class="op-primer op-unduh" data-op-unduh hidden>{tr('Unduh hasil')}</button>
+      <button type="button" class="op-btn" data-op-unduh-lain hidden>{tr('Unduh format lain')}</button>
       <p class="op-note" data-op-stat></p>
     </section>
 
-    <section class="op-panel" aria-label="Dokumen, bahasa, hasil, dan strip halaman">
-      <h3 class="op-h">1 · Dokumenmu</h3>
+    <section class="op-panel" aria-label={tr('Dokumen, bahasa, hasil, dan strip halaman')}>
+      <h3 class="op-h">{tr('1 · Dokumenmu')}</h3>
       <label class="op-unggah">
         <input type="file" accept="application/pdf,.pdf" data-op-file hidden />
-        <span>Unggah PDF scan (tidak dikirim ke mana pun)</span>
+        <span>{tr('Unggah PDF scan (tidak dikirim ke mana pun)')}</span>
       </label>
-      <p class="op-note" data-op-file-note>Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.</p>
+      <p class="op-note" data-op-file-note>{tr('Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.')}</p>
 
-      <h3 class="op-h">2 · Bahasa OCR</h3>
-      <div class="op-chip-baris" role="group" aria-label="Bahasa OCR">
-        <button type="button" class="op-chip op-chip-aktif" data-op-bahasa="ind" aria-pressed="true">Indonesia</button>
-        <button type="button" class="op-chip" data-op-bahasa="eng" aria-pressed="false">Inggris</button>
-        <button type="button" class="op-chip" data-op-bahasa="ind+eng" aria-pressed="false">Keduanya</button>
+      <h3 class="op-h">{tr('2 · Bahasa OCR')}</h3>
+      <div class="op-chip-baris" role="group" aria-label={tr('Bahasa OCR')}>
+        <button type="button" class={en ? 'op-chip' : 'op-chip op-chip-aktif'} data-op-bahasa="ind" aria-pressed={en ? 'false' : 'true'}>{tr('Indonesia')}</button>
+        <button type="button" class={en ? 'op-chip op-chip-aktif' : 'op-chip'} data-op-bahasa="eng" aria-pressed={en ? 'true' : 'false'}>{tr('Inggris')}</button>
+        <button type="button" class="op-chip" data-op-bahasa="ind+eng" aria-pressed="false">{tr('Keduanya')}</button>
       </div>
 
-      <h3 class="op-h">3 · Hasil</h3>
-      <div class="op-chip-baris" role="group" aria-label="Jenis hasil">
+      <h3 class="op-h">{tr('3 · Hasil')}</h3>
+      <div class="op-chip-baris" role="group" aria-label={tr('Jenis hasil')}>
         <button type="button" class="op-chip op-chip-aktif" data-op-hasil="searchable" aria-pressed="true">PDF searchable</button>
-        <button type="button" class="op-chip" data-op-hasil="txt" aria-pressed="false">Teks .txt</button>
+        <button type="button" class="op-chip" data-op-hasil="txt" aria-pressed="false">{tr('Teks .txt')}</button>
       </div>
-      <p class="op-note">PDF searchable = tampilan asli + lapisan teks tak terlihat di posisi kata OCR, bisa dicari (Ctrl+F) dan disalin. Lapisan teks adalah hasil OCR, bukan teks asli — posisi kata perkiraan kotak OCR dan akurasi mengikuti kualitas scan.</p>
+      <p class="op-note">{tr('PDF searchable = tampilan asli + lapisan teks tak terlihat di posisi kata OCR, bisa dicari (Ctrl+F) dan disalin. Lapisan teks adalah hasil OCR, bukan teks asli — posisi kata perkiraan kotak OCR dan akurasi mengikuti kualitas scan.')}</p>
 
-      <h3 class="op-h">Strip halaman &amp; progres</h3>
-      <div class="op-strip" data-op-strip aria-label="Strip halaman dengan status OCR per halaman"></div>
-      <p class="op-note" data-op-strip-note>Ketuk thumbnail untuk melihat halaman dan sorot katanya. Halaman yang sudah punya lapisan teks dilewati OCR dan dinyatakan — teks aslinya dipertahankan.</p>
+      <h3 class="op-h">{tr('Strip halaman & progres')}</h3>
+      <div class="op-strip" data-op-strip aria-label={tr('Strip halaman dengan status OCR per halaman')}></div>
+      <p class="op-note" data-op-strip-note>{tr('Ketuk thumbnail untuk melihat halaman dan sorot katanya. Halaman yang sudah punya lapisan teks dilewati OCR dan dinyatakan — teks aslinya dipertahankan.')}</p>
     </section>
   </div>
 
-  <section class="op-panel" aria-label="Engine dan lisensi">
-    <h3 class="op-h">Engine &amp; lisensi</h3>
-    <p class="op-note">Engine: <strong>tesseract.js 7.0.0 + tesseract.js-core 7.0.0</strong> (Apache-2.0 — <a href="/licenses/tesseract-Apache-2.0.txt">notice + hash data bahasa</a>), <strong>pdf.js</strong> render, <strong>pdf-lib 1.17.1</strong> (MIT) lapisan teks. Semua self-host, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR; data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu).</p>
+  <section class="op-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="op-h">{tr('Engine & lisensi')}</h3>
+    <p class="op-note">{tr('Engine:')}{' '}<strong>tesseract.js 7.0.0 + tesseract.js-core 7.0.0</strong>{' '}{tr('(Apache-2.0 —')}{' '}<a href="/licenses/tesseract-Apache-2.0.txt">{tr('notice + hash data bahasa')}</a>), <strong>pdf.js</strong>{' '}{tr('render,')}{' '}<strong>pdf-lib 1.17.1</strong>{' '}{tr('(MIT) lapisan teks. Semua self-host, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR; data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu).')}</p>
   </section>
 </div>
 
@@ -157,17 +242,24 @@
     type KataOcr, type KodeBahasa,
   } from '../../lib/tambahan-pipeline/heic-ocr.ts';
   import { isPdfBytes } from '../../lib/pdf-pipeline/types.ts';
+  import { translatePdfMsg, formatSizeEn, estimasiOcrEn } from '../../lib/pdf-i18n.ts';
+  import { translateImageMsg } from '../../lib/image-i18n.ts';
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="ocr-pdf"]');
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   if (root) {
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     const kotakLayer = $<HTMLElement>('[data-op-kotak]');
     let buffer: ArrayBuffer | null = null;
-    let nama = 'contoh-scan.pdf';
+    let nama = en ? 'sample-scan.pdf' : 'contoh-scan.pdf';
     let opened: { doc: any; destroy(): Promise<void> } | null = null;
     let halaman = 0;
     let aktif = 1;
-    let bahasa: KodeBahasa[] = ['ind'];
+    let bahasa: KodeBahasa[] = en ? ['eng'] : ['ind'];
     let jenisHasil: 'searchable' | 'txt' = 'searchable';
     let jalan = false;
     let batal = false;
@@ -189,6 +281,8 @@
       const el = $<HTMLElement>('[data-op-peringatan]');
       el.textContent = p; el.hidden = !p;
     };
+    const ukuran = (n: number) => en ? formatSizeEn(n) : formatUkuran(n);
+    const estimasi = (n: number) => en ? estimasiOcrEn(n) : estimasiOcr(n);
     const sudahUnduh = (): string[] => {
       try { return JSON.parse(localStorage.getItem('free.ocr-gambar.v1') ?? '[]'); }
       catch { return []; }
@@ -199,13 +293,15 @@
     function labelJalan() {
       const btn = $<HTMLButtonElement>('[data-op-jalan]');
       const perlu = bahasa.filter((b) => !sudahUnduh().includes(b));
-      const namaBahasa = bahasa.map((b) => TESSERACT.bahasa[b].label).join(' + ');
+      const namaBahasa = bahasa.map((b) => en
+        ? translateImageMsg(TESSERACT.bahasa[b].label)
+        : TESSERACT.bahasa[b].label).join(' + ');
       const perluOcr = [...berteksPerHalaman.values()].filter((v) => !v).length;
       btn.textContent = !buffer
         ? 'OCR PDF'
         : perlu.length
-          ? `Unduh engine + data ${namaBahasa} ±${formatUkuran(unduhanPertamaOcr(bahasa))} lalu OCR ${perluOcr} halaman (${estimasiOcr(perluOcr)})`
-          : `OCR ${perluOcr} halaman (${namaBahasa}, perkiraan ${estimasiOcr(perluOcr)})`;
+          ? tf('Unduh engine + data {0} ±{1} lalu OCR {2} halaman ({3})', namaBahasa, ukuran(unduhanPertamaOcr(bahasa)), perluOcr, estimasi(perluOcr))
+          : tf('OCR {0} halaman ({1}, perkiraan {2})', perluOcr, namaBahasa, estimasi(perluOcr));
       btn.disabled = !buffer || jalan || perluOcr === 0;
     }
 
@@ -225,11 +321,11 @@
         b.style.width = `${(k.bbox.x1 - k.bbox.x0) / lebarPx * 100}%`;
         b.style.height = `${(k.bbox.y1 - k.bbox.y0) / tinggiPx * 100}%`;
         if (!kurangiGerak) b.style.animationDelay = `${Math.min(i * 30, 1500)}ms`;
-        b.setAttribute('aria-label', `Kata ${k.teks}, keyakinan ${k.keyakinan} persen`);
+        b.setAttribute('aria-label', tf('Kata {0}, keyakinan {1} persen', k.teks, k.keyakinan));
         b.addEventListener('click', () => {
           kotakLayer.querySelectorAll('.op-kotak').forEach((el) =>
             el.classList.toggle('op-sorot', el === b));
-          status(`Kata "${k.teks}" — keyakinan ${k.keyakinan}%${k.keyakinan < 70 ? ' (rendah, periksa manual)' : ''}.`);
+          status(tf('Kata "{0}" — keyakinan {1}%', k.teks, k.keyakinan) + (k.keyakinan < 70 ? tr(' (rendah, periksa manual)') : '') + '.');
         });
         kotakLayer.appendChild(b);
       });
@@ -258,7 +354,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'op-thumb' + (n === aktif ? ' op-aktif' : '');
-        btn.setAttribute('aria-label', `Lihat halaman ${n}`);
+        btn.setAttribute('aria-label', tf('Lihat halaman {0}', n));
         btn.dataset.opThumb = String(n);
         const { canvas } = await renderHalaman(opened.doc, n, 160);
         btn.appendChild(canvas);
@@ -268,7 +364,7 @@
         btn.appendChild(nomor);
         btn.addEventListener('click', () => { void keHalaman(n); });
         strip.appendChild(btn);
-        if (berteksPerHalaman.get(n)) tandaiThumb(n, 'berteks', 'op-selesai');
+        if (berteksPerHalaman.get(n)) tandaiThumb(n, tr('berteks'), 'op-selesai');
       }
     }
 
@@ -282,8 +378,8 @@
       if (seq !== renderSeq) return;
       $<HTMLElement>('[data-op-halaman]').style.aspectRatio =
         `${hasilRender.lebarPt} / ${hasilRender.tinggiPt}`;
-      $('[data-op-nav-info]').textContent = `Halaman ${aktif} dari ${halaman}`
-        + (berteksPerHalaman.get(aktif) ? ' · sudah berlapisan teks' : '');
+      $('[data-op-nav-info]').textContent = tf('Halaman {0} dari {1}', aktif, halaman)
+        + (berteksPerHalaman.get(aktif) ? tr(' · sudah berlapisan teks') : '');
       $<HTMLButtonElement>('[data-op-sebelum]').disabled = aktif === 1;
       $<HTMLButtonElement>('[data-op-sesudah]').disabled = aktif >= halaman;
       root.querySelectorAll<HTMLElement>('.op-thumb').forEach((el) =>
@@ -299,14 +395,14 @@
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         if (/password/i.test(msg) || (e as { name?: string })?.name === 'PasswordException') {
-          throw new Error(`${namaBaru} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu OCR di sini.`);
+          throw new Error(tf('{0} dilindungi sandi. Buka dulu dengan tool Unlock PDF, lalu OCR di sini.', namaBaru));
         }
-        throw new Error(`${namaBaru} bukan PDF yang valid atau rusak.`);
+        throw new Error(tf('{0} bukan PDF yang valid atau rusak.', namaBaru));
       }
       if (baru.doc.numPages > CAP_OCR_PDF_HALAMAN) {
         const jumlah = baru.doc.numPages;
         await baru.destroy().catch(() => undefined);
-        throw new Error(`Dokumen ${jumlah} halaman melewati cap berlabel ${CAP_OCR_PDF_HALAMAN} halaman untuk OCR (waktu proses per halaman). Bagi dulu dengan tool pisah PDF, lalu OCR per bagian.`);
+        throw new Error(tf('Dokumen {0} halaman melewati cap berlabel {1} halaman untuk OCR (waktu proses per halaman). Bagi dulu dengan tool pisah PDF, lalu OCR per bagian.', jumlah, CAP_OCR_PDF_HALAMAN));
       }
       if (opened) await opened.destroy().catch(() => undefined);
       opened = baru;
@@ -327,18 +423,18 @@
       }
       const jumlahBerteks = [...berteksPerHalaman.values()].filter(Boolean).length;
       $('[data-op-file-note]').textContent = isContoh
-        ? 'Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.'
-        : `${nama} · ${halaman} halaman · ${formatUkuran(buf.byteLength)} — dibaca lokal, tidak dikirim.`;
+        ? tr('Belum ada berkas — contoh scan fiktif 2 halaman yang tampil. Batas berlabel: maks 50 halaman dan 50 MB; OCR perkiraan kasar ±6 detik per halaman.')
+        : tf('{0} · {1} halaman · {2} — dibaca lokal, tidak dikirim.', nama, halaman, ukuran(buf.byteLength));
       if (jumlahBerteks === halaman) {
-        peringatan('Semua halaman PDF ini sudah punya lapisan teks — OCR ulang tidak perlu. Ambil teksnya langsung dengan Extract Text from PDF (tautan di banner atas), hasilnya teks asli, bukan tebakan OCR.');
-        status('PDF sudah bisa dicari/disalin. OCR dinonaktifkan untuk dokumen ini.');
+        peringatan(tr('Semua halaman PDF ini sudah punya lapisan teks — OCR ulang tidak perlu. Ambil teksnya langsung dengan Extract Text from PDF (tautan di banner atas), hasilnya teks asli, bukan tebakan OCR.'));
+        status(tr('PDF sudah bisa dicari/disalin. OCR dinonaktifkan untuk dokumen ini.'));
       } else {
         peringatan(jumlahBerteks
-          ? `${jumlahBerteks} dari ${halaman} halaman sudah berlapisan teks: halaman itu dilewati OCR dan teks aslinya dipertahankan. ${halaman - jumlahBerteks} halaman scan akan di-OCR.`
+          ? tf('{0} dari {1} halaman sudah berlapisan teks: halaman itu dilewati OCR dan teks aslinya dipertahankan. {2} halaman scan akan di-OCR.', jumlahBerteks, halaman, halaman - jumlahBerteks)
           : '');
         status(isContoh
-          ? 'Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.'
-          : `${nama} siap OCR: ${halaman - jumlahBerteks} halaman scan, perkiraan ${estimasiOcr(halaman - jumlahBerteks)}.`);
+          ? tr('Contoh scan fiktif 2 halaman — pilih bahasa lalu tekan tombol OCR.')
+          : tf('{0} siap OCR: {1} halaman scan, perkiraan {2}.', nama, halaman - jumlahBerteks, estimasi(halaman - jumlahBerteks)));
       }
       await keHalaman(1);
       await renderStrip();
@@ -346,7 +442,16 @@
     }
 
     async function buatContohScan(): Promise<ArrayBuffer> {
-      const barisHalaman: string[][] = [
+      const barisHalamanEn: string[][] = [
+        ['CERTIFICATE', 'Number: 001/SK/2026', '',
+          'The undersigned certifies', 'that Budi Santoso',
+          'has lived at 10 Merdeka Street,', 'Jakarta, since 2020.', '',
+          'Jakarta, 14 December 2026', 'Thank you for your attention.'],
+        ['APPENDIX', '', 'This sample document is a', 'fictional scan without a text layer.',
+          'After OCR, its text can be searched', 'and copied from the searchable PDF.', '',
+          'Check the yellow words:', 'their OCR confidence is low.'],
+      ];
+      const barisHalaman: string[][] = en ? barisHalamanEn : [
         ['SURAT KETERANGAN', 'Nomor: 001/SK/2026', '',
           'Yang bertanda tangan di bawah ini', 'menerangkan bahwa Budi Santoso',
           'adalah warga Jalan Merdeka Nomor 10,', 'Jakarta, sejak tahun 2020.', '',
@@ -376,14 +481,14 @@
       }
       const { pdfDariGambarHalaman } = await import(
         '../../lib/tambahan-pipeline/pdf-tam9-engine.ts');
-      return pdfDariGambarHalaman(gambar, 'Contoh scan fiktif');
+      return pdfDariGambarHalaman(gambar, en ? 'Fictional sample scan' : 'Contoh scan fiktif');
     }
 
     (async () => {
       try {
-        await muatBuffer(await buatContohScan(), 'contoh-scan.pdf', true);
+        await muatBuffer(await buatContohScan(), en ? 'sample-scan.pdf' : 'contoh-scan.pdf', true);
       } catch (e) {
-        status(`Contoh gagal dimuat: ${e instanceof Error ? e.message : String(e)}`);
+        status(tf('Contoh gagal dimuat: {0}', en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e))));
       }
     })();
 
@@ -392,15 +497,15 @@
       if (!file) return;
       try {
         if (file.size > CAP_PDF_BYTES) {
-          throw new Error(`Berkas ${formatUkuran(file.size)} melewati batas berlabel ${formatUkuran(CAP_PDF_BYTES)} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.`);
+          throw new Error(tf('Berkas {0} melewati batas berlabel {1} untuk tool ini (memori tab). Kecilkan dulu dengan tool kompres PDF.', ukuran(file.size), ukuran(CAP_PDF_BYTES)));
         }
         const buf = await file.arrayBuffer();
         if (!isPdfBytes(new Uint8Array(buf.slice(0, 1030)))) {
-          throw new Error(`${file.name} bukan PDF (tanda %PDF- tidak ditemukan).`);
+          throw new Error(tf('{0} bukan PDF (tanda %PDF- tidak ditemukan).', file.name));
         }
         await muatBuffer(buf, file.name, false);
       } catch (e) {
-        peringatan(e instanceof Error ? e.message : String(e));
+        peringatan(en ? translatePdfMsg(e instanceof Error ? e.message : String(e)) : (e instanceof Error ? e.message : String(e)));
       }
     });
 
@@ -437,11 +542,11 @@
       if (!pdfHasil || !txtHasil) { unduh.hidden = true; lain.hidden = true; return; }
       unduh.hidden = false; lain.hidden = false;
       if (jenisHasil === 'searchable') {
-        unduh.textContent = `Unduh ${namaPdfHasil()} · ${halaman} halaman · ${formatUkuran(pdfHasil.size)}`;
-        lain.textContent = `Unduh juga .txt · ${formatUkuran(txtHasil.size)}`;
+        unduh.textContent = tf('Unduh {0} · {1} halaman · {2}', namaPdfHasil(), halaman, ukuran(pdfHasil.size));
+        lain.textContent = tf('Unduh juga .txt · {0}', ukuran(txtHasil.size));
       } else {
-        unduh.textContent = `Unduh ${namaTxtHasil()} · ${halaman} halaman · ${formatUkuran(txtHasil.size)}`;
-        lain.textContent = `Unduh juga PDF searchable · ${formatUkuran(pdfHasil.size)}`;
+        unduh.textContent = tf('Unduh {0} · {1} halaman · {2}', namaTxtHasil(), halaman, ukuran(txtHasil.size));
+        lain.textContent = tf('Unduh juga PDF searchable · {0}', ukuran(pdfHasil.size));
       }
     }
     const unduhBlob = (blob: Blob, namaBerkas: string) => {
@@ -460,7 +565,7 @@
     });
     $<HTMLButtonElement>('[data-op-batal]').addEventListener('click', () => {
       batal = true;
-      status('Membatalkan OCR…');
+      status(tr('Membatalkan OCR…'));
     });
 
     $<HTMLButtonElement>('[data-op-jalan]').addEventListener('click', async () => {
@@ -483,8 +588,8 @@
         const kunci = bahasa.join('+');
         if (!worker || workerBahasa !== kunci) {
           if (worker) await worker.terminate();
-          status('Memuat engine OCR dari situs ini (bukan CDN)…');
-          setProgress(job.id, 3, 'Memuat engine OCR…');
+          status(tr('Memuat engine OCR dari situs ini (bukan CDN)…'));
+          setProgress(job.id, 3, tr('Memuat engine OCR…'));
           const mod = await import(/* @vite-ignore */ TESSERACT.esm);
           const Tesseract = mod.default ?? mod;
           worker = await Tesseract.createWorker(bahasa, 1, {
@@ -494,7 +599,7 @@
             cacheMethod: 'none',
             logger: (m: any) => {
               if (m.status === 'loading language traineddata') {
-                status('Mengunduh data bahasa dari situs ini…');
+                status(tr('Mengunduh data bahasa dari situs ini…'));
               }
             },
           });
@@ -517,9 +622,9 @@
         for (const n of target) {
           if (batal) throw new Error('__batal__');
           tandaiThumb(n, 'OCR…', 'op-jalan-thumb');
-          status(`OCR halaman ${n} dari ${halaman} (${selesai}/${target.length} halaman scan selesai)…`);
+          status(tf('OCR halaman {0} dari {1} ({2}/{3} halaman scan selesai)…', n, halaman, selesai, target.length));
           setProgress(job.id, 5 + (selesai / target.length) * 85,
-            `OCR halaman ${n} dari ${halaman}`);
+            tf('OCR halaman {0} dari {1}', n, halaman));
           bar.style.width = `${5 + (selesai / target.length) * 85}%`;
           const page = await opened.doc.getPage(n);
           const dasar = page.getViewport({ scale: 1 });
@@ -535,12 +640,12 @@
             teks: (data.text ?? '').trim(), sudahBerteks: false,
           });
           selesai++;
-          tandaiThumb(n, `${kata.length} kata`, 'op-selesai');
+          tandaiThumb(n, tf('{0} kata', kata.length), 'op-selesai');
           if (n === aktif) gambarKotakKata();
           bar.style.width = `${5 + (selesai / target.length) * 85}%`;
         }
-        status('Menulis lapisan teks tak terlihat ke PDF searchable…');
-        setProgress(job.id, 93, 'Menulis lapisan teks…');
+        status(tr('Menulis lapisan teks tak terlihat ke PDF searchable…'));
+        setProgress(job.id, 93, tr('Menulis lapisan teks…'));
         const kataPerHalaman = new Map<number, KataPdf[]>();
         for (const [n, hasil] of hasilPerHalaman) {
           if (hasil.sudahBerteks) continue;
@@ -554,16 +659,16 @@
         const teksTxt = Array.from({ length: halaman }, (_, i) => i + 1)
           .map((n) => {
             const hasil = hasilPerHalaman.get(n);
-            return `--- Halaman ${n} ---\n`
+            return tf('--- Halaman {0} ---', n) + '\n'
               + (hasil?.sudahBerteks
-                ? '(sudah berlapisan teks — ambil dengan Extract Text)'
-                : hasil?.teks || '(tidak ada teks terdeteksi)');
+                ? tr('(sudah berlapisan teks — ambil dengan Extract Text)')
+                : hasil?.teks || tr('(tidak ada teks terdeteksi)'));
           }).join('\n\n');
         txtHasil = new Blob([teksTxt], { type: 'text/plain;charset=utf-8' });
         const semuaKata = [...hasilPerHalaman.values()].flatMap((h) => h.kata);
         const st = statistikOcr(semuaKata, teksTxt);
         $('[data-op-stat]').textContent =
-          `${st.kata} kata dari ${target.length} halaman OCR · keyakinan rata-rata ${st.keyakinanRata}% · ${st.rendah} kata keyakinan rendah (kuning). Keyakinan engine, bukan jaminan akurasi — periksa nama/angka/nomor manual.`;
+          tf('{0} kata dari {1} halaman OCR · keyakinan rata-rata {2}% · {3} kata keyakinan rendah (kuning). Keyakinan engine, bukan jaminan akurasi — periksa nama/angka/nomor manual.', st.kata, target.length, st.keyakinanRata, st.rendah);
         bar.style.width = '100%';
         labelUnduh();
         completeJob(job.id, [
@@ -571,18 +676,18 @@
           { filename: namaTxtHasil(), mimeType: 'text/plain;charset=utf-8',
             buffer: await txtHasil.arrayBuffer() },
         ]);
-        status(`OCR selesai: ${st.kata} kata, lapisan teks tertanam di ${out.halaman} halaman. Ketuk thumbnail untuk memeriksa sorot kata, lalu unduh hasilnya.`);
+        status(tf('OCR selesai: {0} kata, lapisan teks tertanam di {1} halaman. Ketuk thumbnail untuk memeriksa sorot kata, lalu unduh hasilnya.', st.kata, out.halaman));
       } catch (e) {
         if (e instanceof Error && e.message === '__batal__') {
           removeJob(job.id);
-          status('OCR dibatalkan. Hasil parsial dibuang; tekan tombol OCR untuk mulai lagi.');
+          status(tr('OCR dibatalkan. Hasil parsial dibuang; tekan tombol OCR untuk mulai lagi.'));
           for (const n of target) {
             if (!hasilPerHalaman.has(n)) tandaiThumb(n, '', '');
           }
         } else {
           const pesan = e instanceof Error ? e.message : String(e);
           failJob(job.id, pesan);
-          peringatan(`OCR gagal: ${pesan}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+          peringatan(tf('OCR gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.', en ? translatePdfMsg(pesan) : pesan));
           if (worker) {
             try { await worker.terminate(); } catch { /* abaikan */ }
             worker = null; workerBahasa = '';

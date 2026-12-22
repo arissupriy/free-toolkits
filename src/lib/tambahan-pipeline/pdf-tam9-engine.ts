@@ -258,12 +258,61 @@ export async function pdfDariGambarHalaman(
  * sengaja memuat nama + NIK agar pembersihan metadata
  * terlihat pada panel verifikasi.
  */
-export async function contohRedaksi(): Promise<ArrayBuffer> {
+export async function contohRedaksi(
+  locale: 'id' | 'en' = 'id',
+): Promise<ArrayBuffer> {
+  const en = locale === 'en';
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const tebal = await doc.embedFont(StandardFonts.HelveticaBold);
   const W = 595.28; const H = 841.89;
-  const halamanIsi: Array<{ judul: string; baris: Array<[string, boolean]> }> = [
+  const halamanIsiEn: Array<{ judul: string; baris: Array<[string, boolean]> }> = [
+    {
+      judul: 'Payslip — Fictional Sample',
+      baris: [
+        ['Employee name: Budi Santoso (fictional)', false],
+        ['National ID: 3201 0101 0190 0001', true],
+        ['Position: Administration Staff', false],
+        ['Period: November 2026', false],
+        ['', false],
+        ['Base salary: $8,500', true],
+        ['Allowance: $1,250', false],
+        ['Insurance deduction: $350', false],
+        ['Total received: $9,400', true],
+        ['', false],
+        ['Transferred to account 1234567890', true],
+        ['Sample Nusantara Bank', false],
+      ],
+    },
+    {
+      judul: 'Attendance Appendix',
+      baris: [
+        ['Budi Santoso attended 21 of 22 workdays.', false],
+        ['Recorded ID: 3201010101900001', true],
+        ['Overtime: 6 hours, paid with the base salary', false],
+        ['of $8,500 for this period.', true],
+        ['', false],
+        ['Note: sample document for learning redaction.', false],
+        ['Try searching "3201" or "8,500" then redact', false],
+        ['every occurrence in one click.', false],
+      ],
+    },
+    {
+      judul: 'General Terms',
+      baris: [
+        ['This payslip is a fictional sample document.', false],
+        ['This page contains no sensitive data,', false],
+        ['so after redaction it stays vector', false],
+        ['and its text remains searchable/copyable.', false],
+        ['', false],
+        ['Redacted pages become raster images:', false],
+        ['text under the black box is truly gone', false],
+        ['from the file, not merely covered.', false],
+      ],
+    },
+  ];
+  const halamanIsi: Array<{ judul: string; baris: Array<[string, boolean]> }> = en
+    ? halamanIsiEn : [
     {
       judul: 'Slip Gaji — Contoh Fiktif',
       baris: [
@@ -326,8 +375,12 @@ export async function contohRedaksi(): Promise<ArrayBuffer> {
       });
     });
   }
-  doc.setTitle('Slip Gaji Budi Santoso NIK 3201010101900001');
+  doc.setTitle(en
+    ? 'Budi Santoso Payslip ID 3201010101900001'
+    : 'Slip Gaji Budi Santoso NIK 3201010101900001');
   doc.setAuthor('Budi Santoso');
-  doc.setSubject('Gaji Rp 8.500.000 rekening 1234567890');
+  doc.setSubject(en
+    ? 'Salary $8,500 account 1234567890'
+    : 'Gaji Rp 8.500.000 rekening 1234567890');
   return toBuffer(await doc.save());
 }

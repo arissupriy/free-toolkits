@@ -6,51 +6,117 @@
 // Kartu antrean terisi per berkas, slider kualitas +
 // estimasi ukuran hidup, EXIF bawaan dibuang (GPS tidak
 // pernah ditulis), unduh per berkas + ZIP.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber). Pesan lib
+// (vonisHeic) diterjemahkan klien via image-i18n.ts.
+const EN: Record<string, string> = {
+  "Foto tidak diunggah.": "Your photo is not uploaded.",
+  "Foto HEIC/HEIF iPhone diubah ke JPG/PNG lokal di browser-mu. Ini decoder HEIC khusus —": "iPhone HEIC/HEIF photos are converted to JPG/PNG locally in your browser. This is a dedicated HEIC decoder — the general",
+  "umum tidak mendecode HEIC di semua browser. Sesudah konversi, kecilkan hasil di": "does not decode HEIC in every browser. After converting, shrink the result in the",
+  "atau": "or",
+  ", dan periksa metadata di": ", and check metadata in the",
+  "Pilih foto HEIC": "Choose HEIC photos",
+  "Jatuhkan foto .heic / .heif di sini": "Drop .heic / .heif photos here",
+  "atau pilih dari perangkat, boleh banyak sekaligus (≤50 berkas, ≤50 MB per foto). Decoder ±3,2 MB dimuat lazy hanya di halaman ini saat konversi pertama; sesudah itu tersimpan di cache browser.": "or choose from your device, many at once (≤50 files, ≤50 MB per photo). The ±3.2 MB decoder loads lazily only on this page at the first conversion; after that it is stored in the browser cache.",
+  "Coba foto HEIC contoh": "Try a sample HEIC photo",
+  "Format hasil": "Result format",
+  "Kualitas JPG": "JPG quality",
+  "Kualitas JPG 40 sampai 100": "JPG quality 40 to 100",
+  "Pertahankan tanggal foto di EXIF hasil (lokasi GPS tetap dibuang)": "Keep the photo date in the result EXIF (GPS location is still stripped)",
+  "Belum ada foto dipilih. Metadata bawaan dibuang dari hasil, termasuk lokasi GPS.": "No photo chosen yet. Default metadata is stripped from the result, including GPS location.",
+  "Antrean konversi": "Conversion queue",
+  "Antrean": "Queue",
+  "Pratinjau hasil konversi foto terpilih": "Preview of the selected photo's conversion result",
+  "Unduh semua (ZIP)": "Download all (ZIP)",
+  "Batalkan antrean": "Cancel queue",
+  "Bersihkan": "Clear",
+  "Decode bisa lambat di HP lemah — progres tampil per berkas dan antrean bisa dibatalkan. Yang dikonversi foto diam utama; video Live Photo tidak ikut, warna HDR/Dolby Vision diratakan ke SDR. Berkas bukan HEIC atau rusak ditolak per berkas beralasan, sisanya lanjut.": "Decoding can be slow on a weak phone — progress shows per file and the queue can be cancelled. What is converted is the main still photo; the Live Photo video is not included, HDR/Dolby Vision colors are flattened to SDR. Files that are not HEIC or are corrupt are rejected per file with a reason, and the rest continue.",
+  "Engine dan lisensi": "Engine and licence",
+  "Engine & lisensi": "Engine & licence",
+  "entry CSP-strict": "CSP-strict entry",
+  "; libheif 1.23.7 + libde265 1.0.16 di dalamnya —": "; libheif 1.23.7 + libde265 1.0.16 inside —",
+  "notice LGPL + tautan source": "LGPL notice + source link",
+  "), berkas terpisah 3.224.697 B yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP dikemas": "), a separate replaceable 3,224,697 B file, loaded lazily only on this page. ZIPs are packed by",
+  ". Teks dari foto? Pakai": ". Text from a photo? Use",
+  "— {0} siap, {1} gagal, {2} total": "— {0} ready, {1} failed, {2} total",
+  "Unduh semua {0} hasil (ZIP{1})": "Download all {0} results (ZIP{1})",
+  "Memuat decoder HEIC ±3,2 MB (sekali, lalu cache browser)…": "Loading the ±3.2 MB HEIC decoder (once, then browser cache)…",
+  "Unduh {0} · {1}": "Download {0} · {1}",
+  "{0}×{1} px · sumber {2} → hasil {3}": "{0}×{1} px · source {2} → result {3}",
+  " · tanggal {0}": " · date {0}",
+  " · lokasi GPS ada di sumber, dibuang dari hasil": " · GPS location present in source, stripped from result",
+  " · tanpa lokasi di hasil": " · no location in result",
+  "{0} · {1}×{2} px · {3}": "{0} · {1}×{2} px · {3}",
+  " · tanggal EXIF dipertahankan, GPS dibuang": " · EXIF date kept, GPS stripped",
+  " · semua EXIF dibuang": " · all EXIF stripped",
+  "Menunggu decode…": "Waiting to decode…",
+  "Sumber {0}": "Source {0}",
+  "Unduh hasil": "Download result",
+  "Antrean dibatasi {0} berkas; {1} berkas terakhir tidak dimasukkan.": "The queue is limited to {0} files; the last {1} files were not included.",
+  "Decoder HEIC gagal dimuat. Periksa koneksi lalu coba lagi.": "The HEIC decoder failed to load. Check your connection and try again.",
+  "Antrean dibatalkan; hasil yang sudah selesai tetap bisa diunduh.": "Queue cancelled; finished results can still be downloaded.",
+  "Mendecode {0}…": "Decoding {0}…",
+  "Hasil konversi {0}": "Conversion result of {0}",
+  "{0} selesai: {1}×{2} px → {3}.": "{0} done: {1}×{2} px → {3}.",
+  "Gagal": "Failed",
+  "{0}: {1}": "{0}: {1}",
+  "Selesai: {0} foto siap diunduh{1}.": "Done: {0} photos ready to download{1}.",
+  ", yang gagal ditandai di kartunya": ", failures are marked on their cards",
+  "Foto contoh tidak tersedia.": "The sample photo is not available.",
+  "contoh.heic": "sample.heic",
+  "Antrean dibersihkan.": "Queue cleared.",
+  "Mengemas ZIP…": "Packing ZIP…",
+  "heic-ke-{0}.zip": "heic-to-{0}.zip",
+  "ZIP berisi {0} hasil ({1}) diunduh.": "ZIP with {0} results ({1}) downloaded."
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="hc-root" data-file-tool="heic-ke-jpg">
+<div class="hc-root" data-file-tool="heic-ke-jpg" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="hc-banner" role="note">
-    <strong>Foto tidak diunggah.</strong>
-    <span>Foto HEIC/HEIF iPhone diubah ke JPG/PNG lokal di browser-mu. Ini decoder HEIC khusus — <a href="/tools/image-format-converter/">Image Format Converter</a> umum tidak mendecode HEIC di semua browser. Sesudah konversi, kecilkan hasil di <a href="/tools/image-compressor/">Image Compressor</a> atau <a href="/tools/kompres-target-kb/">Kompres Target KB</a>, dan periksa metadata di <a href="/tools/exif-viewer/">EXIF Viewer</a>.</span>
+    <strong>{tr('Foto tidak diunggah.')}</strong>{' '}
+    <span>{tr('Foto HEIC/HEIF iPhone diubah ke JPG/PNG lokal di browser-mu. Ini decoder HEIC khusus —')} <a href={en ? '/en/tools/image-format-converter/' : '/tools/image-format-converter/'}>Image Format Converter</a> {tr('umum tidak mendecode HEIC di semua browser. Sesudah konversi, kecilkan hasil di')} <a href={en ? '/en/tools/image-compressor/' : '/tools/image-compressor/'}>Image Compressor</a> {tr('atau')} <a href="/tools/kompres-target-kb/">{en ? 'Target KB Compressor' : 'Kompres Target KB'}</a>{tr(', dan periksa metadata di')} <a href={en ? '/en/tools/exif-viewer/' : '/tools/exif-viewer/'}>EXIF Viewer</a>.</span>
   </div>
-  <section class="hc-panel" aria-label="Pilih foto HEIC">
+  <section class="hc-panel" aria-label={tr('Pilih foto HEIC')}>
     <div class="hc-drop" data-hc-drop>
-      <p class="hc-drop-judul">Jatuhkan foto .heic / .heif di sini</p>
-      <p class="hc-note">atau pilih dari perangkat, boleh banyak sekaligus (≤50 berkas, ≤50 MB per foto). Decoder ±3,2 MB dimuat lazy hanya di halaman ini saat konversi pertama; sesudah itu tersimpan di cache browser.</p>
+      <p class="hc-drop-judul">{tr('Jatuhkan foto .heic / .heif di sini')}</p>
+      <p class="hc-note">{tr('atau pilih dari perangkat, boleh banyak sekaligus (≤50 berkas, ≤50 MB per foto). Decoder ±3,2 MB dimuat lazy hanya di halaman ini saat konversi pertama; sesudah itu tersimpan di cache browser.')}</p>
       <div class="hc-aksi">
-        <label class="hc-primer hc-pilih">Pilih foto HEIC<input type="file" data-hc-file accept=".heic,.heif,image/heic,image/heif" multiple hidden /></label>
-        <button type="button" class="hc-btn" data-hc-contoh>Coba foto HEIC contoh</button>
+        <label class="hc-primer hc-pilih">{tr('Pilih foto HEIC')}<input type="file" data-hc-file accept=".heic,.heif,image/heic,image/heif" multiple hidden /></label>
+        <button type="button" class="hc-btn" data-hc-contoh>{tr('Coba foto HEIC contoh')}</button>
       </div>
     </div>
     <div class="hc-kontrol">
-      <div class="hc-chips" role="group" aria-label="Format hasil">
+      <div class="hc-chips" role="group" aria-label={tr('Format hasil')}>
         <button type="button" class="hc-chip hc-chip-aktif" data-hc-format="jpg" aria-pressed="true">JPG</button>
         <button type="button" class="hc-chip" data-hc-format="png" aria-pressed="false">PNG</button>
       </div>
-      <label class="hc-slider">Kualitas JPG <output data-hc-kualitas-nilai>90</output>
-        <input type="range" data-hc-kualitas min="40" max="100" step="1" value="90" aria-label="Kualitas JPG 40 sampai 100" />
+      <label class="hc-slider">{tr('Kualitas JPG')} <output data-hc-kualitas-nilai>90</output>
+        <input type="range" data-hc-kualitas min="40" max="100" step="1" value="90" aria-label={tr('Kualitas JPG 40 sampai 100')} />
       </label>
-      <label class="hc-centang"><input type="checkbox" data-hc-exif /> Pertahankan tanggal foto di EXIF hasil (lokasi GPS tetap dibuang)</label>
+      <label class="hc-centang"><input type="checkbox" data-hc-exif /> {tr('Pertahankan tanggal foto di EXIF hasil (lokasi GPS tetap dibuang)')}</label>
     </div>
-    <p class="hc-status" data-hc-status role="status">Belum ada foto dipilih. Metadata bawaan dibuang dari hasil, termasuk lokasi GPS.</p>
+    <p class="hc-status" data-hc-status role="status">{tr('Belum ada foto dipilih. Metadata bawaan dibuang dari hasil, termasuk lokasi GPS.')}</p>
     <p class="hc-warn" data-hc-warn role="alert" hidden></p>
   </section>
-  <section class="hc-panel" data-hc-antrean-panel hidden aria-label="Antrean konversi">
-    <h3 class="hc-h">Antrean <span class="hc-note" data-hc-stat></span></h3>
+  <section class="hc-panel" data-hc-antrean-panel hidden aria-label={tr('Antrean konversi')}>
+    <h3 class="hc-h">{tr('Antrean')} <span class="hc-note" data-hc-stat></span></h3>
     <div class="hc-grid" data-hc-grid></div>
     <figure class="hc-pratinjau" data-hc-pratinjau hidden>
-      <img data-hc-pratinjau-img alt="Pratinjau hasil konversi foto terpilih" />
+      <img data-hc-pratinjau-img alt={tr('Pratinjau hasil konversi foto terpilih')} />
       <figcaption class="hc-note" data-hc-pratinjau-cap></figcaption>
     </figure>
     <div class="hc-lengket">
-      <button type="button" class="hc-primer" data-hc-zip disabled>Unduh semua (ZIP)</button>
-      <button type="button" class="hc-btn" data-hc-batal hidden>Batalkan antrean</button>
-      <button type="button" class="hc-btn" data-hc-bersih>Bersihkan</button>
+      <button type="button" class="hc-primer" data-hc-zip disabled>{tr('Unduh semua (ZIP)')}</button>
+      <button type="button" class="hc-btn" data-hc-batal hidden>{tr('Batalkan antrean')}</button>
+      <button type="button" class="hc-btn" data-hc-bersih>{tr('Bersihkan')}</button>
     </div>
-    <p class="hc-note">Decode bisa lambat di HP lemah — progres tampil per berkas dan antrean bisa dibatalkan. Yang dikonversi foto diam utama; video Live Photo tidak ikut, warna HDR/Dolby Vision diratakan ke SDR. Berkas bukan HEIC atau rusak ditolak per berkas beralasan, sisanya lanjut.</p>
+    <p class="hc-note">{tr('Decode bisa lambat di HP lemah — progres tampil per berkas dan antrean bisa dibatalkan. Yang dikonversi foto diam utama; video Live Photo tidak ikut, warna HDR/Dolby Vision diratakan ke SDR. Berkas bukan HEIC atau rusak ditolak per berkas beralasan, sisanya lanjut.')}</p>
   </section>
-  <section class="hc-panel" aria-label="Engine dan lisensi">
-    <h3 class="hc-h">Engine &amp; lisensi</h3>
-    <p class="hc-note">Engine: <strong>heic-to 1.6.7</strong> entry CSP-strict (<strong>LGPL-3.0-or-later</strong>; libheif 1.23.7 + libde265 1.0.16 di dalamnya — <a href="/licenses/heic-to-LGPL-3.0.txt">notice LGPL + tautan source</a>), berkas terpisah 3.224.697 B yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP dikemas <a href="/licenses/fflate-MIT.txt">fflate 0.8.4 (MIT)</a>. Teks dari foto? Pakai <a href="/tools/ocr-gambar/">OCR Gambar</a>.</p>
+  <section class="hc-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="hc-h">{tr('Engine & lisensi')}</h3>
+    <p class="hc-note">Engine: <strong>heic-to 1.6.7</strong> {tr('entry CSP-strict')} (<strong>LGPL-3.0-or-later</strong>{tr('; libheif 1.23.7 + libde265 1.0.16 di dalamnya —')} <a href="/licenses/heic-to-LGPL-3.0.txt">{tr('notice LGPL + tautan source')}</a>{tr('), berkas terpisah 3.224.697 B yang dapat diganti, dimuat lazy hanya di halaman ini. ZIP dikemas')} <a href="/licenses/fflate-MIT.txt">fflate 0.8.4 (MIT)</a>{tr('. Teks dari foto? Pakai')} <a href={en ? '/en/tools/ocr-gambar/' : '/tools/ocr-gambar/'}>{en ? 'Image OCR' : 'OCR Gambar'}</a>.</p>
   </section>
 </div>
 
@@ -133,8 +199,16 @@
   import { CAP_HEIC_BATCH, CAP_HEIC_BYTES, CAP_HEIC_PIKSEL, HEIC_TO,
     bacaExifRingkas, formatUkuran, namaHasil, vonisHeic }
     from '../../lib/tambahan-pipeline/heic-ocr.ts';
+  import { formatSizeEn, translateImageMsg } from '../../lib/image-i18n.ts';
 
-  const root = document.querySelector('[data-file-tool="heic-ke-jpg"]');
+  const root = document.querySelector('[data-file-tool="heic-ke-jpg"]') as HTMLElement | null;
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const fmtU = en ? formatSizeEn : formatUkuran;
+  const msg = (x: string) => (en ? translateImageMsg(x) : x);
   if (root) {
     const $ = (s: string) => root.querySelector(s) as HTMLElement;
     const status = $('[data-hc-status]'); const warn = $('[data-hc-warn]');
@@ -159,17 +233,17 @@
       const ok = items.filter((i) => i.bitmap && !i.gagal).length;
       const gagal = items.filter((i) => i.gagal).length;
       stat.textContent = items.length
-        ? `— ${ok} siap, ${gagal} gagal, ${items.length} total` : '';
+        ? tf('— {0} siap, {1} gagal, {2} total', ok, gagal, items.length) : '';
       zipBtn.disabled = ok === 0 || jalan;
       const total = items.reduce((s, i) => s + (i.hasil?.size ?? 0), 0);
       zipBtn.textContent = ok
-        ? `Unduh semua ${ok} hasil (ZIP${total ? `, ±${formatUkuran(total)}` : ''})`
-        : 'Unduh semua (ZIP)';
+        ? tf('Unduh semua {0} hasil (ZIP{1})', ok, total ? `, ±${fmtU(total)}` : '')
+        : tr('Unduh semua (ZIP)');
     };
 
     async function muatEngine() {
       if (!engine) {
-        setStatus('Memuat decoder HEIC ±3,2 MB (sekali, lalu cache browser)…');
+        setStatus(tr('Memuat decoder HEIC ±3,2 MB (sekali, lalu cache browser)…'));
         engine = await import(/* @vite-ignore */ HEIC_TO.berkas);
       }
       return engine;
@@ -233,12 +307,12 @@
       item.hasil = await encode(item);
       item.hasilNama = namaHasil(item.nama, format);
       item.unduh.disabled = false;
-      item.unduh.textContent = `Unduh ${format.toUpperCase()} · ${formatUkuran(item.hasil.size)}`;
+      item.unduh.textContent = tf('Unduh {0} · {1}', format.toUpperCase(), fmtU(item.hasil.size));
       const ex = item.exif;
       item.meta.textContent =
-        `${dimensiHasil(item)[0]}×${dimensiHasil(item)[1]} px · sumber ${formatUkuran(item.file.size)} → hasil ${formatUkuran(item.hasil.size)}`
-        + (ex?.tanggal ? ` · tanggal ${ex.tanggal.slice(0, 10).replaceAll(':', '-')}` : '')
-        + (ex?.adaGps ? ' · lokasi GPS ada di sumber, dibuang dari hasil' : ' · tanpa lokasi di hasil');
+        tf('{0}×{1} px · sumber {2} → hasil {3}', dimensiHasil(item)[0], dimensiHasil(item)[1], fmtU(item.file.size), fmtU(item.hasil.size))
+        + (ex?.tanggal ? tf(' · tanggal {0}', ex.tanggal.slice(0, 10).replaceAll(':', '-')) : '')
+        + (ex?.adaGps ? tr(' · lokasi GPS ada di sumber, dibuang dari hasil') : tr(' · tanpa lokasi di hasil'));
       if (terpilih === item) tampilPratinjau(item);
       segarkanStat();
     }
@@ -251,24 +325,24 @@
         const url = URL.createObjectURL(item.hasil);
         img.dataset.url = url; img.src = url; fig.hidden = false;
         $('[data-hc-pratinjau-cap]').textContent =
-          `${item.hasilNama} · ${dimensiHasil(item)[0]}×${dimensiHasil(item)[1]} px · ${formatUkuran(item.hasil.size)}`
+          tf('{0} · {1}×{2} px · {3}', item.hasilNama, dimensiHasil(item)[0], dimensiHasil(item)[1], fmtU(item.hasil.size))
           + (exifBox.checked && format === 'jpg' && item.exif?.tanggal
-            ? ' · tanggal EXIF dipertahankan, GPS dibuang' : ' · semua EXIF dibuang');
+            ? tr(' · tanggal EXIF dipertahankan, GPS dibuang') : tr(' · semua EXIF dibuang'));
       }
     }
     function buatKartu(nama: string, file: Blob): Item {
       const kartu = document.createElement('article'); kartu.className = 'hc-kartu';
       const thumb = document.createElement('div');
-      thumb.className = 'hc-thumb hc-thumb-kosong'; thumb.textContent = 'Menunggu decode…';
+      thumb.className = 'hc-thumb hc-thumb-kosong'; thumb.textContent = tr('Menunggu decode…');
       const namaBtn = document.createElement('button');
       namaBtn.type = 'button'; namaBtn.className = 'hc-nama'; namaBtn.textContent = nama;
       const barWrap = document.createElement('div'); barWrap.className = 'hc-bar';
       const bar = document.createElement('i'); barWrap.append(bar);
       const meta = document.createElement('p'); meta.className = 'hc-meta';
-      meta.textContent = `Sumber ${formatUkuran(file.size)}`;
+      meta.textContent = tf('Sumber {0}', fmtU(file.size));
       const unduh = document.createElement('button');
       unduh.type = 'button'; unduh.className = 'hc-unduh'; unduh.disabled = true;
-      unduh.textContent = 'Unduh hasil';
+      unduh.textContent = tr('Unduh hasil');
       kartu.append(thumb, namaBtn, barWrap, meta, unduh);
       grid.append(kartu);
       const item: Item = { nama, file, kartu, bar, meta, unduh };
@@ -288,7 +362,7 @@
       setWarn('');
       const sisa = CAP_HEIC_BATCH - items.length;
       if (berkas.length > sisa) {
-        setWarn(`Antrean dibatasi ${CAP_HEIC_BATCH} berkas; ${berkas.length - sisa} berkas terakhir tidak dimasukkan.`);
+        setWarn(tf('Antrean dibatasi {0} berkas; {1} berkas terakhir tidak dimasukkan.', CAP_HEIC_BATCH, berkas.length - sisa));
         berkas = berkas.slice(0, Math.max(0, sisa));
       }
       if (!berkas.length) return;
@@ -296,18 +370,18 @@
       batalBtn.hidden = false; segarkanStat();
       let eng: any;
       try { eng = await muatEngine(); }
-      catch { setWarn('Decoder HEIC gagal dimuat. Periksa koneksi lalu coba lagi.'); jalan = false; batalBtn.hidden = true; return; }
+      catch { setWarn(tr('Decoder HEIC gagal dimuat. Periksa koneksi lalu coba lagi.')); jalan = false; batalBtn.hidden = true; return; }
       for (const b of berkas) {
-        if (batal) { setStatus('Antrean dibatalkan; hasil yang sudah selesai tetap bisa diunduh.'); break; }
+        if (batal) { setStatus(tr('Antrean dibatalkan; hasil yang sudah selesai tetap bisa diunduh.')); break; }
         const item = buatKartu(b.nama, b.file); items.push(item);
         try {
-          if (b.file.size > CAP_HEIC_BYTES) throw new Error(`Melewati cap ${formatUkuran(CAP_HEIC_BYTES)} per foto.`);
+          if (b.file.size > CAP_HEIC_BYTES) throw new Error(`Melewati cap ${fmtU(CAP_HEIC_BYTES)} per foto.`);
           const bytes = new Uint8Array(await b.file.arrayBuffer());
           const vonis = vonisHeic(bytes);
           if (!vonis.heic) throw new Error(vonis.alasan ?? 'Bukan HEIC.');
           item.exif = bacaExifRingkas(bytes);
           item.bar.style.width = '35%';
-          setStatus(`Mendecode ${b.nama}…`);
+          setStatus(tf('Mendecode {0}…', b.nama));
           const bmp: ImageBitmap = await eng.heicTo({ blob: b.file, type: 'bitmap' });
           if (bmp.width * bmp.height > CAP_HEIC_PIKSEL) {
             bmp.close(); throw new Error('Dimensi melewati cap 100 megapiksel.');
@@ -316,25 +390,25 @@
           await segarkanHasil(item);
           item.bar.style.width = '100%';
           const img = document.createElement('img');
-          img.className = 'hc-thumb'; img.alt = `Hasil konversi ${b.nama}`;
+          img.className = 'hc-thumb'; img.alt = tf('Hasil konversi {0}', b.nama);
           img.src = URL.createObjectURL(item.hasil!);
           (item as any).thumb.replaceWith(img);
           if (!terpilih) tampilPratinjau(item);
-          setStatus(`${b.nama} selesai: ${bmp.width}×${bmp.height} px → ${formatUkuran(item.hasil!.size)}.`);
+          setStatus(tf('{0} selesai: {1}×{2} px → {3}.', b.nama, bmp.width, bmp.height, fmtU(item.hasil!.size)));
         } catch (e) {
           item.gagal = e instanceof Error ? e.message : 'Decode gagal.';
           item.bar.style.width = '100%';
-          (item as any).thumb.textContent = 'Gagal';
+          (item as any).thumb.textContent = tr('Gagal');
           item.meta.innerHTML = '';
           const span = document.createElement('span');
-          span.className = 'hc-gagal'; span.textContent = `${b.nama}: ${item.gagal}`;
+          span.className = 'hc-gagal'; span.textContent = tf('{0}: {1}', b.nama, msg(item.gagal));
           item.meta.append(span);
         }
         segarkanStat();
       }
       jalan = false; batalBtn.hidden = true; segarkanStat();
       const ok = items.filter((i) => i.bitmap && !i.gagal).length;
-      if (!batal) setStatus(`Selesai: ${ok} foto siap diunduh${items.some((i) => i.gagal) ? ', yang gagal ditandai di kartunya' : ''}.`);
+      if (!batal) setStatus(tf('Selesai: {0} foto siap diunduh{1}.', ok, items.some((i) => i.gagal) ? tr(', yang gagal ditandai di kartunya') : ''));
     }
     const input = $('[data-hc-file]') as HTMLInputElement;
     input.addEventListener('change', () => {
@@ -353,8 +427,8 @@
       // Contoh HEIC asli dibangun dari fixture uji situs
       // (gambar sintetis 320×240, bukan foto orang).
       const res = await fetch('/contoh/contoh.heic');
-      if (!res.ok) { setWarn('Foto contoh tidak tersedia.'); return; }
-      void proses([{ nama: 'contoh.heic', file: await res.blob() }]);
+      if (!res.ok) { setWarn(tr('Foto contoh tidak tersedia.')); return; }
+      void proses([{ nama: tr('contoh.heic'), file: await res.blob() }]);
     });
     for (const chip of root.querySelectorAll('[data-hc-format]')) {
       chip.addEventListener('click', async () => {
@@ -381,10 +455,10 @@
       for (const i of items) i.bitmap?.close();
       items = []; terpilih = null; grid.innerHTML = '';
       $('[data-hc-pratinjau]').hidden = true; panel.hidden = true;
-      setStatus('Antrean dibersihkan.'); segarkanStat();
+      setStatus(tr('Antrean dibersihkan.')); segarkanStat();
     });
     zipBtn.addEventListener('click', async () => {
-      zipBtn.disabled = true; setStatus('Mengemas ZIP…');
+      zipBtn.disabled = true; setStatus(tr('Mengemas ZIP…'));
       try {
         const { zipSync } = await import('fflate');
         const isi: Record<string, Uint8Array> = {};
@@ -402,9 +476,9 @@
         const zip = zipSync(isi, { level: 0 });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }));
-        a.download = 'heic-ke-' + format + '.zip'; a.click();
+        a.download = tf('heic-ke-{0}.zip', format); a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        setStatus(`ZIP berisi ${Object.keys(isi).length} hasil (${formatUkuran(zip.length)}) diunduh.`);
+        setStatus(tf('ZIP berisi {0} hasil ({1}) diunduh.', Object.keys(isi).length, fmtU(zip.length)));
       } finally { segarkanStat(); }
     });
   }

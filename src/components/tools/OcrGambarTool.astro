@@ -6,73 +6,145 @@
 // (delta D-3/D-13). Kotak kata menyala di atas gambar,
 // ketuk dua arah gambar <-> teks, kata keyakinan
 // rendah kuning dapat dikoreksi. Fondasi ocr-pdf.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber). Label bahasa
+// + contoh OCR Inggris dari image-i18n.ts.
+const EN: Record<string, string> = {
+  "Dokumen tidak diunggah.": "Your document is not uploaded.",
+  "OCR berjalan lokal di Web Worker browser-mu — KTP, ijazah, dan nota tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. PDF hasil scan? Pakai": "OCR runs locally in your browser's Web Worker — ID cards, diplomas, and receipts never leave the device. What is downloaded is only the engine + language data from this site, its size written on the button before the first download. A scanned PDF? Use",
+  "hanya mengambil lapisan teks yang sudah ada, bukan OCR. Rapikan hasil di": "only takes the existing text layer, it is not OCR. Tidy the result in",
+  ", samarkan data pribadi di": ", mask personal data in",
+  "Pilih gambar": "Choose image",
+  "Jatuhkan foto / scan / screenshot di sini": "Drop a photo / scan / screenshot here",
+  "atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).": "or choose from your device (JPG/PNG/WebP, ≤25 MB; the longest side is processed at ≤4,000 px and stated if reduced).",
+  "Coba gambar contoh": "Try a sample image",
+  "Bahasa OCR": "OCR language",
+  "Indonesia": "Indonesian",
+  "Inggris": "English",
+  "Keduanya": "Both",
+  "Putar 90°": "Rotate 90°",
+  "Kontras/binerisasi": "Contrast/binarize",
+  "Kontras dan binerisasi 0 sampai 100": "Contrast and binarize 0 to 100",
+  "Belum ada gambar. Akurasi bergantung kualitas gambar — hasil selalu periksa, kata ragu ditandai kuning.": "No image yet. Accuracy depends on image quality — always check the result, doubtful words are marked yellow.",
+  "OCR gambar": "OCR image",
+  "Gambar dan hasil OCR": "Image and OCR result",
+  "Perkecil gambar": "Shrink image",
+  "Perbesar gambar": "Enlarge image",
+  "Cubit gambar untuk zoom; ketuk kotak kata untuk menyorot teksnya.": "Pinch the image to zoom; tap a word box to highlight its text.",
+  "Gambar yang di-OCR dengan kotak kata terdeteksi": "Image being OCR'd with detected word boxes",
+  "Kata terdeteksi": "Detected words",
+  "(ketuk untuk sorot; garis kuning = keyakinan rendah, ketuk untuk koreksi)": "(tap to highlight; yellow underline = low confidence, tap to correct)",
+  "Koreksi kata terpilih:": "Correct the selected word:",
+  "Terapkan koreksi": "Apply correction",
+  "Teks hasil (dapat disunting)": "Result text (editable)",
+  "Hasil OCR tampil di sini…": "OCR results appear here…",
+  "Salin teks": "Copy text",
+  "Unduh .txt": "Download .txt",
+  "Statistik keyakinan adalah keyakinan engine per kata, bukan jaminan akurasi dokumenmu — angka, nama, dan nomor wajib diperiksa manual sebelum dipakai.": "The confidence statistic is the engine's per-word confidence, not a guarantee of your document's accuracy — numbers, names, and IDs must be checked manually before use.",
+  "Engine dan lisensi": "Engine and licence",
+  "Engine & lisensi": "Engine & licence",
+  "(Apache-2.0 —": "(Apache-2.0 —",
+  "notice + hash data bahasa": "notice + language data hashes",
+  "), self-host di worker terpisah, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR. Data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu); kunjungan berikutnya memakai cache browser.": "), self-hosted in a separate worker, loaded lazily only on this page after you press the OCR button. Indonesian language data 1,194,182 B, English 2,952,873 B, core ±3.9 MB (one variant matching your device's SIMD); the next visit uses the browser cache.",
+  "Unduh engine + data {0} ±{1} lalu OCR": "Download engine + {0} data ±{1} then OCR",
+  "OCR gambar ({0})": "OCR image ({0})",
+  "Gambar {0} melewati cap {1}. Kecilkan dulu, misalnya di Image Compressor.": "The {0} image exceeds the {1} cap. Shrink it first, for example in the Image Compressor.",
+  "Gambar tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.": "The browser cannot read this image. Safe formats: JPG/PNG/WebP. Convert HEIC photos first in HEIC to JPG.",
+  "{0}: {1}×{2} px siap OCR": "{0}: {1}×{2} px ready for OCR",
+  " (diperkecil dari sisi terpanjang >{0} px)": " (reduced from a longest side >{0} px)",
+  ". Pilih bahasa lalu tekan tombol OCR.": ". Choose a language then press the OCR button.",
+  "gambar-contoh.png": "sample-image.png",
+  "Gambar diputar 90° ({0}×{1} px). Jalankan OCR lagi untuk hasil baru.": "Image rotated 90° ({0}×{1} px). Run OCR again for a new result.",
+  "Kata \"{0}\" — keyakinan {1}%{2}.": "Word \"{0}\" — confidence {1}%{2}.",
+  " (rendah, periksa/koreksi)": " (low, check/correct)",
+  "Unduh .txt · {0}": "Download .txt · {0}",
+  "{0} kata · keyakinan rata-rata {1}% · {2} kata keyakinan rendah (kuning) · {3} karakter. Keyakinan engine, bukan jaminan akurasi.": "{0} words · average confidence {1}% · {2} low-confidence words (yellow) · {3} characters. Engine confidence, not an accuracy guarantee.",
+  "Tidak ada kata terdeteksi. Coba putar gambar, naikkan kontras, atau pakai foto yang lebih tajam.": "No words detected. Try rotating the image, raising contrast, or using a sharper photo.",
+  "Kata {0}, keyakinan {1} persen": "Word {0}, confidence {1} percent",
+  "Kata dikoreksi menjadi \"{0}\" di panel teks.": "Word corrected to \"{0}\" in the text panel.",
+  "Teks hasil disalin.": "Result text copied.",
+  "hasil-ocr.txt": "ocr-result.txt",
+  "Memuat engine OCR…": "Loading the OCR engine…",
+  "Menyiapkan engine…": "Preparing the engine…",
+  "Mengunduh data bahasa dari situs ini…": "Downloading language data from this site…",
+  "Menyiapkan bahasa…": "Preparing the language…",
+  "Membaca teks…": "Reading text…",
+  "Memuat engine OCR dari situs ini (bukan CDN)…": "Loading the OCR engine from this site (not a CDN)…",
+  "OCR selesai: {0} kata terdeteksi. Ketuk kotak/kata untuk memeriksa; yang kuning keyakinannya rendah.": "OCR done: {0} words detected. Tap a box/word to check it; yellow ones have low confidence.",
+  "OCR selesai tetapi tidak ada teks terdeteksi. Coba kontras/putar lalu OCR ulang.": "OCR finished but no text was detected. Try contrast/rotate then OCR again.",
+  "OCR gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.": "OCR failed: {0}. Check your connection for the first download, then try again.",
+  "engine tidak termuat": "the engine did not load"
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="oc-root" data-file-tool="ocr-gambar">
+<div class="oc-root" data-file-tool="ocr-gambar" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="oc-banner" role="note">
-    <strong>Dokumen tidak diunggah.</strong>
-    <span>OCR berjalan lokal di Web Worker browser-mu — KTP, ijazah, dan nota tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. PDF hasil scan? Pakai <a href="/tools/ocr-pdf/">OCR PDF</a>; <a href="/tools/pdf-extract-text/">Extract Text from PDF</a> hanya mengambil lapisan teks yang sudah ada, bukan OCR. Rapikan hasil di <a href="/tools/word-counter/">Word Counter</a>, samarkan data pribadi di <a href="/tools/pii-redact/">PII Redact</a>.</span>
+    <strong>{tr('Dokumen tidak diunggah.')}</strong>{' '}
+    <span>{tr('OCR berjalan lokal di Web Worker browser-mu — KTP, ijazah, dan nota tidak meninggalkan perangkat. Yang diunduh hanya engine + data bahasa dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama. PDF hasil scan? Pakai')} <a href="/tools/ocr-pdf/">OCR PDF</a>; <a href={en ? '/en/tools/pdf-extract-text/' : '/tools/pdf-extract-text/'}>Extract Text from PDF</a> {tr('hanya mengambil lapisan teks yang sudah ada, bukan OCR. Rapikan hasil di')} <a href={en ? '/en/tools/word-counter/' : '/tools/word-counter/'}>Word Counter</a>{tr(', samarkan data pribadi di')} <a href={en ? '/en/tools/pii-redact/' : '/tools/pii-redact/'}>PII Redact</a>.</span>
   </div>
-  <section class="oc-panel" aria-label="Pilih gambar">
+  <section class="oc-panel" aria-label={tr('Pilih gambar')}>
     <div class="oc-drop" data-oc-drop>
-      <p class="oc-drop-judul">Jatuhkan foto / scan / screenshot di sini</p>
-      <p class="oc-note">atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).</p>
+      <p class="oc-drop-judul">{tr('Jatuhkan foto / scan / screenshot di sini')}</p>
+      <p class="oc-note">{tr('atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil).')}</p>
       <div class="oc-aksi">
-        <label class="oc-primer oc-pilih">Pilih gambar<input type="file" data-oc-file accept="image/*" hidden /></label>
-        <button type="button" class="oc-btn" data-oc-contoh>Coba gambar contoh</button>
+        <label class="oc-primer oc-pilih">{tr('Pilih gambar')}<input type="file" data-oc-file accept="image/*" hidden /></label>
+        <button type="button" class="oc-btn" data-oc-contoh>{tr('Coba gambar contoh')}</button>
       </div>
     </div>
     <div class="oc-kontrol">
-      <div class="oc-chips" role="group" aria-label="Bahasa OCR">
-        <button type="button" class="oc-chip oc-chip-aktif" data-oc-bahasa="ind" aria-pressed="true">Indonesia</button>
-        <button type="button" class="oc-chip" data-oc-bahasa="eng" aria-pressed="false">Inggris</button>
-        <button type="button" class="oc-chip" data-oc-bahasa="ind+eng" aria-pressed="false">Keduanya</button>
+      <div class="oc-chips" role="group" aria-label={tr('Bahasa OCR')}>
+        <button type="button" class="oc-chip oc-chip-aktif" data-oc-bahasa="ind" aria-pressed="true">{tr('Indonesia')}</button>
+        <button type="button" class="oc-chip" data-oc-bahasa="eng" aria-pressed="false">{tr('Inggris')}</button>
+        <button type="button" class="oc-chip" data-oc-bahasa="ind+eng" aria-pressed="false">{tr('Keduanya')}</button>
       </div>
-      <button type="button" class="oc-btn" data-oc-putar disabled>Putar 90°</button>
-      <label class="oc-slider">Kontras/binerisasi <output data-oc-kontras-nilai>0</output>
-        <input type="range" data-oc-kontras min="0" max="100" step="5" value="0" aria-label="Kontras dan binerisasi 0 sampai 100" />
+      <button type="button" class="oc-btn" data-oc-putar disabled>{tr('Putar 90°')}</button>
+      <label class="oc-slider">{tr('Kontras/binerisasi')} <output data-oc-kontras-nilai>0</output>
+        <input type="range" data-oc-kontras min="0" max="100" step="5" value="0" aria-label={tr('Kontras dan binerisasi 0 sampai 100')} />
       </label>
     </div>
-    <p class="oc-status" data-oc-status role="status">Belum ada gambar. Akurasi bergantung kualitas gambar — hasil selalu periksa, kata ragu ditandai kuning.</p>
+    <p class="oc-status" data-oc-status role="status">{tr('Belum ada gambar. Akurasi bergantung kualitas gambar — hasil selalu periksa, kata ragu ditandai kuning.')}</p>
     <p class="oc-warn" data-oc-warn role="alert" hidden></p>
     <div class="oc-bar" data-oc-bar-wrap hidden><i data-oc-bar></i></div>
-    <button type="button" class="oc-primer oc-jalan" data-oc-jalan disabled>OCR gambar</button>
+    <button type="button" class="oc-primer oc-jalan" data-oc-jalan disabled>{tr('OCR gambar')}</button>
   </section>
-  <section class="oc-panel" data-oc-workspace hidden aria-label="Gambar dan hasil OCR">
+  <section class="oc-panel" data-oc-workspace hidden aria-label={tr('Gambar dan hasil OCR')}>
     <div class="oc-zoom-aksi">
-      <button type="button" class="oc-btn" data-oc-zoom-kurang aria-label="Perkecil gambar">−</button>
+      <button type="button" class="oc-btn" data-oc-zoom-kurang aria-label={tr('Perkecil gambar')}>−</button>
       <span class="oc-note" data-oc-zoom-nilai>100%</span>
-      <button type="button" class="oc-btn" data-oc-zoom-tambah aria-label="Perbesar gambar">+</button>
-      <span class="oc-note">Cubit gambar untuk zoom; ketuk kotak kata untuk menyorot teksnya.</span>
+      <button type="button" class="oc-btn" data-oc-zoom-tambah aria-label={tr('Perbesar gambar')}>+</button>
+      <span class="oc-note">{tr('Cubit gambar untuk zoom; ketuk kotak kata untuk menyorot teksnya.')}</span>
     </div>
     <div class="oc-panggung" data-oc-panggung>
       <div class="oc-kanvas-wrap" data-oc-wrap>
-        <canvas data-oc-kanvas aria-label="Gambar yang di-OCR dengan kotak kata terdeteksi"></canvas>
+        <canvas data-oc-kanvas aria-label={tr('Gambar yang di-OCR dengan kotak kata terdeteksi')}></canvas>
         <div class="oc-kotak-layer" data-oc-kotak></div>
       </div>
     </div>
     <p class="oc-note" data-oc-stat></p>
     <div class="oc-kata-panel" data-oc-kata-panel hidden>
-      <h3 class="oc-h">Kata terdeteksi <span class="oc-note">(ketuk untuk sorot; garis kuning = keyakinan rendah, ketuk untuk koreksi)</span></h3>
+      <h3 class="oc-h">{tr('Kata terdeteksi')} <span class="oc-note">{tr('(ketuk untuk sorot; garis kuning = keyakinan rendah, ketuk untuk koreksi)')}</span></h3>
       <p class="oc-kata" data-oc-kata></p>
       <form class="oc-koreksi" data-oc-koreksi hidden>
-        <label for="oc-koreksi-input">Koreksi kata terpilih:</label>
+        <label for="oc-koreksi-input">{tr('Koreksi kata terpilih:')}</label>
         <div class="oc-aksi oc-aksi-kiri">
           <input id="oc-koreksi-input" data-oc-koreksi-input type="text" autocomplete="off" />
-          <button type="submit" class="oc-btn">Terapkan koreksi</button>
+          <button type="submit" class="oc-btn">{tr('Terapkan koreksi')}</button>
         </div>
       </form>
     </div>
-    <label class="oc-teks-label" for="oc-teks">Teks hasil (dapat disunting)</label>
-    <textarea id="oc-teks" class="oc-teks" data-oc-teks rows="8" placeholder="Hasil OCR tampil di sini…"></textarea>
+    <label class="oc-teks-label" for="oc-teks">{tr('Teks hasil (dapat disunting)')}</label>
+    <textarea id="oc-teks" class="oc-teks" data-oc-teks rows="8" placeholder={tr('Hasil OCR tampil di sini…')}></textarea>
     <div class="oc-lengket">
-      <button type="button" class="oc-btn" data-oc-salin disabled>Salin teks</button>
-      <button type="button" class="oc-primer" data-oc-unduh disabled>Unduh .txt</button>
+      <button type="button" class="oc-btn" data-oc-salin disabled>{tr('Salin teks')}</button>
+      <button type="button" class="oc-primer" data-oc-unduh disabled>{tr('Unduh .txt')}</button>
     </div>
-    <p class="oc-note">Statistik keyakinan adalah keyakinan engine per kata, bukan jaminan akurasi dokumenmu — angka, nama, dan nomor wajib diperiksa manual sebelum dipakai.</p>
+    <p class="oc-note">{tr('Statistik keyakinan adalah keyakinan engine per kata, bukan jaminan akurasi dokumenmu — angka, nama, dan nomor wajib diperiksa manual sebelum dipakai.')}</p>
   </section>
-  <section class="oc-panel" aria-label="Engine dan lisensi">
-    <h3 class="oc-h">Engine &amp; lisensi</h3>
-    <p class="oc-note">Engine: <strong>tesseract.js 7.0.0 + tesseract.js-core 7.0.0</strong> (Apache-2.0 — <a href="/licenses/tesseract-Apache-2.0.txt">notice + hash data bahasa</a>), self-host di worker terpisah, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR. Data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu); kunjungan berikutnya memakai cache browser.</p>
+  <section class="oc-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="oc-h">{tr('Engine & lisensi')}</h3>
+    <p class="oc-note">Engine: <strong>tesseract.js 7.0.0 + tesseract.js-core 7.0.0</strong> {tr('(Apache-2.0 —')} <a href="/licenses/tesseract-Apache-2.0.txt">{tr('notice + hash data bahasa')}</a>{tr('), self-host di worker terpisah, dimuat lazy hanya di halaman ini sesudah kamu menekan tombol OCR. Data bahasa Indonesia 1.194.182 B, Inggris 2.952.873 B, core ±3,9 MB (satu varian sesuai SIMD perangkatmu); kunjungan berikutnya memakai cache browser.')}</p>
   </section>
 </div>
 
@@ -159,8 +231,15 @@
   import { CAP_OCR_BYTES, CAP_OCR_SISI, CONTOH_OCR_BARIS, TESSERACT,
     formatUkuran, kataDariBlocks, statistikOcr, unduhanPertamaOcr,
     type KataOcr, type KodeBahasa } from '../../lib/tambahan-pipeline/heic-ocr.ts';
+  import { SAMPLE_OCR_LINES, formatSizeEn, translateImageMsg } from '../../lib/image-i18n.ts';
 
-  const root = document.querySelector('[data-file-tool="ocr-gambar"]');
+  const root = document.querySelector('[data-file-tool="ocr-gambar"]') as HTMLElement | null;
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const fmtU = en ? formatSizeEn : formatUkuran;
   if (root) {
     const $ = (s: string) => root.querySelector(s) as HTMLElement;
     const status = $('[data-oc-status]'); const warn = $('[data-oc-warn]');
@@ -185,10 +264,10 @@
     const setWarn = (t: string) => { warn.textContent = t; warn.hidden = !t; };
     function labelJalan() {
       const perlu = bahasa.filter((b) => !sudahUnduh().includes(b));
-      const nama = bahasa.map((b) => TESSERACT.bahasa[b].label).join(' + ');
+      const nama = bahasa.map((b) => en ? translateImageMsg(TESSERACT.bahasa[b].label) : TESSERACT.bahasa[b].label).join(' + ');
       jalanBtn.textContent = perlu.length
-        ? `Unduh engine + data ${nama} ±${formatUkuran(unduhanPertamaOcr(bahasa))} lalu OCR`
-        : `OCR gambar (${nama})`;
+        ? tf('Unduh engine + data {0} ±{1} lalu OCR', nama, fmtU(unduhanPertamaOcr(bahasa)))
+        : tf('OCR gambar ({0})', nama);
       jalanBtn.disabled = !sumber || jalan;
     }
     function gambarKeKanvas() {
@@ -214,12 +293,12 @@
     async function muatGambar(blob: Blob, nama: string) {
       setWarn('');
       if (blob.size > CAP_OCR_BYTES) {
-        setWarn(`Gambar ${formatUkuran(blob.size)} melewati cap ${formatUkuran(CAP_OCR_BYTES)}. Kecilkan dulu, misalnya di Image Compressor.`);
+        setWarn(tf('Gambar {0} melewati cap {1}. Kecilkan dulu, misalnya di Image Compressor.', fmtU(blob.size), fmtU(CAP_OCR_BYTES)));
         return;
       }
       let bmp: ImageBitmap;
       try { bmp = await createImageBitmap(blob); }
-      catch { setWarn('Gambar tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.'); return; }
+      catch { setWarn(tr('Gambar tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.')); return; }
       const skala = Math.min(1, CAP_OCR_SISI / Math.max(bmp.width, bmp.height));
       sumber = document.createElement('canvas');
       sumber.width = Math.round(bmp.width * skala);
@@ -232,9 +311,9 @@
       $('[data-oc-workspace]').hidden = false;
       putarBtn.disabled = false;
       gambarKeKanvas(); labelJalan();
-      setStatus(`${nama}: ${sumber.width}×${sumber.height} px siap OCR`
-        + (skala < 1 ? ` (diperkecil dari sisi terpanjang >${CAP_OCR_SISI} px)` : '')
-        + '. Pilih bahasa lalu tekan tombol OCR.');
+      setStatus(tf('{0}: {1}×{2} px siap OCR', nama, sumber.width, sumber.height)
+        + (skala < 1 ? tf(' (diperkecil dari sisi terpanjang >{0} px)', CAP_OCR_SISI) : '')
+        + tr('. Pilih bahasa lalu tekan tombol OCR.'));
     }
     const input = $('[data-oc-file]') as HTMLInputElement;
     input.addEventListener('change', () => {
@@ -254,12 +333,12 @@
       const ctx = c.getContext('2d')!;
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       ctx.fillStyle = '#111';
-      CONTOH_OCR_BARIS.forEach((baris, i) => {
+      (en ? SAMPLE_OCR_LINES : CONTOH_OCR_BARIS).forEach((baris, i) => {
         ctx.font = i === 0 ? '700 54px sans-serif' : '400 40px sans-serif';
         ctx.fillText(baris, 60, 105 + i * 82);
       });
       const blob = await new Promise<Blob>((res) => c.toBlob((b) => res(b!), 'image/png'));
-      void muatGambar(blob, 'gambar-contoh.png');
+      void muatGambar(blob, tr('gambar-contoh.png'));
     });
     for (const chip of root.querySelectorAll('[data-oc-bahasa]')) {
       chip.addEventListener('click', () => {
@@ -281,7 +360,7 @@
       ctx.drawImage(sumber, -sumber.width / 2, -sumber.height / 2);
       sumber = c; kata = []; kotakLayer.innerHTML = '';
       gambarKeKanvas();
-      setStatus(`Gambar diputar 90° (${c.width}×${c.height} px). Jalankan OCR lagi untuk hasil baru.`);
+      setStatus(tf('Gambar diputar 90° ({0}×{1} px). Jalankan OCR lagi untuk hasil baru.', c.width, c.height));
     });
     let tunda: ReturnType<typeof setTimeout> | undefined;
     kontras.addEventListener('input', () => {
@@ -318,7 +397,7 @@
       const form = $('[data-oc-koreksi]') as HTMLFormElement;
       form.hidden = false;
       ($('[data-oc-koreksi-input]') as HTMLInputElement).value = k.teks;
-      setStatus(`Kata "${k.teks}" — keyakinan ${k.keyakinan}%${k.keyakinan < 70 ? ' (rendah, periksa/koreksi)' : ''}.`);
+      setStatus(tf('Kata "{0}" — keyakinan {1}%{2}.', k.teks, k.keyakinan, k.keyakinan < 70 ? tr(' (rendah, periksa/koreksi)') : ''));
       if (dariKotak) {
         $('[data-oc-kata]').querySelectorAll('.oc-kata-btn')[idx]
           ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -329,11 +408,11 @@
       salinBtn.disabled = !teksEl.value;
       unduhBtn.disabled = !teksEl.value;
       unduhBtn.textContent = teksEl.value
-        ? `Unduh .txt · ${formatUkuran(new Blob([teksEl.value]).size)}` : 'Unduh .txt';
+        ? tf('Unduh .txt · {0}', fmtU(new Blob([teksEl.value]).size)) : tr('Unduh .txt');
       const st = statistikOcr(kata, teksEl.value);
       $('[data-oc-stat]').textContent = kata.length
-        ? `${st.kata} kata · keyakinan rata-rata ${st.keyakinanRata}% · ${st.rendah} kata keyakinan rendah (kuning) · ${st.karakter} karakter. Keyakinan engine, bukan jaminan akurasi.`
-        : 'Tidak ada kata terdeteksi. Coba putar gambar, naikkan kontras, atau pakai foto yang lebih tajam.';
+        ? tf('{0} kata · keyakinan rata-rata {1}% · {2} kata keyakinan rendah (kuning) · {3} karakter. Keyakinan engine, bukan jaminan akurasi.', st.kata, st.keyakinanRata, st.rendah, st.karakter)
+        : tr('Tidak ada kata terdeteksi. Coba putar gambar, naikkan kontras, atau pakai foto yang lebih tajam.');
       kotakLayer.innerHTML = '';
       const kurangiGerak = matchMedia('(prefers-reduced-motion: reduce)').matches;
       kata.forEach((k, i) => {
@@ -345,7 +424,7 @@
         b.style.width = `${(k.bbox.x1 - k.bbox.x0) / canvas.width * 100}%`;
         b.style.height = `${(k.bbox.y1 - k.bbox.y0) / canvas.height * 100}%`;
         if (!kurangiGerak) b.style.animationDelay = `${Math.min(i * 45, 1800)}ms`;
-        b.setAttribute('aria-label', `Kata ${k.teks}, keyakinan ${k.keyakinan} persen`);
+        b.setAttribute('aria-label', tf('Kata {0}, keyakinan {1} persen', k.teks, k.keyakinan));
         b.addEventListener('click', () => sorot(i, true));
         kotakLayer.append(b);
       });
@@ -356,7 +435,7 @@
         b.type = 'button';
         b.className = 'oc-kata-btn' + (k.keyakinan < 70 ? ' oc-rendah' : '');
         b.textContent = k.teks;
-        b.setAttribute('aria-label', `Kata ${k.teks}, keyakinan ${k.keyakinan} persen`);
+        b.setAttribute('aria-label', tf('Kata {0}, keyakinan {1} persen', k.teks, k.keyakinan));
         b.addEventListener('click', () => sorot(i, false));
         panelKata.append(b, document.createTextNode(' '));
       });
@@ -371,22 +450,22 @@
       k.teks = baru; k.keyakinan = 100;
       const teks = teksEl.value;
       tampilHasil(teks); sorot(terpilih, false);
-      setStatus(`Kata dikoreksi menjadi "${baru}" di panel teks.`);
+      setStatus(tf('Kata dikoreksi menjadi "{0}" di panel teks.', baru));
     });
     teksEl.addEventListener('input', () => {
       salinBtn.disabled = !teksEl.value;
       unduhBtn.disabled = !teksEl.value;
       unduhBtn.textContent = teksEl.value
-        ? `Unduh .txt · ${formatUkuran(new Blob([teksEl.value]).size)}` : 'Unduh .txt';
+        ? tf('Unduh .txt · {0}', fmtU(new Blob([teksEl.value]).size)) : tr('Unduh .txt');
     });
     salinBtn.addEventListener('click', async () => {
       await navigator.clipboard.writeText(teksEl.value);
-      setStatus('Teks hasil disalin.');
+      setStatus(tr('Teks hasil disalin.'));
     });
     unduhBtn.addEventListener('click', () => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([teksEl.value], { type: 'text/plain;charset=utf-8' }));
-      a.download = 'hasil-ocr.txt'; a.click();
+      a.download = tr('hasil-ocr.txt'); a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     });
     jalanBtn.addEventListener('click', async () => {
@@ -395,18 +474,18 @@
       const barWrap = $('[data-oc-bar-wrap]'); const bar = $('[data-oc-bar]');
       barWrap.hidden = false; bar.style.width = '4%';
       const tahap: Record<string, string> = {
-        'loading tesseract core': 'Memuat engine OCR…',
-        'initializing tesseract': 'Menyiapkan engine…',
-        'loading language traineddata': 'Mengunduh data bahasa dari situs ini…',
-        'initializing api': 'Menyiapkan bahasa…',
-        'recognizing text': 'Membaca teks…',
+        'loading tesseract core': tr('Memuat engine OCR…'),
+        'initializing tesseract': tr('Menyiapkan engine…'),
+        'loading language traineddata': tr('Mengunduh data bahasa dari situs ini…'),
+        'initializing api': tr('Menyiapkan bahasa…'),
+        'recognizing text': tr('Membaca teks…'),
       };
       try {
         gambarKeKanvas();
         const kunci = bahasa.join('+');
         if (!worker || workerBahasa !== kunci) {
           if (worker) await worker.terminate();
-          setStatus('Memuat engine OCR dari situs ini (bukan CDN)…');
+          setStatus(tr('Memuat engine OCR dari situs ini (bukan CDN)…'));
           const mod = await import(/* @vite-ignore */ TESSERACT.esm);
           const Tesseract = mod.default ?? mod;
           worker = await Tesseract.createWorker(bahasa, 1, {
@@ -432,10 +511,10 @@
         bar.style.width = '100%';
         tampilHasil(data.text ?? '');
         setStatus(kata.length
-          ? `OCR selesai: ${kata.length} kata terdeteksi. Ketuk kotak/kata untuk memeriksa; yang kuning keyakinannya rendah.`
-          : 'OCR selesai tetapi tidak ada teks terdeteksi. Coba kontras/putar lalu OCR ulang.');
+          ? tf('OCR selesai: {0} kata terdeteksi. Ketuk kotak/kata untuk memeriksa; yang kuning keyakinannya rendah.', kata.length)
+          : tr('OCR selesai tetapi tidak ada teks terdeteksi. Coba kontras/putar lalu OCR ulang.'));
       } catch (e) {
-        setWarn(`OCR gagal: ${e instanceof Error ? e.message : 'engine tidak termuat'}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+        setWarn(tf('OCR gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.', e instanceof Error ? (en ? translateImageMsg(e.message) : e.message) : tr('engine tidak termuat')));
         if (worker) { try { await worker.terminate(); } catch { /* abaikan */ } worker = null; workerBahasa = ''; }
       } finally {
         jalan = false; labelJalan();

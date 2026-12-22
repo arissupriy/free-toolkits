@@ -5,86 +5,165 @@
 // sebelum fetch (delta D-3). Before/after slider,
 // chip latar, kelembutan tepi, kuas perbaiki sentuh
 // kaca pembesar offset. Foto tidak pernah diunggah.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber). Pesan
+// engine/worker AI diterjemahkan klien via image-i18n.ts.
+const EN: Record<string, string> = {
+  "Foto tidak diunggah.": "Your photo is not uploaded.",
+  "AI berjalan lokal di Web Worker browser-mu — yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama, lalu tersimpan di cache. Beda dari": "The AI runs locally in your browser's Web Worker — what is downloaded is only the engine + model from this site, its size written on the button before the first download, then stored in cache. Different from",
+  "yang hanya membuat warna polos transparan: di sini subjek dipotong AI. Untuk foto formal berlatar merah/biru pakai": ", which only makes a solid color transparent: here the subject is cut out by AI. For a formal photo on a red/blue background use",
+  "(tanpa AI, latar warna diganti rata); hasil transparan bisa lanjut ke": "(no AI, the background color is replaced flat); the transparent result can continue to",
+  "Pilih foto": "Choose photo",
+  "Jatuhkan foto di sini": "Drop a photo here",
+  "atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil). Subjek tunggal yang jelas hasilnya paling rapi.": "or choose from your device (JPG/PNG/WebP, ≤25 MB; the longest side is processed at ≤4,000 px and stated if reduced). A single clear subject gives the neatest result.",
+  "Coba foto contoh": "Try a sample photo",
+  "Belum ada foto. Kualitas di bawah layanan studio/remove.bg terutama rambut halus — ada kuas perbaiki untuk tepi yang salah potong.": "No photo yet. Quality is below studio/remove.bg services, especially fine hair — there is a repair brush for wrongly cut edges.",
+  "Hapus background": "Remove background",
+  "Batalkan": "Cancel",
+  "Hasil hapus background": "Background removal result",
+  "Mode panggung": "Stage mode",
+  "Bandingkan sebelum/sesudah": "Compare before/after",
+  "Kuas perbaiki tepi": "Edge repair brush",
+  "Panggung foto. Mode bandingkan: seret untuk menggeser garis sebelum sesudah. Mode kuas: sentuh atau klik untuk mengecat koreksi, tombol panah menggerakkan bidikan, Enter mengecap.": "Photo stage. Compare mode: drag to move the before/after line. Brush mode: touch or click to paint a correction, arrow keys move the aim, Enter stamps.",
+  "Sesudah": "After",
+  "Sebelum": "Before",
+  "Geser garis banding ke kiri": "Move the compare line left",
+  "Posisi garis sebelum sesudah dalam persen": "Before/after line position in percent",
+  "Geser garis banding ke kanan": "Move the compare line right",
+  "Warna latar hasil": "Result background color",
+  "Transparan": "Transparent",
+  "Putih": "White",
+  "Merah": "Red",
+  "Biru": "Blue",
+  "Kustom": "Custom",
+  "Warna latar kustom": "Custom background color",
+  "Kelembutan tepi": "Edge softness",
+  "Kelembutan tepi potongan 0 sampai 100": "Cutout edge softness 0 to 100",
+  "Mode kuas": "Brush mode",
+  "Tambah subjek": "Add subject",
+  "Hapus area": "Remove area",
+  "Ukuran kuas": "Brush size",
+  "Ukuran kuas dalam piksel pratinjau": "Brush size in preview pixels",
+  "Reset koreksi kuas": "Reset brush corrections",
+  "Sentuh panggung untuk mengecat; kaca pembesar tampil di atas jarimu. Tanpa gestur: fokus panggung, tombol panah menggerakkan bidikan, Enter mengecap, T tambah, H hapus.": "Touch the stage to paint; a magnifier appears above your finger. Without gestures: focus the stage, arrow keys move the aim, Enter stamps, T adds, H removes.",
+  "Unduh PNG": "Download PNG",
+  "Lanjut ke Twibbon": "Continue to Twibbon",
+  "Lanjut ke Pas Foto": "Continue to ID Photo",
+  "Model melihat gambar tereduksi 320×320 px untuk matte, jadi tepi dihaluskan — bukan clipping path studio. Rambut halus, kerudung menyatu latar, subjek ganda/bertumpuk, dan benda kaca transparan bisa salah potong; periksa dengan slider banding dan perbaiki pakai kuas.": "The model sees the image reduced to 320×320 px for the matte, so edges are smoothed — not a studio clipping path. Fine hair, a hijab blending into the background, double/stacked subjects, and transparent glass objects can be cut wrongly; check with the compare slider and fix with the brush.",
+  "Engine dan lisensi": "Engine and licence",
+  "Engine & lisensi": "Engine & licence",
+  "(MIT —": "(MIT —",
+  "notice": "notice",
+  "), varian wasm SIMD tunggal 14.848.852 B, jalan single-thread tanpa COOP/COEP. Model:": "), a single SIMD wasm variant of 14,848,852 B, running single-threaded without COOP/COEP. Model:",
+  "(Apache-2.0 —": "(Apache-2.0 —",
+  "notice + hash": "notice + hash",
+  ") 4.574.861 B. Total unduhan pertama 19.502.176 B mentah (gzip ±8,1 MB), hanya sesudah kamu menekan tombol berlabel ukuran; kunjungan berikutnya dari cache browser. Inferensi di perangkat ini terukur ±3 detik pada probe desktop; HP kelas bawah bisa lebih lama dan bisa dibatalkan.": ") 4,574,861 B. Total first download 19,502,176 B raw (gzip ±8.1 MB), only after you press the size-labelled button; the next visit comes from the browser cache. Inference on this device measured ±3 seconds in a desktop probe; low-end phones can take longer and it can be cancelled.",
+  "Hapus background (unduh model ±{0}, engine dari cache)": "Remove background (download model ±{0}, engine from cache)",
+  "Unduh model AI ±{0} lalu hapus background": "Download AI model ±{0} then remove background",
+  "Foto {0} melewati cap {1}. Kecilkan dulu, misalnya di Image Compressor.": "The {0} photo exceeds the {1} cap. Shrink it first, for example in the Image Compressor.",
+  "Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.": "The browser cannot read this photo. Safe formats: JPG/PNG/WebP. Convert HEIC photos first in HEIC to JPG.",
+  "foto": "photo",
+  "{0}: {1}×{2} px siap": "{0}: {1}×{2} px ready",
+  " (diperkecil dari sisi terpanjang >{0} px)": " (reduced from a longest side >{0} px)",
+  ". Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.": ". Press the button below — the first-download size is written on the button, and the photo stays on your device.",
+  "Memuat foto contoh dari situs ini…": "Loading the sample photo from this site…",
+  "foto-contoh.jpg": "sample-photo.jpg",
+  "Unduh PNG {0}×{1} · {2}": "Download PNG {0}×{1} · {2}",
+  "Koreksi kuas direset ke matte AI awal.": "Brush corrections reset to the initial AI matte.",
+  "{0}-tanpa-background.png": "{0}-no-background.png",
+  "PNG {0}×{1} ({2}) diunduh. Lanjut ke Twibbon atau Pas Foto bila perlu.": "PNG {0}×{1} ({2}) downloaded. Continue to Twibbon or ID Photo if needed.",
+  "Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.": "Cancelled. The photo stays on your device; press the button again to retry.",
+  "Mengunduh engine + model AI dari situs ini…": "Downloading the AI engine + model from this site…",
+  "Mengunduh engine + model AI: {0} dari ±{1}…": "Downloading AI engine + model: {0} of ±{1}…",
+  "AI memotong subjek di perangkatmu (worker)…": "The AI is cutting out the subject on your device (worker)…",
+  "Subjek terdeteksi ±{0}% area foto · matte 320×320 diperbesar halus ke {1}×{2} · proses {3} detik di perangkat ini.": "Subject detected over ±{0}% of the photo area · 320×320 matte smoothly enlarged to {1}×{2} · processed in {3} seconds on this device.",
+  "Selesai. Seret garis untuk membandingkan, ganti latar, atur kelembutan tepi, atau perbaiki dengan kuas — lalu unduh PNG.": "Done. Drag the line to compare, change the background, adjust edge softness, or fix with the brush — then download the PNG.",
+  "Gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.": "Failed: {0}. Check your connection for the first download, then try again.",
+  "engine tidak termuat": "the engine did not load"
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="hb-root" data-file-tool="hapus-background">
+<div class="hb-root" data-file-tool="hapus-background" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="hb-banner" role="note">
-    <strong>Foto tidak diunggah.</strong>
-    <span>AI berjalan lokal di Web Worker browser-mu — yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama, lalu tersimpan di cache. Beda dari <a href="/tools/png-transparency-bg/">PNG Transparency</a> yang hanya membuat warna polos transparan: di sini subjek dipotong AI. Untuk foto formal berlatar merah/biru pakai <a href="/tools/pas-foto/">Pas Foto</a> (tanpa AI, latar warna diganti rata); hasil transparan bisa lanjut ke <a href="/tools/twibbon/">Twibbon</a>.</span>
+    <strong>{tr('Foto tidak diunggah.')}</strong>{' '}
+    <span>{tr('AI berjalan lokal di Web Worker browser-mu — yang diunduh hanya engine + model dari situs ini, ukurannya tertulis pada tombol sebelum unduhan pertama, lalu tersimpan di cache. Beda dari')} <a href={en ? '/en/tools/png-transparency-bg/' : '/tools/png-transparency-bg/'}>PNG Transparency</a> {tr('yang hanya membuat warna polos transparan: di sini subjek dipotong AI. Untuk foto formal berlatar merah/biru pakai')} <a href="/tools/pas-foto/">{en ? 'ID Photo' : 'Pas Foto'}</a> {tr('(tanpa AI, latar warna diganti rata); hasil transparan bisa lanjut ke')} <a href={en ? '/en/tools/twibbon/' : '/tools/twibbon/'}>Twibbon</a>.</span>
   </div>
-  <section class="hb-panel" aria-label="Pilih foto">
+  <section class="hb-panel" aria-label={tr('Pilih foto')}>
     <div class="hb-drop" data-hb-drop>
-      <p class="hb-drop-judul">Jatuhkan foto di sini</p>
-      <p class="hb-note">atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil). Subjek tunggal yang jelas hasilnya paling rapi.</p>
+      <p class="hb-drop-judul">{tr('Jatuhkan foto di sini')}</p>
+      <p class="hb-note">{tr('atau pilih dari perangkat (JPG/PNG/WebP, ≤25 MB; sisi terpanjang diproses ≤4.000 px dan dinyatakan bila diperkecil). Subjek tunggal yang jelas hasilnya paling rapi.')}</p>
       <div class="hb-aksi">
-        <label class="hb-primer hb-pilih">Pilih foto<input type="file" data-hb-file accept="image/*" hidden /></label>
-        <button type="button" class="hb-btn" data-hb-contoh>Coba foto contoh</button>
+        <label class="hb-primer hb-pilih">{tr('Pilih foto')}<input type="file" data-hb-file accept="image/*" hidden /></label>
+        <button type="button" class="hb-btn" data-hb-contoh>{tr('Coba foto contoh')}</button>
       </div>
     </div>
-    <p class="hb-status" data-hb-status role="status">Belum ada foto. Kualitas di bawah layanan studio/remove.bg terutama rambut halus — ada kuas perbaiki untuk tepi yang salah potong.</p>
+    <p class="hb-status" data-hb-status role="status">{tr('Belum ada foto. Kualitas di bawah layanan studio/remove.bg terutama rambut halus — ada kuas perbaiki untuk tepi yang salah potong.')}</p>
     <p class="hb-warn" data-hb-warn role="alert" hidden></p>
     <div class="hb-bar" data-hb-bar-wrap hidden><i data-hb-bar></i></div>
     <div class="hb-aksi hb-aksi-jalan">
-      <button type="button" class="hb-primer hb-jalan" data-hb-jalan disabled>Hapus background</button>
-      <button type="button" class="hb-btn" data-hb-batal hidden>Batalkan</button>
+      <button type="button" class="hb-primer hb-jalan" data-hb-jalan disabled>{tr('Hapus background')}</button>
+      <button type="button" class="hb-btn" data-hb-batal hidden>{tr('Batalkan')}</button>
     </div>
   </section>
-  <section class="hb-panel" data-hb-workspace hidden aria-label="Hasil hapus background">
-    <div class="hb-mode" role="group" aria-label="Mode panggung">
-      <button type="button" class="hb-chip hb-chip-aktif" data-hb-mode="banding" aria-pressed="true">Bandingkan sebelum/sesudah</button>
-      <button type="button" class="hb-chip" data-hb-mode="kuas" aria-pressed="false">Kuas perbaiki tepi</button>
+  <section class="hb-panel" data-hb-workspace hidden aria-label={tr('Hasil hapus background')}>
+    <div class="hb-mode" role="group" aria-label={tr('Mode panggung')}>
+      <button type="button" class="hb-chip hb-chip-aktif" data-hb-mode="banding" aria-pressed="true">{tr('Bandingkan sebelum/sesudah')}</button>
+      <button type="button" class="hb-chip" data-hb-mode="kuas" aria-pressed="false">{tr('Kuas perbaiki tepi')}</button>
     </div>
     <div class="hb-panggung" data-hb-panggung tabindex="0"
-      aria-label="Panggung foto. Mode bandingkan: seret untuk menggeser garis sebelum sesudah. Mode kuas: sentuh atau klik untuk mengecat koreksi, tombol panah menggerakkan bidikan, Enter mengecap.">
+      aria-label={tr('Panggung foto. Mode bandingkan: seret untuk menggeser garis sebelum sesudah. Mode kuas: sentuh atau klik untuk mengecat koreksi, tombol panah menggerakkan bidikan, Enter mengecap.')}>
       <canvas data-hb-sebelum aria-hidden="true"></canvas>
       <canvas data-hb-sesudah aria-hidden="true"></canvas>
       <div class="hb-garis" data-hb-garis aria-hidden="true"><span class="hb-handle">◂▸</span></div>
       <div class="hb-bidik" data-hb-bidik hidden aria-hidden="true"></div>
       <canvas class="hb-kaca" data-hb-kaca width="144" height="144" hidden aria-hidden="true"></canvas>
-      <span class="hb-label hb-label-kiri" aria-hidden="true">Sesudah</span>
-      <span class="hb-label hb-label-kanan" aria-hidden="true">Sebelum</span>
+      <span class="hb-label hb-label-kiri" aria-hidden="true">{tr('Sesudah')}</span>
+      <span class="hb-label hb-label-kanan" aria-hidden="true">{tr('Sebelum')}</span>
     </div>
     <div class="hb-geser" data-hb-geser-wrap>
-      <button type="button" class="hb-btn hb-btn-kecil" data-hb-geser-kurang aria-label="Geser garis banding ke kiri">−</button>
+      <button type="button" class="hb-btn hb-btn-kecil" data-hb-geser-kurang aria-label={tr('Geser garis banding ke kiri')}>−</button>
       <input type="range" data-hb-geser min="0" max="100" step="1" value="50"
-        aria-label="Posisi garis sebelum sesudah dalam persen" />
-      <button type="button" class="hb-btn hb-btn-kecil" data-hb-geser-tambah aria-label="Geser garis banding ke kanan">+</button>
+        aria-label={tr('Posisi garis sebelum sesudah dalam persen')} />
+      <button type="button" class="hb-btn hb-btn-kecil" data-hb-geser-tambah aria-label={tr('Geser garis banding ke kanan')}>+</button>
     </div>
     <div class="hb-kontrol">
-      <div class="hb-chips" role="group" aria-label="Warna latar hasil">
-        <button type="button" class="hb-chip hb-chip-aktif" data-hb-latar="transparan" aria-pressed="true">Transparan</button>
-        <button type="button" class="hb-chip" data-hb-latar="#ffffff" aria-pressed="false">Putih</button>
-        <button type="button" class="hb-chip" data-hb-latar="#dc2626" aria-pressed="false">Merah</button>
-        <button type="button" class="hb-chip" data-hb-latar="#1d4ed8" aria-pressed="false">Biru</button>
-        <label class="hb-chip hb-kustom">Kustom<input type="color" data-hb-latar-kustom value="#facc15" aria-label="Warna latar kustom" /></label>
+      <div class="hb-chips" role="group" aria-label={tr('Warna latar hasil')}>
+        <button type="button" class="hb-chip hb-chip-aktif" data-hb-latar="transparan" aria-pressed="true">{tr('Transparan')}</button>
+        <button type="button" class="hb-chip" data-hb-latar="#ffffff" aria-pressed="false">{tr('Putih')}</button>
+        <button type="button" class="hb-chip" data-hb-latar="#dc2626" aria-pressed="false">{tr('Merah')}</button>
+        <button type="button" class="hb-chip" data-hb-latar="#1d4ed8" aria-pressed="false">{tr('Biru')}</button>
+        <label class="hb-chip hb-kustom">{tr('Kustom')}<input type="color" data-hb-latar-kustom value="#facc15" aria-label={tr('Warna latar kustom')} /></label>
       </div>
-      <label class="hb-slider">Kelembutan tepi <output data-hb-lembut-nilai>35</output>
+      <label class="hb-slider">{tr('Kelembutan tepi')} <output data-hb-lembut-nilai>35</output>
         <input type="range" data-hb-lembut min="0" max="100" step="5" value="35"
-          aria-label="Kelembutan tepi potongan 0 sampai 100" />
+          aria-label={tr('Kelembutan tepi potongan 0 sampai 100')} />
       </label>
     </div>
     <div class="hb-kuas-panel" data-hb-kuas-panel hidden>
-      <div class="hb-chips" role="group" aria-label="Mode kuas">
-        <button type="button" class="hb-chip hb-chip-aktif" data-hb-kuas-mode="tambah" aria-pressed="true">Tambah subjek</button>
-        <button type="button" class="hb-chip" data-hb-kuas-mode="hapus" aria-pressed="false">Hapus area</button>
+      <div class="hb-chips" role="group" aria-label={tr('Mode kuas')}>
+        <button type="button" class="hb-chip hb-chip-aktif" data-hb-kuas-mode="tambah" aria-pressed="true">{tr('Tambah subjek')}</button>
+        <button type="button" class="hb-chip" data-hb-kuas-mode="hapus" aria-pressed="false">{tr('Hapus area')}</button>
       </div>
-      <label class="hb-slider">Ukuran kuas <output data-hb-kuas-nilai>48</output> px
+      <label class="hb-slider">{tr('Ukuran kuas')} <output data-hb-kuas-nilai>48</output> px
         <input type="range" data-hb-kuas-ukuran min="12" max="160" step="4" value="48"
-          aria-label="Ukuran kuas dalam piksel pratinjau" />
+          aria-label={tr('Ukuran kuas dalam piksel pratinjau')} />
       </label>
-      <button type="button" class="hb-btn" data-hb-kuas-reset>Reset koreksi kuas</button>
-      <p class="hb-note">Sentuh panggung untuk mengecat; kaca pembesar tampil di atas jarimu. Tanpa gestur: fokus panggung, tombol panah menggerakkan bidikan, Enter mengecap, T tambah, H hapus.</p>
+      <button type="button" class="hb-btn" data-hb-kuas-reset>{tr('Reset koreksi kuas')}</button>
+      <p class="hb-note">{tr('Sentuh panggung untuk mengecat; kaca pembesar tampil di atas jarimu. Tanpa gestur: fokus panggung, tombol panah menggerakkan bidikan, Enter mengecap, T tambah, H hapus.')}</p>
     </div>
     <p class="hb-note" data-hb-stat></p>
     <div class="hb-lengket">
-      <button type="button" class="hb-primer" data-hb-unduh disabled>Unduh PNG</button>
-      <a class="hb-btn hb-tautan" href="/tools/twibbon/">Lanjut ke Twibbon</a>
-      <a class="hb-btn hb-tautan" href="/tools/pas-foto/">Lanjut ke Pas Foto</a>
+      <button type="button" class="hb-primer" data-hb-unduh disabled>{tr('Unduh PNG')}</button>
+      <a class="hb-btn hb-tautan" href={en ? '/en/tools/twibbon/' : '/tools/twibbon/'}>{tr('Lanjut ke Twibbon')}</a>
+      <a class="hb-btn hb-tautan" href="/tools/pas-foto/">{tr('Lanjut ke Pas Foto')}</a>
     </div>
-    <p class="hb-note">Model melihat gambar tereduksi 320×320 px untuk matte, jadi tepi dihaluskan — bukan clipping path studio. Rambut halus, kerudung menyatu latar, subjek ganda/bertumpuk, dan benda kaca transparan bisa salah potong; periksa dengan slider banding dan perbaiki pakai kuas.</p>
+    <p class="hb-note">{tr('Model melihat gambar tereduksi 320×320 px untuk matte, jadi tepi dihaluskan — bukan clipping path studio. Rambut halus, kerudung menyatu latar, subjek ganda/bertumpuk, dan benda kaca transparan bisa salah potong; periksa dengan slider banding dan perbaiki pakai kuas.')}</p>
   </section>
-  <section class="hb-panel" aria-label="Engine dan lisensi">
-    <h3 class="hb-h">Engine &amp; lisensi</h3>
-    <p class="hb-note">Engine: <strong>ONNX Runtime Web 1.31.1</strong> (MIT — <a href="/licenses/onnxruntime-MIT.txt">notice</a>), varian wasm SIMD tunggal 14.848.852 B, jalan single-thread tanpa COOP/COEP. Model: <strong>u2netp</strong> (Apache-2.0 — <a href="/licenses/u2netp-Apache-2.0.txt">notice + hash</a>) 4.574.861 B. Total unduhan pertama 19.502.176 B mentah (gzip ±8,1 MB), hanya sesudah kamu menekan tombol berlabel ukuran; kunjungan berikutnya dari cache browser. Inferensi di perangkat ini terukur ±3 detik pada probe desktop; HP kelas bawah bisa lebih lama dan bisa dibatalkan.</p>
+  <section class="hb-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="hb-h">{tr('Engine & lisensi')}</h3>
+    <p class="hb-note">Engine: <strong>ONNX Runtime Web 1.31.1</strong> {tr('(MIT —')} <a href="/licenses/onnxruntime-MIT.txt">{tr('notice')}</a>{tr('), varian wasm SIMD tunggal 14.848.852 B, jalan single-thread tanpa COOP/COEP. Model:')} <strong>u2netp</strong> {tr('(Apache-2.0 —')} <a href="/licenses/u2netp-Apache-2.0.txt">{tr('notice + hash')}</a>{tr(') 4.574.861 B. Total unduhan pertama 19.502.176 B mentah (gzip ±8,1 MB), hanya sesudah kamu menekan tombol berlabel ukuran; kunjungan berikutnya dari cache browser. Inferensi di perangkat ini terukur ±3 detik pada probe desktop; HP kelas bawah bisa lebih lama dan bisa dibatalkan.')}</p>
   </section>
 </div>
 
@@ -173,8 +252,15 @@
     alphaDariMatte, capKuas, formatUkuran } from '../../lib/tambahan-pipeline/ai-gambar.ts';
   import { labelUnduhan, muatMesinAi, ortSudahUnduh,
     type MesinAi } from '../../lib/tambahan-pipeline/ai-engine.ts';
+  import { formatSizeEn, translateImageMsg } from '../../lib/image-i18n.ts';
 
-  const root = document.querySelector('[data-file-tool="hapus-background"]');
+  const root = document.querySelector('[data-file-tool="hapus-background"]') as HTMLElement | null;
+  const locale = root?.dataset.locale === 'en' ? 'en' : 'id';
+  const en = locale === 'en';
+  const DICT: Record<string, string> = en && root?.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+  const tr = (x: string) => (en ? (DICT[x] ?? x) : x);
+  const tf = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+  const fmtU = en ? formatSizeEn : formatUkuran;
   if (root) {
     const $ = (s: string) => root.querySelector(s) as HTMLElement;
     const status = $('[data-hb-status]'); const warn = $('[data-hb-warn]');
@@ -205,34 +291,34 @@
     const setWarn = (t: string) => { warn.textContent = t; warn.hidden = !t; };
     function labelJalan() {
       jalanBtn.textContent = ortSudahUnduh()
-        ? `Hapus background (unduh model ±${formatUkuran(labelUnduhan('u2netp'))}, engine dari cache)`
-        : `Unduh model AI ±${formatUkuran(labelUnduhan('u2netp'))} lalu hapus background`;
+        ? tf('Hapus background (unduh model ±{0}, engine dari cache)', fmtU(labelUnduhan('u2netp')))
+        : tf('Unduh model AI ±{0} lalu hapus background', fmtU(labelUnduhan('u2netp')));
       jalanBtn.disabled = !sumber || jalan;
       batalBtn.hidden = !jalan;
     }
     async function muatFoto(blob: Blob, nama: string) {
       setWarn('');
       if (blob.size > CAP_AI_BYTES) {
-        setWarn(`Foto ${formatUkuran(blob.size)} melewati cap ${formatUkuran(CAP_AI_BYTES)}. Kecilkan dulu, misalnya di Image Compressor.`);
+        setWarn(tf('Foto {0} melewati cap {1}. Kecilkan dulu, misalnya di Image Compressor.', fmtU(blob.size), fmtU(CAP_AI_BYTES)));
         return;
       }
       let bmp: ImageBitmap;
       try { bmp = await createImageBitmap(blob); }
-      catch { setWarn('Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.'); return; }
+      catch { setWarn(tr('Foto tidak bisa dibaca browser. Format yang aman: JPG/PNG/WebP. Foto HEIC ubah dulu di HEIC ke JPG.')); return; }
       const skala = Math.min(1, CAP_AI_SISI / Math.max(bmp.width, bmp.height));
       sumber = document.createElement('canvas');
       sumber.width = Math.round(bmp.width * skala);
       sumber.height = Math.round(bmp.height * skala);
       sumber.getContext('2d')!.drawImage(bmp, 0, 0, sumber.width, sumber.height);
       bmp.close();
-      namaFoto = nama.replace(/\.[^.]+$/, '') || 'foto';
+      namaFoto = nama.replace(/\.[^.]+$/, '') || tr('foto');
       matteMask = null; alphaMask = null; coretan = []; blobHasil = null;
       $('[data-hb-workspace]').hidden = true;
       unduhBtn.disabled = true;
       labelJalan();
-      setStatus(`${nama}: ${sumber.width}×${sumber.height} px siap`
-        + (skala < 1 ? ` (diperkecil dari sisi terpanjang >${CAP_AI_SISI} px)` : '')
-        + '. Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.');
+      setStatus(tf('{0}: {1}×{2} px siap', nama, sumber.width, sumber.height)
+        + (skala < 1 ? tf(' (diperkecil dari sisi terpanjang >{0} px)', CAP_AI_SISI) : '')
+        + tr('. Tekan tombol di bawah — ukuran unduhan pertama tertulis di tombolnya, foto tetap di perangkatmu.'));
     }
     const input = $('[data-hb-file]') as HTMLInputElement;
     input.addEventListener('change', () => {
@@ -247,9 +333,9 @@
       if (f) void muatFoto(f, f.name);
     });
     $('[data-hb-contoh]').addEventListener('click', async () => {
-      setStatus('Memuat foto contoh dari situs ini…');
+      setStatus(tr('Memuat foto contoh dari situs ini…'));
       const blob = await (await fetch('/contoh/foto-contoh.jpg')).blob();
-      void muatFoto(blob, 'foto-contoh.jpg');
+      void muatFoto(blob, tr('foto-contoh.jpg'));
     });
 
     function bangunAlpha() {
@@ -318,8 +404,8 @@
           blobHasil = b;
           unduhBtn.disabled = !b;
           unduhBtn.textContent = b
-            ? `Unduh PNG ${sumber!.width}×${sumber!.height} · ${formatUkuran(b.size)}`
-            : 'Unduh PNG';
+            ? tf('Unduh PNG {0}×{1} · {2}', sumber!.width, sumber!.height, fmtU(b.size))
+            : tr('Unduh PNG');
         }, 'image/png');
       }, 250);
     }
@@ -392,7 +478,7 @@
     });
     $('[data-hb-kuas-reset]').addEventListener('click', () => {
       coretan = []; bangunAlpha(); render();
-      setStatus('Koreksi kuas direset ke matte AI awal.');
+      setStatus(tr('Koreksi kuas direset ke matte AI awal.'));
     });
     function radiusMask(): number {
       const rect = panggung.getBoundingClientRect();
@@ -480,15 +566,15 @@
       if (!blobHasil) return;
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blobHasil);
-      a.download = `${namaFoto}-tanpa-background.png`;
+      a.download = tf('{0}-tanpa-background.png', namaFoto);
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      setStatus(`PNG ${sumber!.width}×${sumber!.height} (${formatUkuran(blobHasil.size)}) diunduh. Lanjut ke Twibbon atau Pas Foto bila perlu.`);
+      setStatus(tf('PNG {0}×{1} ({2}) diunduh. Lanjut ke Twibbon atau Pas Foto bila perlu.', sumber!.width, sumber!.height, fmtU(blobHasil.size)));
     });
     batalBtn.addEventListener('click', () => {
       pembatal?.abort();
       if (mesin) { mesin.tutup(); mesin = null; }
-      setStatus('Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.');
+      setStatus(tr('Dibatalkan. Foto tetap di perangkatmu; tekan tombol lagi untuk mencoba.'));
     });
     jalanBtn.addEventListener('click', async () => {
       if (!sumber || jalan) return;
@@ -499,15 +585,15 @@
       const t0 = performance.now();
       try {
         if (!mesin) {
-          setStatus('Mengunduh engine + model AI dari situs ini…');
+          setStatus(tr('Mengunduh engine + model AI dari situs ini…'));
           mesin = await muatMesinAi('u2netp', pembatal.signal,
             (selesai, total) => {
               bar.style.width = `${Math.max(2, Math.round(selesai / total * 70))}%`;
-              setStatus(`Mengunduh engine + model AI: ${formatUkuran(selesai)} dari ±${formatUkuran(total)}…`);
+              setStatus(tf('Mengunduh engine + model AI: {0} dari ±{1}…', fmtU(selesai), fmtU(total)));
             });
         }
         bar.style.width = '78%';
-        setStatus('AI memotong subjek di perangkatmu (worker)…');
+        setStatus(tr('AI memotong subjek di perangkatmu (worker)…'));
         const kecil = document.createElement('canvas');
         kecil.width = SISI_MATTE; kecil.height = SISI_MATTE;
         const kctx = kecil.getContext('2d')!;
@@ -545,13 +631,13 @@
         $('[data-hb-workspace]').hidden = false;
         render(); gambarBidik();
         const detik = ((performance.now() - t0) / 1000)
-          .toLocaleString('id-ID', { maximumFractionDigits: 1 });
+          .toLocaleString(en ? 'en-US' : 'id-ID', { maximumFractionDigits: 1 });
         $('[data-hb-stat]').textContent =
-          `Subjek terdeteksi ±${Math.round(subjek / (maskW * maskH) * 100)}% area foto · matte 320×320 diperbesar halus ke ${maskW}×${maskH} · proses ${detik} detik di perangkat ini.`;
-        setStatus('Selesai. Seret garis untuk membandingkan, ganti latar, atur kelembutan tepi, atau perbaiki dengan kuas — lalu unduh PNG.');
+          tf('Subjek terdeteksi ±{0}% area foto · matte 320×320 diperbesar halus ke {1}×{2} · proses {3} detik di perangkat ini.', Math.round(subjek / (maskW * maskH) * 100), maskW, maskH, detik);
+        setStatus(tr('Selesai. Seret garis untuk membandingkan, ganti latar, atur kelembutan tepi, atau perbaiki dengan kuas — lalu unduh PNG.'));
       } catch (e) {
         if ((e as Error)?.name !== 'AbortError') {
-          setWarn(`Gagal: ${e instanceof Error ? e.message : 'engine tidak termuat'}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.`);
+          setWarn(tf('Gagal: {0}. Periksa koneksi untuk unduhan pertama, lalu coba lagi.', e instanceof Error ? (en ? translateImageMsg(e.message) : e.message) : tr('engine tidak termuat')));
         }
         if (mesin) { mesin.tutup(); mesin = null; }
       } finally {
