@@ -5,6 +5,7 @@ import type { SecAuditReport, SecJobResponse } from './types';
 interface Pending {
   resolve: (r: SecJobResponse) => void;
   started: number;
+  locale?: 'id' | 'en';
 }
 
 let worker: Worker | null = null;
@@ -31,7 +32,7 @@ function getWorker(): Worker {
       report.elapsedMs = elapsed;
       p.resolve({ jobId: `csp-${msg.id}`, ok: true, report, elapsedMs: elapsed });
     } catch {
-      p.resolve({ jobId: `csp-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON laporan yang valid.' });
+      p.resolve({ jobId: `csp-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: p.locale === 'en' ? 'The worker response is not a valid report JSON.' : 'Respons worker bukan JSON laporan yang valid.' });
     }
   };
   worker.onerror = (event) => {
@@ -42,22 +43,22 @@ function getWorker(): Worker {
   return worker;
 }
 
-export function runCspJob(csp: string, options: { strict?: boolean } = {}): Promise<SecJobResponse> {
+export function runCspJob(csp: string, options: { strict?: boolean; locale?: 'id' | 'en' } = {}): Promise<SecJobResponse> {
   if (!csp.trim()) {
-    return Promise.resolve({ jobId: '', ok: false, code: 'VALIDATION_FAILED', message: 'Tempel Content-Security-Policy terlebih dahulu.' });
+    return Promise.resolve({ jobId: '', ok: false, code: 'VALIDATION_FAILED', message: options.locale === 'en' ? 'Paste a Content-Security-Policy first.' : 'Tempel Content-Security-Policy terlebih dahulu.' });
   }
   const id = ++seq;
   const started = Date.now();
   return new Promise((resolve) => {
-    pending.set(id, { resolve, started });
-    getWorker().postMessage({ id, csp, strict: options.strict ?? false });
+    pending.set(id, { resolve, started, locale: options.locale });
+    getWorker().postMessage({ id, csp, strict: options.strict ?? false, locale: options.locale ?? 'id' });
   });
 }
 
 export function createCspRunner() {
   let current = 0;
   return {
-    run(csp: string, options: { strict?: boolean } = {}): Promise<SecJobResponse | null> {
+    run(csp: string, options: { strict?: boolean; locale?: 'id' | 'en' } = {}): Promise<SecJobResponse | null> {
       const my = ++current;
       return runCspJob(csp, options).then((res) => (my === current ? res : null));
     },

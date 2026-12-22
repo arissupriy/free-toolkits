@@ -13,7 +13,7 @@ import type { SecAuditReport, SecSeverity, SecurityFinding } from '../lib/sec-pi
 import { scoreFromFindings, summarize } from '../lib/sec-pipeline/types';
 
 const scope = self as unknown as {
-  onmessage: ((event: MessageEvent<{ id: number; csp: string; strict?: boolean }>) => void) | null;
+  onmessage: ((event: MessageEvent<{ id: number; csp: string; strict?: boolean; locale?: 'id' | 'en' }>) => void) | null;
   postMessage: (message: unknown, transfer?: Transferable[]) => void;
 };
 
@@ -63,6 +63,40 @@ const REMEDIATION: Record<string, string> = {
   X_FRAME_OPTIONS_OBSOLETED: 'X-Frame-Options sudah digantikan frame-ancestors di CSP. Pakai frame-ancestors \'none\' atau \'self\'.',
 };
 
+// Remediasi EN (i18n bertahap): kunci sama dengan REMEDIATION.
+const REMEDIATION_EN: Record<string, string> = {
+  MISSING_DIRECTIVES: "Add the missing directives (at minimum object-src 'none' and base-uri). Directives that are not set follow default-src — or are not restricted at all.",
+  SCRIPT_UNSAFE_INLINE: "Remove 'unsafe-inline' from script-src. Move inline scripts to external files, or use a nonce/hash. For gradual migration, combine a nonce + 'strict-dynamic'.",
+  SCRIPT_UNSAFE_EVAL: "Remove 'unsafe-eval'. Replace eval()/Function() with JSON.parse or plain function mapping.",
+  STYLE_UNSAFE_INLINE: "Remove 'unsafe-inline' from style-src. Use external CSS files or a nonce.",
+  PLAIN_URL_SCHEMES: "Replace plain schemes (http:/https:) with explicit hosts or 'self'. A plain scheme allows sources from any origin.",
+  PLAIN_WILDCARD: "Remove the '*' wildcard. Name the allowed origins explicitly.",
+  WILDCARD_URL: 'A wildcard in a URL allows any subdomain — limit it to hosts you actually use.',
+  SCRIPT_ALLOWLIST_BYPASS: "This allowlist can be bypassed (JSONP, AngularJS, or file upload). Replace the allowlist with a nonce + 'strict-dynamic', or remove the bypassable endpoint.",
+  OBJECT_ALLOWLIST_BYPASS: "object-src allows a bypassable source. Use object-src 'none' if you do not use plugins.",
+  NONCE_LENGTH: 'Nonce too short. Use a random nonce of at least 128 bits (16 bytes) generated per response.',
+  NONCE_CHARSET: 'The nonce contains characters outside base64. Use a random base64 nonce per response.',
+  STATIC_NONCE: 'A static nonce (the same on every response) is as good as no nonce. Generate a new random nonce for every response.',
+  IP_SOURCE: 'An IP address as a source is fragile (IPs can change). Use a host name.',
+  DEPRECATED_DIRECTIVE: 'This directive is deprecated and ignored by modern browsers. Remove it from the policy.',
+  SRC_HTTP: 'http: sources can be intercepted/replaced. Switch to https: or remove them.',
+  SRC_NO_PROTOCOL: 'A source without a protocol follows the page protocol — it can fall back to http:. Write https: explicitly.',
+  STRICT_DYNAMIC: "The policy uses 'strict-dynamic' — good. Make sure a nonce/hash accompanies it.",
+  STRICT_DYNAMIC_NOT_STANDALONE: "'strict-dynamic' without a nonce/hash has no effect. Add a random per-response nonce.",
+  NONCE_HASH: 'A nonce/hash combination was detected. Make sure the nonce is generated randomly per response.',
+  UNSAFE_INLINE_FALLBACK: "'unsafe-inline' is used as a fallback for old browsers — consider removing it if your target browsers support nonces.",
+  ALLOWLIST_FALLBACK: 'An allowlist is used as a fallback — make sure it contains no bypassable endpoint.',
+  IGNORED: 'This directive is ignored because another directive overrides it. Remove it for clarity.',
+  REQUIRE_TRUSTED_TYPES_FOR_SCRIPTS: "Enable Trusted Types to prevent DOM XSS injection: require-trusted-types-for 'script'.",
+  REPORTING_DESTINATION_MISSING: 'Add report-to/report-uri so CSP violations are reported and can be monitored.',
+  REPORT_TO_ONLY: 'report-to alone without report-uri/other reporting directives — make sure the reporting endpoint really exists.',
+  MISSING_SEMICOLON: 'Add semicolons between directives so the parser does not merge two directives.',
+  UNKNOWN_DIRECTIVE: 'Unknown directive — check the spelling (typo) or remove it.',
+  INVALID_KEYWORD: 'Invalid keyword — check the spelling and quotes.',
+  SCRIPT_UNSAFE_HASHES: "'unsafe-hashes' allows inline handlers — remove it where possible.",
+  X_FRAME_OPTIONS_OBSOLETED: "X-Frame-Options has been replaced by frame-ancestors in CSP. Use frame-ancestors 'none' or 'self'.",
+};
+
 function makeNonce(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -72,11 +106,12 @@ function makeNonce(): string {
 }
 
 scope.onmessage = (event) => {
-  const { id, csp: cspText, strict } = event.data;
+  const { id, csp: cspText, strict, locale } = event.data;
+  const en = locale === 'en';
   const started = Date.now();
   try {
     if (!cspText || !cspText.trim()) {
-      throw new Error('Tempel Content-Security-Policy terlebih dahulu (satu baris, tanpa nama header).');
+      throw new Error(en ? 'Paste a Content-Security-Policy first (one line, without the header name).' : 'Tempel Content-Security-Policy terlebih dahulu (satu baris, tanpa nama header).');
     }
     const parsed = new CspParser(cspText.trim()).csp;
     const evaluator = new CspEvaluator(parsed);
@@ -92,18 +127,18 @@ scope.onmessage = (event) => {
         location: f.directive ? { field: f.directive } : undefined,
         evidenceMasked: f.value ?? f.directive ?? '',
         description: f.description,
-        remediation: REMEDIATION[typeName] ?? 'Tinjau direktif ini dan perketat sesuai kebutuhan. Uji ulang setelah perubahan.',
+        remediation: (en ? REMEDIATION_EN : REMEDIATION)[typeName] ?? (en ? 'Review this directive and tighten it as needed. Re-test after changing it.' : 'Tinjau direktif ini dan perketat sesuai kebutuhan. Uji ulang setelah perubahan.'),
         fixSnippet: '',
       };
     });
     if (findings.length === 0) {
       findings.push({
         id: 'CSP-OK',
-        title: 'CSP dinilai baik — tidak ada temuan dari evaluator',
+        title: en ? 'CSP looks good — no findings from the evaluator' : 'CSP dinilai baik — tidak ada temuan dari evaluator',
         severity: 'pass',
         standardRef: 'Google CSP Evaluator',
-        description: 'csp_evaluator tidak menemukan pola berbahaya pada kebijakan ini.',
-        remediation: 'Tidak ada tindakan. Uji ulang setiap kali kebijakan berubah.',
+        description: en ? 'csp_evaluator found no dangerous patterns in this policy.' : 'csp_evaluator tidak menemukan pola berbahaya pada kebijakan ini.',
+        remediation: en ? 'No action needed. Re-test whenever the policy changes.' : 'Tidak ada tindakan. Uji ulang setiap kali kebijakan berubah.',
       });
     }
     const { score, grade } = scoreFromFindings(findings);

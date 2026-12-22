@@ -12,12 +12,12 @@
 export type PresetId = 'pelanggan' | 'order' | 'produk' | 'karyawan' | 'umkm';
 export type Baris = Record<string, string | number>;
 
-export const PRESET: Array<{ id: PresetId; label: string; ikon: string; deskripsi: string; tabel: string }> = [
-  { id: 'pelanggan', label: 'Pelanggan', ikon: '👥', deskripsi: 'Nama, kontak fiktif, kota & provinsi', tabel: 'pelanggan' },
-  { id: 'order', label: 'Order', ikon: '🧾', deskripsi: 'Pesanan UMKM: produk, qty, total, status', tabel: 'orders' },
-  { id: 'produk', label: 'Produk', ikon: '📦', deskripsi: 'Katalog produk, harga, stok, SKU', tabel: 'produk' },
-  { id: 'karyawan', label: 'Karyawan', ikon: '💼', deskripsi: 'Nama, jabatan, departemen, gaji pokok', tabel: 'karyawan' },
-  { id: 'umkm', label: 'UMKM', ikon: '🏪', deskripsi: 'Nama usaha, bidang, kota, omzet/bulan', tabel: 'umkm' },
+export const PRESET: Array<{ id: PresetId; label: string; labelEn: string; ikon: string; deskripsi: string; deskripsiEn: string; tabel: string }> = [
+  { id: 'pelanggan', label: 'Pelanggan', labelEn: 'Customers', ikon: '👥', deskripsi: 'Nama, kontak fiktif, kota & provinsi', deskripsiEn: 'Names, fictitious contacts, city & province', tabel: 'pelanggan' },
+  { id: 'order', label: 'Order', labelEn: 'Orders', ikon: '🧾', deskripsi: 'Pesanan UMKM: produk, qty, total, status', deskripsiEn: 'Small-business orders: product, qty, total, status', tabel: 'orders' },
+  { id: 'produk', label: 'Produk', labelEn: 'Products', ikon: '📦', deskripsi: 'Katalog produk, harga, stok, SKU', deskripsiEn: 'Product catalog, price, stock, SKU', tabel: 'produk' },
+  { id: 'karyawan', label: 'Karyawan', labelEn: 'Employees', ikon: '💼', deskripsi: 'Nama, jabatan, departemen, gaji pokok', deskripsiEn: 'Names, job title, department, base salary', tabel: 'karyawan' },
+  { id: 'umkm', label: 'UMKM', labelEn: 'Small businesses (UMKM)', ikon: '🏪', deskripsi: 'Nama usaha, bidang, kota, omzet/bulan', deskripsiEn: 'Business name, sector, city, monthly revenue', tabel: 'umkm' },
 ];
 
 // --- RNG deterministik: hash seed teks -> mulberry32 -----------------
@@ -211,30 +211,32 @@ export function namaTabelAman(tabel: string): string {
 function selSql(v: string | number): string {
   return typeof v === 'number' ? String(v) : `'${v.replace(/'/g, "''")}'`;
 }
-export function keSql(rows: Baris[], tabel: string): string {
+export function keSql(rows: Baris[], tabel: string, locale: 'id' | 'en' = 'id'): string {
   const kolom = kolomDari(rows);
   const t = namaTabelAman(tabel);
   const nilai = rows.map((r) => `  (${kolom.map((k) => selSql(r[k])).join(', ')})`).join(',\n');
-  return `-- Data contoh FIKTIF (mock-data-indonesia) — bukan data orang sungguhan\nINSERT INTO ${t} (${kolom.join(', ')}) VALUES\n${nilai};`;
+  const penanda = locale === 'en' ? '-- FICTITIOUS sample data (mock-data-indonesia) — not real people\'s data' : '-- Data contoh FIKTIF (mock-data-indonesia) — bukan data orang sungguhan';
+  return `${penanda}\nINSERT INTO ${t} (${kolom.join(', ')}) VALUES\n${nilai};`;
 }
 
 function tipeTs(v: string | number): string {
   return typeof v === 'number' ? 'number' : 'string';
 }
-export function keTypescript(rows: Baris[], preset: PresetId): string {
+export function keTypescript(rows: Baris[], preset: PresetId, locale: 'id' | 'en' = 'id'): string {
   const kolom = kolomDari(rows);
   const namaTipe = preset[0].toUpperCase() + preset.slice(1);
   const fields = kolom.map((k) => `  ${k}: ${tipeTs(rows[0][k])};`).join('\n');
-  return `// Data contoh FIKTIF (mock-data-indonesia) — bukan data orang sungguhan\nexport interface ${namaTipe} {\n${fields}\n}\n\nexport const data${namaTipe}: ${namaTipe}[] = ${JSON.stringify(rows, null, 2)};`;
+  const penanda = locale === 'en' ? '// FICTITIOUS sample data (mock-data-indonesia) — not real people\'s data' : '// Data contoh FIKTIF (mock-data-indonesia) — bukan data orang sungguhan';
+  return `${penanda}\nexport interface ${namaTipe} {\n${fields}\n}\n\nexport const data${namaTipe}: ${namaTipe}[] = ${JSON.stringify(rows, null, 2)};`;
 }
 
 export type FormatEkspor = 'json' | 'csv' | 'sql' | 'ts';
-export function ekspor(rows: Baris[], preset: PresetId, format: FormatEkspor): string {
+export function ekspor(rows: Baris[], preset: PresetId, format: FormatEkspor, locale: 'id' | 'en' = 'id'): string {
   const tabel = PRESET.find((p) => p.id === preset)?.tabel ?? 'data_contoh';
   switch (format) {
     case 'csv': return keCsv(rows);
-    case 'sql': return keSql(rows, tabel);
-    case 'ts': return keTypescript(rows, preset);
+    case 'sql': return keSql(rows, tabel, locale);
+    case 'ts': return keTypescript(rows, preset, locale);
     default: return keJson(rows);
   }
 }

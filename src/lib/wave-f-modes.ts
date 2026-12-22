@@ -127,18 +127,19 @@ export function waktuRelatifId(targetMs: number, sekarangMs = Date.now()): strin
 }
 
 /** Durasi milidetik -> "2 hari 3 jam 4 menit 5 detik" (maks 3 satuan). */
-export function formatDurasiId(ms: number): string {
+export function formatDurasiId(ms: number, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   let sisa = Math.floor(Math.abs(ms) / 1000);
-  const bagian: Array<[number, string]> = [
-    [86400, 'hari'], [3600, 'jam'], [60, 'menit'], [1, 'detik'],
+  const bagian: Array<[number, string, string]> = [
+    [86400, 'hari', 'day'], [3600, 'jam', 'hour'], [60, 'menit', 'minute'], [1, 'detik', 'second'],
   ];
   const out: string[] = [];
-  for (const [detik, nama] of bagian) {
+  for (const [detik, nama, nameEn] of bagian) {
     const n = Math.floor(sisa / detik);
-    if (n > 0) { out.push(`${n} ${nama}`); sisa -= n * detik; }
+    if (n > 0) { out.push(en ? `${n} ${nameEn}${n === 1 ? '' : 's'}` : `${n} ${nama}`); sisa -= n * detik; }
     if (out.length === 3) break;
   }
-  return out.length ? out.join(' ') : '0 detik';
+  return out.length ? out.join(' ') : (en ? '0 seconds' : '0 detik');
 }
 
 /** Durasi ISO-8601 (P1DT2H3M4S) <-> milidetik. */

@@ -109,10 +109,11 @@ export function entropiBit(o: OpsiPassphrase): number {
   if (o.tambahSimbol) bit += Math.log2(SIMBOL.length);
   return bit;
 }
-export function labelKekuatan(bit: number): string {
-  if (bit < 40) return 'Lemah';
-  if (bit < 55) return 'Sedang';
-  if (bit < 70) return 'Kuat';
-  if (bit < 90) return 'Sangat kuat';
-  return 'Luar biasa';
+export function labelKekuatan(bit: number, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
+  if (bit < 40) return en ? 'Weak' : 'Lemah';
+  if (bit < 55) return en ? 'Moderate' : 'Sedang';
+  if (bit < 70) return en ? 'Strong' : 'Kuat';
+  if (bit < 90) return en ? 'Very strong' : 'Sangat kuat';
+  return en ? 'Exceptional' : 'Luar biasa';
 }

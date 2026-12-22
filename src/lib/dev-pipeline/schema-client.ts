@@ -5,6 +5,7 @@
 // Secondary input (mis. skema untuk json-schema-validate) dikirim lewat
 // options.secondary, mengikuti pola text-diff di devlite.
 import type { DevDiagnostic, DevJobResponse, DevSchemaAction } from './types';
+import { localizeEngineResponse } from './engine-i18n';
 import { MAX_INPUT_BYTES, debounceMsFor, formatBytes, formatMs } from './client';
 
 export { debounceMsFor, formatBytes, formatMs };
@@ -14,6 +15,7 @@ const TRANSFERABLE_BYTES = 512 * 1024; // kirim sebagai Transferable di atas ini
 interface Pending {
   resolve: (r: DevJobResponse) => void;
   started: number;
+  locale?: unknown;
 }
 
 let worker: Worker | null = null;
@@ -32,7 +34,7 @@ function getWorker(): Worker {
     pending.delete(msg.id);
     const elapsed = msg.elapsedMs ?? Date.now() - p.started;
     if (!msg.ok) {
-      p.resolve(parseError(msg.error ?? 'tool error'));
+      p.resolve(localizeEngineResponse(parseError(msg.error ?? 'tool error'), p.locale));
       return;
     }
     const output = new TextDecoder().decode(msg.data ?? new ArrayBuffer(0));
@@ -46,7 +48,7 @@ function getWorker(): Worker {
         meta = rest;
       } catch { /* meta opsional */ }
     }
-    p.resolve({ jobId: `dev-schema-${msg.id}`, ok: true, output, elapsedMs: elapsed, meta, diagnostics });
+    p.resolve(localizeEngineResponse({ jobId: `dev-schema-${msg.id}`, ok: true, output, elapsedMs: elapsed, meta, diagnostics }, p.locale));
   };
   worker.onerror = (event) => {
     const err: DevJobResponse = { jobId: '', ok: false, code: 'INTERNAL_ERROR', message: event.message || 'worker error' };
@@ -84,13 +86,15 @@ export function runSchemaJob(
       jobId: '',
       ok: false,
       code: 'INPUT_TOO_LARGE',
-      message: `Input ${(bytes.length / 1024 / 1024).toFixed(1)} MB melebihi batas 25 MB.`,
+      message: options.locale === 'en'
+        ? `Input ${(bytes.length / 1024 / 1024).toFixed(1)} MB exceeds the 25 MB limit.`
+        : `Input ${(bytes.length / 1024 / 1024).toFixed(1)} MB melebihi batas 25 MB.`,
     });
   }
   const id = ++seq;
   const started = Date.now();
   return new Promise((resolve) => {
-    pending.set(id, { resolve, started });
+    pending.set(id, { resolve, started, locale: options.locale });
     const w = getWorker();
     const transfer = bytes.length > TRANSFERABLE_BYTES;
     const opts = secondaryInput !== undefined ? { ...options, secondary: secondaryInput } : options;

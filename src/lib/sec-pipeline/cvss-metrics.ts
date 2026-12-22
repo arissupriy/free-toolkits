@@ -249,8 +249,109 @@ export const CVSS31_METRICS: CvssMetric[] = [
 export const CVSS40_DEFAULT_VECTOR = 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H';
 export const CVSS31_DEFAULT_VECTOR = 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H';
 
-export function metricsFor(version: '40' | '31'): CvssMetric[] {
-  return version === '40' ? CVSS40_METRICS : CVSS31_METRICS;
+// Label/hint EN (i18n bertahap): kamus kunci = string Indonesia sumber;
+// nama metrik resmi FIRST sudah Inggris, hanya sufiks Indonesia diterjemahkan.
+const LABEL_EN: Record<string, string> = {
+  'Tidak ditentukan': 'Not Defined',
+  'Tinggi': 'High', 'Rendah': 'Low', 'Sedang': 'Medium',
+  'Tidak ada': 'None', 'Ada': 'Present',
+  'Jaringan': 'Network', 'Lokal': 'Local', 'Fisik': 'Physical',
+  'Pasif': 'Passive', 'Aktif': 'Active',
+  'Serangan aktif': 'Attacked', 'PoC tersedia': 'Proof-of-Concept',
+  'Tidak dilaporkan': 'Unreported', 'Keselamatan': 'Safety',
+  'Tidak': 'No', 'Ya': 'Yes', 'Otomatis': 'Automatic',
+  'Butuh pengguna': 'User', 'Tidak dapat dipulihkan': 'Irrecoverable',
+  'Tersebar': 'Diffuse', 'Terkonsentrasi': 'Concentrated',
+  'Hijau': 'Green', 'Kuning': 'Amber', 'Merah': 'Red',
+  'Diperlukan': 'Required', 'Tidak berubah': 'Unchanged', 'Berubah': 'Changed',
+  'Tidak terbukti': 'Unproven', 'Fungsional': 'Functional',
+  'Solusi resmi': 'Official Fix', 'Solusi sementara': 'Temporary Fix',
+  'Tidak tersedia': 'Unavailable', 'Tidak diketahui': 'Unknown',
+  'Masuk akal': 'Reasonable', 'Terkonfirmasi': 'Confirmed',
+};
+const HINT_EN: Record<string, string> = {
+  'Metrik ini tidak dinilai (dihilangkan dari vektor).': 'This metric is not assessed (omitted from the vector).',
+  'Dampak total pada kerahasiaan/integritas/ketersediaan.': 'Total impact on confidentiality/integrity/availability.',
+  'Dampak sebagian.': 'Partial impact.',
+  'Tidak ada dampak.': 'No impact.',
+  'Persyaratan keamanan tinggi untuk aset ini.': 'High security requirement for this asset.',
+  'Persyaratan keamanan sedang.': 'Medium security requirement.',
+  'Persyaratan keamanan rendah.': 'Low security requirement.',
+  'Dapat dieksploitasi dari jaringan (internet).': 'Exploitable over the network (internet).',
+  'Perlu akses ke jaringan lokal yang sama.': 'Needs access to the same local network.',
+  'Perlu akses lokal ke sistem.': 'Needs local access to the system.',
+  'Perlu akses fisik ke perangkat.': 'Needs physical access to the device.',
+  'Serangan dapat diulang tanpa kondisi khusus.': 'The attack can be repeated with no special conditions.',
+  'Perlu kondisi khusus di luar kendali penyerang.': 'Needs special conditions beyond the attacker\'s control.',
+  'Tidak ada prasyarat tambahan.': 'No additional prerequisites.',
+  'Ada prasyarat (mis. konfigurasi tertentu).': 'Prerequisites exist (e.g. a specific configuration).',
+  'Tidak perlu hak akses.': 'No privileges needed.',
+  'Perlu hak akses dasar.': 'Needs basic privileges.',
+  'Perlu hak akses administratif.': 'Needs administrative privileges.',
+  'Tidak perlu interaksi korban.': 'No victim interaction needed.',
+  'Korban perlu membuka/melihat sesuatu.': 'The victim must open/view something.',
+  'Korban perlu melakukan tindakan aktif.': 'The victim must take an active action.',
+  'Sudah ada serangan di lapangan.': 'Attacks are already happening in the wild.',
+  'Kode proof-of-concept tersedia.': 'Proof-of-concept code is available.',
+  'Belum ada exploit yang diketahui.': 'No known exploit yet.',
+  'Dampak keselamatan manusia (safety).': 'Human safety impact.',
+  'Tidak ada dampak keselamatan.': 'No safety impact.',
+  'Berdampak pada keselamatan manusia.': 'Impacts human safety.',
+  'Tidak dapat diotomatisasi.': 'Cannot be automated.',
+  'Serangan dapat diotomatisasi.': 'The attack can be automated.',
+  'Sistem pulih otomatis.': 'The system recovers automatically.',
+  'Pemulihan perlu campur tangan pengguna.': 'Recovery needs user intervention.',
+  'Kerusakan tidak dapat dipulihkan.': 'Damage cannot be recovered.',
+  'Nilai tersebar di banyak target.': 'Value is spread across many targets.',
+  'Nilai terkonsentrasi pada satu target.': 'Value is concentrated on one target.',
+  'Upaya respons rendah.': 'Low response effort.',
+  'Upaya respons sedang.': 'Medium response effort.',
+  'Upaya respons tinggi.': 'High response effort.',
+  'Vendor menilai tidak mendesak.': 'The vendor rates it not urgent.',
+  'Vendor: jadwal normal.': 'Vendor: normal schedule.',
+  'Vendor: segera dijadwalkan.': 'Vendor: schedule soon.',
+  'Vendor: tangani segera.': 'Vendor: handle immediately.',
+  'Korban perlu melakukan suatu tindakan.': 'The victim must perform some action.',
+  'Dampak terbatas pada komponen rentan.': 'Impact is limited to the vulnerable component.',
+  'Dampak meluas ke komponen lain.': 'Impact extends to other components.',
+  'Kode PoC tersedia.': 'PoC code is available.',
+  'Exploit fungsional tersedia.': 'A functional exploit is available.',
+  'Exploit matang dan tersebar luas.': 'A mature, widely spread exploit.',
+  'Tambalan resmi tersedia.': 'An official patch is available.',
+  'Perbaikan sementara tersedia.': 'A temporary fix is available.',
+  'Hanya ada cara mitigasi tidak resmi.': 'Only unofficial mitigation exists.',
+  'Belum ada perbaikan.': 'No fix yet.',
+  'Sumber belum dapat dipastikan.': 'The source cannot be confirmed yet.',
+  'Laporan cukup meyakinkan.': 'The report is fairly convincing.',
+  'Kerentanan terkonfirmasi vendor/peneliti.': 'Confirmed by the vendor/researcher.',
+};
+const NAME_EN: Record<string, string> = {
+  'Confidentiality (sistem rentan)': 'Confidentiality (vulnerable system)',
+  'Integrity (sistem rentan)': 'Integrity (vulnerable system)',
+  'Availability (sistem rentan)': 'Availability (vulnerable system)',
+  'Confidentiality (sistem berikutnya)': 'Confidentiality (subsequent system)',
+  'Integrity (sistem berikutnya)': 'Integrity (subsequent system)',
+  'Availability (sistem berikutnya)': 'Availability (subsequent system)',
+  'Modified Confidentiality (rentan)': 'Modified Confidentiality (vulnerable)',
+  'Modified Integrity (rentan)': 'Modified Integrity (vulnerable)',
+  'Modified Availability (rentan)': 'Modified Availability (vulnerable)',
+  'Modified Confidentiality (berikutnya)': 'Modified Confidentiality (subsequent)',
+  'Modified Integrity (berikutnya)': 'Modified Integrity (subsequent)',
+  'Modified Availability (berikutnya)': 'Modified Availability (subsequent)',
+};
+
+export function metricsFor(version: '40' | '31', locale: 'id' | 'en' = 'id'): CvssMetric[] {
+  const base = version === '40' ? CVSS40_METRICS : CVSS31_METRICS;
+  if (locale !== 'en') return base;
+  return base.map((m) => ({
+    ...m,
+    name: NAME_EN[m.name] ?? m.name,
+    options: m.options.map((o) => ({
+      ...o,
+      label: LABEL_EN[o.label] ?? o.label,
+      hint: HINT_EN[o.hint] ?? o.hint,
+    })),
+  }));
 }
 
 // Susun string vektor dari pilihan metrik, dalam urutan kanonis tabel.
@@ -294,3 +395,15 @@ export const GROUP_LABEL: Record<CvssMetric['group'], string> = {
   environmental: 'Metrik Lingkungan (Environmental)',
   supplemental: 'Metrik Tambahan (Supplemental)',
 };
+
+export const GROUP_LABEL_EN: Record<CvssMetric['group'], string> = {
+  base: 'Base Metrics',
+  threat: 'Threat Metrics',
+  temporal: 'Temporal Metrics',
+  environmental: 'Environmental Metrics',
+  supplemental: 'Supplemental Metrics',
+};
+
+export function groupLabel(group: CvssMetric['group'], locale: 'id' | 'en' = 'id'): string {
+  return (locale === 'en' ? GROUP_LABEL_EN : GROUP_LABEL)[group];
+}

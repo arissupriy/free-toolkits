@@ -68,7 +68,7 @@ export function tebakTipeKolom(nilai: SelExcel[]): TipeKolom {
  * Header kosong -> kolom_N; header ganda -> akhiran _2, _3
  * agar kunci JSON tidak saling menimpa diam-diam.
  */
-export function pemetaanDariSheet(data: SelExcel[][]): PemetaanKolom[] {
+export function pemetaanDariSheet(data: SelExcel[][], locale: 'id' | 'en' = 'id'): PemetaanKolom[] {
   if (!data.length) return [];
   const lebar = Math.min(
     Math.max(...data.map((r) => r.length)), CAP_EXCEL_KOLOM);
@@ -76,12 +76,12 @@ export function pemetaanDariSheet(data: SelExcel[][]): PemetaanKolom[] {
   const hasil: PemetaanKolom[] = [];
   for (let c = 0; c < lebar; c++) {
     const mentah = teksSel(data[0][c] ?? null).trim();
-    let kunci = mentah || `kolom_${c + 1}`;
+    let kunci = mentah || `${locale === 'en' ? 'column' : 'kolom'}_${c + 1}`;
     const n = (dipakai.get(kunci) ?? 0) + 1;
     dipakai.set(kunci, n);
     if (n > 1) kunci = `${kunci}_${n}`;
     hasil.push({
-      header: mentah || `(kolom ${c + 1} tanpa header)`,
+      header: mentah || (locale === 'en' ? `(column ${c + 1} without header)` : `(kolom ${c + 1} tanpa header)`),
       kunci,
       tipe: tebakTipeKolom(data.slice(1).map((r) => r[c] ?? null)),
       aktif: true,
@@ -253,27 +253,30 @@ export interface TabelBalik {
  * Nilai bersarang (objek/array) di-JSON-stringify dan
  * dinyatakan lewat kolom apa adanya, bukan diratakan diam-diam.
  */
-export function parseBalikKeTabel(teks: string): TabelBalik {
+export function parseBalikKeTabel(teks: string, locale: 'id' | 'en' = 'id'): TabelBalik {
+  const en = locale === 'en';
   const t = teks.trim();
-  if (!t) throw new Error('Tempel JSON (array objek) atau CSV dulu.');
+  if (!t) throw new Error(en ? 'Paste JSON (an array of objects) or CSV first.' : 'Tempel JSON (array objek) atau CSV dulu.');
   if (t.startsWith('[') || t.startsWith('{')) {
     let data: unknown;
     try {
       data = JSON.parse(t);
     } catch (e) {
-      throw new Error(`JSON tidak valid: ${e instanceof Error ? e.message : e}`);
+      throw new Error(`${en ? 'Invalid JSON' : 'JSON tidak valid'}: ${e instanceof Error ? e.message : e}`);
     }
     const arr = Array.isArray(data) ? data
       : (data as { data?: unknown }).data;
     if (!Array.isArray(arr) || !arr.length
       || arr.some((x) => typeof x !== 'object' || x === null
         || Array.isArray(x))) {
-      throw new Error(
-        'JSON harus berupa array objek, mis. [{"nama":"Kopi","harga":12500}].');
+      throw new Error(en
+        ? 'JSON must be an array of objects, e.g. [{"name":"Coffee","price":12500}].'
+        : 'JSON harus berupa array objek, mis. [{"nama":"Kopi","harga":12500}].');
     }
     if (arr.length > CAP_EXCEL_BARIS) {
-      throw new Error(
-        `Terlalu banyak baris (${arr.length.toLocaleString('id-ID')}) — batas ${CAP_EXCEL_BARIS.toLocaleString('id-ID')} baris.`);
+      throw new Error(en
+        ? `Too many rows (${arr.length.toLocaleString('en-US')}) — limit ${CAP_EXCEL_BARIS.toLocaleString('en-US')} rows.`
+        : `Terlalu banyak baris (${arr.length.toLocaleString('id-ID')}) — batas ${CAP_EXCEL_BARIS.toLocaleString('id-ID')} baris.`);
     }
     const header: string[] = [];
     for (const o of arr as Record<string, unknown>[]) {
@@ -282,8 +285,9 @@ export function parseBalikKeTabel(teks: string): TabelBalik {
       }
     }
     if (header.length > CAP_EXCEL_KOLOM) {
-      throw new Error(
-        `Terlalu banyak kolom (${header.length}) — batas ${CAP_EXCEL_KOLOM} kolom.`);
+      throw new Error(en
+        ? `Too many columns (${header.length}) — limit ${CAP_EXCEL_KOLOM} columns.`
+        : `Terlalu banyak kolom (${header.length}) — batas ${CAP_EXCEL_KOLOM} kolom.`);
     }
     const baris = (arr as Record<string, unknown>[]).map((o) =>
       header.map((k) => {
@@ -297,12 +301,14 @@ export function parseBalikKeTabel(teks: string): TabelBalik {
   }
   const csv = parseCsv(t);
   if (csv.length < 2) {
-    throw new Error(
-      'CSV butuh baris header + minimal satu baris data, atau tempel JSON array objek.');
+    throw new Error(en
+      ? 'CSV needs a header row + at least one data row, or paste a JSON array of objects.'
+      : 'CSV butuh baris header + minimal satu baris data, atau tempel JSON array objek.');
   }
   if (csv.length - 1 > CAP_EXCEL_BARIS) {
-    throw new Error(
-      `Terlalu banyak baris (${(csv.length - 1).toLocaleString('id-ID')}) — batas ${CAP_EXCEL_BARIS.toLocaleString('id-ID')} baris.`);
+    throw new Error(en
+      ? `Too many rows (${(csv.length - 1).toLocaleString('en-US')}) — limit ${CAP_EXCEL_BARIS.toLocaleString('en-US')} rows.`
+      : `Terlalu banyak baris (${(csv.length - 1).toLocaleString('id-ID')}) — batas ${CAP_EXCEL_BARIS.toLocaleString('id-ID')} baris.`);
   }
   return { header: csv[0], baris: csv.slice(1) };
 }

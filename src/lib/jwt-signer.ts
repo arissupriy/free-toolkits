@@ -13,29 +13,31 @@ export function isHmac(alg: string): boolean {
 }
 
 /** Validasi algoritma; "none" (segala kapitalisasi) ditolak dengan alasan edukatif. */
-export function validasiAlg(alg: string): AlgJwt {
+export function validasiAlg(alg: string, locale: 'id' | 'en' = 'id'): AlgJwt {
   if (alg.trim().toLowerCase() === 'none') {
-    throw new Error(
-      'Algoritma "none" ditolak: token tanpa tanda tangan bisa dipalsukan siapa pun. ' +
-      'Pilih HS256 (secret) atau RS256/ES256 (private key).',
-    );
+    throw new Error(locale === 'en'
+      ? 'The "none" algorithm is rejected: an unsigned token can be forged by anyone. Choose HS256 (secret) or RS256/ES256 (private key).'
+      : 'Algoritma "none" ditolak: token tanpa tanda tangan bisa dipalsukan siapa pun. ' +
+        'Pilih HS256 (secret) atau RS256/ES256 (private key).');
   }
   if (!(ALG_DIDUKUNG as readonly string[]).includes(alg)) {
-    throw new Error(`Algoritma "${alg}" tidak didukung. Pilihan: ${ALG_DIDUKUNG.join(', ')}.`);
+    throw new Error(locale === 'en'
+      ? `Algorithm "${alg}" is not supported. Options: ${ALG_DIDUKUNG.join(', ')}.`
+      : `Algoritma "${alg}" tidak didukung. Pilihan: ${ALG_DIDUKUNG.join(', ')}.`);
   }
   return alg as AlgJwt;
 }
 
 /** Parse JSON editor dengan pesan ramah; harus objek (bukan array/skalar). */
-export function parseObjekJson(teks: string, label: string): Record<string, unknown> {
+export function parseObjekJson(teks: string, label: string, locale: 'id' | 'en' = 'id'): Record<string, unknown> {
   let v: unknown;
   try {
     v = JSON.parse(teks);
   } catch (e) {
-    throw new Error(`${label} bukan JSON valid: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(locale === 'en' ? `${label} is not valid JSON: ${e instanceof Error ? e.message : String(e)}` : `${label} bukan JSON valid: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (typeof v !== 'object' || v === null || Array.isArray(v)) {
-    throw new Error(`${label} harus berupa objek JSON { ... }.`);
+    throw new Error(locale === 'en' ? `${label} must be a JSON object { ... }.` : `${label} harus berupa objek JSON { ... }.`);
   }
   return v as Record<string, unknown>;
 }
@@ -96,13 +98,16 @@ export async function tandaTanganiJwt(opts: {
   header: Record<string, unknown>;
   payload: Record<string, unknown>;
   secretOrPem: string;
+  locale?: 'id' | 'en';
 }): Promise<HasilTandaTangan> {
-  const alg = validasiAlg(opts.alg);
+  const alg = validasiAlg(opts.alg, opts.locale);
   const kunci = opts.secretOrPem.trim();
   if (!kunci) {
-    throw new Error(isHmac(alg)
-      ? 'Secret kosong — isi secret HMAC dulu (minimal beberapa karakter acak).'
-      : 'Private key kosong — tempel PEM PKCS8 (-----BEGIN PRIVATE KEY-----).');
+    throw new Error(opts.locale === 'en'
+      ? (isHmac(alg) ? 'Empty secret — enter an HMAC secret first (at least a few random characters).' : 'Empty private key — paste a PEM PKCS8 (-----BEGIN PRIVATE KEY-----).')
+      : isHmac(alg)
+        ? 'Secret kosong — isi secret HMAC dulu (minimal beberapa karakter acak).'
+        : 'Private key kosong — tempel PEM PKCS8 (-----BEGIN PRIVATE KEY-----).');
   }
   const { SignJWT, importPKCS8 } = await import('jose');
   const header = bangunHeader(opts.header, alg);
@@ -113,10 +118,10 @@ export async function tandaTanganiJwt(opts: {
     try {
       key = await importPKCS8(kunci, alg);
     } catch {
-      throw new Error(
-        `Private key tidak bisa dibaca untuk ${alg}. Pastikan formatnya PEM PKCS8 ` +
-        '(-----BEGIN PRIVATE KEY-----) dan jenis kuncinya cocok (RSA untuk RS256, EC P-256 untuk ES256).',
-      );
+      throw new Error(opts.locale === 'en'
+        ? `The private key cannot be read for ${alg}. Make sure it is PEM PKCS8 (-----BEGIN PRIVATE KEY-----) and the key type matches (RSA for RS256, EC P-256 for ES256).`
+        : `Private key tidak bisa dibaca untuk ${alg}. Pastikan formatnya PEM PKCS8 ` +
+          '(-----BEGIN PRIVATE KEY-----) dan jenis kuncinya cocok (RSA untuk RS256, EC P-256 untuk ES256).');
     }
   }
   const token = await new SignJWT(opts.payload)
@@ -127,12 +132,14 @@ export async function tandaTanganiJwt(opts: {
 }
 
 /** Peringatan kekuatan secret HMAC (edukatif, bukan pemblokir). */
-export function nilaiSecret(secret: string, alg: string): string | null {
+export function nilaiSecret(secret: string, alg: string, locale: 'id' | 'en' = 'id'): string | null {
   if (!isHmac(alg)) return null;
   const bitMinimum = alg === 'HS512' ? 512 : alg === 'HS384' ? 384 : 256;
   const byte = new TextEncoder().encode(secret).length;
   if (byte * 8 < bitMinimum) {
-    return `Secret hanya ${byte} byte; untuk ${alg} disarankan minimal ${bitMinimum / 8} byte acak agar tidak mudah ditebak.`;
+    return locale === 'en'
+      ? `The secret is only ${byte} bytes; for ${alg} at least ${bitMinimum / 8} random bytes are recommended so it is not easy to guess.`
+      : `Secret hanya ${byte} byte; untuk ${alg} disarankan minimal ${bitMinimum / 8} byte acak agar tidak mudah ditebak.`;
   }
   return null;
 }

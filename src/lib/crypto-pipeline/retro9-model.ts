@@ -16,7 +16,7 @@ export function b64ToBytes(s: string): Uint8Array | null {
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 export interface EnvelopeSegment { id: string; label: string; bytes: number; hexPreview: string }
-export function parseEnvelope(env: string): { totalBytes: number; plainBytes: number; segments: EnvelopeSegment[] } | null {
+export function parseEnvelope(env: string, locale: 'id' | 'en' = 'id'): { totalBytes: number; plainBytes: number; segments: EnvelopeSegment[] } | null {
   const t = env.trim();
   if (!t.startsWith('ftk1.')) return null;
   const raw = b64ToBytes(t.slice(5));
@@ -31,28 +31,29 @@ export function parseEnvelope(env: string): { totalBytes: number; plainBytes: nu
       seg('salt', 'Salt PBKDF2', raw.subarray(0, 16)),
       seg('iv', 'Nonce/IV GCM', raw.subarray(16, 28)),
       seg('ct', 'Ciphertext', raw.subarray(28, 28 + Math.max(0, ct - 16))),
-      seg('tag', 'Tag autentikasi', raw.subarray(raw.length - 16)),
+      seg('tag', locale === 'en' ? 'Authentication tag' : 'Tag autentikasi', raw.subarray(raw.length - 16)),
     ],
   };
 }
 
 export interface PhcSegment { id: string; label: string; value: string }
-export function parsePhc(hash: string): { algo: string; segments: PhcSegment[] } | null {
+export function parsePhc(hash: string, locale: 'id' | 'en' = 'id'): { algo: string; segments: PhcSegment[] } | null {
   const t = hash.trim();
+  const en = locale === 'en';
   const argon = t.match(/^\$argon2(id|i|d)\$v=(\d+)\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/);
   if (argon) return { algo: `argon2${argon[1]}`, segments: [
-    { id: 'algo', label: 'Algoritma', value: `argon2${argon[1]}` },
-    { id: 'ver', label: 'Versi', value: `v=${argon[2]}` },
-    { id: 'mem', label: `Memori (${(Number(argon[3]) / 1024).toFixed(1)} MiB)`, value: `m=${argon[3]}` },
-    { id: 'time', label: 'Iterasi waktu', value: `t=${argon[4]}` },
-    { id: 'par', label: 'Paralelisme', value: `p=${argon[5]}` },
+    { id: 'algo', label: en ? 'Algorithm' : 'Algoritma', value: `argon2${argon[1]}` },
+    { id: 'ver', label: en ? 'Version' : 'Versi', value: `v=${argon[2]}` },
+    { id: 'mem', label: `${en ? 'Memory' : 'Memori'} (${(Number(argon[3]) / 1024).toFixed(1)} MiB)`, value: `m=${argon[3]}` },
+    { id: 'time', label: en ? 'Time iterations' : 'Iterasi waktu', value: `t=${argon[4]}` },
+    { id: 'par', label: en ? 'Parallelism' : 'Paralelisme', value: `p=${argon[5]}` },
     { id: 'salt', label: 'Salt', value: argon[6] },
     { id: 'hash', label: 'Hash', value: argon[7] },
   ] };
   const bcrypt = t.match(/^\$(2[aby])\$(\d{2})\$([./A-Za-z0-9]{22})([./A-Za-z0-9]{31})$/);
   if (bcrypt) return { algo: 'bcrypt', segments: [
-    { id: 'algo', label: 'Algoritma', value: bcrypt[1] },
-    { id: 'cost', label: `Cost (2^${Number(bcrypt[2])} putaran)`, value: bcrypt[2] },
+    { id: 'algo', label: en ? 'Algorithm' : 'Algoritma', value: bcrypt[1] },
+    { id: 'cost', label: `Cost (2^${Number(bcrypt[2])} ${en ? 'rounds' : 'putaran'})`, value: bcrypt[2] },
     { id: 'salt', label: 'Salt', value: bcrypt[3] },
     { id: 'hash', label: 'Hash', value: bcrypt[4] },
   ] };
@@ -60,21 +61,21 @@ export function parsePhc(hash: string): { algo: string; segments: PhcSegment[] }
 }
 
 export interface IdAnatomy { segments: { id: string; label: string; value: string }[]; note: string }
-export function anatomyId(kind: string, id: string): IdAnatomy | null {
+export function anatomyId(kind: string, id: string, locale: 'id' | 'en' = 'id'): IdAnatomy | null {
   if (kind.startsWith('uuid')) {
     const p = id.split('-');
     if (p.length !== 5) return null;
     const ver = p[2][0], variant = p[3][0];
     const segs = [
-      { id: 'a', label: kind === 'uuid7' ? 'Timestamp ms (48 bit)' : 'Acak / waktu rendah', value: p[0] + p[1] },
-      { id: 'ver', label: `Versi ${ver}`, value: p[2] },
-      { id: 'var', label: `Varian ${variant} (RFC 9562)`, value: p[3] },
-      { id: 'node', label: 'Acak / node', value: p[4] },
+      { id: 'a', label: kind === 'uuid7' ? 'Timestamp ms (48 bit)' : (locale === 'en' ? 'Random / low time' : 'Acak / waktu rendah'), value: p[0] + p[1] },
+      { id: 'ver', label: `${locale === 'en' ? 'Version' : 'Versi'} ${ver}`, value: p[2] },
+      { id: 'var', label: `${locale === 'en' ? 'Variant' : 'Varian'} ${variant} (RFC 9562)`, value: p[3] },
+      { id: 'node', label: locale === 'en' ? 'Random / node' : 'Acak / node', value: p[4] },
     ];
-    let note = `UUID v${ver} · 122 bit acak efektif (v4).`;
+    let note = locale === 'en' ? `UUID v${ver} · 122 effective random bits (v4).` : `UUID v${ver} · 122 bit acak efektif (v4).`;
     if (ver === '7') {
       const ms = parseInt(p[0] + p[1], 16);
-      note = `UUID v7 · timestamp ${new Date(ms).toISOString()} · terurut waktu.`;
+      note = locale === 'en' ? `UUID v7 · timestamp ${new Date(ms).toISOString()} · time-ordered.` : `UUID v7 · timestamp ${new Date(ms).toISOString()} · terurut waktu.`;
     }
     return { segments: segs, note };
   }
@@ -85,14 +86,14 @@ export function anatomyId(kind: string, id: string): IdAnatomy | null {
     for (const ch of id.slice(0, 10)) ms = ms * 32 + alpha.indexOf(ch);
     return { segments: [
       { id: 'time', label: 'Timestamp 48 bit', value: id.slice(0, 10) },
-      { id: 'rand', label: 'Acak 80 bit', value: id.slice(10) },
-    ], note: `ULID · ${new Date(ms).toISOString()} · Crockford Base32, terurut leksikografis.` };
+      { id: 'rand', label: locale === 'en' ? 'Random 80 bits' : 'Acak 80 bit', value: id.slice(10) },
+    ], note: locale === 'en' ? `ULID · ${new Date(ms).toISOString()} · Crockford Base32, lexicographically ordered.` : `ULID · ${new Date(ms).toISOString()} · Crockford Base32, terurut leksikografis.` };
   }
   if (kind === 'nanoid') {
     const uniq = new Set(id).size;
     return { segments: [
-      { id: 'body', label: `${id.length} karakter URL-safe`, value: id },
-    ], note: `NanoID · ${id.length} karakter · ${uniq} simbol berbeda pada ID ini · entropi ≈ ${Math.round(id.length * Math.log2(64))} bit (alfabet 64).` };
+      { id: 'body', label: locale === 'en' ? `${id.length} URL-safe characters` : `${id.length} karakter URL-safe`, value: id },
+    ], note: locale === 'en' ? `NanoID · ${id.length} characters · ${uniq} distinct symbols in this ID · entropy ≈ ${Math.round(id.length * Math.log2(64))} bits (64-symbol alphabet).` : `NanoID · ${id.length} karakter · ${uniq} simbol berbeda pada ID ini · entropi ≈ ${Math.round(id.length * Math.log2(64))} bit (alfabet 64).` };
   }
   return null;
 }

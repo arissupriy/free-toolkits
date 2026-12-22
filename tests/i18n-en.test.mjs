@@ -97,6 +97,81 @@ const LEAK_WORDS = [
   'Pusat Privasi', 'Dasbor', 'penyimpanan', 'kemampuan', 'tersimpan',
   'penghapusan', 'koneksi', 'pemanasan', 'diukur', 'Operasi', 'Rincian',
   'Perangkat dan', 'Metodologi', 'pengukur', 'jalan mentah',
+  // Istilah format data developer (Part 3 chunk A).
+  'Menunggu', 'Memproses', 'Berhasil', 'Terkonversi', 'Pemisah', 'Koma',
+  'Titik', 'Sertakan', 'Tebak', 'Ratakan', 'Skema', 'bersarang',
+  'garis', 'digabung', 'Tetangga', 'Kueri', 'penulis',
+  'Masukan', 'berkas', 'lisensi', 'Pemetaan', 'Pratinjau', 'hidup',
+  'aktif', 'Ukuran', 'utuh', 'ditegakkan', 'kedalaman',
+  'Kunci', 'Bandingkan', 'pembanding', 'Sumber', 'Statistik', 'rapi',
+  'Konversi', 'catatan', 'diunduh', 'kesalahan', 'validasi',
+  // Istilah developer code tools (Part 3 chunk B). 'Bahasa' sengaja
+  // tidak dimasukkan: switcher bahasa sah menulis "Bahasa Indonesia".
+  'Jadwal', 'Ekspresi', 'Segmen', 'Perintah', 'Inspektor', 'Peringatan',
+  'Tetangga', 'Konsol', 'Jalankan', 'Otomatis', 'Bersisian',
+  'Perbandingan', 'Abaikan', 'Rincian', 'Terang', 'Gelap',
+  'Netral', 'Tema', 'Skala', 'Deskripsi', 'Tiket', 'Jaringan',
+  'Membatalkan', 'Kutipan', 'Tebal', 'Miring', 'Sisipkan', 'Izinkan',
+  'Zona', 'Karakter', 'tersimpan', 'diunggah', 'Kopi',
+  // Istilah developer rest (Part 3 chunk C). 'data'/'status'/'valid'
+  // sengaja tidak: sama dalam Inggris. Nama data contoh Indonesia
+  // (mock/sqlite) adalah muatan data, bukan UI — tidak dipindai di sini.
+  'Klaim', 'Kedaluwarsa', 'Algoritma', 'Menandatangani', 'Fiktif',
+  'fiktif', 'Skema', 'Jumlah', 'acak', 'tautan', 'Spesifikasi',
+  'Diagnostik', 'Dialek', 'Kueri', 'kueri', 'Mesin', 'Pola', 'pola',
+  'penggantian', 'Versi', 'Bandingkan', 'Rentang', 'Urutkan',
+  'Pelacak', 'pelacak', 'Massal', 'Kampanye', 'kampanye', 'Bersihkan',
+  'Komponen', 'Pohon', 'Riwayat', 'Lisensi', 'lisensi', 'Berkas',
+  'Jalankan', 'Ketuk', 'ketuk', 'Tersalin', 'Menunggu', 'Hasil',
+  // Istilah kriptografi 1/2 (Part 3 chunk D). Kata diceware Indonesia
+  // adalah muatan data (frasa yang dihasilkan), bukan UI — tidak
+  // dipindai; 'kata'/'frasa' sebagai label UI tetap dipindai.
+  'Enkripsi', 'Dekripsi', 'enkripsi', 'dekripsi', 'Kunci', 'kunci',
+  'rahasia', 'dompet', 'pemulihan', 'Peringatan', 'peringatan',
+  'Lawas', 'lawas', 'COCOK', 'TIDAK', 'verifikasi', 'Verifikasi',
+  'Algoritma', 'Pesan', 'pesan', 'Entropi', 'entropi', 'kata',
+  'frasa', 'Frasa', 'Pemisah', 'pemisah', 'Kapital', 'angka',
+  'simbol', 'Kandidat', 'kandidat', 'Acak', 'acak', 'Direktif',
+  'direktif', 'Susun', 'Pratinjau', 'Evaluasi', 'temuan', 'sumber',
+  'Varian', 'Deteksi', 'Terdeteksi', 'Pasangan', 'publik', 'privat',
+  'Sidik', 'jari', 'mentah', 'Konfirmasi', 'konfirmasi', 'Ukuran',
+  'disarankan', 'Jalur', 'Jatuhkan', 'Tempel', 'tempel', 'diharapkan',
+  'dihitung', 'dibuat', 'tersamar', 'Sembunyikan', 'Tampilkan',
+  'Pengaturan', 'Panduan', 'Kekuatan', 'kekuatan', 'Jumlah',
+  // Istilah kriptografi 2/2 (Part 3 chunk E, kategori tuntas).
+  'Bagian', 'bagian', 'Ambang', 'ambang', 'pulih', 'Cetak', 'kartu',
+  'rekonstruksi', 'Sertifikat', 'sertifikat', 'Dekode', 'dekode',
+  'Penerbit', 'penerbit', 'Enrolmen', 'enrolmen', 'kuantum',
+  'enkapsulasi', 'dekapsulasi', 'Enkapsulasi', 'Dekapsulasi',
+  'Samarkan', 'Terbaca', 'Panjang', 'Periode', 'berlaku', 'duplikat',
+  'anatomi', 'alfabet', 'Memori', 'Iterasi', 'paralelisme', 'Komentar',
+  'diperiksa', 'dikenali', 'Skema', 'pustaka', 'konteks', 'tangan',
+  'tersimpan', 'dibuat', 'dihitung', 'Kuat', 'Lemah', 'Sedang',
+  // Istilah AppSec 1/2 (Part 3 chunk F). 'contoh' sengaja tidak:
+  // domain/data contoh Indonesia adalah muatan data di halaman EN lama.
+  'keparahan', 'perbaikan', 'bukti', 'paket', 'entri', 'registri',
+  'kritis', 'rendah', 'lolos', 'kredensial', 'kebijakan', 'pengirim',
+  'penerima', 'anomali', 'linimasa', 'Nilai', 'pihak ketiga',
+  'ringkasan', 'Ringkasan', 'verdict tercatat', 'tercatat', 'jeda',
+  'bookmarklet disalin', 'bilah bookmark', 'seret tombol',
+  // Istilah AppSec 2/2 (Part 3 chunk G, kategori tuntas). Nama bab/seksi/
+  // persyaratan ASVS adalah dataset Inggris resmi OWASP — bukan UI ID.
+  'persyaratan', 'dinilai', 'catatan', 'bukti', 'redaksi', 'teredaksi',
+  'pemindaian', 'terdeteksi', 'tersamar', 'kedaluwarsa', 'tanda tangan',
+  'rantai', 'sertifikat', 'komponen', 'lisensi', 'pemetaan', 'terpetakan',
+  'cuplikan', 'menjawab', 'diperiksa', 'pipa kepercayaan', 'vonis',
+  'ringkasan', 'berkas', 'jatuhkan', 'tempel', 'periksa', 'petakan',
+  'sumber', 'semua bab', 'halaman', 'berikutnya', 'sebelumnya',
+  // Istilah Network/DevOps (Part 3 chunk H, kategori tuntas). Nama
+  // template gitignore/isi CC0 upstream, nama header/status HTTP,
+  // token UA, dan nama zona IANA adalah data/nama teknis Inggris.
+  'alamat', 'rentang', 'waktu', 'detik', 'menit', 'ukuran', 'laju',
+  'unduh', 'pola', 'rak', 'pilihan', 'aturan', 'dizinkan', 'diblokir',
+  'diterjemahkan', 'cakupan', 'prasyarat', 'izin', 'pemilik', 'lainnya',
+  'oktet', 'terpilih', 'peserta', 'irisan', 'penanda', 'jendela',
+  'satuan', 'rentang geser', 'bedah', 'klaim', 'bukti', 'beku',
+  'perangkat', 'sistem operasi', 'mesin render', 'direktori',
+  'berkas', 'jaringan', 'pratinjau', 'tempel', 'ketuk', 'seret',
 ];
 const LEAK = new RegExp(`\\b(${LEAK_WORDS.join('|')})\\b`, 'gi');
 
@@ -106,14 +181,16 @@ function findLeaks(html) {
     .replace(/<style[\s\S]*?<\/style>/g, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/\sdata-(?:i18n|config)="[^"]*"/g, '')
-    .replace(/\s(?:href|src|id|class|data-tab|data-target|data-template|data-panel|data-bottom-tab|data-camera|data-primitive|data-material-preset|data-light-preset|data-boolean|data-mode|data-gizmo|data-space-btn|data-ctx-action|data-goto-tab|data-menu|data-menu-btn|data-preset-label|data-vec|data-editor-help-row|data-sb-cat|data-alat|data-pra-alat|data-editor-export|data-editor-undo|data-editor-redo|data-si-rata|data-si-posisi|data-si-geser|data-pe-tambah|data-pe-alat|data-pe-alat-panel|data-pe-bingkai-jenis|data-pe-adjust|data-pe-adjust-nilai)="[^"]*"/g, '')
+    .replace(/@contoh\.example/g, '') // domain data fiktif mock-data (muatan data, bukan UI)
+    .replace(/\s(?:href|src|id|class|data-tab|data-target|data-template|data-panel|data-bottom-tab|data-camera|data-primitive|data-material-preset|data-light-preset|data-boolean|data-mode|data-gizmo|data-space-btn|data-ctx-action|data-goto-tab|data-menu|data-menu-btn|data-preset-label|data-vec|data-editor-help-row|data-sb-cat|data-alat|data-pra-alat|data-editor-export|data-editor-undo|data-editor-redo|data-si-rata|data-si-posisi|data-si-geser|data-pe-tambah|data-pe-alat|data-pe-alat-panel|data-pe-bingkai-jenis|data-pe-adjust|data-pe-adjust-nilai|data-jf-tab|data-js-mode|data-mm-tab|data-gv-tab|data-dh-mode|data-dh-panel|data-dref-tab|data-dref-panel|data-pg-panel|data-pg-tab|data-pg-lebar|data-jw-preset|data-uc-tab|data-uc-panel|data-md-preset|data-md-format|data-keykind|data-engine|data-flag|data-scope|data-kw|data-sv-contoh|data-bw-time-unit|data-gi-catgroup|for|aria-labelledby)="[^"]*"/g, '')
     // Nama atribut data-* (data-bahan-empty, data-proyek-slot), nama class
     // (ep-autosave-baris, pra-nama), dan nilai identifier opsi
     // (value="padat"/"lubang"/"sejati"/"halaman"/"batang"/"garis") bukan teks render.
+    // Nilai identifier preset/charset (value="kuat"/"cetak"/"terbaca") sama.
     // Nilai identifier studio C3 (data-si-rata="tengah", data-pe-alat="kuas"
     // dst) sama: kunci internal, label rendernya diterjemahkan terpisah.
     .replace(/\sdata-[a-z0-9-]+(?=[\s=>])/g, '')
-    .replace(/\svalue="(?:padat|lubang|sejati|rata|halaman|batang|garis|hanya-baca)"/g, '');
+    .replace(/\svalue="(?:padat|lubang|sejati|rata|halaman|batang|garis|hanya-baca|kuat|cetak|terbaca|simbol|alfanumerik|huruf)"/g, '');
   return [...new Set([...raw.matchAll(LEAK)].map((m) => m[0]))];
 }
 

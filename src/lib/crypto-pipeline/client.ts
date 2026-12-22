@@ -6,6 +6,7 @@
 import type { CryptoHeavyAction, CryptoJobResponse, CryptoLiteAction } from './types';
 import { CRYPTO_ERROR_CODES } from './types';
 import { formatBytes, formatMs } from '../dev-pipeline/client';
+import { localizeCryptoResponse } from './engine-i18n';
 
 export { formatBytes, formatMs };
 
@@ -17,6 +18,7 @@ const FILE_CHUNK_BYTES = 4 * 1024 * 1024; // chunk streaming #57
 interface Pending {
   resolve: (r: CryptoJobResponse) => void;
   started: number;
+  locale?: unknown;
 }
 
 // WorkerChannel: satu worker persisten per modul domain (lite / heavy)
@@ -43,15 +45,15 @@ class WorkerChannel {
       this.pending.delete(msg.id);
       const elapsed = msg.elapsedMs ?? Date.now() - p.started;
       if (!msg.ok) {
-        p.resolve(parseError(msg.error ?? 'tool error'));
+        p.resolve(localizeCryptoResponse(parseError(msg.error ?? 'tool error'), p.locale));
         return;
       }
       const output = new TextDecoder().decode(msg.data ?? new ArrayBuffer(0));
       try {
         const data = JSON.parse(output) as CryptoJobResponse['data'];
-        p.resolve({ jobId: `crypto-${msg.id}`, ok: true, data, elapsedMs: elapsed });
+        p.resolve(localizeCryptoResponse({ jobId: `crypto-${msg.id}`, ok: true, data, elapsedMs: elapsed }, p.locale));
       } catch {
-        p.resolve({ jobId: `crypto-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON yang valid.' });
+        p.resolve(localizeCryptoResponse({ jobId: `crypto-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON yang valid.' }, p.locale));
       }
     };
     worker.onerror = (event) => {
@@ -64,17 +66,17 @@ class WorkerChannel {
 
   send(action: string, bytes: Uint8Array, options: Record<string, unknown>): Promise<CryptoJobResponse> {
     if (bytes.length > MAX_INPUT_BYTES) {
-      return Promise.resolve({
+      return Promise.resolve(localizeCryptoResponse({
         jobId: '',
         ok: false,
         code: 'INPUT_TOO_LARGE',
         message: `Input ${formatBytes(bytes.length)} melebihi batas 25 MB.`,
-      });
+      }, options.locale));
     }
     const id = ++this.seq;
     const started = Date.now();
     return new Promise((resolve) => {
-      this.pending.set(id, { resolve, started });
+      this.pending.set(id, { resolve, started, locale: options.locale });
       const w = this.getWorker();
       const transfer = bytes.length > TRANSFERABLE_BYTES;
       // Salin ke buffer yang tepat sepanjang view agar transfer aman.
@@ -216,32 +218,32 @@ export function createCryptoLivePipe(opts: {
 // tidak pernah dimuat utuh ke memori JS. Mengembalikan HashResult.
 export async function verifyFileChecksum(
   file: File,
-  opts: { expected?: string; algorithm?: string },
+  opts: { expected?: string; algorithm?: string; locale?: 'id' | 'en' },
   onProgress?: (doneBytes: number, totalBytes: number) => void,
 ): Promise<CryptoJobResponse> {
   if (file.size > MAX_INPUT_BYTES) {
-    return {
+    return localizeCryptoResponse({
       jobId: '',
       ok: false,
       code: 'INPUT_TOO_LARGE',
       message: `File ${formatBytes(file.size)} melebihi batas 25 MB.`,
-    };
+    }, opts.locale);
   }
   if (file.size === 0) {
-    return { jobId: '', ok: false, code: 'VALIDATION_FAILED', message: 'File kosong — pilih file yang berisi data.' };
+    return localizeCryptoResponse({ jobId: '', ok: false, code: 'VALIDATION_FAILED', message: 'File kosong — pilih file yang berisi data.' }, opts.locale);
   }
-  const init = await runCryptoJob('hash-stream-init', '', {});
+  const init = await runCryptoJob('hash-stream-init', '', { locale: opts.locale });
   if (!init.ok || !init.data) return init;
   const session = (init.data as { session?: string }).session;
   if (!session) {
-    return { jobId: '', ok: false, code: 'INTERNAL_ERROR', message: 'Sesi checksum tidak dibuat.' };
+    return localizeCryptoResponse({ jobId: '', ok: false, code: 'INTERNAL_ERROR', message: 'Sesi checksum tidak dibuat.' }, opts.locale);
   }
   let done = 0;
   try {
     for (let off = 0; off < file.size; off += FILE_CHUNK_BYTES) {
       const slice = file.slice(off, Math.min(off + FILE_CHUNK_BYTES, file.size));
       const bytes = new Uint8Array(await slice.arrayBuffer());
-      const res = await runCryptoJobBytes('hash-stream-update', bytes, { session });
+      const res = await runCryptoJobBytes('hash-stream-update', bytes, { session, locale: opts.locale });
       if (!res.ok) return res;
       done += bytes.length;
       onProgress?.(done, file.size);
@@ -250,6 +252,7 @@ export async function verifyFileChecksum(
       session,
       expected: opts.expected ?? '',
       algorithm: opts.algorithm ?? '',
+      locale: opts.locale,
     });
   } catch (err) {
     return { jobId: '', ok: false, code: 'INTERNAL_ERROR', message: err instanceof Error ? err.message : String(err) };

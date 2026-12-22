@@ -80,47 +80,48 @@ export interface VonisQuery { ok: boolean; pesan: string }
  * daftar putih. Kata tulis di mana pun (termasuk di dalam
  * WITH ... DELETE) ditolak berpesan.
  */
-export function validasiQueryBaca(sqlMentah: string): VonisQuery {
+export function validasiQueryBaca(sqlMentah: string, locale: 'id' | 'en' = 'id'): VonisQuery {
+  const en = locale === 'en';
   const sql = sqlMentah.trim();
-  if (!sql) return { ok: false, pesan: 'Tulis query SELECT dulu.' };
+  if (!sql) return { ok: false, pesan: en ? 'Write a SELECT query first.' : 'Tulis query SELECT dulu.' };
   const bersih = bersihkanSql(sql).trim().replace(/;\s*$/, '');
   if (bersih.includes(';')) {
     return {
       ok: false,
-      pesan: 'Satu query saja per jalan — pisahkan statement dengan menjalankan satu per satu.',
+      pesan: en ? 'One query per run — split statements by running them one at a time.' : 'Satu query saja per jalan — pisahkan statement dengan menjalankan satu per satu.',
     };
   }
   const awal = bersih.match(/^[a-z]+/i)?.[0].toLowerCase() ?? '';
   if (KATA_TULIS.test(bersih)) {
     return {
       ok: false,
-      pesan: 'Viewer ini hanya-baca: INSERT/UPDATE/DELETE/DROP dan kawan-kawannya ditolak. Berkas DB-mu tidak diubah.',
+      pesan: en ? 'This viewer is read-only: INSERT/UPDATE/DELETE/DROP and friends are rejected. Your DB file is not modified.' : 'Viewer ini hanya-baca: INSERT/UPDATE/DELETE/DROP dan kawan-kawannya ditolak. Berkas DB-mu tidak diubah.',
     };
   }
   if (awal === 'select' || awal === 'values') return { ok: true, pesan: '' };
   if (awal === 'with') {
     return /\bselect\b/i.test(bersih)
       ? { ok: true, pesan: '' }
-      : { ok: false, pesan: 'WITH harus diakhiri SELECT di viewer hanya-baca ini.' };
+      : { ok: false, pesan: en ? 'WITH must end in SELECT in this read-only viewer.' : 'WITH harus diakhiri SELECT di viewer hanya-baca ini.' };
   }
   if (awal === 'explain') {
     return /^\s*explain\s+(query\s+plan\s+)?(select|with)\b/i.test(bersih)
       ? { ok: true, pesan: '' }
-      : { ok: false, pesan: 'EXPLAIN hanya untuk SELECT di viewer ini.' };
+      : { ok: false, pesan: en ? 'EXPLAIN is only for SELECT in this viewer.' : 'EXPLAIN hanya untuk SELECT di viewer ini.' };
   }
   if (awal === 'pragma') {
     const nama = bersih.match(/^\s*pragma\s+(?:\w+\.)?(\w+)/i)?.[1]
       .toLowerCase() ?? '';
     if (bersih.includes('=')) {
-      return { ok: false, pesan: 'PRAGMA yang mengubah setelan ditolak — viewer ini hanya-baca.' };
+      return { ok: false, pesan: en ? 'PRAGMAs that change settings are rejected — this viewer is read-only.' : 'PRAGMA yang mengubah setelan ditolak — viewer ini hanya-baca.' };
     }
     return PRAGMA_BACA.has(nama)
       ? { ok: true, pesan: '' }
-      : { ok: false, pesan: `PRAGMA ${nama || '?'} tidak ada di daftar baca viewer ini.` };
+      : { ok: false, pesan: en ? `PRAGMA ${nama || '?'} is not on this viewer's read list.` : `PRAGMA ${nama || '?'} tidak ada di daftar baca viewer ini.` };
   }
   return {
     ok: false,
-    pesan: 'Viewer ini hanya menjalankan SELECT (atau WITH … SELECT / PRAGMA baca). Query lain ditolak sebelum menyentuh database.',
+    pesan: en ? 'This viewer only runs SELECT (or WITH … SELECT / read PRAGMAs). Other queries are rejected before touching the database.' : 'Viewer ini hanya menjalankan SELECT (atau WITH … SELECT / PRAGMA baca). Query lain ditolak sebelum menyentuh database.',
   };
 }
 
@@ -130,7 +131,8 @@ export function kutipIdent(nama: string): string {
 }
 
 /** Chip contoh query dari skema nyata (bukan karangan). */
-export function contohQuery(skema: ObjekSkema[]): { label: string; sql: string }[] {
+export function contohQuery(skema: ObjekSkema[], locale: 'id' | 'en' = 'id'): { label: string; sql: string }[] {
+  const en = locale === 'en';
   const tabel = skema.filter((o) => o.jenis === 'table'
     && !o.nama.startsWith('sqlite_'));
   const hasil: { label: string; sql: string }[] = [];
@@ -140,7 +142,7 @@ export function contohQuery(skema: ObjekSkema[]): { label: string; sql: string }
       sql: `SELECT * FROM ${kutipIdent(tabel[0].nama)} LIMIT 100;`,
     });
     hasil.push({
-      label: 'Hitung baris',
+      label: en ? 'Count rows' : 'Hitung baris',
       sql: `SELECT COUNT(*) AS jumlah_baris FROM ${kutipIdent(tabel[0].nama)};`,
     });
   }
@@ -151,22 +153,24 @@ export function contohQuery(skema: ObjekSkema[]): { label: string; sql: string }
     });
   }
   hasil.push({
-    label: 'Daftar tabel',
+    label: en ? 'List tables' : 'Daftar tabel',
     sql: "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name;",
   });
   if (tabel[0]) {
     hasil.push({
-      label: 'GROUP BY contoh',
-      sql: `-- Ganti kolomnya dengan kolom kategorimu\nSELECT COUNT(*) AS jumlah FROM ${kutipIdent(tabel[0].nama)} GROUP BY 1 ORDER BY jumlah DESC;`,
+      label: en ? 'Sample GROUP BY' : 'GROUP BY contoh',
+      sql: en
+        ? `-- Replace the column with your category column\nSELECT COUNT(*) AS jumlah FROM ${kutipIdent(tabel[0].nama)} GROUP BY 1 ORDER BY jumlah DESC;`
+        : `-- Ganti kolomnya dengan kolom kategorimu\nSELECT COUNT(*) AS jumlah FROM ${kutipIdent(tabel[0].nama)} GROUP BY 1 ORDER BY jumlah DESC;`,
     });
   }
   return hasil;
 }
 
 /** Tampilan sel: NULL berlabel, BLOB diringkas byte-nya. */
-export function formatSelDb(sel: SelDb): string {
+export function formatSelDb(sel: SelDb, locale: 'id' | 'en' = 'id'): string {
   if (sel === null || sel === undefined) return 'NULL';
-  if (sel instanceof Uint8Array) return `BLOB ${sel.length} byte`;
+  if (sel instanceof Uint8Array) return locale === 'en' ? `BLOB ${sel.length} bytes` : `BLOB ${sel.length} byte`;
   return String(sel);
 }
 

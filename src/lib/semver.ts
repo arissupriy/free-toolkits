@@ -193,23 +193,24 @@ export function memenuhi(v: Versi, rentang: string): boolean | null {
   });
 }
 
-/** Penjelasan rentang dalam Bahasa Indonesia (untuk manusia, bukan parser). */
-export function jelaskanRentang(rentang: string): string {
+/** Penjelasan rentang untuk manusia (bukan parser); locale en = Inggris. */
+export function jelaskanRentang(rentang: string, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   const alternatif = uraiRentang(rentang);
-  if (alternatif === null) return 'Rentang tidak bisa dibaca — periksa penulisannya.';
-  const kataOp: Record<Pembanding['op'], string> = {
-    '>=': 'minimal', '<=': 'maksimal', '>': 'di atas', '<': 'di bawah', '=': 'persis',
-  };
+  if (alternatif === null) return en ? 'The range cannot be read — check how it is written.' : 'Rentang tidak bisa dibaca — periksa penulisannya.';
+  const kataOp: Record<Pembanding['op'], string> = en
+    ? { '>=': 'at least', '<=': 'at most', '>': 'above', '<': 'below', '=': 'exactly' }
+    : { '>=': 'minimal', '<=': 'maksimal', '>': 'di atas', '<': 'di bawah', '=': 'persis' };
   const bagian = alternatif.map((pembanding) => {
-    if (!pembanding.length) return 'versi apa pun';
-    return pembanding.map((p) => `${kataOp[p.op]} ${formatVersi(p.versi)}`).join(' dan ');
+    if (!pembanding.length) return en ? 'any version' : 'versi apa pun';
+    return pembanding.map((p) => `${kataOp[p.op]} ${formatVersi(p.versi)}`).join(en ? ' and ' : ' dan ');
   });
-  let teks = bagian.join(', atau ') + '.';
+  let teks = bagian.join(en ? ', or ' : ', atau ') + '.';
   if (rentang.includes('^')) {
-    teks += ' Tanda ^ berarti pembaruan yang tidak mematahkan kompatibilitas menurut semver.';
+    teks += en ? ' The ^ sign means updates that do not break compatibility under semver.' : ' Tanda ^ berarti pembaruan yang tidak mematahkan kompatibilitas menurut semver.';
   }
   if (rentang.includes('~')) {
-    teks += ' Tanda ~ berarti hanya level patch yang boleh naik.';
+    teks += en ? ' The ~ sign means only the patch level may increase.' : ' Tanda ~ berarti hanya level patch yang boleh naik.';
   }
   return teks.charAt(0).toUpperCase() + teks.slice(1);
 }

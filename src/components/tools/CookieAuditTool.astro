@@ -3,26 +3,46 @@ import CodePane from '../dev/CodePane.astro';
 import AuditScoreCard from '../security/AuditScoreCard.astro';
 import FindingsList from '../security/FindingsList.astro';
 import ExportReportBar from '../security/ExportReportBar.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const EN: Record<string, string> = {
+  "Input Set-Cookie": "Set-Cookie input",
+  "Set-Cookie (satu cookie per baris)": "Set-Cookie (one cookie per line)",
+  "Tempel baris Set-Cookie, contoh:\nSet-Cookie: session=abc; Secure; HttpOnly; SameSite=Strict; Path=/": "Paste Set-Cookie lines, e.g.:\nSet-Cookie: session=abc; Secure; HttpOnly; SameSite=Strict; Path=/",
+  "Nilai cookie tidak pernah ditampilkan di laporan — hanya nama dan status flag yang dinilai. Diproses lokal.": "Cookie values are never shown in the report — only names and flag status are graded. Processed locally.",
+  "Jalankan Proses": "Run",
+  "Hasil audit": "Audit result",
+  "Menunggu input": "Waiting for input",
+  "Matriks flag cookie": "Cookie flag matrix",
+  "Matriks flag per cookie": "Flag matrix per cookie",
+  "Belum ada cookie — jalankan audit.": "No cookies yet — run the audit.",
+  "Audit gagal.": "Audit failed.",
+  "Nilai {0} · {1} cookie · {2}": "Grade {0} · {1} cookies · {2}",
+  "Belum ada hasil — jalankan audit untuk melihat nilai.": "No result yet — run the audit to see the grade.",
+  "Memproses…": "Processing…",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div data-sec-tool="cookie-audit">
+<div data-sec-tool="cookie-audit" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="dev-grid">
-    <section aria-label="Input Set-Cookie">
-      <CodePane id="cookie-input" label="Set-Cookie (satu cookie per baris)" placeholder={'Tempel baris Set-Cookie, contoh:\nSet-Cookie: session=abc; Secure; HttpOnly; SameSite=Strict; Path=/'} rows={10} />
-      <p class="dev-pane-meta">Nilai cookie tidak pernah ditampilkan di laporan — hanya nama dan status flag yang dinilai. Diproses lokal.</p>
-      <button id="cookie-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+    <section aria-label={tr('Input Set-Cookie')}>
+      <CodePane id="cookie-input" label={tr('Set-Cookie (satu cookie per baris)')} placeholder={tr('Tempel baris Set-Cookie, contoh:\nSet-Cookie: session=abc; Secure; HttpOnly; SameSite=Strict; Path=/')} rows={10} locale={locale} />
+      <p class="dev-pane-meta">{tr('Nilai cookie tidak pernah ditampilkan di laporan — hanya nama dan status flag yang dinilai. Diproses lokal.')}</p>
+      <button id="cookie-run-manual" type="button" class="btn btn-primary mt-3" hidden>{tr('Jalankan Proses')}</button>
     </section>
-    <section aria-label="Hasil audit">
+    <section aria-label={tr('Hasil audit')}>
       <div class="dev-col-head">
-        <span class="dev-col-title">Hasil audit</span>
-        <span id="cookie-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+        <span class="dev-col-title">{tr('Hasil audit')}</span>
+        <span id="cookie-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>{tr('Menunggu input')}</span></span>
       </div>
       <div class="flex flex-col gap-4 mt-3">
-        <AuditScoreCard />
-        <section class="sec-card" aria-label="Matriks flag cookie">
-          <h3 class="sec-findings-head">Matriks flag per cookie</h3>
-          <div data-cookie-matrix><p class="sec-empty">Belum ada cookie — jalankan audit.</p></div>
+        <AuditScoreCard locale={locale} />
+        <section class="sec-card" aria-label={tr('Matriks flag cookie')}>
+          <h3 class="sec-findings-head">{tr('Matriks flag per cookie')}</h3>
+          <div data-cookie-matrix><p class="sec-empty">{tr('Belum ada cookie — jalankan audit.')}</p></div>
         </section>
-        <FindingsList />
+        <FindingsList locale={locale} />
         <ExportReportBar />
       </div>
     </section>
@@ -39,11 +59,20 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     'Set-Cookie: preferensi=gelap; SameSite=Lax',
     '__Host-token=xyz789; Secure; HttpOnly; SameSite=Strict; Domain=contoh.com',
   ].join('\n');
+  const SAMPLE_EN = [
+    'Set-Cookie: session=abc123; Secure; HttpOnly; SameSite=Strict; Path=/',
+    'Set-Cookie: preferences=dark; SameSite=Lax',
+    'Set-Cookie: __Host-token=xyz789; Path=/',
+  ].join('\n');
 
   function initCookieAudit() {
     const root = document.querySelector<HTMLElement>('[data-sec-tool="cookie-audit"]');
     if (!root || root.dataset.bound) return;
     root.dataset.bound = '1';
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const locale = root.dataset.locale === 'en' ? 'en' : 'id';
     const status = root.querySelector<HTMLElement>('#cookie-status')!;
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
     const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
@@ -70,34 +99,34 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     }
     function onResult(res: SecJobResponse) {
       if (!res.ok || !res.report) {
-        setStatus('err', res.message ?? 'Audit gagal.');
-        showEmpty(res.message ?? 'Audit gagal.');
+        setStatus('err', res.message ?? tr('Audit gagal.'));
+        showEmpty(res.message ?? tr('Audit gagal.'));
         lastReport = undefined;
         return;
       }
       lastReport = res.report;
       const count = typeof res.report.metadata?.count === 'number' ? res.report.metadata.count : 0;
-      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${count} cookie · ${formatMs(res.elapsedMs ?? 0)}`);
-      renderScoreCard(scoreBox, res.report);
-      renderCookieMatrix(matrixBox, res.report.metadata?.cookies);
-      renderFindings(findingsBox, res.report);
-      initExportBar(exportBox, () => lastReport);
+      setStatus('ok', fmt('Nilai {0} · {1} cookie · {2}', res.report.grade ?? '—', count, formatMs(res.elapsedMs ?? 0)));
+      renderScoreCard(scoreBox, res.report, locale);
+      renderCookieMatrix(matrixBox, res.report.metadata?.cookies, locale);
+      renderFindings(findingsBox, res.report, { locale });
+      initExportBar(exportBox, () => lastReport, locale);
     }
     const pipe = createSecLivePipe({
-      run: (input) => runner.run('cookie-audit', input, {}),
+      run: (input) => runner.run('cookie-audit', input, { locale }),
       onResult,
       manualButton: manualBtn,
     });
     initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
-      sample: SAMPLE,
+      sample: locale === 'en' ? SAMPLE_EN : SAMPLE,
       onInput: (v) => {
         if (!v.trim()) {
-          setStatus('idle', 'Menunggu input');
-          showEmpty('Belum ada hasil — jalankan audit untuk melihat nilai.');
+          setStatus('idle', tr('Menunggu input'));
+          showEmpty(tr('Belum ada hasil — jalankan audit untuk melihat nilai.'));
           lastReport = undefined;
           return;
         }
-        setStatus('idle', 'Memproses…');
+        setStatus('idle', tr('Memproses…'));
         pipe.schedule(v);
       },
     });

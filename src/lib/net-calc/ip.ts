@@ -191,12 +191,13 @@ export function formatIpHex(value: bigint, family: IpFamily): string {
 }
 
 /** Kelompokkan digit BigInt dengan pemisah ribuan id-ID ('.'). Eksak, tanpa Number. */
-export function formatCount(n: bigint): string {
+export function formatCount(n: bigint, locale: 'id' | 'en' = 'id'): string {
   const neg = n < 0n;
   const digits = (neg ? -n : n).toString();
+  const sep = locale === 'en' ? ',' : '.';
   let out = '';
   for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    if (i > 0 && (digits.length - i) % 3 === 0) out += sep;
     out += digits[i];
   }
   return neg ? `-${out}` : out;

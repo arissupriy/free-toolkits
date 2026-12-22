@@ -40,8 +40,13 @@ export function filterNotice(
   active: ReadonlySet<SecSeverity>,
   shown: number,
   total: number,
+  locale: 'id' | 'en' = 'id',
 ): string | null {
   if (active.size === 0) return null;
+  if (locale === 'en') {
+    return `Filter active: showing ${shown} of ${total} findings. ` +
+      `JSON/Markdown/CSV exports still contain all ${total} findings.`;
+  }
   return `Filter aktif: menampilkan ${shown} dari ${total} temuan. ` +
     `Ekspor JSON/Markdown/CSV tetap berisi seluruh ${total} temuan.`;
 }

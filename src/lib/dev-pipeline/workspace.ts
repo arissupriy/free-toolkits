@@ -134,6 +134,7 @@ export function renderDiagnostics(
   container: HTMLElement,
   diags: DevDiagnostic[],
   jumpTo: (line: number, column?: number, path?: string) => void,
+  locale?: 'id' | 'en',
 ): void {
   container.innerHTML = '';
   if (diags.length === 0) {
@@ -145,7 +146,9 @@ export function renderDiagnostics(
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `dev-diag dev-diag-${d.severity}`;
-    const pos = d.line ? `Baris ${d.line}${d.column ? `, Kolom ${d.column}` : ''}` : 'Umum';
+    const pos = d.line
+      ? (locale === 'en' ? `Line ${d.line}${d.column ? `, Column ${d.column}` : ''}` : `Baris ${d.line}${d.column ? `, Kolom ${d.column}` : ''}`)
+      : (locale === 'en' ? 'General' : 'Umum');
     const path = d.path ? ` · ${d.path}` : '';
     btn.textContent = `${pos} — ${d.message}${path}`;
     btn.addEventListener('click', () => {
@@ -434,14 +437,16 @@ export function initJsonTree(root: HTMLElement): JsonTreeApi {
 export function renderFieldTable(
   container: HTMLElement,
   rows: FieldRow[],
-  opts: { constraint: boolean; onPick: (row: FieldRow) => void },
+  opts: { constraint: boolean; onPick: (row: FieldRow) => void; locale?: 'id' | 'en' },
 ): void {
   container.innerHTML = '';
   container.hidden = rows.length === 0;
   if (rows.length === 0) return;
   const head = document.createElement('div');
   head.className = 'dev-field-row dev-field-head' + (opts.constraint ? ' dev-field-3col' : '');
-  for (const label of opts.constraint ? ['Field', 'Tipe', 'Batasan'] : ['Field', 'Tipe']) {
+  for (const label of opts.locale === 'en'
+    ? (opts.constraint ? ['Field', 'Type', 'Constraint'] : ['Field', 'Type'])
+    : (opts.constraint ? ['Field', 'Tipe', 'Batasan'] : ['Field', 'Tipe'])) {
     const s = document.createElement('span');
     s.textContent = label;
     head.appendChild(s);

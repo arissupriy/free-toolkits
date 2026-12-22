@@ -23,14 +23,14 @@ export interface UrlParts {
   params?: UrlParam[];
 }
 
-export function parseUrl(input: string): UrlParts {
+export function parseUrl(input: string, locale: 'id' | 'en' = 'id'): UrlParts {
   const trimmed = input.trim();
-  if (!trimmed) return { valid: false, error: 'URL kosong — tempel URL dulu.' };
+  if (!trimmed) return { valid: false, error: locale === 'en' ? 'Empty URL — paste a URL first.' : 'URL kosong — tempel URL dulu.' };
   let u: URL;
   try {
     u = new URL(trimmed);
   } catch {
-    return { valid: false, error: 'URL tidak valid — sertakan skema (mis. https://).' };
+    return { valid: false, error: locale === 'en' ? 'Invalid URL — include a scheme (e.g. https://).' : 'URL tidak valid — sertakan skema (mis. https://).' };
   }
   const params: UrlParam[] = [];
   u.searchParams.forEach((value, key) => params.push({ key, value }));
@@ -53,14 +53,14 @@ export function parseUrl(input: string): UrlParts {
 
 // buildUrl merakit URL dari base + daftar param (nilai di-encode otomatis
 // oleh URLSearchParams; kunci duplikat dipertahankan berurutan).
-export function buildUrl(base: string, params: UrlParam[]): { url: string; error?: string } {
+export function buildUrl(base: string, params: UrlParam[], locale: 'id' | 'en' = 'id'): { url: string; error?: string } {
   const trimmed = base.trim();
-  if (!trimmed) return { url: '', error: 'URL dasar kosong.' };
+  if (!trimmed) return { url: '', error: locale === 'en' ? 'Empty base URL.' : 'URL dasar kosong.' };
   let u: URL;
   try {
     u = new URL(trimmed);
   } catch {
-    return { url: '', error: 'URL dasar tidak valid — sertakan skema (mis. https://).' };
+    return { url: '', error: locale === 'en' ? 'Invalid base URL — include a scheme (e.g. https://).' : 'URL dasar tidak valid — sertakan skema (mis. https://).' };
   }
   const sp = new URLSearchParams();
   for (const p of params) {
@@ -75,11 +75,11 @@ export function encodeComponent(s: string): string {
   return encodeURIComponent(s);
 }
 
-export function decodeComponent(s: string): { value: string; error?: string } {
+export function decodeComponent(s: string, locale: 'id' | 'en' = 'id'): { value: string; error?: string } {
   try {
     return { value: decodeURIComponent(s) };
   } catch {
-    return { value: s, error: 'Tidak bisa di-decode — urutan % tidak valid.' };
+    return { value: s, error: locale === 'en' ? 'Cannot decode — invalid % sequence.' : 'Tidak bisa di-decode — urutan % tidak valid.' };
   }
 }
 
@@ -87,10 +87,10 @@ export function encodeFullUrl(s: string): string {
   return encodeURI(s);
 }
 
-export function decodeFullUrl(s: string): { value: string; error?: string } {
+export function decodeFullUrl(s: string, locale: 'id' | 'en' = 'id'): { value: string; error?: string } {
   try {
     return { value: decodeURI(s) };
   } catch {
-    return { value: s, error: 'Tidak bisa di-decode — urutan % tidak valid.' };
+    return { value: s, error: locale === 'en' ? 'Cannot decode — invalid % sequence.' : 'Tidak bisa di-decode — urutan % tidak valid.' };
   }
 }

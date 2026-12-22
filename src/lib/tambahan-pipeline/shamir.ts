@@ -122,15 +122,16 @@ function formatBagian(k: number, n: number, x: number,
  * koefisien per byte payload (k-1 per byte).
  */
 export function pecahRahasia(rahasia: Uint8Array, n: number, k: number,
-  acak: SumberAcak = acakCsprng): BagianShamir[] {
+  acak: SumberAcak = acakCsprng, locale: 'id' | 'en' = 'id'): BagianShamir[] {
+  const en = locale === 'en';
   if (!Number.isInteger(n) || n < 2 || n > SHAMIR_MAKS_N) {
-    throw new Error(`n harus 2–${SHAMIR_MAKS_N}`);
+    throw new Error(en ? `n must be 2–${SHAMIR_MAKS_N}` : `n harus 2–${SHAMIR_MAKS_N}`);
   }
   if (!Number.isInteger(k) || k < 1 || k > n) {
-    throw new Error('k harus 1–n');
+    throw new Error(en ? 'k must be 1–n' : 'k harus 1–n');
   }
   if (rahasia.length < 1 || rahasia.length > SHAMIR_MAKS_BYTE) {
-    throw new Error(`rahasia harus 1–${SHAMIR_MAKS_BYTE} byte`);
+    throw new Error(en ? `secret must be 1–${SHAMIR_MAKS_BYTE} bytes` : `rahasia harus 1–${SHAMIR_MAKS_BYTE} byte`);
   }
   const crc = crc32(rahasia);
   const payload = new Uint8Array(rahasia.length + 6);
@@ -164,23 +165,24 @@ export function pecahRahasia(rahasia: Uint8Array, n: number, k: number,
 export interface HasilParseBagian {
   bagian?: BagianShamir; galat?: string;
 }
-export function parseBagian(teks: string): HasilParseBagian {
+export function parseBagian(teks: string, locale: 'id' | 'en' = 'id'): HasilParseBagian {
+  const en = locale === 'en';
   const t = teks.trim();
   const m = t.match(
     /^FTKS1\.(\d+)\.(\d+)\.(\d+)\.([0-9a-f]{8})\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})$/);
-  if (!m) return { galat: 'format bukan bagian FTKS1 yang utuh' };
+  if (!m) return { galat: en ? 'not a complete FTKS1 share format' : 'format bukan bagian FTKS1 yang utuh' };
   const [, ks, ns, xs, setId, b64, crc] = m;
   const inti = t.slice(0, t.length - 9);
   if (crcHex(new TextEncoder().encode(inti)) !== crc) {
-    return { galat: 'checksum tidak cocok — bagian rusak/salah salin' };
+    return { galat: en ? 'checksum mismatch — share damaged/miscopied' : 'checksum tidak cocok — bagian rusak/salah salin' };
   }
   const k = Number(ks), n = Number(ns), x = Number(xs);
   if (k < 1 || n < 2 || n > SHAMIR_MAKS_N || k > n || x < 1 || x > n) {
-    return { galat: 'parameter k/n/x di luar rentang' };
+    return { galat: en ? 'k/n/x parameters out of range' : 'parameter k/n/x di luar rentang' };
   }
   const y = dariBase64Url(b64);
   if (!y || y.length < 7 || y.length > SHAMIR_MAKS_BYTE + 6) {
-    return { galat: 'isi bagian tidak terbaca' };
+    return { galat: en ? 'share contents unreadable' : 'isi bagian tidak terbaca' };
   }
   return { bagian: { k, n, x, setId, y, teks: t } };
 }
@@ -190,38 +192,39 @@ export interface HasilPulih {
   dipakai: number; dibutuhkan: number;
 }
 /** Pulihkan dari daftar teks bagian (satu per baris di UI). */
-export function pulihkanRahasia(daftarTeks: string[]): HasilPulih {
+export function pulihkanRahasia(daftarTeks: string[], locale: 'id' | 'en' = 'id'): HasilPulih {
+  const en = locale === 'en';
   const bersih = daftarTeks.map((t) => t.trim()).filter(Boolean);
   const bagian: BagianShamir[] = [];
   for (const t of bersih) {
-    const h = parseBagian(t);
+    const h = parseBagian(t, locale);
     if (!h.bagian) {
       return {
         ok: false, dipakai: bagian.length, dibutuhkan: 0,
-        pesan: `Bagian ditolak: ${h.galat}. Periksa salinanmu.`,
+        pesan: en ? `Share rejected: ${h.galat}. Check your copy.` : `Bagian ditolak: ${h.galat}. Periksa salinanmu.`,
       };
     }
     bagian.push(h.bagian);
   }
   if (!bagian.length) {
     return { ok: false, dipakai: 0, dibutuhkan: 0,
-      pesan: 'Belum ada bagian yang dimasukkan.' };
+      pesan: en ? 'No shares entered yet.' : 'Belum ada bagian yang dimasukkan.' };
   }
   const { k, n, setId } = bagian[0];
   const xs = new Set<number>();
   for (const b of bagian) {
     if (b.k !== k || b.n !== n || b.setId !== setId) {
       return { ok: false, dipakai: bagian.length, dibutuhkan: k,
-        pesan: 'Bagian berasal dari set pemecahan yang berbeda — jangan dicampur.' };
+        pesan: en ? 'Shares come from different split sets — do not mix them.' : 'Bagian berasal dari set pemecahan yang berbeda — jangan dicampur.' };
     }
     if (xs.has(b.x)) {
       return { ok: false, dipakai: bagian.length, dibutuhkan: k,
-        pesan: `Bagian nomor ${b.x} dimasukkan dua kali — duplikat ditolak.` };
+        pesan: en ? `Share number ${b.x} was entered twice — duplicates are rejected.` : `Bagian nomor ${b.x} dimasukkan dua kali — duplikat ditolak.` };
     }
     xs.add(b.x);
     if (b.y.length !== bagian[0].y.length) {
       return { ok: false, dipakai: bagian.length, dibutuhkan: k,
-        pesan: 'Panjang bagian tidak sama — set campuran atau rusak.' };
+        pesan: en ? 'Share lengths differ — a mixed or damaged set.' : 'Panjang bagian tidak sama — set campuran atau rusak.' };
     }
   }
   if (bagian.length < k) {
@@ -229,7 +232,7 @@ export function pulihkanRahasia(daftarTeks: string[]): HasilPulih {
     // bagian yang ada, tetapi ambang tidak terpenuhi sehingga
     // hasilnya tidak pernah ditampilkan sebagai rahasia.
     return { ok: false, dipakai: bagian.length, dibutuhkan: k,
-      pesan: `Baru ${bagian.length} dari ${k} bagian yang dibutuhkan — rahasia belum bisa dipulihkan. Inilah ambangnya bekerja.` };
+      pesan: en ? `Only ${bagian.length} of the ${k} shares needed — the secret cannot be recovered yet. That is the threshold at work.` : `Baru ${bagian.length} dari ${k} bagian yang dibutuhkan — rahasia belum bisa dipulihkan. Inilah ambangnya bekerja.` };
   }
   const pakai = bagian.slice(0, k);
   const payload = new Uint8Array(pakai[0].y.length);
@@ -257,12 +260,14 @@ export function pulihkanRahasia(daftarTeks: string[]): HasilPulih {
     && crcTersimpan[3] === (crcHitung & 255);
   if (!cocok) {
     return { ok: false, dipakai: bagian.length, dibutuhkan: k,
-      pesan: 'Rekonstruksi gagal diverifikasi (magic/checksum payload tidak cocok) — bagian campuran, palsu, atau rusak. Rahasia tidak ditampilkan.' };
+      pesan: en ? 'Reconstruction failed verification (payload magic/checksum mismatch) — mixed, fake, or damaged shares. The secret is not shown.' : 'Rekonstruksi gagal diverifikasi (magic/checksum payload tidak cocok) — bagian campuran, palsu, atau rusak. Rahasia tidak ditampilkan.' };
   }
   return { ok: true, rahasia: new Uint8Array(rahasia),
     dipakai: bagian.length, dibutuhkan: k,
-    pesan: `Rahasia pulih dari ${k} bagian dan checksum payload cocok.` };
+    pesan: en ? `Secret recovered from ${k} shares and the payload checksum matches.` : `Rahasia pulih dari ${k} bagian dan checksum payload cocok.` };
 }
 
 export const CONTOH_RAHASIA =
   'contoh-rahasia-jangan-dipakai-untuk-asli-1234';
+export const CONTOH_RAHASIA_EN =
+  'example-secret-do-not-use-for-real-1234';

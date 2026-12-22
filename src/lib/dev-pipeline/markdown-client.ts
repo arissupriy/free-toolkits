@@ -41,14 +41,16 @@ export function sanitizeHtml(html: string): string {
 // Opt-in pengguna hanya berlaku untuk HTML ekspor/salin —
 // pratinjau di situs ini tetap tidak memuat remote (CSP tidak
 // dilonggarkan).
-const PLACEHOLDER_GAMBAR =
-  'data:image/svg+xml;utf8,' + encodeURIComponent(
+function placeholderGambar(locale: 'id' | 'en'): string {
+  const teks = locale === 'en' ? 'Remote image blocked for privacy' : 'Gambar remote diblokir demi privasi';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="120">'
     + '<rect width="480" height="120" fill="#e5e7eb"/>'
     + '<text x="240" y="64" text-anchor="middle" font-family="sans-serif" '
-    + 'font-size="15" fill="#374151">Gambar remote diblokir demi privasi</text></svg>');
+    + `font-size="15" fill="#374151">${teks}</text></svg>`);
+}
 
-export function blokirGambarRemote(html: string): { html: string; diblokir: number } {
+export function blokirGambarRemote(html: string, locale: 'id' | 'en' = 'id'): { html: string; diblokir: number } {
   let diblokir = 0;
   const hasil = html.replace(
     /<img\b[^>]*\bsrc\s*=\s*("([^"]*)"|'([^']*)')[^>]*>/gi,
@@ -57,7 +59,8 @@ export function blokirGambarRemote(html: string): { html: string; diblokir: numb
       if (!/^(https?:)?\/\//i.test(src)) return tag;
       diblokir++;
       const alt = /\balt\s*=\s*"([^"]*)"/i.exec(tag)?.[1] ?? '';
-      return `<img src="${PLACEHOLDER_GAMBAR}" alt="${alt ? `${alt} — ` : ''}gambar remote diblokir demi privasi" data-remote-diblokir="1">`;
+      const label = locale === 'en' ? 'remote image blocked for privacy' : 'gambar remote diblokir demi privasi';
+      return `<img src="${placeholderGambar(locale)}" alt="${alt ? `${alt} — ` : ''}${label}" data-remote-diblokir="1">`;
     },
   );
   return { html: hasil, diblokir };
@@ -69,11 +72,11 @@ export interface HasilRenderMarkdown {
 }
 
 export function renderMarkdownInfo(
-  md: string, opsi: { izinkanRemote?: boolean } = {},
+  md: string, opsi: { izinkanRemote?: boolean; locale?: 'id' | 'en' } = {},
 ): HasilRenderMarkdown {
   const bersih = sanitizeHtml(parseMarkdown(md));
   if (opsi.izinkanRemote) return { html: bersih, gambarDiblokir: 0 };
-  const { html, diblokir } = blokirGambarRemote(bersih);
+  const { html, diblokir } = blokirGambarRemote(bersih, opsi.locale ?? 'id');
   return { html, gambarDiblokir: diblokir };
 }
 
@@ -97,6 +100,6 @@ const EXPORT_CSS = [
 
 // buildExportHtml membungkus HTML yang SUDAH disanitasi ke dokumen
 // .html mandiri untuk diunduh. Judul di-escape.
-export function buildExportHtml(title: string, sanitizedBodyHtml: string): string {
-  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title || 'Dokumen')}</title><style>${EXPORT_CSS}</style></head><body>${sanitizedBodyHtml}</body></html>`;
+export function buildExportHtml(title: string, sanitizedBodyHtml: string, locale: 'id' | 'en' = 'id'): string {
+  return `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8"><title>${escapeHtml(title || (locale === 'en' ? 'Document' : 'Dokumen'))}</title><style>${EXPORT_CSS}</style></head><body>${sanitizedBodyHtml}</body></html>`;
 }

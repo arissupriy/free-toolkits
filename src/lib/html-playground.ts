@@ -16,7 +16,10 @@ export function amankanPenutup(kode: string, tag: 'script' | 'style'): string {
 
 // Shim konsol: diteruskan ke induk via postMessage. Induk WAJIB
 // memvalidasi event.source === iframe.contentWindow.
-export const SHIM_KONSOL = `<script>
+export function shimKonsol(locale: 'id' | 'en' = 'id'): string {
+  const baris = locale === 'en' ? 'line' : 'baris';
+  const ditolak = locale === 'en' ? 'Promise rejected: ' : 'Promise ditolak: ';
+  return `<script>
 (function(){
   var kirim=function(jenis,args){
     try{parent.postMessage({sumber:'ftk-playground',jenis:jenis,
@@ -30,19 +33,21 @@ export const SHIM_KONSOL = `<script>
     console[j]=function(){kirim(j,arguments);asli.apply(console,arguments)};
   });
   addEventListener('error',function(e){
-    kirim('error',[e.message+' (baris '+(e.lineno||'?')+')']);
+    kirim('error',[e.message+' (${baris} '+(e.lineno||'?')+')']);
   });
   addEventListener('unhandledrejection',function(e){
-    kirim('error',['Promise ditolak: '+String(e.reason&&e.reason.message||e.reason)]);
+    kirim('error',['${ditolak}'+String(e.reason&&e.reason.message||e.reason)]);
   });
 })();
 <\/script>`;
+}
+export const SHIM_KONSOL = shimKonsol();
 
-export function bangunDokumen(kode: KodePlayground): string {
-  return '<!doctype html>\n<html lang="id">\n<head>\n<meta charset="utf-8">\n'
+export function bangunDokumen(kode: KodePlayground, locale: 'id' | 'en' = 'id'): string {
+  return `<!doctype html>\n<html lang="${locale}">\n<head>\n<meta charset="utf-8">\n`
     + '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
     + `<style>\n${amankanPenutup(kode.css, 'style')}\n</style>\n</head>\n<body>\n`
-    + `${kode.html}\n${SHIM_KONSOL}\n<script>\n${amankanPenutup(kode.js, 'script')}\n<\/script>\n</body>\n</html>`;
+    + `${kode.html}\n${shimKonsol(locale)}\n<script>\n${amankanPenutup(kode.js, 'script')}\n<\/script>\n</body>\n</html>`;
 }
 
 export interface PresetPlayground extends KodePlayground { nama: string; ikon: string }
@@ -71,6 +76,34 @@ export const PRESET: PresetPlayground[] = [
     html: '<canvas id="kanvas" width="640" height="400"></canvas>\n<p>Gerakkan pointer di atas kanvas.</p>',
     css: 'body{font-family:system-ui;margin:1rem;background:#111827;color:#f9fafb;text-align:center}\ncanvas{background:#1f2937;border-radius:14px;max-width:100%;touch-action:none}',
     js: "const c = document.getElementById('kanvas');\nconst x = c.getContext('2d');\nlet hue = 0;\nc.addEventListener('pointermove', (e) => {\n  const r = c.getBoundingClientRect();\n  const px = (e.clientX - r.left) * c.width / r.width;\n  const py = (e.clientY - r.top) * c.height / r.height;\n  x.fillStyle = `hsl(${hue++ % 360} 90% 65%)`;\n  x.beginPath(); x.arc(px, py, 14, 0, 7); x.fill();\n});",
+  },
+];
+
+// Preset EN sejajar PRESET (nama + isi contoh Inggris).
+export const PRESET_EN: PresetPlayground[] = [
+  {
+    nama: 'Interactive card', ikon: '▣',
+    html: '<main class="card">\n  <h1>Hello, world!</h1>\n  <p>Click the button — this counter runs in the sandbox.</p>\n  <button id="btn">Clicked 0 times</button>\n</main>',
+    css: 'body{font-family:system-ui;margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#dbeafe,#fce7f3)}\n.card{background:#fff;padding:2rem;border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,.15);text-align:center;max-width:320px}\nbutton{background:#2563eb;color:#fff;border:0;padding:.8rem 1.4rem;border-radius:999px;font-size:1rem;cursor:pointer}\nbutton:active{transform:scale(.96)}',
+    js: "let n = 0;\nconst btn = document.getElementById('btn');\nbtn.addEventListener('click', () => {\n  n++;\n  btn.textContent = `Clicked ${n} times`;\n  console.log('click #', n);\n});\nconsole.log('Playground ready.');",
+  },
+  {
+    nama: 'CSS animation', ikon: '◐',
+    html: '<div class="stage">\n  <div class="ball"></div>\n  <p>A pure-CSS bouncing ball</p>\n</div>',
+    css: 'body{font-family:system-ui;margin:0;background:#0f172a;color:#e2e8f0}\n.stage{height:100vh;display:grid;place-items:center;align-content:center;gap:1rem}\n.ball{width:90px;height:90px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#fda4af,#e11d48);animation:bounce 1s ease-in-out infinite alternate}\n@keyframes bounce{from{transform:translateY(-70px)}to{transform:translateY(50px) scale(1.08,.88)}}',
+    js: "console.log('No JS in this preset — the animation is CSS.');",
+  },
+  {
+    nama: 'Task list', ikon: '☑',
+    html: '<main>\n  <h1>Task list</h1>\n  <form id="form"><input id="entry" placeholder="New task…" autocomplete="off"><button>Add</button></form>\n  <ul id="list"></ul>\n</main>',
+    css: 'body{font-family:system-ui;margin:2rem auto;max-width:420px;padding:0 1rem}\nform{display:flex;gap:.5rem}input{flex:1;padding:.7rem;border:1.5px solid #cbd5e1;border-radius:10px}button{padding:.7rem 1rem;border:0;border-radius:10px;background:#16a34a;color:#fff;cursor:pointer}\nli{margin:.5rem 0;cursor:pointer}li.done{text-decoration:line-through;opacity:.55}',
+    js: "const list = document.getElementById('list');\ndocument.getElementById('form').addEventListener('submit', (e) => {\n  e.preventDefault();\n  const text = document.getElementById('entry').value.trim();\n  if (!text) return;\n  const li = document.createElement('li');\n  li.textContent = text;\n  li.title = 'Click to mark done';\n  li.addEventListener('click', () => li.classList.toggle('done'));\n  list.append(li);\n  e.target.reset();\n});",
+  },
+  {
+    nama: 'Drawing canvas', ikon: '✎',
+    html: '<canvas id="canvas" width="640" height="400"></canvas>\n<p>Move your pointer over the canvas.</p>',
+    css: 'body{font-family:system-ui;margin:1rem;background:#111827;color:#f9fafb;text-align:center}\ncanvas{background:#1f2937;border-radius:14px;max-width:100%;touch-action:none}',
+    js: "const c = document.getElementById('canvas');\nconst x = c.getContext('2d');\nlet hue = 0;\nc.addEventListener('pointermove', (e) => {\n  const r = c.getBoundingClientRect();\n  const px = (e.clientX - r.left) * c.width / r.width;\n  const py = (e.clientY - r.top) * c.height / r.height;\n  x.fillStyle = `hsl(${hue++ % 360} 90% 65%)`;\n  x.beginPath(); x.arc(px, py, 14, 0, 7); x.fill();\n});",
   },
 ];
 

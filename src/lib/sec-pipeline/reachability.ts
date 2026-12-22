@@ -59,22 +59,24 @@ export interface NormalizedUrl {
 /** Normalisasi input pengguna: trim, tambah https:// bila tanpa skema, tolak
  *  skema non-http(s) dan URL berisi kredensial (userinfo). */
 export function normalizeTargetUrl(
-  input: string
+  input: string,
+  locale: 'id' | 'en' = 'id'
 ): { ok: true; value: NormalizedUrl } | { ok: false; error: string } {
+  const en = locale === 'en';
   const raw = input.trim();
-  if (!raw) return { ok: false, error: 'Masukkan URL situs yang mau diperiksa.' };
+  if (!raw) return { ok: false, error: en ? 'Enter the site URL to check.' : 'Masukkan URL situs yang mau diperiksa.' };
   const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
   let url: URL;
   try {
     url = new URL(withScheme);
   } catch {
-    return { ok: false, error: 'URL tidak valid. Contoh: example.com atau https://example.com.' };
+    return { ok: false, error: en ? 'Invalid URL. Example: example.com or https://example.com.' : 'URL tidak valid. Contoh: example.com atau https://example.com.' };
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return { ok: false, error: 'Hanya URL http:// atau https:// yang bisa diperiksa.' };
+    return { ok: false, error: en ? 'Only http:// or https:// URLs can be checked.' : 'Hanya URL http:// atau https:// yang bisa diperiksa.' };
   }
   if (url.username || url.password) {
-    return { ok: false, error: 'URL berisi kredensial (username:password@) — tidak didukung.' };
+    return { ok: false, error: en ? 'URL contains credentials (username:password@) — not supported.' : 'URL berisi kredensial (username:password@) — tidak didukung.' };
   }
   return { ok: true, value: { url: url.href, wasNormalized: withScheme !== raw } };
 }
@@ -193,8 +195,9 @@ const DOH_TYPES: Record<string, number> = { A: 1, AAAA: 28, MX: 15 };
 export async function queryDoH(
   host: string,
   type: 'A' | 'AAAA' | 'MX',
-  opts: { fetchImpl?: FetchLike } = {}
+  opts: { fetchImpl?: FetchLike; locale?: 'id' | 'en' } = {}
 ): Promise<DohResult> {
+  const en = opts.locale === 'en';
   const doFetch = opts.fetchImpl ?? fetch;
   const q = `name=${encodeURIComponent(host)}&type=${DOH_TYPES[type]}`;
   const endpoints: { source: 'cloudflare' | 'google'; url: string; init: RequestInit }[] = [
@@ -209,12 +212,12 @@ export async function queryDoH(
       init: {},
     },
   ];
-  let lastError = 'resolver tidak menjawab';
+  let lastError = en ? 'resolver did not answer' : 'resolver tidak menjawab';
   for (const ep of endpoints) {
     try {
       const res = await doFetch(ep.url, ep.init);
       if (!res.ok) {
-        lastError = `resolver ${ep.source} menjawab HTTP ${res.status}`;
+        lastError = en ? `resolver ${ep.source} answered HTTP ${res.status}` : `resolver ${ep.source} menjawab HTTP ${res.status}`;
         continue;
       }
       const body = (await res.json()) as {
@@ -229,7 +232,7 @@ export async function queryDoH(
       }));
       return { ok: true, status: body.Status ?? null, answers, source: ep.source };
     } catch {
-      lastError = `tidak bisa menghubungi resolver ${ep.source}`;
+      lastError = en ? `could not contact resolver ${ep.source}` : `tidak bisa menghubungi resolver ${ep.source}`;
     }
   }
   return { ok: false, status: null, answers: [], source: null, error: lastError };

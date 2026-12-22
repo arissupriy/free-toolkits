@@ -2,6 +2,7 @@
 // persisten (prettier-worker.ts) + stale-job discard, mengikuti pola
 // dev-client.ts. Input dibatasi 25 MB seperti tool dev lainnya.
 import { MAX_INPUT_BYTES } from './client';
+import { translateEngineMessage } from './engine-i18n';
 import { runSchemaJob } from './schema-client';
 import type { BeautifyLanguage, KeywordCase, MinifyLanguage } from './format-engine';
 
@@ -51,20 +52,24 @@ function runJob(job: Record<string, unknown>): Promise<FormatJobResponse> {
   });
 }
 
-export function formatSql(input: string, dialect: string, keywordCase: KeywordCase): Promise<FormatJobResponse> {
-  return runJob({ kind: 'sql', input, dialect, keywordCase });
+export async function formatSql(input: string, dialect: string, keywordCase: KeywordCase, locale?: 'id' | 'en'): Promise<FormatJobResponse> {
+  const res = await runJob({ kind: 'sql', input, dialect, keywordCase });
+  if (!res.ok && locale === 'en') return { ...res, error: translateEngineMessage(res.error) };
+  return res;
 }
 
-export function beautify(code: string, language: BeautifyLanguage): Promise<FormatJobResponse> {
-  return runJob({ kind: 'prettier', input: code, language });
+export async function beautify(code: string, language: BeautifyLanguage, locale?: 'id' | 'en'): Promise<FormatJobResponse> {
+  const res = await runJob({ kind: 'prettier', input: code, language });
+  if (!res.ok && locale === 'en') return { ...res, error: translateEngineMessage(res.error) };
+  return res;
 }
 
 // minifyText (DEV-4): minify lewat dev-schema.wasm (tdewolff/minify/v2).
 // Mengembalikan FormatJobResponse yang sama dengan beautify agar halaman
 // #46 bisa memakai satu runner untuk kedua mode.
-export async function minifyText(code: string, language: MinifyLanguage): Promise<FormatJobResponse> {
+export async function minifyText(code: string, language: MinifyLanguage, locale?: 'id' | 'en'): Promise<FormatJobResponse> {
   const started = Date.now();
-  const res = await runSchemaJob('code-minify', code, { language });
+  const res = await runSchemaJob('code-minify', code, { language, locale });
   if (!res.ok) return { ok: false, error: res.message, elapsedMs: Date.now() - started };
   return { ok: true, output: res.output, elapsedMs: res.elapsedMs };
 }

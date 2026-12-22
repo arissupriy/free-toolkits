@@ -47,9 +47,9 @@ Inggris di samping Bahasa Indonesia; dikerjakan per part, SEO dijaga.
 
 ## Pembagian part (388 tool / 18 kategori)
 
-Status terukur 2026-12-22 (chunk D, akhir Part 2): **50 tool EN /
-6 kategori EN / 65 halaman EN** (50 tool + 6 kategori + beranda +
-mega-indeks + 7 halaman info), build 481 halaman, sitemap 480 URL
+Status terukur 2026-12-22 (akhir Part 3): **134 tool EN /
+8 kategori EN / 151 halaman EN** (134 tool + 8 kategori + beranda +
+mega-indeks + 7 halaman info), build 567 halaman, sitemap 566 URL
 ber-alternate hreflang. Tes kebocoran `tests/i18n-en.test.mjs`
 memindai HTML mentah seluruh `dist/en/**`.
 
@@ -62,7 +62,7 @@ memindai HTML mentah seluruh `dist/en/**`.
   image-to-base64, merge-pdf, compress-pdf, split-pdf, pdf-to-images,
   images-to-pdf, protect-pdf, unlock-pdf, json-format,
   password-generator, qr-code-generator, sha256-hash.
-- **Part 2 — SELESAI lokal 2026-12-22, menunggu milestone Aris**:
+- **Part 2 — SELESAI, LIVE 2026-12-22**:
   fondasi subkomponen bersama ber-prop locale (HTML mentah EN bebas
   string ID) + 24 tool gambar & PDF konfigurasi generik (chunk B) +
   8 studio/editor flagship (studio-3d, viewer-model-3d,
@@ -70,8 +70,13 @@ memindai HTML mentah seluruh `dist/en/**`.
   social-image-maker, screenshot-studio; chunk C1–C3) + Pusat Privasi
   EN (`/en/privacy-center/`) & benchmark EN (`/en/benchmark/`, chunk D).
   Total Part 2: +32 tool EN (18 → 50) + 2 halaman info EN.
-- **Part 3**: Developer/Kode, Kriptografi, Audit Keamanan/AppSec,
-  Jaringan/DevOps (string teknis, permintaan global tinggi).
+- **Part 3 — SELESAI lokal 2026-12-22, menunggu milestone Aris**:
+  Developer/Kode (34/34), Kriptografi (19/19), Audit Keamanan/AppSec
+  (22/22), Jaringan/DevOps (12/12) — +84 tool EN (50 → 134), +2
+  kategori EN baru (AppSec, Jaringan), sitemap 480 → 566. Pesan engine
+  Go (dev/crypto/sec) diterjemahkan sisi klien via modul engine-i18n
+  per pipeline; data khas Indonesia (mock-data, diceware) tetap data
+  Indonesia dengan UI/SEO Inggris yang menjelaskannya.
 - **Part 4**: Teks & Penulisan, Desain/CSS/Warna/SVG, Arsip/File/CSV,
   Audio/Video/Media, **plus 31 tool gambar/PDF bespoke yang belum
   tertugaskan rencana awal** (workspace khas per tool, bukan konfigurasi

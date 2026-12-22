@@ -2,6 +2,7 @@
 // adaptif (konsep §5C) + batas ukuran input. Error terstruktur dari Go
 // (CodedError sebagai string JSON) di-parse kembali di sini.
 import type { DevDiagnostic, DevJobResponse, DevLiteAction } from './types';
+import { localizeEngineResponse } from './engine-i18n.ts';
 
 export const MAX_INPUT_BYTES = 25 * 1024 * 1024; // batas keras per input teks
 export const WARN_INPUT_BYTES = 10 * 1024 * 1024; // peringatan UI
@@ -10,6 +11,7 @@ const TRANSFERABLE_BYTES = 512 * 1024; // kirim sebagai Transferable di atas ini
 interface Pending {
   resolve: (r: DevJobResponse) => void;
   started: number;
+  locale?: unknown;
 }
 
 let worker: Worker | null = null;
@@ -28,7 +30,7 @@ function getWorker(): Worker {
     pending.delete(msg.id);
     const elapsed = msg.elapsedMs ?? Date.now() - p.started;
     if (!msg.ok) {
-      p.resolve(parseError(msg.error ?? 'tool error'));
+      p.resolve(localizeEngineResponse(parseError(msg.error ?? 'tool error'), p.locale));
       return;
     }
     const output = new TextDecoder().decode(msg.data ?? new ArrayBuffer(0));
@@ -42,7 +44,7 @@ function getWorker(): Worker {
         meta = rest;
       } catch { /* meta opsional */ }
     }
-    p.resolve({ jobId: `dev-${msg.id}`, ok: true, output, elapsedMs: elapsed, meta, diagnostics });
+    p.resolve(localizeEngineResponse({ jobId: `dev-${msg.id}`, ok: true, output, elapsedMs: elapsed, meta, diagnostics }, p.locale));
   };
   worker.onerror = (event) => {
     const err: DevJobResponse = { jobId: '', ok: false, code: 'INTERNAL_ERROR', message: event.message || 'worker error' };
@@ -79,13 +81,15 @@ export function runDevJob(
       jobId: '',
       ok: false,
       code: 'INPUT_TOO_LARGE',
-      message: `Input ${(bytes.length / 1024 / 1024).toFixed(1)} MB melebihi batas 25 MB.`,
+      message: options.locale === 'en'
+        ? `Input ${(bytes.length / 1024 / 1024).toFixed(1)} MB exceeds the 25 MB limit.`
+        : `Input ${(bytes.length / 1024 / 1024).toFixed(1)} MB melebihi batas 25 MB.`,
     });
   }
   const id = ++seq;
   const started = Date.now();
   return new Promise((resolve) => {
-    pending.set(id, { resolve, started });
+    pending.set(id, { resolve, started, locale: options.locale });
     const w = getWorker();
     const transfer = bytes.length > TRANSFERABLE_BYTES;
     // TextEncoder.encode menghasilkan buffer yang tepat sepanjang view.
@@ -125,7 +129,7 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
-export function formatMs(ms: number): string {
+export function formatMs(ms: number, locale?: 'id' | 'en'): string {
   if (ms < 1000) return `${ms} ms`;
-  return `${(ms / 1000).toFixed(2)} dtk`;
+  return `${(ms / 1000).toFixed(2)} ${locale === 'en' ? 's' : 'dtk'}`;
 }

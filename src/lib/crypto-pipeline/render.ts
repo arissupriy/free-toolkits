@@ -16,12 +16,14 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-function copyButton(value: string, label = 'Salin'): HTMLButtonElement {
+type Locale = 'id' | 'en';
+function copyButton(value: string, label = 'Salin', locale: Locale = 'id'): HTMLButtonElement {
+  const en = locale === 'en';
   const btn = h('button', 'btn btn-sm sec-copy', label);
   btn.type = 'button';
   btn.addEventListener('click', async () => {
     const ok = await copyText(value);
-    btn.textContent = ok ? 'Disalin ✓' : 'Gagal';
+    btn.textContent = en ? (ok ? 'Copied ✓' : 'Failed') : (ok ? 'Disalin ✓' : 'Gagal');
     setTimeout(() => { btn.textContent = label; }, 1500);
   });
   return btn;
@@ -34,12 +36,13 @@ export function emptyState(container: HTMLElement, message: string): void {
 
 // renderHashRows: tabel semua algoritma sekaligus (#56/#57) dengan label
 // "Lawas" di setiap baris MD5/SHA-1 dan tombol salin per baris.
-export function renderHashRows(container: HTMLElement, result: HashResult): void {
+export function renderHashRows(container: HTMLElement, result: HashResult, locale: Locale = 'id'): void {
+  const en = locale === 'en';
   container.replaceChildren();
   const table = h('table', 'sec-matrix');
   const thead = h('thead');
   const headRow = h('tr');
-  for (const col of ['Algoritma', 'Hex', '']) headRow.appendChild(h('th', '', col));
+  for (const col of [en ? 'Algorithm' : 'Algoritma', 'Hex', '']) headRow.appendChild(h('th', '', col));
   thead.appendChild(headRow);
   table.appendChild(thead);
   const tbody = h('tbody');
@@ -47,7 +50,7 @@ export function renderHashRows(container: HTMLElement, result: HashResult): void
     const tr = h('tr');
     const algoCell = h('td', 'sec-matrix-name', row.algo.toUpperCase());
     if (row.legacy) {
-      algoCell.appendChild(h('span', 'sec-chip sec-chip-medium', 'Lawas'));
+      algoCell.appendChild(h('span', 'sec-chip sec-chip-medium', en ? 'Legacy' : 'Lawas'));
     }
     tr.appendChild(algoCell);
     const hexCell = h('td', 'crypto-hex');
@@ -57,7 +60,7 @@ export function renderHashRows(container: HTMLElement, result: HashResult): void
     hexCell.appendChild(b64);
     tr.appendChild(hexCell);
     const copyCell = h('td', '');
-    copyCell.appendChild(copyButton(row.hex));
+    copyCell.appendChild(copyButton(row.hex, en ? 'Copy' : 'Salin', locale));
     tr.appendChild(copyCell);
     tbody.appendChild(tr);
   }
@@ -66,27 +69,34 @@ export function renderHashRows(container: HTMLElement, result: HashResult): void
   const note = h(
     'p',
     'dev-pane-meta',
-    'MD5 dan SHA-1 berlabel Lawas: hanya untuk checksum dan kompatibilitas sistem lama — jangan dipakai untuk keamanan.',
+    en
+      ? 'MD5 and SHA-1 are labelled Legacy: only for checksums and legacy-system compatibility — do not use them for security.'
+      : 'MD5 dan SHA-1 berlabel Lawas: hanya untuk checksum dan kompatibilitas sistem lama — jangan dipakai untuk keamanan.',
   );
   container.appendChild(note);
 }
 
 // renderHmacResult (RETRO-9): tab hex/Base64 CodePanel + strip kekuatan +
 // sorot diff verify (karakter berbeda ditandai pada nilai terhitung).
-export function renderHmacResult(container: HTMLElement, result: HmacResult, expected = ''): void {
+export function renderHmacResult(container: HTMLElement, result: HmacResult, expected = '', locale: Locale = 'id'): void {
+  const en = locale === 'en';
   container.replaceChildren();
   const wrap = h('div', 'r9-pop');
   const bits = result.hex.length * 4;
   const hero = h('div', 'r9-hero');
-  for (const [v, l] of [[`HMAC-${result.algo.toUpperCase()}`, 'Algoritma'], [`${bits} bit`, 'Panjang tag'], [`${result.inputBytes} B`, 'Pesan']] as const) {
+  for (const [v, l] of [[`HMAC-${result.algo.toUpperCase()}`, en ? 'Algorithm' : 'Algoritma'], [`${bits} bit`, en ? 'Tag length' : 'Panjang tag'], [`${result.inputBytes} B`, en ? 'Message' : 'Pesan']] as const) {
     const s = h('div', 'r9-stat'); s.append(h('b', '', v), h('span', '', l)); hero.appendChild(s);
   }
   const meter = h('div', 'r9-meter'); const fill = h('i');
   meter.appendChild(fill);
   const strength = h('p', 'dev-pane-meta',
-    result.legacy ? 'SHA-1 lawas — hanya verifikasi sistem lama.'
-      : bits >= 384 ? 'Strip kekuatan: tag panjang, ruang tebakan sangat besar.'
-      : 'Strip kekuatan: tag 256-bit, standar untuk webhook/API.');
+    en
+      ? (result.legacy ? 'Legacy SHA-1 — only for verifying old systems.'
+        : bits >= 384 ? 'Strength strip: long tag, a very large guessing space.'
+        : 'Strength strip: 256-bit tag, the standard for webhooks/APIs.')
+      : (result.legacy ? 'SHA-1 lawas — hanya verifikasi sistem lama.'
+        : bits >= 384 ? 'Strip kekuatan: tag panjang, ruang tebakan sangat besar.'
+        : 'Strip kekuatan: tag 256-bit, standar untuk webhook/API.'));
   const tabs = h('div', 'r9-chips');
   const code = h('pre', 'r9-code');
   const copyRow = h('div', 'r9-actionbar');
@@ -102,10 +112,13 @@ export function renderHmacResult(container: HTMLElement, result: HmacResult, exp
         code.appendChild(h('span', norm[i] === value[i] ? '' : 'r9-diff-bad', value[i]));
       }
       const diff = [...value].filter((c, i) => norm[i] !== c).length;
-      strength.textContent = diff === 0 ? 'Diff verify: semua karakter sama ✓'
-        : `Diff verify: ${diff} dari ${value.length} karakter berbeda (merah).`;
+      strength.textContent = en
+        ? (diff === 0 ? 'Diff verify: every character matches ✓'
+          : `Diff verify: ${diff} of ${value.length} characters differ (red).`)
+        : (diff === 0 ? 'Diff verify: semua karakter sama ✓'
+          : `Diff verify: ${diff} dari ${value.length} karakter berbeda (merah).`);
     } else code.textContent = value;
-    copyRow.replaceChildren(copyButton(value, `Salin ${fmt === 'hex' ? 'hex' : 'Base64'}`));
+    copyRow.replaceChildren(copyButton(value, en ? `Copy ${fmt === 'hex' ? 'hex' : 'Base64'}` : `Salin ${fmt === 'hex' ? 'hex' : 'Base64'}`, locale));
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.fmt === fmt));
   };
   for (const [f, label] of [['hex', 'Hex'], ['b64', 'Base64']] as const) {
@@ -125,15 +138,19 @@ export function renderBaseResult(
   container: HTMLElement,
   result: BaseResult,
   onDownloadBinary?: (base64: string) => void,
+  locale: Locale = 'id',
 ): void {
+  const en = locale === 'en';
   container.replaceChildren();
   if (result.binary) {
     container.appendChild(h(
       'p',
       'sec-empty',
-      'Hasil decode adalah data biner (bukan teks UTF-8 yang valid) — unduh sebagai file.',
+      en
+        ? 'The decode result is binary data (not valid UTF-8 text) — download it as a file.'
+        : 'Hasil decode adalah data biner (bukan teks UTF-8 yang valid) — unduh sebagai file.',
     ));
-    const btn = h('button', 'btn btn-primary', 'Unduh hasil decode');
+    const btn = h('button', 'btn btn-primary', en ? 'Download decode result' : 'Unduh hasil decode');
     btn.type = 'button';
     btn.addEventListener('click', () => onDownloadBinary?.(result.result));
     container.appendChild(btn);
@@ -141,7 +158,7 @@ export function renderBaseResult(
   }
   const pre = h('pre', 'sec-fix', result.result);
   container.appendChild(pre);
-  container.appendChild(copyButton(result.result, 'Salin hasil'));
+  container.appendChild(copyButton(result.result, en ? 'Copy result' : 'Salin hasil', locale));
 }
 
 // setVerdict: memperbarui kartu VerdictCard (.astro) — state COCOK /

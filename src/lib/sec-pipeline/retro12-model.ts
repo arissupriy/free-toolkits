@@ -119,10 +119,11 @@ export function harFilterEntries(
 
 // Temuan engine menandai lokasi "entri #N" / "entri #N · cookie nama".
 export function harFindingsForEntry(findings: SecurityFinding[], index: number): SecurityFinding[] {
-  const prefix = `entri #${index}`;
+  // Field lokasi diterjemahkan ke 'entry #' pada locale en (engine-i18n).
+  const prefixes = [`entri #${index}`, `entry #${index}`];
   return findings.filter((x) => {
     const field = x.location?.field ?? '';
-    return field === prefix || field.startsWith(`${prefix} ·`);
+    return prefixes.some((prefix) => field === prefix || field.startsWith(`${prefix} ·`));
   });
 }
 
@@ -147,6 +148,14 @@ export const SBOM_FLAG_LABEL: Record<SbomFlag, string> = {
   'tanpa-hash': 'Tanpa hash',
   'hash-lemah': 'Hash lemah',
   duplikat: 'Duplikat',
+};
+
+export const SBOM_FLAG_LABEL_EN: Record<SbomFlag, string> = {
+  'tanpa-lisensi': 'No license',
+  copyleft: 'Copyleft',
+  'tanpa-hash': 'No hash',
+  'hash-lemah': 'Weak hash',
+  duplikat: 'Duplicate',
 };
 
 // Bendera diturunkan dari temuan engine (ID + location name@version),
@@ -241,6 +250,15 @@ export const LOCK_ISSUE_LABEL: Record<LockIssue, string> = {
   'tidak-di-pin': 'Tidak di-pin',
 };
 
+export const LOCK_ISSUE_LABEL_EN: Record<LockIssue, string> = {
+  http: 'HTTP URL',
+  'tanpa-integrity': 'No integrity',
+  registri: 'Unofficial registry',
+  duplikat: 'Duplicate versions',
+  'git-tanpa-sha': 'Git without SHA',
+  'tidak-di-pin': 'Unpinned',
+};
+
 // Isu diturunkan dari field paket yang sama dengan yang engine periksa
 // (resolved/integrity/dev + versi ganda) agar chip tetap benar walau
 // daftar temuan terpangkas 100 (capFindings engine).
@@ -313,7 +331,8 @@ function weakAlgo(method: string): boolean {
 }
 
 // Pipa dari metadata laporan (otoritatif, sesudah Periksa).
-export function samlPipeline(meta: Record<string, unknown>): SamlStep[] {
+export function samlPipeline(meta: Record<string, unknown>, locale: 'id' | 'en' = 'id'): SamlStep[] {
+  const en = locale === 'en';
   const enc = String(meta.encoding ?? '—');
   const issuer = String(meta.issuer ?? '');
   const hasSig = meta.hasSignature === true;
@@ -328,32 +347,32 @@ export function samlPipeline(meta: Record<string, unknown>): SamlStep[] {
     { key: 'encoding', label: 'Encoding', detail: enc, state: 'ok' },
     {
       key: 'status', label: 'Status',
-      detail: status ? status.split(':').pop()! : 'tidak dinyatakan',
+      detail: status ? status.split(':').pop()! : en ? 'not stated' : 'tidak dinyatakan',
       state: !status ? 'warn' : status.endsWith(':Success') ? 'ok' : 'bad',
     },
     {
       key: 'issuer', label: 'Issuer',
-      detail: issuer || 'tidak ditemukan',
+      detail: issuer || (en ? 'not found' : 'tidak ditemukan'),
       state: issuer ? 'ok' : 'bad',
     },
     {
-      key: 'signature', label: 'Tanda tangan',
-      detail: hasSig ? (sigMethod.split('#').pop() || 'ada') : 'tidak ada',
+      key: 'signature', label: en ? 'Signature' : 'Tanda tangan',
+      detail: hasSig ? (sigMethod.split('#').pop() || (en ? 'present' : 'ada')) : en ? 'missing' : 'tidak ada',
       state: !hasSig ? 'bad' : weakAlgo(sigMethod) || weakAlgo(digest) ? 'warn' : 'ok',
     },
     {
       key: 'conditions', label: 'Conditions',
-      detail: notBefore && notOnOrAfter ? 'jendela waktu ada' : 'tanpa batas waktu',
+      detail: notBefore && notOnOrAfter ? (en ? 'time window present' : 'jendela waktu ada') : en ? 'no time bounds' : 'tanpa batas waktu',
       state: notBefore && notOnOrAfter ? 'ok' : 'warn',
     },
     {
       key: 'audience', label: 'Audience',
-      detail: audience || 'tidak ditemukan',
+      detail: audience || (en ? 'not found' : 'tidak ditemukan'),
       state: audience ? 'ok' : 'warn',
     },
     {
-      key: 'encryption', label: 'Enkripsi',
-      detail: encrypted ? 'assertion terenkripsi' : 'plaintext',
+      key: 'encryption', label: en ? 'Encryption' : 'Enkripsi',
+      detail: encrypted ? (en ? 'assertion encrypted' : 'assertion terenkripsi') : 'plaintext',
       state: encrypted ? 'ok' : 'warn',
     },
   ];
@@ -366,7 +385,8 @@ export interface SamlVerdict {
   lines: string[];
 }
 
-export function samlVerdicts(meta: Record<string, unknown>): SamlVerdict[] {
+export function samlVerdicts(meta: Record<string, unknown>, locale: 'id' | 'en' = 'id'): SamlVerdict[] {
+  const en = locale === 'en';
   const hasSig = meta.hasSignature === true;
   const sigMethod = String(meta.sigMethod ?? '');
   const digest = String(meta.digestMethod ?? '');
@@ -375,59 +395,60 @@ export function samlVerdicts(meta: Record<string, unknown>): SamlVerdict[] {
   return [
     {
       kind: 'signature',
-      title: hasSig ? 'Tanda tangan ada' : 'Tanpa tanda tangan',
+      title: hasSig ? (en ? 'Signature present' : 'Tanda tangan ada') : en ? 'No signature' : 'Tanpa tanda tangan',
       state: !hasSig ? 'bad' : weak ? 'warn' : 'ok',
       lines: hasSig
         ? [
             `SignatureMethod: ${sigMethod || '—'}`,
             `DigestMethod: ${digest || '—'}`,
             weak
-              ? 'Algoritme SHA-1 terdeteksi — sudah rusak (collision).'
-              : 'Keberadaan diperiksa; verifikasi kriptografis tetap tugas SP Anda.',
+              ? en ? 'SHA-1 algorithm detected — broken (collisions).' : 'Algoritme SHA-1 terdeteksi — sudah rusak (collision).'
+              : en ? 'Presence checked; cryptographic verification remains your SP\'s job.' : 'Keberadaan diperiksa; verifikasi kriptografis tetap tugas SP Anda.',
           ]
-        : ['Tidak ada <ds:Signature> — keaslian respons tidak dapat diverifikasi.'],
+        : [en ? 'No <ds:Signature> — response authenticity cannot be verified.' : 'Tidak ada <ds:Signature> — keaslian respons tidak dapat diverifikasi.'],
     },
     {
       kind: 'encryption',
-      title: encrypted ? 'Assertion terenkripsi' : 'Assertion plaintext',
+      title: encrypted ? (en ? 'Assertion encrypted' : 'Assertion terenkripsi') : 'Assertion plaintext',
       state: encrypted ? 'ok' : 'warn',
       lines: encrypted
-        ? ['<EncryptedAssertion> ditemukan — isi tidak terbaca tanpa kunci SP.']
-        : ['Hanya ditandatangani, tidak dienkripsi. Wajar di atas TLS; atribut sensitif terbaca siapa pun yang melihat respons.'],
+        ? [en ? '<EncryptedAssertion> found — contents unreadable without the SP key.' : '<EncryptedAssertion> ditemukan — isi tidak terbaca tanpa kunci SP.']
+        : [en ? 'Signed only, not encrypted. Normal over TLS; sensitive attributes are readable by anyone who sees the response.' : 'Hanya ditandatangani, tidak dienkripsi. Wajar di atas TLS; atribut sensitif terbaca siapa pun yang melihat respons.'],
     },
   ];
 }
 
 // Probe hidup saat mengetik/menempel (sebelum Periksa): hanya nama elemen
 // + tebakan encoding yang dibaca — nilai atribut/teks tidak ditampilkan.
-export function samlLiveProbe(text: string): SamlStep[] {
+export function samlLiveProbe(text: string, locale: 'id' | 'en' = 'id'): SamlStep[] {
+  const en = locale === 'en';
   const t = text.trim();
   if (!t) return [];
   const isXml = t.startsWith('<');
   const isB64 = !isXml && /^[A-Za-z0-9+/=\s_-]+$/.test(t) && t.replace(/\s/g, '').length >= 40;
-  const enc = isXml ? 'XML mentah' : isB64 ? 'Base64 / deflate (terdeteksi saat Periksa)' : 'belum dikenali';
+  const enc = isXml ? (en ? 'Raw XML' : 'XML mentah') : isB64 ? (en ? 'Base64 / deflate (detected on Inspect)' : 'Base64 / deflate (terdeteksi saat Periksa)') : en ? 'not recognized yet' : 'belum dikenali';
   const has = (tag: string) => new RegExp(`<([\\w.-]+:)?${tag}[\\s>]`).test(t);
   const step = (
     key: string, label: string, present: boolean | null, yes: string, no: string,
   ): SamlStep => ({
     key, label,
-    detail: present === null ? 'menunggu Periksa' : present ? yes : no,
+    detail: present === null ? (en ? 'awaiting Inspect' : 'menunggu Periksa') : present ? yes : no,
     state: present === null ? 'idle' : present ? 'ok' : 'warn',
   });
   if (!isXml) {
     return [
       { key: 'encoding', label: 'Encoding', detail: enc, state: isB64 ? 'ok' : 'warn' },
-      step('signature', 'Tanda tangan', null, '', ''),
-      step('encryption', 'Enkripsi', null, '', ''),
+      step('signature', en ? 'Signature' : 'Tanda tangan', null, '', ''),
+      step('encryption', en ? 'Encryption' : 'Enkripsi', null, '', ''),
     ];
   }
   return [
     { key: 'encoding', label: 'Encoding', detail: enc, state: 'ok' },
-    step('issuer', 'Issuer', has('Issuer'), 'elemen ada', 'tidak terlihat'),
-    step('signature', 'Tanda tangan', has('Signature'), 'elemen ada', 'tidak terlihat'),
-    step('conditions', 'Conditions', has('Conditions'), 'elemen ada', 'tidak terlihat'),
-    step('audience', 'Audience', has('Audience'), 'elemen ada', 'tidak terlihat'),
-    step('encryption', 'Enkripsi', has('EncryptedAssertion'), 'terenkripsi', 'plaintext'),
+    step('issuer', 'Issuer', has('Issuer'), en ? 'element present' : 'elemen ada', en ? 'not visible' : 'tidak terlihat'),
+    step('signature', en ? 'Signature' : 'Tanda tangan', has('Signature'), en ? 'element present' : 'elemen ada', en ? 'not visible' : 'tidak terlihat'),
+    step('conditions', 'Conditions', has('Conditions'), en ? 'element present' : 'elemen ada', en ? 'not visible' : 'tidak terlihat'),
+    step('audience', 'Audience', has('Audience'), en ? 'element present' : 'elemen ada', en ? 'not visible' : 'tidak terlihat'),
+    step('encryption', en ? 'Encryption' : 'Enkripsi', has('EncryptedAssertion'), en ? 'encrypted' : 'terenkripsi', 'plaintext'),
   ];
 }
 
@@ -462,8 +483,9 @@ export function samlFindingLine(finding: SecurityFinding, prettyXml: string): nu
 // Cuplikan XML tersamar (R-06): isi NameID + AttributeValue tidak pernah
 // ditampilkan mentah di snippet/salin — ringkasan sudah tersamar, snippet
 // kini konsisten. Nama elemen/atribut tetap terbaca untuk sorot baris.
-export function maskSamlSnippet(prettyXml: string): string {
+export function maskSamlSnippet(prettyXml: string, locale: 'id' | 'en' = 'id'): string {
+  const masked = locale === 'en' ? 'masked' : 'tersamar';
   return prettyXml
-    .replace(/(<NameID(?:\s[^>]*)?>)[^<]*(<\/NameID>)/g, '$1••• tersamar $2')
-    .replace(/(<AttributeValue(?:\s[^>]*)?>)[^<]*(<\/AttributeValue>)/g, '$1••• tersamar $2');
+    .replace(/(<NameID(?:\s[^>]*)?>)[^<]*(<\/NameID>)/g, `$1••• ${masked} $2`)
+    .replace(/(<AttributeValue(?:\s[^>]*)?>)[^<]*(<\/AttributeValue>)/g, `$1••• ${masked} $2`);
 }

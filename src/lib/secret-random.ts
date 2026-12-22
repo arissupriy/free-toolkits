@@ -87,10 +87,11 @@ export function buatSecret(
   }
 }
 
-export function labelKekuatan(bit: number): { label: string; persen: number } {
+export function labelKekuatan(bit: number, locale: 'id' | 'en' = 'id'): { label: string; persen: number } {
   const persen = Math.min(100, (bit / 256) * 100);
-  if (bit < 40) return { label: 'Lemah — hanya untuk PIN/kode sekali pakai berumur pendek', persen };
-  if (bit < 80) return { label: 'Sedang — cukup untuk token berumur pendek', persen };
-  if (bit < 128) return { label: 'Kuat — layak untuk token/API key', persen };
-  return { label: 'Sangat kuat — setara kunci kriptografi', persen };
+  const en = locale === 'en';
+  if (bit < 40) return { label: en ? 'Weak — only for short-lived PINs/one-time codes' : 'Lemah — hanya untuk PIN/kode sekali pakai berumur pendek', persen };
+  if (bit < 80) return { label: en ? 'Moderate — enough for short-lived tokens' : 'Sedang — cukup untuk token berumur pendek', persen };
+  if (bit < 128) return { label: en ? 'Strong — fit for tokens/API keys' : 'Kuat — layak untuk token/API key', persen };
+  return { label: en ? 'Very strong — on par with a cryptographic key' : 'Sangat kuat — setara kunci kriptografi', persen };
 }

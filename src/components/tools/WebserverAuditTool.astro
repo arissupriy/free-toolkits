@@ -3,30 +3,50 @@ import CodePane from '../dev/CodePane.astro';
 import AuditScoreCard from '../security/AuditScoreCard.astro';
 import FindingsList from '../security/FindingsList.astro';
 import ExportReportBar from '../security/ExportReportBar.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const EN: Record<string, string> = {
+  "Input konfigurasi server": "Server configuration input",
+  "Format konfigurasi": "Configuration format",
+  "Otomatis": "Auto",
+  "Konfigurasi Nginx / _headers / vercel.json": "Nginx / _headers / vercel.json configuration",
+  "Tempel konfigurasi — contoh Nginx:\nserver {\n  server_tokens on;\n}": "Paste a configuration — Nginx example:\nserver {\n  server_tokens on;\n}",
+  "Klik sebuah temuan untuk lompat ke barisnya di input. vercel.json dinormalisasi di browser menjadi format _headers sebelum diaudit — tidak ada yang diunggah. Diproses lokal.": "Click a finding to jump to its line in the input. vercel.json is normalized in the browser to _headers format before auditing — nothing is uploaded. Processed locally.",
+  "Jalankan Proses": "Run",
+  "Hasil audit": "Audit result",
+  "Menunggu input": "Waiting for input",
+  "Audit gagal.": "Audit failed.",
+  "Nilai {0} · {1}": "Grade {0} · {1}",
+  "vercel.json tidak valid — pastikan ada array headers.": "Invalid vercel.json — make sure it has a headers array.",
+  "Belum ada hasil — tempel konfigurasi untuk diaudit.": "No result yet — paste a configuration to audit.",
+  "Memproses…": "Processing…",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div data-sec-tool="webserver-audit">
+<div data-sec-tool="webserver-audit" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="dev-grid">
-    <section aria-label="Input konfigurasi server">
+    <section aria-label={tr('Input konfigurasi server')}>
       <div class="dev-field">
-        <span class="dev-seg" role="group" aria-label="Format konfigurasi">
-          <button type="button" class="dev-seg-btn" data-format="auto" aria-pressed="true">Otomatis</button>
+        <span class="dev-seg" role="group" aria-label={tr('Format konfigurasi')}>
+          <button type="button" class="dev-seg-btn" data-format="auto" aria-pressed="true">{tr('Otomatis')}</button>
           <button type="button" class="dev-seg-btn" data-format="nginx" aria-pressed="false">Nginx</button>
           <button type="button" class="dev-seg-btn" data-format="headers" aria-pressed="false">_headers</button>
           <button type="button" class="dev-seg-btn" data-format="vercel" aria-pressed="false">vercel.json</button>
         </span>
       </div>
-      <CodePane id="webserver-input" label="Konfigurasi Nginx / _headers / vercel.json" placeholder={'Tempel konfigurasi — contoh Nginx:\nserver {\n  server_tokens on;\n}'} rows={12} />
-      <p class="dev-pane-meta">Klik sebuah temuan untuk lompat ke barisnya di input. vercel.json dinormalisasi di browser menjadi format _headers sebelum diaudit — tidak ada yang diunggah. Diproses lokal.</p>
-      <button id="webserver-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+      <CodePane id="webserver-input" label={tr('Konfigurasi Nginx / _headers / vercel.json')} placeholder={tr('Tempel konfigurasi — contoh Nginx:\nserver {\n  server_tokens on;\n}')} rows={12} locale={locale} />
+      <p class="dev-pane-meta">{tr('Klik sebuah temuan untuk lompat ke barisnya di input. vercel.json dinormalisasi di browser menjadi format _headers sebelum diaudit — tidak ada yang diunggah. Diproses lokal.')}</p>
+      <button id="webserver-run-manual" type="button" class="btn btn-primary mt-3" hidden>{tr('Jalankan Proses')}</button>
     </section>
-    <section aria-label="Hasil audit">
+    <section aria-label={tr('Hasil audit')}>
       <div class="dev-col-head">
-        <span class="dev-col-title">Hasil audit</span>
-        <span id="webserver-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+        <span class="dev-col-title">{tr('Hasil audit')}</span>
+        <span id="webserver-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>{tr('Menunggu input')}</span></span>
       </div>
       <div class="flex flex-col gap-4 mt-3">
-        <AuditScoreCard />
-        <FindingsList />
+        <AuditScoreCard locale={locale} />
+        <FindingsList locale={locale} />
         <ExportReportBar />
       </div>
     </section>
@@ -92,6 +112,10 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     ].join('\n'),
   };
 
+  const SAMPLES_EN: Record<string, string> = Object.fromEntries(
+    Object.entries(SAMPLES).map(([k, v]) => [k, v.replaceAll('contoh.com', 'example.com')]),
+  );
+
   // Normalisasi vercel.json -> teks _headers (di browser saja).
   function vercelToHeaders(jsonText: string): string | null {
     try {
@@ -115,6 +139,10 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     const root = document.querySelector<HTMLElement>('[data-sec-tool="webserver-audit"]');
     if (!root || root.dataset.bound) return;
     root.dataset.bound = '1';
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const locale = root.dataset.locale === 'en' ? 'en' : 'id';
     const status = root.querySelector<HTMLElement>('#webserver-status')!;
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
     const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
@@ -143,31 +171,32 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     }
     function onResult(res: SecJobResponse) {
       if (!res.ok || !res.report) {
-        setStatus('err', res.message ?? 'Audit gagal.');
-        showEmpty(res.message ?? 'Audit gagal.');
+        setStatus('err', res.message ?? tr('Audit gagal.'));
+        showEmpty(res.message ?? tr('Audit gagal.'));
         lastReport = undefined;
         return;
       }
       lastReport = res.report;
-      setStatus('ok', `Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
-      renderScoreCard(scoreBox, res.report);
+      setStatus('ok', fmt('Nilai {0} · {1}', res.report.grade ?? '—', formatMs(res.elapsedMs ?? 0)));
+      renderScoreCard(scoreBox, res.report, locale);
       renderFindings(findingsBox, res.report, {
+        locale,
         onFindingClick: (f) => {
           if (f.location?.line) pane.focusLine(f.location.line, f.location.column ?? 1);
         },
       });
-      initExportBar(exportBox, () => lastReport);
+      initExportBar(exportBox, () => lastReport, locale);
     }
     const pipe = createSecLivePipe({
       run: (input) => {
         if (format === 'vercel') {
           const normalized = vercelToHeaders(input);
           if (normalized === null) {
-            return Promise.resolve({ jobId: '', ok: false, code: 'VALIDATION_FAILED', message: 'vercel.json tidak valid — pastikan ada array headers.' } as SecJobResponse);
+            return Promise.resolve({ jobId: '', ok: false, code: 'VALIDATION_FAILED', message: tr('vercel.json tidak valid — pastikan ada array headers.') } as SecJobResponse);
           }
-          return runner.run('webserver-audit', normalized, { format: 'headers' });
+          return runner.run('webserver-audit', normalized, { format: 'headers', locale });
         }
-        return runner.run('webserver-audit', input, { format });
+        return runner.run('webserver-audit', input, { format, locale });
       },
       onResult,
       manualButton: manualBtn,
@@ -175,24 +204,24 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     function runText(input: string) {
       lastInput = input;
       if (!input.trim()) {
-        setStatus('idle', 'Menunggu input');
-        showEmpty('Belum ada hasil — tempel konfigurasi untuk diaudit.');
+        setStatus('idle', tr('Menunggu input'));
+        showEmpty(tr('Belum ada hasil — tempel konfigurasi untuk diaudit.'));
         lastReport = undefined;
         return;
       }
-      setStatus('idle', 'Memproses…');
+      setStatus('idle', tr('Memproses…'));
       pipe.schedule(input);
     }
     function setFormat(f: string) {
       format = f;
       for (const b of formatBtns) b.setAttribute('aria-pressed', String(b.dataset.format === f));
-      pane.setValue(SAMPLES[f] ?? SAMPLES.auto);
+      pane.setValue((locale === 'en' ? SAMPLES_EN : SAMPLES)[f] ?? (locale === 'en' ? SAMPLES_EN.auto : SAMPLES.auto));
     }
     for (const b of formatBtns) {
       b.addEventListener('click', () => setFormat(b.dataset.format ?? 'auto'));
     }
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
-      sample: SAMPLES.auto,
+      sample: locale === 'en' ? SAMPLES_EN.auto : SAMPLES.auto,
       onInput: (v) => runText(v),
     });
   }

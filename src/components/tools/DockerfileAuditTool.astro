@@ -3,29 +3,47 @@ import CodePane from '../dev/CodePane.astro';
 import AuditScoreCard from '../security/AuditScoreCard.astro';
 import FindingsList from '../security/FindingsList.astro';
 import ExportReportBar from '../security/ExportReportBar.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const EN: Record<string, string> = {
+  "Input Dockerfile atau Compose": "Dockerfile or Compose input",
+  "Jenis berkas": "File type",
+  "Otomatis": "Automatic",
+  "Tempel Dockerfile — contoh:\nFROM node:latest\nUSER root": "Paste a Dockerfile — e.g.:\nFROM node:latest\nUSER root",
+  "Lexer Dockerfile ditulis tangan (tanpa buildkit): komentar, kelanjutan baris, direktif parser, dan multi-stage dipahami. Compose diperiksa dengan CIS Docker Bench. Klik sebuah temuan untuk lompat ke barisnya. Diproses lokal.": "The Dockerfile lexer is hand-written (no buildkit): comments, line continuations, parser directives, and multi-stage are understood. Compose is checked against the CIS Docker Bench. Click a finding to jump to its line. Processed locally.",
+  "Jalankan Proses": "Run",
+  "Hasil audit": "Audit result",
+  "Menunggu input": "Waiting for input",
+  "Audit gagal.": "Audit failed.",
+  "{0} · Nilai {1} · {2}": "{0} · Grade {1} · {2}",
+  "Belum ada hasil — tempel Dockerfile atau Compose untuk diaudit.": "No result yet — paste a Dockerfile or Compose file to audit.",
+  "Memproses…": "Processing…",
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div data-sec-tool="dockerfile-audit">
+<div data-sec-tool="dockerfile-audit" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="dev-grid">
-    <section aria-label="Input Dockerfile atau Compose">
+    <section aria-label={tr('Input Dockerfile atau Compose')}>
       <div class="dev-field">
-        <span class="dev-seg" role="group" aria-label="Jenis berkas">
-          <button type="button" class="dev-seg-btn" data-kind="auto" aria-pressed="true">Otomatis</button>
+        <span class="dev-seg" role="group" aria-label={tr('Jenis berkas')}>
+          <button type="button" class="dev-seg-btn" data-kind="auto" aria-pressed="true">{tr('Otomatis')}</button>
           <button type="button" class="dev-seg-btn" data-kind="dockerfile" aria-pressed="false">Dockerfile</button>
           <button type="button" class="dev-seg-btn" data-kind="compose" aria-pressed="false">Compose</button>
         </span>
       </div>
-      <CodePane id="dockerfile-input" label="Dockerfile / docker-compose.yml" placeholder={'Tempel Dockerfile — contoh:\nFROM node:latest\nUSER root'} rows={12} />
-      <p class="dev-pane-meta">Lexer Dockerfile ditulis tangan (tanpa buildkit): komentar, kelanjutan baris, direktif parser, dan multi-stage dipahami. Compose diperiksa dengan CIS Docker Bench. Klik sebuah temuan untuk lompat ke barisnya. Diproses lokal.</p>
-      <button id="dockerfile-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+      <CodePane id="dockerfile-input" label="Dockerfile / docker-compose.yml" placeholder={tr('Tempel Dockerfile — contoh:\nFROM node:latest\nUSER root')} rows={12} locale={locale} />
+      <p class="dev-pane-meta">{tr('Lexer Dockerfile ditulis tangan (tanpa buildkit): komentar, kelanjutan baris, direktif parser, dan multi-stage dipahami. Compose diperiksa dengan CIS Docker Bench. Klik sebuah temuan untuk lompat ke barisnya. Diproses lokal.')}</p>
+      <button id="dockerfile-run-manual" type="button" class="btn btn-primary mt-3" hidden>{tr('Jalankan Proses')}</button>
     </section>
-    <section aria-label="Hasil audit">
+    <section aria-label={tr('Hasil audit')}>
       <div class="dev-col-head">
-        <span class="dev-col-title">Hasil audit</span>
-        <span id="dockerfile-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+        <span class="dev-col-title">{tr('Hasil audit')}</span>
+        <span id="dockerfile-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>{tr('Menunggu input')}</span></span>
       </div>
       <div class="flex flex-col gap-4 mt-3">
-        <AuditScoreCard />
-        <FindingsList />
+        <AuditScoreCard locale={locale} />
+        <FindingsList locale={locale} />
         <ExportReportBar />
       </div>
     </section>
@@ -70,6 +88,13 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     const root = document.querySelector<HTMLElement>('[data-sec-tool="dockerfile-audit"]');
     if (!root || root.dataset.bound) return;
     root.dataset.bound = '1';
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const locale = root.dataset.locale === 'en' ? 'en' : 'id';
+    const samples = locale === 'en'
+      ? Object.fromEntries(Object.entries(SAMPLES).map(([k, v]) => [k, v.replaceAll('contoh.com', 'example.com').replaceAll('contoh/app', 'example/app')]))
+      : SAMPLES;
     const status = root.querySelector<HTMLElement>('#dockerfile-status')!;
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
     const scoreBox = root.querySelector<HTMLElement>('[data-sec-score]')!;
@@ -83,7 +108,7 @@ import ExportReportBar from '../security/ExportReportBar.astro';
 
     const runner = createSecRunner();
     function options() {
-      return { kind };
+      return { kind, locale };
     }
     function setStatus(kind2: 'idle' | 'ok' | 'err', text: string) {
       status.className = `dev-status${kind2 === 'ok' ? ' dev-status-ok' : kind2 === 'err' ? ' dev-status-err' : ''}`;
@@ -101,21 +126,22 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     }
     function onResult(res: SecJobResponse) {
       if (!res.ok || !res.report) {
-        setStatus('err', res.message ?? 'Audit gagal.');
-        showEmpty(res.message ?? 'Audit gagal.');
+        setStatus('err', res.message ?? tr('Audit gagal.'));
+        showEmpty(res.message ?? tr('Audit gagal.'));
         lastReport = undefined;
         return;
       }
       lastReport = res.report;
       const detected = typeof res.report.metadata?.kind === 'string' ? res.report.metadata.kind : kind;
-      setStatus('ok', `${detected} · Nilai ${res.report.grade ?? '—'} · ${formatMs(res.elapsedMs ?? 0)}`);
-      renderScoreCard(scoreBox, res.report);
+      setStatus('ok', fmt('{0} · Nilai {1} · {2}', detected, res.report.grade ?? '—', formatMs(res.elapsedMs ?? 0)));
+      renderScoreCard(scoreBox, res.report, locale);
       renderFindings(findingsBox, res.report, {
+        locale,
         onFindingClick: (f) => {
           if (f.location?.line) pane.focusLine(f.location.line, f.location.column ?? 1);
         },
       });
-      initExportBar(exportBox, () => lastReport);
+      initExportBar(exportBox, () => lastReport, locale);
     }
     const pipe = createSecLivePipe({
       run: (input) => runner.run('dockerfile-audit', input, options()),
@@ -125,24 +151,24 @@ import ExportReportBar from '../security/ExportReportBar.astro';
     function runText(input: string) {
       lastInput = input;
       if (!input.trim()) {
-        setStatus('idle', 'Menunggu input');
-        showEmpty('Belum ada hasil — tempel Dockerfile atau Compose untuk diaudit.');
+        setStatus('idle', tr('Menunggu input'));
+        showEmpty(tr('Belum ada hasil — tempel Dockerfile atau Compose untuk diaudit.'));
         lastReport = undefined;
         return;
       }
-      setStatus('idle', 'Memproses…');
+      setStatus('idle', tr('Memproses…'));
       pipe.schedule(input);
     }
     function setKind(k: string) {
       kind = k;
       for (const b of kindBtns) b.setAttribute('aria-pressed', String(b.dataset.kind === k));
-      pane.setValue(SAMPLES[k] ?? SAMPLES.auto);
+      pane.setValue(samples[k] ?? samples.auto);
     }
     for (const b of kindBtns) {
       b.addEventListener('click', () => setKind(b.dataset.kind ?? 'auto'));
     }
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
-      sample: SAMPLES.auto,
+      sample: samples.auto,
       onInput: (v) => runText(v),
     });
   }

@@ -12,64 +12,144 @@
 // bytes menolak bukan-SQLite, error SQLite apa adanya.
 // Beda dari sql-formatter (format teks SQL): di sini
 // berkas .db dibuka dan di-query.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  'Database tidak diunggah, dan viewer ini hanya-baca.': 'The database is not uploaded, and this viewer is read-only.',
+  'Berkas .db dibuka di Web Worker browser-mu; query tulis ditolak dan berkas aslimu tidak pernah diubah. Jangan membuka database berisi kredensial di komputer bersama. Untuk merapikan teks SQL saja, pakai':
+    'The .db file is opened in your browser\'s Web Worker; write queries are rejected and your original file is never modified. Do not open a database containing credentials on a shared computer. To tidy SQL text only, use the',
+  'Pilih berkas database SQLite': 'Choose a SQLite database file',
+  'Pilih berkas .db / .sqlite': 'Choose a .db / .sqlite file',
+  '(maks 50 MB — seluruh database masuk memori tab, kira-kira 2–3× ukuran berkas) — atau seret ke sini. Database contoh toko dimuat otomatis untuk dicoba.':
+    '(max 50 MB — the whole database goes into tab memory, roughly 2–3× the file size) — or drag it here. A sample shop database (with Indonesian sample data) loads automatically to try.',
+  'Pilih berkas database': 'Choose database file',
+  'Buka contoh lagi': 'Open sample again',
+  'Menyiapkan engine SQLite…': 'Preparing the SQLite engine…',
+  'Pohon skema database': 'Database schema tree',
+  'Skema — ketuk tabel untuk pratinjau 100 baris': 'Schema — tap a table to preview 100 rows',
+  'Definisi SQL objek terpilih': 'SQL definition of the selected object',
+  'Ketuk tabel/view/index di pohon skema.': 'Tap a table/view/index in the schema tree.',
+  'Editor query dan hasil': 'Query editor and results',
+  'Query SELECT (hanya-baca)': 'SELECT query (read-only)',
+  'Contoh query dari skema': 'Sample queries from the schema',
+  'Query SQL SELECT hanya-baca': 'Read-only SQL SELECT query',
+  'Jalankan query': 'Run query',
+  'Hasil': 'Result',
+  'Grid hasil query, ketuk header untuk mengurutkan': 'Query result grid, tap a header to sort',
+  'Ekspor CSV': 'Export CSV',
+  'Ekspor JSON': 'Export JSON',
+  'Hasil ditampilkan & diekspor maks 1.000 baris (label jelas bila terpotong). CSV dilindungi formula injection. Hasil JSON bisa diubah jadi Excel di':
+    'Results are shown & exported up to 1,000 rows (clearly labelled when truncated). CSV is protected against formula injection. JSON results can be turned into Excel in',
+  'Excel ke JSON': 'Excel to JSON',
+  'kenali tipe berkas lain di': 'identify other file types in the',
+  'detektor tipe berkas': 'file type detector',
+  'Riwayat query sesi ini': 'Query history for this session',
+  'Belum ada query dijalankan. Riwayat hanya di sesi halaman ini, tidak disimpan.':
+    'No queries run yet. History lives only in this page session and is not stored.',
+  'Engine dan lisensi': 'Engine and licence',
+  'Engine & lisensi': 'Engine & licence',
+  'SQLite di browser:': 'SQLite in the browser:',
+  'teks lisensi': 'licence text',
+  'SQLite sendiri public domain), WebAssembly 688.280 B di Web Worker self-host, dimuat lazy hanya di halaman ini. Ekstensi SQLite khusus dan database terenkripsi SQLCipher tidak tersedia; ini penampil/query, bukan pengganti DB Browser untuk administrasi.':
+    'SQLite itself is public domain), 688,280 B of WebAssembly in a self-hosted Web Worker, loaded lazily only on this page. Special SQLite extensions and SQLCipher-encrypted databases are not available; this is a viewer/query tool, not a replacement for DB Browser for administration.',
+  'Worker SQLite gagal.': 'The SQLite worker failed.',
+  'Worker SQLite gagal dimuat.': 'The SQLite worker failed to load.',
+  'Nomor baris': 'Row number',
+  'Urutkan menurut {0}': 'Sort by {0}',
+  ', sekarang naik': ', currently ascending',
+  ', sekarang turun': ', currently descending',
+  '— {0} baris × {1} kolom · {2} ms': '— {0} rows × {1} columns · {2} ms',
+  ' · TERPOTONG di {0} baris (tambah LIMIT/WHERE)': ' · TRUNCATED at {0} rows (add LIMIT/WHERE)',
+  'Ekspor CSV · {0} baris · {1}': 'Export CSV · {0} rows · {1}',
+  'Ekspor JSON · {0} baris · {1}': 'Export JSON · {0} rows · {1}',
+  'Pakai lagi query: {0}': 'Reuse query: {0}',
+  'Menjalankan query di worker…': 'Running the query in the worker…',
+  '{0} baris dalam {1} ms. Ketuk header untuk mengurutkan.': '{0} rows in {1} ms. Tap a header to sort.',
+  'Query jalan, 0 baris hasil.': 'Query ran, 0 result rows.',
+  'Tabel': 'Tables',
+  ' · di {0}': ' · on {0}',
+  '(definisi SQL tidak tercatat)': '(SQL definition not recorded)',
+  '{0} {1} di tabel {2} — definisi SQL-nya di bawah pohon skema.': '{0} {1} on table {2} — its SQL definition is below the schema tree.',
+  'Database ini tidak punya tabel/view/index pengguna.': 'This database has no user tables/views/indexes.',
+  '{0} SQLite {1} · {2} tabel · hanya-baca (query_only).': '{0} SQLite {1} · {2} tables · read-only (query_only).',
+  'Menyiapkan database contoh toko…': 'Preparing the sample shop database…',
+  'Database contoh toko (produk, pesanan, view ringkasan).': 'Sample shop database (produk, pesanan, summary view — Indonesian sample data).',
+  'Contoh siap — ketuk tabel di skema atau jalankan query-mu.': 'Sample ready — tap a table in the schema or run your query.',
+  'Engine SQLite gagal: {0}': 'SQLite engine failed: {0}',
+  'Berkas {0} melebihi batas 50 MB — seluruh database masuk memori tab (kira-kira 2–3× ukuran berkas), jadi batas ini menjaga tab-mu.':
+    'File {0} exceeds the 50 MB limit — the whole database goes into tab memory (roughly 2–3× the file size), so this limit protects your tab.',
+  'Isi berkas ini bukan database SQLite — header-nya tidak diawali magic bytes "SQLite format 3". Periksa berkasnya (mungkin .db dari aplikasi lain, atau terenkripsi SQLCipher).':
+    'This file is not a SQLite database — its header does not start with the "SQLite format 3" magic bytes. Check the file (it may be a .db from another app, or SQLCipher-encrypted).',
+  'Berkas ditolak — bukan SQLite.': 'File rejected — not SQLite.',
+  'Membuka {0} di worker…': 'Opening {0} in the worker…',
+  '{0} · {1} · berkas tetap di perangkatmu, tidak diubah.': '{0} · {1} · the file stays on your device, unmodified.',
+  'Database terbuka hanya-baca — ketuk tabel atau jalankan SELECT.': 'Database open read-only — tap a table or run a SELECT.',
+  'Database gagal dibuka — lihat pesan SQLite di atas.': 'The database failed to open — see the SQLite message above.',
+  'hasil-query-sqlite.csv · {0} baris · {1} diunduh (anti formula-injection).':
+    'sqlite-query-result.csv · {0} rows · {1} downloaded (formula-injection safe).',
+  'hasil-query-sqlite.json · {0} baris · {1} diunduh.': 'sqlite-query-result.json · {0} rows · {1} downloaded.',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="sq-root" data-file-tool="sqlite-viewer">
+<div class="sq-root" data-file-tool="sqlite-viewer" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="sq-banner" role="note">
-    <strong>Database tidak diunggah, dan viewer ini hanya-baca.</strong>
-    <span>Berkas .db dibuka di Web Worker browser-mu; query tulis ditolak dan berkas aslimu tidak pernah diubah. Jangan membuka database berisi kredensial di komputer bersama. Untuk merapikan teks SQL saja, pakai <a href="/tools/sql-formatter/">SQL formatter</a>.</span>
+    <strong>{tr('Database tidak diunggah, dan viewer ini hanya-baca.')}</strong>
+    <span>{tr('Berkas .db dibuka di Web Worker browser-mu; query tulis ditolak dan berkas aslimu tidak pernah diubah. Jangan membuka database berisi kredensial di komputer bersama. Untuk merapikan teks SQL saja, pakai')} <a href={en ? '/en/tools/sql-formatter/' : '/tools/sql-formatter/'}>SQL formatter</a>.</span>
   </div>
 
-  <section class="sq-panel" aria-label="Pilih berkas database SQLite">
+  <section class="sq-panel" aria-label={tr('Pilih berkas database SQLite')}>
     <div class="sq-drop" data-sq-drop>
-      <p><strong>Pilih berkas .db / .sqlite</strong> (maks 50 MB — seluruh database masuk memori tab, kira-kira 2–3× ukuran berkas) — atau seret ke sini. Database contoh toko dimuat otomatis untuk dicoba.</p>
+      <p><strong>{tr('Pilih berkas .db / .sqlite')}</strong> {tr('(maks 50 MB — seluruh database masuk memori tab, kira-kira 2–3× ukuran berkas) — atau seret ke sini. Database contoh toko dimuat otomatis untuk dicoba.')}</p>
       <div class="sq-aksi-baris">
-        <button type="button" class="sq-primer" data-sq-pilih>Pilih berkas database</button>
-        <button type="button" class="sq-btn" data-sq-contoh>Buka contoh lagi</button>
+        <button type="button" class="sq-primer" data-sq-pilih>{tr('Pilih berkas database')}</button>
+        <button type="button" class="sq-btn" data-sq-contoh>{tr('Buka contoh lagi')}</button>
       </div>
       <input type="file" data-sq-file accept=".db,.sqlite,.sqlite3,application/vnd.sqlite3" hidden
-        aria-label="Pilih berkas database SQLite" />
-      <p class="sq-note" data-sq-info>Menyiapkan engine SQLite…</p>
+        aria-label={tr('Pilih berkas database SQLite')} />
+      <p class="sq-note" data-sq-info>{tr('Menyiapkan engine SQLite…')}</p>
     </div>
     <p class="sq-warn" data-sq-warn role="alert" hidden></p>
   </section>
 
   <div class="sq-layout">
-    <section class="sq-panel" aria-label="Pohon skema database">
-      <h3 class="sq-h">Skema — ketuk tabel untuk pratinjau 100 baris</h3>
+    <section class="sq-panel" aria-label={tr('Pohon skema database')}>
+      <h3 class="sq-h">{tr('Skema — ketuk tabel untuk pratinjau 100 baris')}</h3>
       <div class="sq-skema" data-sq-skema></div>
       <details class="sq-sql-skema">
-        <summary>Definisi SQL objek terpilih</summary>
-        <pre data-sq-sql-skema tabindex="0">Ketuk tabel/view/index di pohon skema.</pre>
+        <summary>{tr('Definisi SQL objek terpilih')}</summary>
+        <pre data-sq-sql-skema tabindex="0">{tr('Ketuk tabel/view/index di pohon skema.')}</pre>
       </details>
     </section>
 
-    <section class="sq-panel" aria-label="Editor query dan hasil">
-      <h3 class="sq-h">Query SELECT (hanya-baca)</h3>
-      <div class="sq-chips" data-sq-chips role="group" aria-label="Contoh query dari skema"></div>
+    <section class="sq-panel" aria-label={tr('Editor query dan hasil')}>
+      <h3 class="sq-h">{tr('Query SELECT (hanya-baca)')}</h3>
+      <div class="sq-chips" data-sq-chips role="group" aria-label={tr('Contoh query dari skema')}></div>
       <textarea class="sq-teks" data-sq-query rows="5" spellcheck="false"
-        aria-label="Query SQL SELECT hanya-baca"></textarea>
-      <button type="button" class="sq-primer" data-sq-jalan>Jalankan query</button>
+        aria-label={tr('Query SQL SELECT hanya-baca')}></textarea>
+      <button type="button" class="sq-primer" data-sq-jalan>{tr('Jalankan query')}</button>
       <p class="sq-status" data-sq-status role="status"></p>
 
-      <h3 class="sq-h">Hasil <span class="sq-note" data-sq-hasil-note></span></h3>
+      <h3 class="sq-h">{tr('Hasil')} <span class="sq-note" data-sq-hasil-note></span></h3>
       <div class="sq-grid-wrap" data-sq-grid tabindex="0"
-        aria-label="Grid hasil query, ketuk header untuk mengurutkan"></div>
+        aria-label={tr('Grid hasil query, ketuk header untuk mengurutkan')}></div>
       <div class="sq-aksi-baris">
-        <button type="button" class="sq-primer sq-primer-2" data-sq-unduh-csv disabled>Ekspor CSV</button>
-        <button type="button" class="sq-primer sq-primer-2" data-sq-unduh-json disabled>Ekspor JSON</button>
+        <button type="button" class="sq-primer sq-primer-2" data-sq-unduh-csv disabled>{tr('Ekspor CSV')}</button>
+        <button type="button" class="sq-primer sq-primer-2" data-sq-unduh-json disabled>{tr('Ekspor JSON')}</button>
       </div>
-      <p class="sq-note">Hasil ditampilkan &amp; diekspor maks 1.000 baris (label jelas bila terpotong). CSV dilindungi formula injection. Hasil JSON bisa diubah jadi Excel di <a href="/tools/excel-ke-json/">Excel ke JSON</a>; kenali tipe berkas lain di <a href="/tools/file-type-detector/">detektor tipe berkas</a>.</p>
+      <p class="sq-note">{tr('Hasil ditampilkan & diekspor maks 1.000 baris (label jelas bila terpotong). CSV dilindungi formula injection. Hasil JSON bisa diubah jadi Excel di')} <a href={en ? '/en/tools/excel-ke-json/' : '/tools/excel-ke-json/'}>{tr('Excel ke JSON')}</a>; {tr('kenali tipe berkas lain di')} <a href="/tools/file-type-detector/">{tr('detektor tipe berkas')}</a>.</p>
 
-      <h3 class="sq-h">Riwayat query sesi ini</h3>
+      <h3 class="sq-h">{tr('Riwayat query sesi ini')}</h3>
       <div class="sq-riwayat" data-sq-riwayat>
-        <p class="sq-note">Belum ada query dijalankan. Riwayat hanya di sesi halaman ini, tidak disimpan.</p>
+        <p class="sq-note">{tr('Belum ada query dijalankan. Riwayat hanya di sesi halaman ini, tidak disimpan.')}</p>
       </div>
     </section>
   </div>
 
-  <section class="sq-panel" aria-label="Engine dan lisensi">
-    <h3 class="sq-h">Engine &amp; lisensi</h3>
-    <p class="sq-note">SQLite di browser: <strong>sql.js 1.17.0</strong> (MIT, <a href="/licenses/sql-js-MIT.txt">teks lisensi</a>; SQLite sendiri public domain), WebAssembly 688.280 B di Web Worker self-host, dimuat lazy hanya di halaman ini. Ekstensi SQLite khusus dan database terenkripsi SQLCipher tidak tersedia; ini penampil/query, bukan pengganti DB Browser untuk administrasi.</p>
+  <section class="sq-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="sq-h">{tr('Engine & lisensi')}</h3>
+    <p class="sq-note">{tr('SQLite di browser:')} <strong>sql.js 1.17.0</strong> (MIT, <a href="/licenses/sql-js-MIT.txt">{tr('teks lisensi')}</a>; {tr('SQLite sendiri public domain), WebAssembly 688.280 B di Web Worker self-host, dimuat lazy hanya di halaman ini. Ekstensi SQLite khusus dan database terenkripsi SQLCipher tidak tersedia; ini penampil/query, bukan pengganti DB Browser untuk administrasi.')}</p>
   </section>
 </div>
 
@@ -183,6 +263,11 @@
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="sqlite-viewer"]');
   if (root) {
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const isEn = root.dataset.locale === 'en';
+    const numFmt = (n: number) => n.toLocaleString(isEn ? 'en-US' : 'id-ID');
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     let worker: Worker | null = null;
     let seq = 0;
@@ -208,11 +293,11 @@
           if (!p) return;
           menunggu.delete(id);
           if (ok) p.resolve(sisa);
-          else p.reject(new Error(error || 'Worker SQLite gagal.'));
+          else p.reject(new Error(error || tr('Worker SQLite gagal.')));
         };
         worker.onerror = () => {
           for (const p of menunggu.values()) {
-            p.reject(new Error('Worker SQLite gagal dimuat.'));
+            p.reject(new Error(tr('Worker SQLite gagal dimuat.')));
           }
           menunggu.clear();
         };
@@ -236,7 +321,7 @@
       const thNo = document.createElement('th');
       const btnNo = document.createElement('button');
       btnNo.type = 'button'; btnNo.textContent = '#';
-      btnNo.setAttribute('aria-label', 'Nomor baris');
+      btnNo.setAttribute('aria-label', tr('Nomor baris'));
       thNo.append(btnNo); trH.append(thNo);
       hasil.kolom.forEach((k, i) => {
         const th = document.createElement('th');
@@ -245,7 +330,7 @@
         const panah = sortir?.kolom === i ? (sortir.naik ? ' ↑' : ' ↓') : '';
         btn.textContent = k + panah;
         btn.setAttribute('aria-label',
-          `Urutkan menurut ${k}${panah ? (sortir!.naik ? ', sekarang naik' : ', sekarang turun') : ''}`);
+          fmt('Urutkan menurut {0}', k) + (panah ? tr(sortir!.naik ? ', sekarang naik' : ', sekarang turun') : ''));
         btn.addEventListener('click', () => {
           sortir = sortir?.kolom === i
             ? { kolom: i, naik: !sortir.naik } : { kolom: i, naik: true };
@@ -263,7 +348,7 @@
         hasil!.kolom.forEach((_, c) => {
           const td = document.createElement('td');
           const sel: SelDb = r[c] ?? null;
-          td.textContent = formatSelDb(sel);
+          td.textContent = formatSelDb(sel, isEn ? 'en' : 'id');
           td.title = td.textContent;
           if (typeof sel === 'number') td.className = 'sq-angka';
           if (sel === null) td.className = 'sq-null';
@@ -274,18 +359,18 @@
       tabel.append(tbody);
       wadah.replaceChildren(tabel);
       $('[data-sq-hasil-note]').textContent =
-        `— ${hasil.baris.length.toLocaleString('id-ID')} baris × ${hasil.kolom.length} kolom · ${hasil.ms} ms`
+        fmt('— {0} baris × {1} kolom · {2} ms', numFmt(hasil.baris.length), hasil.kolom.length, hasil.ms)
         + (hasil.terpotong
-          ? ` · TERPOTONG di ${CAP_HASIL_BARIS.toLocaleString('id-ID')} baris (tambah LIMIT/WHERE)` : '');
+          ? fmt(' · TERPOTONG di {0} baris (tambah LIMIT/WHERE)', numFmt(CAP_HASIL_BARIS)) : '');
       const csv = hasilKeCsv(hasil);
       const json = hasilKeJson(hasil);
       const btnCsv = $<HTMLButtonElement>('[data-sq-unduh-csv]');
       const btnJson = $<HTMLButtonElement>('[data-sq-unduh-json]');
       btnCsv.disabled = btnJson.disabled = false;
       btnCsv.textContent =
-        `Ekspor CSV · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(new Blob([csv]).size)}`;
+        fmt('Ekspor CSV · {0} baris · {1}', numFmt(hasil.baris.length), kb(new Blob([csv]).size));
       btnJson.textContent =
-        `Ekspor JSON · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(new Blob([json]).size)}`;
+        fmt('Ekspor JSON · {0} baris · {1}', numFmt(hasil.baris.length), kb(new Blob([json]).size));
     }
 
     function renderRiwayat() {
@@ -294,7 +379,7 @@
       wadah.replaceChildren(...riwayat.map((q) => {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.textContent = q;
-        btn.setAttribute('aria-label', `Pakai lagi query: ${q}`);
+        btn.setAttribute('aria-label', fmt('Pakai lagi query: {0}', q));
         btn.addEventListener('click', () => {
           $<HTMLTextAreaElement>('[data-sq-query]').value = q;
           void jalanQuery(q);
@@ -304,9 +389,9 @@
     }
 
     async function jalanQuery(sqlMentah: string) {
-      const vonis = validasiQueryBaca(sqlMentah);
+      const vonis = validasiQueryBaca(sqlMentah, isEn ? 'en' : 'id');
       if (!vonis.ok) { status(vonis.pesan); return; }
-      status('Menjalankan query di worker…');
+      status(tr('Menjalankan query di worker…'));
       try {
         const r = await kirim({
           aksi: 'query', sql: sqlMentah.trim(), cap: CAP_HASIL_BARIS,
@@ -324,8 +409,8 @@
           renderRiwayat();
         }
         status(hasil.baris.length
-          ? `${hasil.baris.length.toLocaleString('id-ID')} baris dalam ${hasil.ms} ms. Ketuk header untuk mengurutkan.`
-          : 'Query jalan, 0 baris hasil.');
+          ? fmt('{0} baris dalam {1} ms. Ketuk header untuk mengurutkan.', numFmt(hasil.baris.length), hasil.ms)
+          : tr('Query jalan, 0 baris hasil.'));
       } catch (e) {
         // Pesan error SQLite apa adanya.
         status(`SQLite: ${e instanceof Error ? e.message : e}`);
@@ -335,7 +420,7 @@
     function renderSkema() {
       const wadah = $('[data-sq-skema]');
       const grup: [string, string][] = [
-        ['table', 'Tabel'], ['view', 'View'],
+        ['table', tr('Tabel')], ['view', 'View'],
         ['index', 'Index'], ['trigger', 'Trigger'],
       ];
       const anak: HTMLElement[] = [];
@@ -349,20 +434,20 @@
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.textContent = jenis === 'index' || jenis === 'trigger'
-            ? `${o.nama} · di ${o.tabelInduk}` : o.nama;
+            ? o.nama + fmt(' · di {0}', o.tabelInduk) : o.nama;
           btn.setAttribute('aria-pressed', 'false');
           btn.addEventListener('click', () => {
             wadah.querySelectorAll('button').forEach((b) =>
               b.setAttribute('aria-pressed', String(b === btn)));
             $('[data-sq-sql-skema]').textContent =
-              o.sql || '(definisi SQL tidak tercatat)';
+              o.sql || tr('(definisi SQL tidak tercatat)');
             if (jenis === 'table' || jenis === 'view') {
               const q =
                 `SELECT * FROM ${kutipIdent(o.nama)} LIMIT ${PRATINJAU_DB_BARIS};`;
               $<HTMLTextAreaElement>('[data-sq-query]').value = q;
               void jalanQuery(q);
             } else {
-              status(`${label} ${o.nama} di tabel ${o.tabelInduk} — definisi SQL-nya di bawah pohon skema.`);
+              status(fmt('{0} {1} di tabel {2} — definisi SQL-nya di bawah pohon skema.', label, o.nama, o.tabelInduk));
             }
           });
           anak.push(btn);
@@ -371,12 +456,12 @@
       if (!anak.length) {
         const p = document.createElement('p');
         p.className = 'sq-note';
-        p.textContent = 'Database ini tidak punya tabel/view/index pengguna.';
+        p.textContent = tr('Database ini tidak punya tabel/view/index pengguna.');
         anak.push(p);
       }
       wadah.replaceChildren(...anak);
       const chips = $('[data-sq-chips]');
-      chips.replaceChildren(...contohQuery(skema).map((c) => {
+      chips.replaceChildren(...contohQuery(skema, isEn ? 'en' : 'id').map((c) => {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'sq-chip';
         btn.textContent = c.label;
@@ -391,7 +476,7 @@
     async function sesudahBuka(r: any, info: string) {
       skema = r.skema as ObjekSkema[];
       $('[data-sq-info]').textContent =
-        `${info} SQLite ${r.versi} · ${skema.filter((o) => o.jenis === 'table').length} tabel · hanya-baca (query_only).`;
+        fmt('{0} SQLite {1} · {2} tabel · hanya-baca (query_only).', info, r.versi, skema.filter((o) => o.jenis === 'table').length);
       renderSkema();
       const tabel = skema.find((o) => o.jenis === 'table');
       if (tabel) {
@@ -403,13 +488,13 @@
 
     async function bukaContoh() {
       const warn = $('[data-sq-warn]'); warn.hidden = true;
-      status('Menyiapkan database contoh toko…');
+      status(tr('Menyiapkan database contoh toko…'));
       try {
         const r = await kirim({ aksi: 'contoh' });
-        await sesudahBuka(r, 'Database contoh toko (produk, pesanan, view ringkasan).');
-        status('Contoh siap — ketuk tabel di skema atau jalankan query-mu.');
+        await sesudahBuka(r, tr('Database contoh toko (produk, pesanan, view ringkasan).'));
+        status(tr('Contoh siap — ketuk tabel di skema atau jalankan query-mu.'));
       } catch (e) {
-        status(`Engine SQLite gagal: ${e instanceof Error ? e.message : e}`);
+        status(fmt('Engine SQLite gagal: {0}', e instanceof Error ? e.message : e));
       }
     }
 
@@ -417,27 +502,27 @@
       const warn = $('[data-sq-warn]'); warn.hidden = true;
       if (file.size > CAP_DB_BYTES) {
         warn.hidden = false;
-        warn.textContent = `Berkas ${kb(file.size)} melebihi batas 50 MB — seluruh database masuk memori tab (kira-kira 2–3× ukuran berkas), jadi batas ini menjaga tab-mu.`;
+        warn.textContent = fmt('Berkas {0} melebihi batas 50 MB — seluruh database masuk memori tab (kira-kira 2–3× ukuran berkas), jadi batas ini menjaga tab-mu.', kb(file.size));
         return;
       }
       const kepala = new Uint8Array(await file.slice(0, 16).arrayBuffer());
       if (!adalahSqlite(kepala)) {
         warn.hidden = false;
-        warn.textContent = 'Isi berkas ini bukan database SQLite — header-nya tidak diawali magic bytes "SQLite format 3". Periksa berkasnya (mungkin .db dari aplikasi lain, atau terenkripsi SQLCipher).';
-        status('Berkas ditolak — bukan SQLite.');
+        warn.textContent = tr('Isi berkas ini bukan database SQLite — header-nya tidak diawali magic bytes "SQLite format 3". Periksa berkasnya (mungkin .db dari aplikasi lain, atau terenkripsi SQLCipher).');
+        status(tr('Berkas ditolak — bukan SQLite.'));
         return;
       }
-      status(`Membuka ${file.name} di worker…`);
+      status(fmt('Membuka {0} di worker…', file.name));
       try {
         const buf = await file.arrayBuffer();
         const r = await kirim({ aksi: 'buka', bytes: buf }, [buf]);
         await sesudahBuka(r,
-          `${file.name} · ${kb(file.size)} · berkas tetap di perangkatmu, tidak diubah.`);
-        status('Database terbuka hanya-baca — ketuk tabel atau jalankan SELECT.');
+          fmt('{0} · {1} · berkas tetap di perangkatmu, tidak diubah.', file.name, kb(file.size)));
+        status(tr('Database terbuka hanya-baca — ketuk tabel atau jalankan SELECT.'));
       } catch (e) {
         warn.hidden = false;
         warn.textContent = `SQLite: ${e instanceof Error ? e.message : e}`;
-        status('Database gagal dibuka — lihat pesan SQLite di atas.');
+        status(tr('Database gagal dibuka — lihat pesan SQLite di atas.'));
       }
     }
 
@@ -478,15 +563,15 @@
     $('[data-sq-unduh-csv]').addEventListener('click', () => {
       if (!hasil) return;
       const blob = new Blob([hasilKeCsv(hasil)], { type: 'text/csv' });
-      unduh(blob, 'hasil-query-sqlite.csv');
-      status(`hasil-query-sqlite.csv · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh (anti formula-injection).`);
+      unduh(blob, isEn ? 'sqlite-query-result.csv' : 'hasil-query-sqlite.csv');
+      status(fmt('hasil-query-sqlite.csv · {0} baris · {1} diunduh (anti formula-injection).', numFmt(hasil.baris.length), kb(blob.size)));
     });
     $('[data-sq-unduh-json]').addEventListener('click', () => {
       if (!hasil) return;
       const blob = new Blob([hasilKeJson(hasil)],
         { type: 'application/json' });
-      unduh(blob, 'hasil-query-sqlite.json');
-      status(`hasil-query-sqlite.json · ${hasil.baris.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh.`);
+      unduh(blob, isEn ? 'sqlite-query-result.json' : 'hasil-query-sqlite.json');
+      status(fmt('hasil-query-sqlite.json · {0} baris · {1} diunduh.', numFmt(hasil.baris.length), kb(blob.size)));
     });
 
     void bukaContoh();

@@ -183,25 +183,29 @@ export function epochMsToUnitStrings(ms: bigint): Record<EpochUnit, string> {
  * di UI): selisih dibulatkan ke BAWAH ke satuan terbesar yang muat
  * (detik < menit < jam < hari < bulan 30 hari < tahun 365 hari).
  */
-export function formatRelative(targetMs: number, nowMs: number): string {
+export function formatRelative(targetMs: number, nowMs: number, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   const diff = targetMs - nowMs;
-  if (diff === 0) return 'sekarang';
+  if (diff === 0) return en ? 'now' : 'sekarang';
   const future = diff > 0;
   const abs = Math.abs(diff);
-  if (abs < 1000) return future ? 'sebentar lagi' : 'baru saja';
-  const steps: Array<[number, string]> = [
-    [31536000000, 'tahun'],
-    [2592000000, 'bulan'],
-    [86400000, 'hari'],
-    [3600000, 'jam'],
-    [60000, 'menit'],
-    [1000, 'detik'],
+  if (abs < 1000) return en ? (future ? 'in a moment' : 'just now') : (future ? 'sebentar lagi' : 'baru saja');
+  const steps: Array<[number, string, string]> = [
+    [31536000000, 'tahun', 'year'],
+    [2592000000, 'bulan', 'month'],
+    [86400000, 'hari', 'day'],
+    [3600000, 'jam', 'hour'],
+    [60000, 'menit', 'minute'],
+    [1000, 'detik', 'second'],
   ];
-  for (const [size, label] of steps) {
+  for (const [size, labelId, labelEn] of steps) {
     const n = Math.floor(abs / size);
-    if (n >= 1) return future ? `dalam ${n} ${label}` : `${n} ${label} yang lalu`;
+    if (n >= 1) {
+      if (en) return future ? `in ${n} ${labelEn}${n === 1 ? '' : 's'}` : `${n} ${labelEn}${n === 1 ? '' : 's'} ago`;
+      return future ? `dalam ${n} ${labelId}` : `${n} ${labelId} yang lalu`;
+    }
   }
-  return future ? 'sebentar lagi' : 'baru saja';
+  return en ? (future ? 'in a moment' : 'just now') : (future ? 'sebentar lagi' : 'baru saja');
 }
 
 export interface InstantDescription {
@@ -211,11 +215,11 @@ export interface InstantDescription {
 }
 
 /** Hari (nama id-ID, UTC) + hari ke-berapa dalam tahun (UTC). */
-export function describeInstantUtc(date: Date): InstantDescription {
+export function describeInstantUtc(date: Date, locale: 'id' | 'en' = 'id'): InstantDescription {
   const start = Date.UTC(date.getUTCFullYear(), 0, 0);
   const dayOfYear = Math.floor((date.getTime() - start) / 86400000);
   return {
-    weekday: new Intl.DateTimeFormat('id-ID', { weekday: 'long', timeZone: 'UTC' }).format(date),
+    weekday: new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'id-ID', { weekday: 'long', timeZone: 'UTC' }).format(date),
     dayOfYear,
     year: date.getUTCFullYear(),
   };

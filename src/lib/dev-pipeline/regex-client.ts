@@ -11,6 +11,7 @@ export type RegexRunResult =
 
 export const REDOS_TIMEOUT_MS = 1500;
 export const REDOS_MESSAGE = 'Pola regex terdeteksi backtracking berlebihan (timeout 1.5s). Coba sederhanakan pola atau pakai mode RE2.';
+export const REDOS_MESSAGE_EN = 'The regex pattern shows excessive backtracking (1.5s timeout). Try simplifying the pattern or use RE2 mode.';
 
 // runeToUtf16Map: peta rune (code point) -> indeks unit UTF-16.
 // Go regexp mengembalikan posisi rune; JS string memakai UTF-16.
@@ -81,6 +82,7 @@ export function runJsRegex(
   input: string,
   replace = '',
   replaceMode = false,
+  locale: 'id' | 'en' = 'id',
 ): Promise<RegexRunResult> {
   const id = ++jsSeq;
   return new Promise((resolve) => {
@@ -91,7 +93,7 @@ export function runJsRegex(
         jsWorker.terminate();
         jsWorker = null;
       }
-      resolve({ ok: false, code: 'TIMEOUT_REDOS', message: REDOS_MESSAGE });
+      resolve({ ok: false, code: 'TIMEOUT_REDOS', message: locale === 'en' ? REDOS_MESSAGE_EN : REDOS_MESSAGE });
     }, REDOS_TIMEOUT_MS);
     jsPending.set(id, { resolve, timer });
     try {
@@ -117,8 +119,9 @@ export async function runRe2Regex(
   input: string,
   replace = '',
   replaceMode = false,
+  locale: 'id' | 'en' = 'id',
 ): Promise<RegexRunResult> {
-  const res = await runDevJob('regex-re2', input, { pattern, flags, replace, replaceMode });
+  const res = await runDevJob('regex-re2', input, { pattern, flags, replace, replaceMode, locale });
   if (!res.ok) {
     return { ok: false, code: res.code === 'SYNTAX_ERROR' ? 'SYNTAX_ERROR' : 'INTERNAL_ERROR', message: res.message };
   }
@@ -136,7 +139,7 @@ export async function runRe2Regex(
   try {
     parsed = JSON.parse(res.output) as Re2Out;
   } catch {
-    return { ok: false, code: 'INTERNAL_ERROR', message: 'Respons RE2 bukan JSON.' };
+    return { ok: false, code: 'INTERNAL_ERROR', message: locale === 'en' ? 'The RE2 response is not JSON.' : 'Respons RE2 bukan JSON.' };
   }
   return {
     ok: true,

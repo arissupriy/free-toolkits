@@ -66,6 +66,21 @@ export const SEVERITY_LABEL: Record<SecSeverity, string> = {
   pass: 'Lolos',
 };
 
+export const SEVERITY_LABEL_EN: Record<SecSeverity, string> = {
+  critical: 'Critical',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+  info: 'Info',
+  pass: 'Pass',
+};
+
+export type SecLocale = 'id' | 'en';
+
+export function severityLabel(sev: SecSeverity, locale: SecLocale = 'id'): string {
+  return (locale === 'en' ? SEVERITY_LABEL_EN : SEVERITY_LABEL)[sev];
+}
+
 // Penalti skor (sama dengan secmodel.ScoreFromFindings).
 export function scoreFromFindings(findings: SecurityFinding[]): { score: number; grade: string } {
   let score = 100;

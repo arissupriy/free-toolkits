@@ -75,10 +75,10 @@ export function effectiveBps(bps: number, efficiencyPct: number): number {
 }
 
 /** Angka ringkas locale id-ID: koma desimal, pemisah ribuan titik. */
-export function formatIdNumber(n: number, maxDecimals = 2): string {
+export function formatIdNumber(n: number, maxDecimals = 2, locale: 'id' | 'en' = 'id'): string {
   if (!Number.isFinite(n)) return '—';
   const rounded = Number(n.toFixed(maxDecimals));
-  return rounded.toLocaleString('id-ID', { maximumFractionDigits: maxDecimals });
+  return rounded.toLocaleString(locale === 'en' ? 'en-US' : 'id-ID', { maximumFractionDigits: maxDecimals });
 }
 
 /**
@@ -86,25 +86,30 @@ export function formatIdNumber(n: number, maxDecimals = 2): string {
  * lalu detik / menit / jam / hari dengan satu satuan pendamping.
  * Non-finite -> "—"; nol/negatif -> "0 detik".
  */
-export function formatDuration(seconds: number): string {
+export function formatDuration(seconds: number, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
+  const u = (n: number, id: string, enS: string, enP: string) =>
+    en ? `${n} ${n === 1 ? enS : enP}` : `${n} ${id}`;
   if (!Number.isFinite(seconds)) return '—';
-  if (seconds <= 0) return '0 detik';
-  if (seconds < 1) return `${Math.round(seconds * 1000)} milidetik`;
-  if (seconds < 60) return `${formatIdNumber(seconds)} detik`;
+  if (seconds <= 0) return en ? '0 seconds' : '0 detik';
+  if (seconds < 1) return u(Math.round(seconds * 1000), 'milidetik', 'millisecond', 'milliseconds');
+  if (seconds < 60) return en
+    ? `${formatIdNumber(seconds, 2, locale)} ${seconds === 1 ? 'second' : 'seconds'}`
+    : `${formatIdNumber(seconds)} detik`;
   if (seconds < 3600) {
     const m = Math.floor(seconds / 60);
     const s = Math.round(seconds - m * 60);
-    if (s === 60) return formatDuration((m + 1) * 60);
-    return s > 0 ? `${m} menit ${s} detik` : `${m} menit`;
+    if (s === 60) return formatDuration((m + 1) * 60, locale);
+    return s > 0 ? `${u(m, 'menit', 'minute', 'minutes')} ${u(s, 'detik', 'second', 'seconds')}` : u(m, 'menit', 'minute', 'minutes');
   }
   if (seconds < 86400) {
     const h = Math.floor(seconds / 3600);
     const m = Math.round((seconds - h * 3600) / 60);
-    if (m === 60) return formatDuration((h + 1) * 3600);
-    return m > 0 ? `${h} jam ${m} menit` : `${h} jam`;
+    if (m === 60) return formatDuration((h + 1) * 3600, locale);
+    return m > 0 ? `${u(h, 'jam', 'hour', 'hours')} ${u(m, 'menit', 'minute', 'minutes')}` : u(h, 'jam', 'hour', 'hours');
   }
   const d = Math.floor(seconds / 86400);
   const h = Math.round((seconds - d * 86400) / 3600);
-  if (h === 24) return `${d + 1} hari`;
-  return h > 0 ? `${d} hari ${h} jam` : `${d} hari`;
+  if (h === 24) return u(d + 1, 'hari', 'day', 'days');
+  return h > 0 ? `${u(d, 'hari', 'day', 'days')} ${u(h, 'jam', 'hour', 'hours')}` : u(d, 'hari', 'day', 'days');
 }

@@ -4,6 +4,7 @@
 // TIDAK PERNAH simpan input ke localStorage.
 import type { SecAuditReport, SecCoreAction, SecJobResponse, SecLiteAction } from './types';
 import { formatBytes, formatMs } from '../dev-pipeline/client.ts';
+import { localizeSecResponse } from './engine-i18n.ts';
 
 export { formatBytes, formatMs };
 
@@ -14,6 +15,7 @@ const TRANSFERABLE_BYTES = 512 * 1024; // kirim sebagai Transferable di atas ini
 interface Pending {
   resolve: (r: SecJobResponse) => void;
   started: number;
+  locale?: unknown;
 }
 
 let worker: Worker | null = null;
@@ -32,16 +34,16 @@ function getWorker(): Worker {
     pending.delete(msg.id);
     const elapsed = msg.elapsedMs ?? Date.now() - p.started;
     if (!msg.ok) {
-      p.resolve(parseError(msg.error ?? 'tool error'));
+      p.resolve(localizeSecResponse(parseError(msg.error ?? 'tool error'), p.locale));
       return;
     }
     const output = new TextDecoder().decode(msg.data ?? new ArrayBuffer(0));
     try {
       const report = JSON.parse(output) as SecAuditReport;
       report.elapsedMs = elapsed;
-      p.resolve({ jobId: `sec-${msg.id}`, ok: true, report, elapsedMs: elapsed });
+      p.resolve(localizeSecResponse({ jobId: `sec-${msg.id}`, ok: true, report, elapsedMs: elapsed }, p.locale));
     } catch {
-      p.resolve({ jobId: `sec-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON laporan yang valid.' });
+      p.resolve(localizeSecResponse({ jobId: `sec-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON laporan yang valid.' }, p.locale));
     }
   };
   worker.onerror = (event) => {
@@ -92,17 +94,17 @@ function sendSecJob(
   options: Record<string, unknown>,
 ): Promise<SecJobResponse> {
   if (bytes.length > MAX_INPUT_BYTES) {
-    return Promise.resolve({
+    return Promise.resolve(localizeSecResponse({
       jobId: '',
       ok: false,
       code: 'INPUT_TOO_LARGE',
       message: `Input ${formatBytes(bytes.length)} melebihi batas 25 MB.`,
-    });
+    }, options.locale));
   }
   const id = ++seq;
   const started = Date.now();
   return new Promise((resolve) => {
-    pending.set(id, { resolve, started });
+    pending.set(id, { resolve, started, locale: options.locale });
     const w = getWorker();
     const transfer = bytes.length > TRANSFERABLE_BYTES;
     // Salin ke buffer yang tepat sepanjang view agar transfer aman.
@@ -148,16 +150,16 @@ function getCoreWorker(): Worker {
     corePending.delete(msg.id);
     const elapsed = msg.elapsedMs ?? Date.now() - p.started;
     if (!msg.ok) {
-      p.resolve(parseError(msg.error ?? 'tool error'));
+      p.resolve(localizeSecResponse(parseError(msg.error ?? 'tool error'), p.locale));
       return;
     }
     const output = new TextDecoder().decode(msg.data ?? new ArrayBuffer(0));
     try {
       const report = JSON.parse(output) as SecAuditReport;
       report.elapsedMs = elapsed;
-      p.resolve({ jobId: `seccore-${msg.id}`, ok: true, report, elapsedMs: elapsed });
+      p.resolve(localizeSecResponse({ jobId: `seccore-${msg.id}`, ok: true, report, elapsedMs: elapsed }, p.locale));
     } catch {
-      p.resolve({ jobId: `seccore-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON laporan yang valid.' });
+      p.resolve(localizeSecResponse({ jobId: `seccore-${msg.id}`, ok: false, code: 'INTERNAL_ERROR', message: 'Respons worker bukan JSON laporan yang valid.' }, p.locale));
     }
   };
   coreWorker.onerror = (event) => {
@@ -191,17 +193,17 @@ function sendSecCoreJob(
   options: Record<string, unknown>,
 ): Promise<SecJobResponse> {
   if (bytes.length > MAX_CORE_INPUT_BYTES) {
-    return Promise.resolve({
+    return Promise.resolve(localizeSecResponse({
       jobId: '',
       ok: false,
       code: 'INPUT_TOO_LARGE',
       message: `Input ${formatBytes(bytes.length)} melebihi batas 160 MB.`,
-    });
+    }, options.locale));
   }
   const id = ++coreSeq;
   const started = Date.now();
   return new Promise((resolve) => {
-    corePending.set(id, { resolve, started });
+    corePending.set(id, { resolve, started, locale: options.locale });
     const w = getCoreWorker();
     const transfer = bytes.length > TRANSFERABLE_BYTES;
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -285,15 +287,18 @@ function csvCell(v: string): string {
   return v;
 }
 
-export function reportToMarkdown(report: SecAuditReport): string {
+export function reportToMarkdown(report: SecAuditReport, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   const lines: string[] = [];
-  lines.push(`# Laporan Audit Keamanan — ${report.tool}`);
+  lines.push(en ? `# Security Audit Report — ${report.tool}` : `# Laporan Audit Keamanan — ${report.tool}`);
   lines.push('');
-  if (report.grade) lines.push(`**Nilai:** ${report.grade} (${report.score}/100)`);
+  if (report.grade) lines.push(en ? `**Grade:** ${report.grade} (${report.score}/100)` : `**Nilai:** ${report.grade} (${report.score}/100)`);
   const s = report.summary;
-  lines.push(`**Ringkasan:** ${s.critical} kritis · ${s.high} tinggi · ${s.medium} sedang · ${s.low} rendah · ${s.info} info · ${s.pass} lolos`);
+  lines.push(en
+    ? `**Summary:** ${s.critical} critical · ${s.high} high · ${s.medium} medium · ${s.low} low · ${s.info} info · ${s.pass} pass`
+    : `**Ringkasan:** ${s.critical} kritis · ${s.high} tinggi · ${s.medium} sedang · ${s.low} rendah · ${s.info} info · ${s.pass} lolos`);
   lines.push('');
-  lines.push('| Severity | Temuan | Standar |');
+  lines.push(en ? '| Severity | Finding | Standard |' : '| Severity | Temuan | Standar |');
   lines.push('|---|---|---|');
   for (const f of report.findings) {
     lines.push(`| ${f.severity} | ${f.title} | ${f.standardRef ?? '-'} |`);
@@ -302,10 +307,10 @@ export function reportToMarkdown(report: SecAuditReport): string {
   for (const f of report.findings) {
     lines.push(`## [${f.severity.toUpperCase()}] ${f.title}`);
     lines.push('');
-    if (f.evidenceMasked) lines.push(`Bukti: \`${f.evidenceMasked}\``);
+    if (f.evidenceMasked) lines.push(en ? `Evidence: \`${f.evidenceMasked}\`` : `Bukti: \`${f.evidenceMasked}\``);
     lines.push(f.description);
     lines.push('');
-    lines.push(`Perbaikan: ${f.remediation}`);
+    lines.push(en ? `Fix: ${f.remediation}` : `Perbaikan: ${f.remediation}`);
     if (f.fixSnippet) {
       lines.push('');
       lines.push('```');
@@ -314,7 +319,9 @@ export function reportToMarkdown(report: SecAuditReport): string {
     }
     lines.push('');
   }
-  lines.push('_Dibuat lokal oleh free-toolkits — tidak ada data yang diunggah._');
+  lines.push(en
+    ? '_Generated locally by free-toolkits — no data was uploaded._'
+    : '_Dibuat lokal oleh free-toolkits — tidak ada data yang diunggah._');
   return lines.join('\n');
 }
 
@@ -326,15 +333,15 @@ export function reportToCsv(report: SecAuditReport): string {
   return rows.join('\n');
 }
 
-export function exportReport(report: SecAuditReport, format: ExportFormat): void {
+export function exportReport(report: SecAuditReport, format: ExportFormat, locale: 'id' | 'en' = 'id'): void {
   const ext = format === 'md' ? 'md' : format;
   const mime = format === 'json' ? 'application/json' : format === 'md' ? 'text/markdown' : 'text/csv';
-  const content = format === 'json' ? JSON.stringify(report, null, 2) : format === 'md' ? reportToMarkdown(report) : reportToCsv(report);
+  const content = format === 'json' ? JSON.stringify(report, null, 2) : format === 'md' ? reportToMarkdown(report, locale) : reportToCsv(report);
   const blob = new Blob([content], { type: `${mime};charset=utf-8` });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `laporan-${report.tool}.${ext}`;
+  a.download = locale === 'en' ? `report-${report.tool}.${ext}` : `laporan-${report.tool}.${ext}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

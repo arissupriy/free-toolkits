@@ -10,79 +10,165 @@
 // dinyatakan, cap 20 MB / 100.000 baris / 200 kolom.
 // Beda dari json-csv (CSV<->JSON teks tempel): di sini
 // berkas XLSX multi-sheet + pemetaan kolom.
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  'Berkas Excel tidak diunggah.': 'Your Excel file is not uploaded.',
+  'Konversi berjalan di browser-mu; engine hanya dimuat di halaman ini. Sel formula dibaca nilai tersimpan terakhirnya (tidak dihitung ulang), dan format .xls lama tidak didukung — simpan sebagai .xlsx dulu. Untuk CSV↔JSON dari teks tempel, pakai': 'Conversion runs in your browser; the engine loads only on this page. Formula cells are read as their last stored value (not recalculated), and the old .xls format is not supported — save as .xlsx first. For CSV↔JSON from pasted text, use the',
+  'konverter JSON ↔ CSV': 'JSON ↔ CSV converter',
+  'Arah konversi': 'Conversion direction',
+  'Pilih berkas Excel': 'Choose an Excel file',
+  'Pilih berkas .xlsx': 'Choose an .xlsx file',
+  '(maks 20 MB, 100.000 baris) — atau seret ke sini. Contoh penjualan di bawah sudah terisi untuk dicoba.': '(max 20 MB, 100,000 rows) — or drag it here. The sales sample below is pre-filled to try.',
+  'Pakai contoh lagi': 'Use the sample again',
+  'Pilih berkas Excel xlsx': 'Choose an Excel xlsx file',
+  'Pilih sheet': 'Choose a sheet',
+  'Grid sheet': 'Sheet grid',
+  'Grid data sheet, geser untuk melihat semua kolom': 'Sheet data grid, scroll to see all columns',
+  'Pemetaan kolom → kunci JSON': 'Column mapping → JSON keys',
+  'Ganti nama kunci, pilih tipe, atau matikan kolom — pratinjau JSON berubah seketika. Teks angka Indonesia (1.250.000) hanya jadi angka bila tipe Angka dipilih.': 'Rename keys, pick types, or switch columns off — the JSON preview updates instantly. Indonesian-format number text (1.250.000) only becomes a number when the Number type is chosen.',
+  'Pratinjau JSON hidup': 'Live JSON preview',
+  'Baris data': 'Data rows',
+  'Kolom aktif': 'Active columns',
+  'Ukuran JSON': 'JSON size',
+  'Pratinjau JSON hasil': 'Result JSON preview',
+  'Salin JSON': 'Copy JSON',
+  'Unduh JSON': 'Download JSON',
+  'Unduh CSV': 'Download CSV',
+  'CSV hasil dilindungi formula injection (sel diawali =, +, -, @ diberi awalan apostrof). Lihat CSV besar di': 'The resulting CSV is protected against formula injection (cells starting with =, +, -, @ get an apostrophe prefix). View large CSVs in the',
+  '; rapikan JSON di': '; tidy JSON in the',
+  'JSON atau CSV menjadi Excel': 'JSON or CSV to Excel',
+  'Tempel JSON (array objek) atau CSV': 'Paste JSON (array of objects) or CSV',
+  'JSON array objek atau CSV untuk diubah menjadi Excel': 'JSON array of objects or CSV to turn into Excel',
+  'Isi contoh JSON': 'Fill in sample JSON',
+  'Buat grid dari teks': 'Build grid from text',
+  'Grid hasil dari JSON atau CSV': 'Result grid from JSON or CSV',
+  'Unduh XLSX': 'Download XLSX',
+  'Nilai bersarang (objek/array di dalam JSON) ditulis sebagai teks JSON apa adanya, tidak diratakan diam-diam. Teks yang diawali = tetap teks, bukan formula.': 'Nested values (objects/arrays inside the JSON) are written as JSON text as-is, not silently flattened. Text starting with = stays text, not a formula.',
+  'Engine dan lisensi': 'Engine and licences',
+  'Engine & lisensi': 'Engine & licences',
+  'Baca XLSX:': 'Read XLSX:',
+  'teks lisensi': 'licence text',
+  '). Tulis XLSX:': '). Write XLSX:',
+  '). Keduanya dimuat lazy hanya di halaman ini. Database SQLite bisa dibuka di': '). Both load lazily only on this page. SQLite databases can be opened in the',
+  'Pratinjau 50 dari {0} baris — salin/unduh memuat semuanya.': 'Previewing 50 of {0} rows — copy/download include all of them.',
+  '{0} baris, semuanya tampil.': '{0} rows, all shown.',
+  'Unduh JSON · {0} baris · {1}': 'Download JSON · {0} rows · {1}',
+  'Unduh CSV · {0} baris · {1}': 'Download CSV · {0} rows · {1}',
+  'Kunci JSON untuk kolom {0}': 'JSON key for column {0}',
+  'Tipe kolom {0}': 'Type of column {0}',
+  'Teks': 'Text',
+  'Angka': 'Number',
+  'Tanggal': 'Date',
+  'Ikut': 'Include',
+  'Lewat': 'Skip',
+  'Kolom {0} ikut hasil': 'Column {0} included in result',
+  '— sheet "{0}", {1} baris data': '— sheet "{0}", {1} data rows',
+  ' (grid menampilkan {0} pertama)': ' (grid shows the first {0})',
+  '{0} ({1} baris)': '{0} ({1} rows)',
+  'Berkas {0} melebihi batas 20 MB — bagi sheet-nya atau ekspor CSV per bagian.': 'File is {0}, over the 20 MB limit — split its sheets or export CSV in parts.',
+  'Ini format .xls lama (biner OLE2, Excel 97–2003) — tidak didukung. Buka di Excel/LibreOffice lalu simpan sebagai .xlsx.': 'This is the old .xls format (OLE2 binary, Excel 97–2003) — not supported. Open it in Excel/LibreOffice and save as .xlsx.',
+  'Berkas .xls lama ditolak — lihat pesan di atas.': 'Old .xls file rejected — see the message above.',
+  'Isi berkas ini bukan XLSX (tidak diawali arsip ZIP PK) — periksa berkasnya.': 'This file is not XLSX (it does not start with a PK ZIP archive) — check the file.',
+  'Berkas ditolak — bukan XLSX.': 'File rejected — not XLSX.',
+  'Membaca {0} di browser…': 'Reading {0} in your browser…',
+  'Total {0} baris data melebihi batas {1} baris — bagi berkasnya per sheet/bagian.': 'A total of {0} data rows exceeds the {1}-row limit — split the file by sheet/part.',
+  'Berkas ditolak — terlalu banyak baris.': 'File rejected — too many rows.',
+  '{0} · {1} · {2} sheet · {3} baris data': '{0} · {1} · {2} sheets · {3} data rows',
+  ' · kolom dibatasi {0} pertama per sheet': ' · columns limited to the first {0} per sheet',
+  '. Berkas tetap di perangkatmu; formula dibaca nilai tersimpannya.': '. The file stays on your device; formulas are read as their stored values.',
+  'Sheet "{0}" siap dipetakan.': 'Sheet "{0}" is ready to map.',
+  'XLSX tidak bisa dibaca: {0}': 'XLSX could not be read: {0}',
+  'Gagal membaca XLSX — lihat pesan di atas.': 'Failed to read the XLSX — see the message above.',
+  'Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah.': 'Sales + stock sample (2 sheets) — change column keys/types and watch the JSON update.',
+  'Contoh dimuat lagi.': 'Sample loaded again.',
+  'JSON {0} baris disalin.': 'JSON copied ({0} rows).',
+  'Salin otomatis ditolak browser — unduh berkas JSON-nya saja.': 'The browser denied automatic copying — download the JSON file instead.',
+  '{0} · {1} baris · {2} diunduh.': '{0} · {1} rows · {2} downloaded.',
+  '{0} · {1} baris · {2} diunduh (anti formula-injection).': '{0} · {1} rows · {2} downloaded (anti formula-injection).',
+  'Unduh XLSX · {0} baris · {1} kolom': 'Download XLSX · {0} rows · {1} columns',
+  'Grid terbentuk: {0} baris × {1} kolom.': 'Grid built: {0} rows × {1} columns.',
+  'Teks tidak bisa diurai.': 'The text could not be parsed.',
+  'Menulis XLSX di browser…': 'Writing XLSX in your browser…',
+  'Gagal menulis XLSX: {0}': 'Failed to write XLSX: {0}',
+  'Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah, atau pilih berkas .xlsx-mu.': 'Sales + stock sample (2 sheets) — change column keys/types and watch the JSON update, or choose your own .xlsx file.',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div class="xj-root" data-file-tool="excel-ke-json">
+<div class="xj-root" data-file-tool="excel-ke-json" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="xj-banner" role="note">
-    <strong>Berkas Excel tidak diunggah.</strong>
-    <span>Konversi berjalan di browser-mu; engine hanya dimuat di halaman ini. Sel formula dibaca nilai tersimpan terakhirnya (tidak dihitung ulang), dan format .xls lama tidak didukung — simpan sebagai .xlsx dulu. Untuk CSV↔JSON dari teks tempel, pakai <a href="/tools/json-csv/">konverter JSON ↔ CSV</a>.</span>
+    <strong>{tr('Berkas Excel tidak diunggah.')}</strong>{' '}
+    <span>{tr('Konversi berjalan di browser-mu; engine hanya dimuat di halaman ini. Sel formula dibaca nilai tersimpan terakhirnya (tidak dihitung ulang), dan format .xls lama tidak didukung — simpan sebagai .xlsx dulu. Untuk CSV↔JSON dari teks tempel, pakai')} <a href={en ? '/en/tools/json-csv/' : '/tools/json-csv/'}>{tr('konverter JSON ↔ CSV')}</a>.</span>
   </div>
 
-  <div class="xj-chips" data-xj-mode role="group" aria-label="Arah konversi">
+  <div class="xj-chips" data-xj-mode role="group" aria-label={tr('Arah konversi')}>
     <button type="button" class="xj-chip" data-mode="excel" aria-pressed="true">Excel → JSON/CSV</button>
     <button type="button" class="xj-chip" data-mode="balik" aria-pressed="false">JSON/CSV → Excel</button>
   </div>
 
-  <section class="xj-panel" data-xj-panel-excel aria-label="Pilih berkas Excel">
+  <section class="xj-panel" data-xj-panel-excel aria-label={tr('Pilih berkas Excel')}>
     <div class="xj-drop" data-xj-drop>
-      <p><strong>Pilih berkas .xlsx</strong> (maks 20 MB, 100.000 baris) — atau seret ke sini. Contoh penjualan di bawah sudah terisi untuk dicoba.</p>
+      <p><strong>{tr('Pilih berkas .xlsx')}</strong> {tr('(maks 20 MB, 100.000 baris) — atau seret ke sini. Contoh penjualan di bawah sudah terisi untuk dicoba.')}</p>
       <div class="xj-aksi-baris">
-        <button type="button" class="xj-primer xj-pilih" data-xj-pilih>Pilih berkas .xlsx</button>
-        <button type="button" class="xj-btn" data-xj-contoh>Pakai contoh lagi</button>
+        <button type="button" class="xj-primer xj-pilih" data-xj-pilih>{tr('Pilih berkas .xlsx')}</button>
+        <button type="button" class="xj-btn" data-xj-contoh>{tr('Pakai contoh lagi')}</button>
       </div>
       <input type="file" data-xj-file accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden
-        aria-label="Pilih berkas Excel xlsx" />
+        aria-label={tr('Pilih berkas Excel xlsx')} />
       <p class="xj-note" data-xj-info></p>
     </div>
     <p class="xj-warn" data-xj-warn role="alert" hidden></p>
 
     <h3 class="xj-h">Sheet</h3>
-    <div class="xj-chips" data-xj-sheets role="group" aria-label="Pilih sheet"></div>
+    <div class="xj-chips" data-xj-sheets role="group" aria-label={tr('Pilih sheet')}></div>
 
     <div class="xj-layout">
       <div class="xj-kolom-utama">
-        <h3 class="xj-h">Grid sheet <span class="xj-note" data-xj-grid-note></span></h3>
-        <div class="xj-grid-wrap" data-xj-grid-wrap tabindex="0" aria-label="Grid data sheet, geser untuk melihat semua kolom"></div>
+        <h3 class="xj-h">{tr('Grid sheet')} <span class="xj-note" data-xj-grid-note></span></h3>
+        <div class="xj-grid-wrap" data-xj-grid-wrap tabindex="0" aria-label={tr('Grid data sheet, geser untuk melihat semua kolom')}></div>
 
-        <h3 class="xj-h">Pemetaan kolom → kunci JSON</h3>
-        <p class="xj-note">Ganti nama kunci, pilih tipe, atau matikan kolom — pratinjau JSON berubah seketika. Teks angka Indonesia (1.250.000) hanya jadi angka bila tipe Angka dipilih.</p>
+        <h3 class="xj-h">{tr('Pemetaan kolom → kunci JSON')}</h3>
+        <p class="xj-note">{tr('Ganti nama kunci, pilih tipe, atau matikan kolom — pratinjau JSON berubah seketika. Teks angka Indonesia (1.250.000) hanya jadi angka bila tipe Angka dipilih.')}</p>
         <div class="xj-peta" data-xj-peta></div>
       </div>
 
       <div class="xj-kolom-hasil">
-        <h3 class="xj-h">Pratinjau JSON hidup</h3>
+        <h3 class="xj-h">{tr('Pratinjau JSON hidup')}</h3>
         <dl class="xj-stats">
-          <div class="xj-stat"><dt>Baris data</dt><dd data-xj-stat-baris>—</dd></div>
-          <div class="xj-stat"><dt>Kolom aktif</dt><dd data-xj-stat-kolom>—</dd></div>
-          <div class="xj-stat"><dt>Ukuran JSON</dt><dd data-xj-stat-ukuran>—</dd></div>
+          <div class="xj-stat"><dt>{tr('Baris data')}</dt><dd data-xj-stat-baris>—</dd></div>
+          <div class="xj-stat"><dt>{tr('Kolom aktif')}</dt><dd data-xj-stat-kolom>—</dd></div>
+          <div class="xj-stat"><dt>{tr('Ukuran JSON')}</dt><dd data-xj-stat-ukuran>—</dd></div>
         </dl>
-        <pre class="xj-json" data-xj-json tabindex="0" aria-label="Pratinjau JSON hasil"></pre>
+        <pre class="xj-json" data-xj-json tabindex="0" aria-label={tr('Pratinjau JSON hasil')}></pre>
         <p class="xj-note" data-xj-json-note></p>
         <p class="xj-status" data-xj-status role="status"></p>
-        <button type="button" class="xj-btn" data-xj-salin>Salin JSON</button>
-        <button type="button" class="xj-primer" data-xj-unduh-json>Unduh JSON</button>
-        <button type="button" class="xj-primer xj-primer-2" data-xj-unduh-csv>Unduh CSV</button>
-        <p class="xj-note">CSV hasil dilindungi formula injection (sel diawali =, +, -, @ diberi awalan apostrof). Lihat CSV besar di <a href="/tools/csv-viewer/">CSV viewer</a>; rapikan JSON di <a href="/tools/json-format/">JSON formatter</a>.</p>
+        <button type="button" class="xj-btn" data-xj-salin>{tr('Salin JSON')}</button>
+        <button type="button" class="xj-primer" data-xj-unduh-json>{tr('Unduh JSON')}</button>
+        <button type="button" class="xj-primer xj-primer-2" data-xj-unduh-csv>{tr('Unduh CSV')}</button>
+        <p class="xj-note">{tr('CSV hasil dilindungi formula injection (sel diawali =, +, -, @ diberi awalan apostrof). Lihat CSV besar di')} <a href="/tools/csv-viewer/">CSV viewer</a>{tr('; rapikan JSON di')} <a href={en ? '/en/tools/json-format/' : '/tools/json-format/'}>JSON formatter</a>.</p>
       </div>
     </div>
   </section>
 
-  <section class="xj-panel" data-xj-panel-balik aria-label="JSON atau CSV menjadi Excel" hidden>
-    <h3 class="xj-h">Tempel JSON (array objek) atau CSV</h3>
+  <section class="xj-panel" data-xj-panel-balik aria-label={tr('JSON atau CSV menjadi Excel')} hidden>
+    <h3 class="xj-h">{tr('Tempel JSON (array objek) atau CSV')}</h3>
     <textarea class="xj-teks" data-xj-teks rows="9" spellcheck="false"
-      aria-label="JSON array objek atau CSV untuk diubah menjadi Excel"></textarea>
+      aria-label={tr('JSON array objek atau CSV untuk diubah menjadi Excel')}></textarea>
     <div class="xj-aksi-baris">
-      <button type="button" class="xj-btn" data-xj-balik-contoh>Isi contoh JSON</button>
-      <button type="button" class="xj-btn" data-xj-balik-proses>Buat grid dari teks</button>
+      <button type="button" class="xj-btn" data-xj-balik-contoh>{tr('Isi contoh JSON')}</button>
+      <button type="button" class="xj-btn" data-xj-balik-proses>{tr('Buat grid dari teks')}</button>
     </div>
     <p class="xj-status" data-xj-balik-status role="status"></p>
-    <div class="xj-grid-wrap" data-xj-balik-grid tabindex="0" aria-label="Grid hasil dari JSON atau CSV"></div>
-    <button type="button" class="xj-primer" data-xj-unduh-xlsx disabled>Unduh XLSX</button>
-    <p class="xj-note">Nilai bersarang (objek/array di dalam JSON) ditulis sebagai teks JSON apa adanya, tidak diratakan diam-diam. Teks yang diawali = tetap teks, bukan formula.</p>
+    <div class="xj-grid-wrap" data-xj-balik-grid tabindex="0" aria-label={tr('Grid hasil dari JSON atau CSV')}></div>
+    <button type="button" class="xj-primer" data-xj-unduh-xlsx disabled>{tr('Unduh XLSX')}</button>
+    <p class="xj-note">{tr('Nilai bersarang (objek/array di dalam JSON) ditulis sebagai teks JSON apa adanya, tidak diratakan diam-diam. Teks yang diawali = tetap teks, bukan formula.')}</p>
   </section>
 
-  <section class="xj-panel" aria-label="Engine dan lisensi">
-    <h3 class="xj-h">Engine &amp; lisensi</h3>
-    <p class="xj-note">Baca XLSX: <strong>read-excel-file 9.3.27</strong> (MIT, <a href="/licenses/read-excel-file-MIT.txt">teks lisensi</a>). Tulis XLSX: <strong>write-excel-file 4.1.13</strong> (MIT, <a href="/licenses/write-excel-file-MIT.txt">teks lisensi</a>). Keduanya dimuat lazy hanya di halaman ini. Database SQLite bisa dibuka di <a href="/tools/sqlite-viewer/">SQLite viewer</a>.</p>
+  <section class="xj-panel" aria-label={tr('Engine dan lisensi')}>
+    <h3 class="xj-h">{tr('Engine & lisensi')}</h3>
+    <p class="xj-note">{tr('Baca XLSX:')} <strong>read-excel-file 9.3.27</strong> (MIT, <a href="/licenses/read-excel-file-MIT.txt">{tr('teks lisensi')}</a>{tr('). Tulis XLSX:')} <strong>write-excel-file 4.1.13</strong> (MIT, <a href="/licenses/write-excel-file-MIT.txt">{tr('teks lisensi')}</a>{tr('). Keduanya dimuat lazy hanya di halaman ini. Database SQLite bisa dibuka di')} <a href={en ? '/en/tools/sqlite-viewer/' : '/tools/sqlite-viewer/'}>SQLite viewer</a>.</p>
   </section>
 </div>
 
@@ -208,16 +294,47 @@
 
   const root = document.querySelector<HTMLElement>('[data-file-tool="excel-ke-json"]');
   if (root) {
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const isEn = root.dataset.locale === 'en';
+    const numLoc = isEn ? 'en-US' : 'id-ID';
+    const CONTOH_SHEET_EN: { sheet: string; data: SelExcel[][] }[] = [
+      {
+        sheet: 'Sales',
+        data: [
+          ['date', 'product', 'quantity', 'unit_price', 'paid'],
+          [new Date(Date.UTC(2026, 11, 1)), 'Arabica Coffee 1kg', 12, 185000, true],
+          [new Date(Date.UTC(2026, 11, 2)), 'Jasmine Tea 500g', 30, 42000, true],
+          [new Date(Date.UTC(2026, 11, 3)), 'Palm Sugar 1kg', 8, 38000, false],
+          [new Date(Date.UTC(2026, 11, 4)), 'Cocoa Powder 250g', 15, 67000, true],
+        ],
+      },
+      {
+        sheet: 'Stock',
+        data: [
+          ['product', 'stock', 'warehouse'],
+          ['Arabica Coffee 1kg', 140, 'Jakarta'],
+          ['Jasmine Tea 500g', 320, 'Bandung'],
+        ],
+      },
+    ];
+    const CONTOH_JSON_BALIK_EN = JSON.stringify([
+      { name: 'Arabica Coffee 1kg', price: 185000, stock: 140 },
+      { name: 'Jasmine Tea 500g', price: 42000, stock: 320 },
+    ], null, 2);
+    const contohSheet = () => structuredClone(isEn ? CONTOH_SHEET_EN : CONTOH_SHEET);
+    const contohBalik = () => (isEn ? CONTOH_JSON_BALIK_EN : CONTOH_JSON_BALIK);
     const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     interface Sheet { sheet: string; data: SelExcel[][] }
-    let sheets: Sheet[] = structuredClone(CONTOH_SHEET);
+    let sheets: Sheet[] = contohSheet();
     let sheetAktif = 0;
     let pemetaan: PemetaanKolom[] = [];
-    let namaSumber = 'contoh-penjualan.xlsx';
+    let namaSumber = isEn ? 'sales-sample.xlsx' : 'contoh-penjualan.xlsx';
     let tabelBalik: TabelBalik | null = null;
     const status = (p: string) => { $('[data-xj-status]').textContent = p; };
     const kb = (n: number) => n >= 1048576
-      ? `${(n / 1048576).toFixed(2).replace('.', ',')} MB`
+      ? `${isEn ? (n / 1048576).toFixed(2) : (n / 1048576).toFixed(2).replace('.', ',')} MB`
       : `${Math.max(1, Math.round(n / 1024))} KB`;
     const teksSel = (sel: SelExcel) => sel === null || sel === undefined
       ? '' : sel instanceof Date ? sel.toISOString().slice(0, 10) : String(sel);
@@ -267,16 +384,16 @@
       const pratinjau = JSON.stringify(objek.slice(0, 50), null, 2);
       $('[data-xj-json]').textContent = pratinjau;
       $('[data-xj-json-note]').textContent = objek.length > 50
-        ? `Pratinjau 50 dari ${objek.length.toLocaleString('id-ID')} baris — salin/unduh memuat semuanya.`
-        : `${objek.length.toLocaleString('id-ID')} baris, semuanya tampil.`;
-      $('[data-xj-stat-baris]').textContent = objek.length.toLocaleString('id-ID');
+        ? fmt('Pratinjau 50 dari {0} baris — salin/unduh memuat semuanya.', objek.length.toLocaleString(numLoc))
+        : fmt('{0} baris, semuanya tampil.', objek.length.toLocaleString(numLoc));
+      $('[data-xj-stat-baris]').textContent = objek.length.toLocaleString(numLoc);
       $('[data-xj-stat-kolom]').textContent = String(kunciAktif().length);
       $('[data-xj-stat-ukuran]').textContent = kb(new Blob([jsonPenuh]).size);
       $<HTMLButtonElement>('[data-xj-unduh-json]').textContent =
-        `Unduh JSON · ${objek.length.toLocaleString('id-ID')} baris · ${kb(new Blob([jsonPenuh]).size)}`;
+        fmt('Unduh JSON · {0} baris · {1}', objek.length.toLocaleString(numLoc), kb(new Blob([jsonPenuh]).size));
       const csv = objekKeCsv(objek, kunciAktif());
       $<HTMLButtonElement>('[data-xj-unduh-csv]').textContent =
-        `Unduh CSV · ${objek.length.toLocaleString('id-ID')} baris · ${kb(new Blob([csv]).size)}`;
+        fmt('Unduh CSV · {0} baris · {1}', objek.length.toLocaleString(numLoc), kb(new Blob([csv]).size));
     }
 
     function renderPeta() {
@@ -289,14 +406,14 @@
         label.textContent = p.header;
         const kunci = document.createElement('input');
         kunci.type = 'text'; kunci.value = p.kunci;
-        kunci.setAttribute('aria-label', `Kunci JSON untuk kolom ${p.header}`);
+        kunci.setAttribute('aria-label', fmt('Kunci JSON untuk kolom {0}', p.header));
         kunci.addEventListener('input', () => {
           pemetaan[i].kunci = kunci.value; renderHasil();
         });
         const tipe = document.createElement('select');
-        tipe.setAttribute('aria-label', `Tipe kolom ${p.header}`);
-        for (const [nilai, teks] of [['teks', 'Teks'], ['angka', 'Angka'],
-          ['tanggal', 'Tanggal'], ['boolean', 'Boolean']] as const) {
+        tipe.setAttribute('aria-label', fmt('Tipe kolom {0}', p.header));
+        for (const [nilai, teks] of [['teks', tr('Teks')], ['angka', tr('Angka')],
+          ['tanggal', tr('Tanggal')], ['boolean', 'Boolean']] as const) {
           const opt = document.createElement('option');
           opt.value = nilai; opt.textContent = teks;
           opt.selected = p.tipe === nilai;
@@ -307,12 +424,12 @@
         });
         const aktif = document.createElement('button');
         aktif.type = 'button'; aktif.className = 'xj-aktif';
-        aktif.textContent = p.aktif ? 'Ikut' : 'Lewat';
+        aktif.textContent = tr(p.aktif ? 'Ikut' : 'Lewat');
         aktif.setAttribute('aria-pressed', String(p.aktif));
-        aktif.setAttribute('aria-label', `Kolom ${p.header} ikut hasil`);
+        aktif.setAttribute('aria-label', fmt('Kolom {0} ikut hasil', p.header));
         aktif.addEventListener('click', () => {
           pemetaan[i].aktif = !pemetaan[i].aktif;
-          aktif.textContent = pemetaan[i].aktif ? 'Ikut' : 'Lewat';
+          aktif.textContent = tr(pemetaan[i].aktif ? 'Ikut' : 'Lewat');
           aktif.setAttribute('aria-pressed', String(pemetaan[i].aktif));
           renderHasil();
         });
@@ -324,7 +441,7 @@
     function pilihSheet(i: number) {
       sheetAktif = i;
       const data = sheets[i].data;
-      pemetaan = pemetaanDariSheet(data);
+      pemetaan = pemetaanDariSheet(data, isEn ? 'en' : 'id');
       root.querySelectorAll('[data-xj-sheets] button').forEach((b, j) =>
         b.setAttribute('aria-pressed', String(j === i)));
       const header = pemetaan.map((p) => p.header);
@@ -332,9 +449,9 @@
         PRATINJAU_BARIS);
       const total = Math.max(0, data.length - 1);
       $('[data-xj-grid-note]').textContent =
-        `— sheet "${sheets[i].sheet}", ${total.toLocaleString('id-ID')} baris data`
+        fmt('— sheet "{0}", {1} baris data', sheets[i].sheet, total.toLocaleString(numLoc))
         + (total > PRATINJAU_BARIS
-          ? ` (grid menampilkan ${PRATINJAU_BARIS} pertama)` : '');
+          ? fmt(' (grid menampilkan {0} pertama)', PRATINJAU_BARIS) : '');
       renderPeta();
       renderHasil();
     }
@@ -345,7 +462,7 @@
       wadah.replaceChildren(...sheets.map((s, i) => {
         const btn = document.createElement('button');
         btn.type = 'button'; btn.className = 'xj-chip';
-        btn.textContent = `${s.sheet} (${Math.max(0, s.data.length - 1).toLocaleString('id-ID')} baris)`;
+        btn.textContent = fmt('{0} ({1} baris)', s.sheet, Math.max(0, s.data.length - 1).toLocaleString(numLoc));
         btn.setAttribute('aria-pressed', String(i === 0));
         btn.addEventListener('click', () => pilihSheet(i));
         return btn;
@@ -359,24 +476,24 @@
       warn.hidden = true;
       if (file.size > CAP_EXCEL_BYTES) {
         warn.hidden = false;
-        warn.textContent = `Berkas ${kb(file.size)} melebihi batas 20 MB — bagi sheet-nya atau ekspor CSV per bagian.`;
+        warn.textContent = fmt('Berkas {0} melebihi batas 20 MB — bagi sheet-nya atau ekspor CSV per bagian.', kb(file.size));
         return;
       }
       const kepala = new Uint8Array(await file.slice(0, 8).arrayBuffer());
       const format = deteksiFormatExcel(kepala);
       if (format === 'xls-lama') {
         warn.hidden = false;
-        warn.textContent = 'Ini format .xls lama (biner OLE2, Excel 97–2003) — tidak didukung. Buka di Excel/LibreOffice lalu simpan sebagai .xlsx.';
-        status('Berkas .xls lama ditolak — lihat pesan di atas.');
+        warn.textContent = tr('Ini format .xls lama (biner OLE2, Excel 97–2003) — tidak didukung. Buka di Excel/LibreOffice lalu simpan sebagai .xlsx.');
+        status(tr('Berkas .xls lama ditolak — lihat pesan di atas.'));
         return;
       }
       if (format !== 'xlsx') {
         warn.hidden = false;
-        warn.textContent = 'Isi berkas ini bukan XLSX (tidak diawali arsip ZIP PK) — periksa berkasnya.';
-        status('Berkas ditolak — bukan XLSX.');
+        warn.textContent = tr('Isi berkas ini bukan XLSX (tidak diawali arsip ZIP PK) — periksa berkasnya.');
+        status(tr('Berkas ditolak — bukan XLSX.'));
         return;
       }
-      status(`Membaca ${file.name} di browser…`);
+      status(fmt('Membaca {0} di browser…', file.name));
       try {
         const { bacaXlsx } = await import(
           '../../lib/tambahan-pipeline/excel-engine.ts');
@@ -385,23 +502,23 @@
           (n, s) => n + Math.max(0, s.data.length - 1), 0);
         if (totalBaris > CAP_EXCEL_BARIS) {
           warn.hidden = false;
-          warn.textContent = `Total ${totalBaris.toLocaleString('id-ID')} baris data melebihi batas ${CAP_EXCEL_BARIS.toLocaleString('id-ID')} baris — bagi berkasnya per sheet/bagian.`;
-          status('Berkas ditolak — terlalu banyak baris.');
+          warn.textContent = fmt('Total {0} baris data melebihi batas {1} baris — bagi berkasnya per sheet/bagian.', totalBaris.toLocaleString(numLoc), CAP_EXCEL_BARIS.toLocaleString(numLoc));
+          status(tr('Berkas ditolak — terlalu banyak baris.'));
           return;
         }
         const kolomMaks = Math.max(0,
           ...hasil.map((s) => Math.max(0, ...s.data.map((r) => r.length))));
         namaSumber = file.name;
         muatSheets(hasil,
-          `${file.name} · ${kb(file.size)} · ${hasil.length} sheet · ${totalBaris.toLocaleString('id-ID')} baris data`
+          fmt('{0} · {1} · {2} sheet · {3} baris data', file.name, kb(file.size), hasil.length, totalBaris.toLocaleString(numLoc))
           + (kolomMaks > CAP_EXCEL_KOLOM
-            ? ` · kolom dibatasi ${CAP_EXCEL_KOLOM} pertama per sheet` : '')
-          + '. Berkas tetap di perangkatmu; formula dibaca nilai tersimpannya.');
-        status(`Sheet "${hasil[0].sheet}" siap dipetakan.`);
+            ? fmt(' · kolom dibatasi {0} pertama per sheet', CAP_EXCEL_KOLOM) : '')
+          + tr('. Berkas tetap di perangkatmu; formula dibaca nilai tersimpannya.'));
+        status(fmt('Sheet "{0}" siap dipetakan.', hasil[0].sheet));
       } catch (e) {
         warn.hidden = false;
-        warn.textContent = `XLSX tidak bisa dibaca: ${e instanceof Error ? e.message : e}`;
-        status('Gagal membaca XLSX — lihat pesan di atas.');
+        warn.textContent = fmt('XLSX tidak bisa dibaca: {0}', e instanceof Error ? e.message : e);
+        status(tr('Gagal membaca XLSX — lihat pesan di atas.'));
       }
     }
 
@@ -423,10 +540,10 @@
       if (f) void terimaBerkas(f);
     });
     $('[data-xj-contoh]').addEventListener('click', () => {
-      namaSumber = 'contoh-penjualan.xlsx';
-      muatSheets(structuredClone(CONTOH_SHEET),
-        'Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah.');
-      status('Contoh dimuat lagi.');
+      namaSumber = isEn ? 'sales-sample.xlsx' : 'contoh-penjualan.xlsx';
+      muatSheets(contohSheet(),
+        tr('Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah.'));
+      status(tr('Contoh dimuat lagi.'));
     });
 
     function unduh(blob: Blob, nama: string) {
@@ -440,9 +557,9 @@
       try {
         await navigator.clipboard.writeText(
           JSON.stringify(objekAktif(), null, 2));
-        status(`JSON ${objekAktif().length.toLocaleString('id-ID')} baris disalin.`);
+        status(fmt('JSON {0} baris disalin.', objekAktif().length.toLocaleString(numLoc)));
       } catch {
-        status('Salin otomatis ditolak browser — unduh berkas JSON-nya saja.');
+        status(tr('Salin otomatis ditolak browser — unduh berkas JSON-nya saja.'));
       }
     });
     $('[data-xj-unduh-json]').addEventListener('click', () => {
@@ -451,7 +568,7 @@
         { type: 'application/json' });
       const nama = namaHasilExcel(namaSumber, sheets[sheetAktif].sheet, 'json');
       unduh(blob, nama);
-      status(`${nama} · ${objek.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh.`);
+      status(fmt('{0} · {1} baris · {2} diunduh.', nama, objek.length.toLocaleString(numLoc), kb(blob.size)));
     });
     $('[data-xj-unduh-csv]').addEventListener('click', () => {
       const objek = objekAktif();
@@ -459,7 +576,7 @@
         { type: 'text/csv' });
       const nama = namaHasilExcel(namaSumber, sheets[sheetAktif].sheet, 'csv');
       unduh(blob, nama);
-      status(`${nama} · ${objek.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh (anti formula-injection).`);
+      status(fmt('{0} · {1} baris · {2} diunduh (anti formula-injection).', nama, objek.length.toLocaleString(numLoc), kb(blob.size)));
     });
 
     // Mode arah balik JSON/CSV -> XLSX.
@@ -473,48 +590,48 @@
       });
     });
     const teksBalik = $<HTMLTextAreaElement>('[data-xj-teks]');
-    teksBalik.value = CONTOH_JSON_BALIK;
+    teksBalik.value = contohBalik();
     function prosesBalik() {
       const st = $('[data-xj-balik-status]');
       try {
-        tabelBalik = parseBalikKeTabel(teksBalik.value);
+        tabelBalik = parseBalikKeTabel(teksBalik.value, isEn ? 'en' : 'id');
         renderGrid($('[data-xj-balik-grid]'), tabelBalik.header,
           tabelBalik.baris, PRATINJAU_BARIS);
         const btn = $<HTMLButtonElement>('[data-xj-unduh-xlsx]');
         btn.disabled = false;
         btn.textContent =
-          `Unduh XLSX · ${tabelBalik.baris.length.toLocaleString('id-ID')} baris · ${tabelBalik.header.length} kolom`;
+          fmt('Unduh XLSX · {0} baris · {1} kolom', tabelBalik.baris.length.toLocaleString(numLoc), tabelBalik.header.length);
         st.textContent =
-          `Grid terbentuk: ${tabelBalik.baris.length.toLocaleString('id-ID')} baris × ${tabelBalik.header.length} kolom.`;
+          fmt('Grid terbentuk: {0} baris × {1} kolom.', tabelBalik.baris.length.toLocaleString(numLoc), tabelBalik.header.length);
       } catch (e) {
         tabelBalik = null;
         $<HTMLButtonElement>('[data-xj-unduh-xlsx]').disabled = true;
-        st.textContent = e instanceof Error ? e.message : 'Teks tidak bisa diurai.';
+        st.textContent = e instanceof Error ? e.message : tr('Teks tidak bisa diurai.');
       }
     }
     $('[data-xj-balik-contoh]').addEventListener('click', () => {
-      teksBalik.value = CONTOH_JSON_BALIK; prosesBalik();
+      teksBalik.value = contohBalik(); prosesBalik();
     });
     $('[data-xj-balik-proses]').addEventListener('click', prosesBalik);
     teksBalik.addEventListener('input', prosesBalik);
     $('[data-xj-unduh-xlsx]').addEventListener('click', async () => {
       if (!tabelBalik) return;
       const st = $('[data-xj-balik-status]');
-      st.textContent = 'Menulis XLSX di browser…';
+      st.textContent = tr('Menulis XLSX di browser…');
       try {
         const { tulisXlsx } = await import(
           '../../lib/tambahan-pipeline/excel-engine.ts');
         const blob = await tulisXlsx(tabelBalik, 'Data');
-        unduh(blob, 'hasil-json-ke-excel.xlsx');
+        unduh(blob, isEn ? 'json-to-excel-result.xlsx' : 'hasil-json-ke-excel.xlsx');
         st.textContent =
-          `hasil-json-ke-excel.xlsx · ${tabelBalik.baris.length.toLocaleString('id-ID')} baris · ${kb(blob.size)} diunduh.`;
+          fmt('{0} · {1} baris · {2} diunduh.', isEn ? 'json-to-excel-result.xlsx' : 'hasil-json-ke-excel.xlsx', tabelBalik.baris.length.toLocaleString(numLoc), kb(blob.size));
       } catch (e) {
-        st.textContent = `Gagal menulis XLSX: ${e instanceof Error ? e.message : e}`;
+        st.textContent = fmt('Gagal menulis XLSX: {0}', e instanceof Error ? e.message : e);
       }
     });
 
-    muatSheets(structuredClone(CONTOH_SHEET),
-      'Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah, atau pilih berkas .xlsx-mu.');
+    muatSheets(contohSheet(),
+      tr('Contoh penjualan + stok (2 sheet) — ganti kunci/tipe kolom dan lihat JSON berubah, atau pilih berkas .xlsx-mu.'));
     prosesBalik();
   }
 </script>

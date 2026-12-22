@@ -1,37 +1,62 @@
 ---
 import CodePane from '../dev/CodePane.astro';
 import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+// Kamus EN per komponen (kunci = string Indonesia sumber).
+const EN: Record<string, string> = {
+  'Tempel JSON di sini, contoh: {"id":1,"nama":"Aris"}': 'Paste JSON here, e.g. {"id":1,"name":"Aris"}',
+  'Struct utama': 'Main struct',
+  'Struct bersarang ditulis sebagai tipe bernama terpisah; bila mati, struct ditulis inline.': 'Nested structs are written as separate named types; when off, structs are written inline.',
+  'Struct bersarang': 'Nested structs',
+  'Diagnostik': 'Diagnostics',
+  'Jalankan Proses': 'Run',
+  'Struct Go hasil': 'Resulting Go struct',
+  'Menunggu input': 'Waiting for input',
+  'Struct Go hasil inferensi tipe akan muncul di sini.': 'The type-inferred Go struct will appear here.',
+  'Tabel field ke tipe Go': 'Field-to-Go-type table',
+  'Salin kode': 'Copy code',
+  'Unduh .go': 'Download .go',
+  'Selesai · {0}': 'Done · {0}',
+  'Baris': 'Lines',
+  'Ukuran': 'Size',
+  'Waktu': 'Time',
+  'Memproses…': 'Processing…',
+  'Tersalin': 'Copied',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 ---
-<div data-dev-tool="json-to-go">
+<div data-dev-tool="json-to-go" data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
   <div class="dev-grid">
     <section aria-label="Input JSON">
-      <CodePane id="jtg-input" label="JSON input" placeholder='Tempel JSON di sini, contoh: {"id":1,"nama":"Aris"}' rows={14} />
+      <CodePane locale={locale} id="jtg-input" label="JSON input" placeholder={tr('Tempel JSON di sini, contoh: {"id":1,"nama":"Aris"}')} rows={14} />
       <div class="dev-field mt-3">
         <label>Package
           <input id="jtg-package" type="text" class="field-input font-mono text-sm" value="main" size={10} spellcheck="false" />
         </label>
-        <label>Struct utama
+        <label>{tr('Struct utama')}
           <input id="jtg-root" type="text" class="field-input font-mono text-sm" value="Root" size={10} spellcheck="false" />
         </label>
-        <label title="Struct bersarang ditulis sebagai tipe bernama terpisah; bila mati, struct ditulis inline.">
-          <input id="jtg-nested" type="checkbox" /> Struct bersarang
+        <label title={tr('Struct bersarang ditulis sebagai tipe bernama terpisah; bila mati, struct ditulis inline.')}>
+          <input id="jtg-nested" type="checkbox" /> {tr('Struct bersarang')}
         </label>
       </div>
-      <DiagnosticsPanel id="jtg-diag" />
-      <button id="jtg-run-manual" type="button" class="btn btn-primary mt-3" hidden>Jalankan Proses</button>
+      <DiagnosticsPanel id="jtg-diag" title={tr('Diagnostik')} />
+      <button id="jtg-run-manual" type="button" class="btn btn-primary mt-3" hidden>{tr('Jalankan Proses')}</button>
     </section>
-    <section aria-label="Struct Go hasil">
+    <section aria-label={tr('Struct Go hasil')}>
       <div class="dev-col-head">
         <span class="dev-col-title">Struct Go</span>
-        <span id="jtg-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>Menunggu input</span></span>
+        <span id="jtg-status" class="dev-status" role="status"><span class="dot"></span><span data-status-text>{tr('Menunggu input')}</span></span>
       </div>
-      <div id="jtg-empty" class="dev-empty">Struct Go hasil inferensi tipe akan muncul di sini.</div>
+      <div id="jtg-empty" class="dev-empty">{tr('Struct Go hasil inferensi tipe akan muncul di sini.')}</div>
       <div id="jtg-result" class="dev-result" hidden></div>
-      <div id="jtg-fields" class="dev-field-table" aria-label="Tabel field ke tipe Go" hidden></div>
+      <div id="jtg-fields" class="dev-field-table" aria-label={tr('Tabel field ke tipe Go')} hidden></div>
       <p id="jtg-stats" class="dev-stats" aria-live="polite"></p>
       <div class="dev-actions">
-        <button id="jtg-copy" type="button" class="btn btn-ghost text-sm" disabled>Salin kode</button>
-        <button id="jtg-download" type="button" class="btn btn-ghost text-sm" disabled>Unduh .go</button>
+        <button id="jtg-copy" type="button" class="btn btn-ghost text-sm" disabled>{tr('Salin kode')}</button>
+        <button id="jtg-download" type="button" class="btn btn-ghost text-sm" disabled>{tr('Unduh .go')}</button>
       </div>
     </section>
   </div>
@@ -51,11 +76,24 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     peran: ['admin', 'editor'],
     terakhirLogin: null,
   }, null, 0);
+  const SAMPLE_EN = JSON.stringify({
+    id: 1,
+    name: 'Aris',
+    active: true,
+    score: 9.5,
+    address: { city: 'Jakarta', postalCode: '10110' },
+    roles: ['admin', 'editor'],
+    lastLogin: null,
+  }, null, 0);
 
   function initJsonToGo() {
     const root = document.querySelector<HTMLElement>('[data-dev-tool="json-to-go"]');
     if (!root || root.dataset.bound) return;
     root.dataset.bound = '1';
+    const EN: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (x: string) => EN[x] ?? x;
+    const fmt = (x: string, ...a: unknown[]) => tr(x).replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
+    const loc = root.dataset.locale === 'en' ? 'en' : undefined;
     const status = root.querySelector<HTMLElement>('#jtg-status')!;
     const statusText = status.querySelector<HTMLElement>('[data-status-text]')!;
     const empty = root.querySelector<HTMLElement>('#jtg-empty')!;
@@ -73,7 +111,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
 
     const runner = createDevRunner();
     function options() {
-      return { packageName: pkgInput.value.trim() || 'main', rootName: rootInput.value.trim() || 'Root', nested: nestedChk.checked };
+      return { locale: loc, packageName: pkgInput.value.trim() || 'main', rootName: rootInput.value.trim() || 'Root', nested: nestedChk.checked };
     }
     function setStatus(kind: 'idle' | 'ok' | 'err', text: string) {
       status.className = `dev-status${kind === 'ok' ? ' dev-status-ok' : kind === 'err' ? ' dev-status-err' : ''}`;
@@ -82,7 +120,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     function onResult(res: DevJobResponse) {
       if (!res.ok) {
         setStatus('err', res.message);
-        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col));
+        renderDiagnostics(diagBox, res.diagnostics ?? [], (line, col) => pane.focusLine(line, col), loc);
         empty.hidden = false;
         resultBox.hidden = true;
         fieldsBox.hidden = true;
@@ -93,22 +131,23 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
         return;
       }
       lastOutput = res.output;
-      setStatus('ok', `Selesai · ${formatMs(res.elapsedMs)}`);
-      renderDiagnostics(diagBox, [], () => {});
+      setStatus('ok', fmt('Selesai · {0}', formatMs(res.elapsedMs)));
+      renderDiagnostics(diagBox, [], () => {}, loc);
       empty.hidden = true;
       resultBox.hidden = false;
       renderCodeViewer(resultBox, res.output, 'go');
       renderFieldTable(fieldsBox, parseGoFields(res.output), {
         constraint: false,
+        locale: loc,
         onPick: (r) => highlightViewerLine(resultBox, lastOutput, 'go', r.line),
       });
       const m = res.meta ?? {};
       stats.textContent = '';
       const parts: [string, string][] = [
         ['Struct', String(m.structs ?? '')],
-        ['Baris', String(m.lines ?? '')],
-        ['Ukuran', formatBytes(typeof m.bytes === 'number' ? m.bytes : 0)],
-        ['Waktu', formatMs(res.elapsedMs)],
+        [tr('Baris'), String(m.lines ?? '')],
+        [tr('Ukuran'), formatBytes(typeof m.bytes === 'number' ? m.bytes : 0)],
+        [tr('Waktu'), formatMs(res.elapsedMs)],
       ];
       for (const [k, v] of parts) {
         if (v === '' || v === '0 B') continue;
@@ -127,12 +166,12 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
       manualButton: manualBtn,
     });
     const pane = initCodePane(root.querySelector<HTMLElement>('[data-codepane]')!, {
-      sample: SAMPLE,
+      sample: loc ? SAMPLE_EN : SAMPLE,
       fileAccept: '.json,application/json',
       onInput: (v) => {
         if (!v.trim()) {
-          setStatus('idle', 'Menunggu input');
-          renderDiagnostics(diagBox, [], () => {});
+          setStatus('idle', tr('Menunggu input'));
+          renderDiagnostics(diagBox, [], () => {}, loc);
           empty.hidden = false;
           resultBox.hidden = true;
         fieldsBox.hidden = true;
@@ -142,7 +181,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
           lastOutput = '';
           return;
         }
-        setStatus('idle', 'Memproses…');
+        setStatus('idle', tr('Memproses…'));
         pipe.schedule(v);
       },
     });
@@ -152,7 +191,7 @@ import DiagnosticsPanel from '../dev/DiagnosticsPanel.astro';
     copyBtn.addEventListener('click', async () => {
       if (await copyText(lastOutput)) {
         const old = copyBtn.textContent;
-        copyBtn.textContent = 'Tersalin';
+        copyBtn.textContent = tr('Tersalin');
         setTimeout(() => { copyBtn.textContent = old; }, 1200);
       }
     });
