@@ -388,6 +388,10 @@ test('dist TAM-14: nol tautan mati, ORT/model lazy, CSP utuh',
     assert.ok(headers.includes("default-src 'self';"));
     assert.ok(headers.includes("worker-src 'self' blob:;"));
     assert.ok(headers.includes("'wasm-unsafe-eval'"));
-    assert.ok(!headers.includes('Cross-Origin-Opener-Policy'),
-      'tanpa COOP/COEP: single-thread jujur');
+    // Audit unggahan unit 2 (2026-12-24): COOP same-origin ditambah,
+    // COEP tetap ditolak (tanpa cross-origin isolation, single-thread jujur).
+    assert.ok(headers.includes('Cross-Origin-Opener-Policy: same-origin'),
+      'COOP same-origin ada');
+    assert.ok(!headers.includes('Cross-Origin-Embedder-Policy'),
+      'tanpa COEP: single-thread jujur');
   });

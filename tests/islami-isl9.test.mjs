@@ -188,13 +188,12 @@ test('dist: nol tautan mati seluruh dist + CSP utuh (diff nol fase ini)',
     }
     assert.deepEqual(dead, [], 'nol tautan mati /tools|/kategori seluruh dist');
     const headers = readFileSync(join(DIST, '_headers'), 'utf8');
-    assert.ok(headers.includes(
-      "Content-Security-Policy: default-src 'self'; script-src 'self' "
-      + "'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
-      + "img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' "
-      + "blob:; connect-src 'self' blob: data:; font-src 'self' data:; "
-      + "frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"),
-      'CSP ketat utuh connect-src self');
+    // Audit unggahan unit 4 (2026-12-24): script-src hash, tanpa unsafe-inline.
+    assert.ok(headers.includes("Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-")
+      && headers.includes("; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+      + "media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; "
+      + "font-src 'self' data:; frame-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"),
+      'CSP ketat utuh connect-src self, script-src hash');
     assert.equal(readFileSync(join(root, 'public/_headers'), 'utf8'), headers,
       'dist _headers = public/_headers');
   });

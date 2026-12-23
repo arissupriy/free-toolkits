@@ -83,3 +83,23 @@ test('sitemap + llms.txt: total dan lastmod beranda segar', () => {
   const newest = [...sitemap.matchAll(/<lastmod>([\d-]+)<\/lastmod>/g)].map((m) => m[1]).sort().at(-1);
   assert.equal(home[1], newest, 'lastmod beranda lebih tua dari halaman terbaru');
 });
+
+test('audit 2026-12-24: og:image berdimensi, Organization, title kategori ber-intent+jumlah dinamis', () => {
+  const home = dist('index.html');
+  assert.ok(home.includes('property="og:image:width" content="1200"'), 'og:image:width hilang');
+  assert.ok(home.includes('property="og:image:height" content="630"'), 'og:image:height hilang');
+  assert.ok(home.includes('"@type":"Organization"'), 'Organization JSON-LD hilang di beranda');
+  assert.ok(dist('en/index.html').includes('"@type":"Organization"'), 'Organization hilang di beranda EN');
+  const slug = (name) => name.toLowerCase().replace(/&/g, ' ')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  for (const [name, n] of byCat) {
+    const title = dist(join('kategori', slug(name) === 'acak-permainan-kreator-sosial' ? 'acak-permainan-kreator' : slug(name), 'index.html'))
+      .match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    assert.ok(title.length >= 40, `title kategori ID terlalu ringkas: ${title}`);
+    if (!title.includes('Tanpa Upload |') && !title.includes('Tool Gratis Online |')) {
+      assert.ok(title.includes(`${n} Tool Gratis`), `title kategori ID tanpa jumlah dinamis: ${title}`);
+    }
+  }
+  const enTitle = dist('en/categories/documents-pdf/index.html').match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+  assert.ok(enTitle.includes(`${byCat.get('Dokumen & PDF')} Free`), `title kategori EN tanpa jumlah dinamis: ${enTitle}`);
+});

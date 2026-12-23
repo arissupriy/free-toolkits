@@ -39,6 +39,16 @@ export function websiteJsonLd(description?: string, locale: 'id' | 'en' = 'id') 
       offers: { '@type': 'Offer', price: '0' },
       inLanguage: locale,
     },
+    {
+      // Organization = brand situs (audit unggahan 2026-12-23); pendiri
+      // Person yang sama dengan /tentang/, sameAs hanya profil publik.
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: BRAND,
+      url: SITE,
+      logo: canonicalUrl('/apple-touch-icon.png'),
+      founder: { '@type': 'Person', name: MAKER.name, sameAs: [MAKER.github, MAKER.linkedin, MAKER.twitter] },
+    },
   ];
 }
 
