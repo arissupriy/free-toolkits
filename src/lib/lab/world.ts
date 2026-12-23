@@ -249,6 +249,66 @@ const VFS: Record<string, string> = {
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// Evaluator aritmetika SSTI buatan sendiri (parser rekursif kecil):
+// CSP worker memblokir Function/eval, jadi jalur itu tidak boleh
+// dipakai — di browser ia selalu jatuh ke templateError walau hint
+// misi menyuruh mencoba {{7*7}}. Grammar: expr := term (('+'|'-')
+// term)*; term := faktor (('*'|'/') faktor)*; faktor := ('-'|'+')
+// faktor | angka desimal | '(' expr ')'. null = ekspresi tidak sah,
+// pembagian nol, atau hasil tak hingga.
+function evaluasiAritmetika(expr: string): number | null {
+  let i = 0;
+  const spasi = () => { while (i < expr.length && /\s/.test(expr[i])) i++; };
+  const gagal = (): never => { throw new Error('ekspresi tidak sah'); };
+  const faktor = (): number => {
+    spasi();
+    if (expr[i] === '-' || expr[i] === '+') {
+      const tanda = expr[i++] === '-' ? -1 : 1;
+      return tanda * faktor();
+    }
+    if (expr[i] === '(') {
+      i++;
+      const nilai = jumlah();
+      spasi();
+      if (expr[i] !== ')') gagal();
+      i++;
+      return nilai;
+    }
+    const m = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(expr.slice(i));
+    if (!m) gagal();
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  const kali = (): number => {
+    let nilai = faktor();
+    for (;;) {
+      spasi();
+      if (expr[i] !== '*' && expr[i] !== '/') return nilai;
+      const op = expr[i++];
+      const kanan = faktor();
+      if (op === '/' && kanan === 0) gagal();
+      nilai = op === '*' ? nilai * kanan : nilai / kanan;
+    }
+  };
+  const jumlah = (): number => {
+    let nilai = kali();
+    for (;;) {
+      spasi();
+      if (expr[i] !== '+' && expr[i] !== '-') return nilai;
+      const op = expr[i++];
+      const kanan = kali();
+      nilai = op === '+' ? nilai + kanan : nilai - kanan;
+    }
+  };
+  try {
+    const nilai = jumlah();
+    spasi();
+    return i === expr.length && Number.isFinite(nilai) ? nilai : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface WorldConfig { ditambal?: { sqli?: boolean; xss?: boolean; traversal?: boolean; ssrf?: boolean; idor?: boolean; berkas?: boolean; auth?: boolean; reset?: boolean; csrf?: boolean; upload?: boolean; jwt?: boolean; logic?: boolean; header?: boolean; api?: boolean; ai?: boolean; pathEquiv?: boolean; agenKurir?: boolean; secondOrder?: boolean; orm?: boolean; xssBlind?: boolean; mxss?: boolean; mfa?: boolean; csrfLanjutan?: boolean; ssrfBlind?: boolean; jwtConfusion?: boolean; race?: boolean; ssti?: boolean; proto?: boolean; cache?: boolean; missingAuth?: boolean; sessionFixation?: boolean; uploadBypass?: boolean; unicode?: boolean; ssrfRedirect?: boolean; jwtIssuer?: boolean; limit?: boolean; logging?: boolean; graphql?: boolean; command?: boolean; deserialisasi?: boolean; cors?: boolean; clickjacking?: boolean; oauth?: boolean; saml?: boolean; cachePoisoning?: boolean; aiAgency?: boolean; supplyChain?: boolean; xxe?: boolean; xxeBlind?: boolean; nosql?: boolean; nosqlBlind?: boolean; websocket?: boolean; websocketPesan?: boolean; smugglingClTe?: boolean; smugglingTeCl?: boolean; hostHeader?: boolean } }
 export class VirtualWorld {
   private db: DbAdapter;
@@ -1906,9 +1966,8 @@ Query: SELECT * FROM produk WHERE id='${esc(id)}'</pre></div>`));
       return this.respond(403, this.page('Sandbox', '<div class="err">Sandbox template: akses dunder/constructor dilarang.</div>'));
     }
     if (/^[\d\s+\-*/().]+$/.test(expr)) {
-      let nilai: number;
-      try { nilai = Function(`"use strict"; return (${expr})`)() as number; }
-      catch { return this.templateError(expr); }
+      const nilai = evaluasiAritmetika(expr);
+      if (nilai === null) return this.templateError(expr);
       this.log('ssti-aritmetika', `{{${expr}}} = ${nilai} — template mengevaluasi masukan`);
       return this.respond(200, this.page('Salam', `<h1>Halo, ${nilai}!</h1><p>Mesin template virtual mengevaluasi ekspresimu (model deterministik).</p>`));
     }

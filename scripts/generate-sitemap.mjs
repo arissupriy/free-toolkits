@@ -12,7 +12,7 @@
 // Bila git tidak tersedia
 // atau berkas belum ter-commit, URL itu saja yang jatuh ke tanggal build.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -78,7 +78,10 @@ export function buildSitemapXml(site, pages) {
 // (kalimat pertama deskripsi) yang menunjuk llms-full.txt; llms-full.txt =
 // deskripsi penuh registry. Keduanya dibangkitkan dari registry yang sama
 // dengan sitemap, jadi tidak pernah basi terhadap katalog.
-export function buildLlmsTxt(site, cats, { full = false } = {}) {
+// en=true: versi Inggris dari overlay tools-en (judul+deskripsi EN,
+// nama kategori EN) dengan URL /en/tools/<slug>/; Optional menunjuk
+// halaman EN dan cross-link ke llms Indonesia (dan sebaliknya).
+export function buildLlmsTxt(site, cats, { full = false, en = false } = {}) {
   const oneLine = (s) => s.replace(/\s+/g, ' ').trim();
   const shortDesc = (s) => {
     const t = oneLine(s);
@@ -89,33 +92,54 @@ export function buildLlmsTxt(site, cats, { full = false } = {}) {
   const lines = [
     '# free-toolkits',
     '',
-    `> Kumpulan ${total} alat web gratis yang berjalan client-side di browser — tanpa unggah dan tanpa akun. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
+    en
+      ? `> A collection of ${total} free web tools that run client-side in your browser — no uploads and no account. All processing happens on your device, so files and text never leave it.`
+      : `> Kumpulan ${total} alat web gratis yang berjalan client-side di browser — tanpa unggah dan tanpa akun. Semua pemrosesan terjadi di perangkat pengguna, jadi file dan teks tidak pernah meninggalkan perangkat.`,
     '',
-    full
-      ? 'Versi lengkap: deskripsi penuh setiap alat dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs. Versi ringkasnya ada di llms.txt.'
-      : `Setiap tautan di bawah membuka halaman alat yang bersangkutan, dengan deskripsi ringkas dari registry yang sama dengan sitemap. Deskripsi penuh semua ${total} alat ada di [llms-full.txt](${site}/llms-full.txt).`,
+    en
+      ? (full
+        ? `Full version: the complete description of every tool, generated from the same registry as the sitemap, so this list always matches the site catalog. The short version is at [llms.txt](${site}/en/llms.txt).`
+        : `Each link below opens the tool's page, with a short description from the same registry as the sitemap. Full descriptions of all ${total} tools are in [llms-full.txt](${site}/en/llms-full.txt).`)
+      : (full
+        ? 'Versi lengkap: deskripsi penuh setiap alat dari registry yang sama dengan sitemap, sehingga daftar ini selalu sinkron dengan katalog situs. Versi ringkasnya ada di llms.txt.'
+        : `Setiap tautan di bawah membuka halaman alat yang bersangkutan, dengan deskripsi ringkas dari registry yang sama dengan sitemap. Deskripsi penuh semua ${total} alat ada di [llms-full.txt](${site}/llms-full.txt).`),
     '',
   ];
   for (const c of cats) {
     lines.push(`## ${c.name}`, '');
     for (const t of c.tools) {
-      lines.push(`- [${t.title}](${site}/tools/${t.slug}/): ${full ? oneLine(t.description) : shortDesc(t.description)}`);
+      lines.push(`- [${t.title}](${site}${en ? '/en' : ''}/tools/${t.slug}/): ${full ? oneLine(t.description) : shortDesc(t.description)}`);
     }
     lines.push('');
   }
   lines.push(
     '## Optional',
     '',
-    ...(full ? [] : [`- [llms-full.txt](${site}/llms-full.txt): Deskripsi penuh semua ${total} alat dalam satu berkas.`]),
-    `- [Semua Tool](${site}/tools/): Mega-indeks HTML semua ${total} alat tergrup per kategori.`,
-    `- [Sitemap](${site}/sitemap.xml): Peta situs lengkap format XML untuk mesin pencari.`,
-    `- [Tentang](${site}/tentang/): Tentang free-toolkits dan pembuatnya, Aris Supriyanto.`,
-    `- [Kontak](${site}/kontak/): Kanal kontak pembuat (GitHub, LinkedIn, X).`,
-    `- [FAQ](${site}/faq/): Pertanyaan yang sering diajukan.`,
-    `- [Kebijakan Privasi](${site}/privasi/): Zero-upload, tanpa akun, tanpa pelacak.`,
-    `- [Pusat Privasi](${site}/pusat-privasi/): Dasbor data lokal di perangkat pengguna, hapus semua, status offline, kemampuan browser.`,
-    `- [Syarat Penggunaan](${site}/syarat/): Syarat memakai free-toolkits.`,
-    `- [Benchmark](${site}/benchmark/): Hasil ukur kecepatan operasi inti, bertanggal dan ber-perangkat, metodologi terbuka.`,
+    ...(en ? [
+      ...(full ? [] : [`- [llms-full.txt](${site}/en/llms-full.txt): Full descriptions of all ${total} tools in one file.`]),
+      `- [All Tools](${site}/en/tools/): HTML mega-index of all ${total} tools grouped by category.`,
+      `- [Sitemap](${site}/sitemap.xml): Complete site map in XML format for search engines.`,
+      `- [About](${site}/en/about/): About free-toolkits and its maker, Aris Supriyanto.`,
+      `- [Contact](${site}/en/contact/): The maker's contact channels (GitHub, LinkedIn, X).`,
+      `- [FAQ](${site}/en/faq/): Frequently asked questions.`,
+      `- [Privacy Policy](${site}/en/privacy/): Zero-upload, no account, no trackers.`,
+      `- [Privacy Center](${site}/en/privacy-center/): Dashboard of local data on your device, delete everything, offline status, browser capabilities.`,
+      `- [Terms of Use](${site}/en/terms/): Terms for using free-toolkits.`,
+      `- [Benchmark](${site}/en/benchmark/): Measured core-operation speeds, dated and per-device, open methodology.`,
+      `- [Versi Indonesia (llms.txt)](${site}/llms.txt): Katalog yang sama dalam Bahasa Indonesia.`,
+    ] : [
+      ...(full ? [] : [`- [llms-full.txt](${site}/llms-full.txt): Deskripsi penuh semua ${total} alat dalam satu berkas.`]),
+      `- [Semua Tool](${site}/tools/): Mega-indeks HTML semua ${total} alat tergrup per kategori.`,
+      `- [Sitemap](${site}/sitemap.xml): Peta situs lengkap format XML untuk mesin pencari.`,
+      `- [Tentang](${site}/tentang/): Tentang free-toolkits dan pembuatnya, Aris Supriyanto.`,
+      `- [Kontak](${site}/kontak/): Kanal kontak pembuat (GitHub, LinkedIn, X).`,
+      `- [FAQ](${site}/faq/): Pertanyaan yang sering diajukan.`,
+      `- [Kebijakan Privasi](${site}/privasi/): Zero-upload, tanpa akun, tanpa pelacak.`,
+      `- [Pusat Privasi](${site}/pusat-privasi/): Dasbor data lokal di perangkat pengguna, hapus semua, status offline, kemampuan browser.`,
+      `- [Syarat Penggunaan](${site}/syarat/): Syarat memakai free-toolkits.`,
+      `- [Benchmark](${site}/benchmark/): Hasil ukur kecepatan operasi inti, bertanggal dan ber-perangkat, metodologi terbuka.`,
+      `- [English version (llms.txt)](${site}/en/llms.txt): The same catalog in English.`,
+    ]),
     '',
   );
   return lines.join('\n');
@@ -193,7 +217,11 @@ function main() {
   const enSet = new Set(enSlugs);
   const i18nTs = readFileSync(join(root, 'src/lib/i18n.ts'), 'utf8');
   const catEn = {};
-  for (const m of i18nTs.matchAll(/'([^']+)': \{ name: '[^']+', slug: '([^']+)' \}/g)) catEn[m[1]] = m[2];
+  const catEnName = {};
+  for (const m of i18nTs.matchAll(/'([^']+)': \{ name: '([^']+)', slug: '([^']+)' \}/g)) {
+    catEnName[m[1]] = m[2];
+    catEn[m[1]] = m[3];
+  }
   const enCats = cats.filter((c) => c.tools.some((t) => enSet.has(t.slug)));
   const enDate = (slug) => fileDate(`src/content/tools-en/${slug}.json`);
   // Pasangan halaman info ID<->EN (WAJIB sinkron INFO_PAIRS lib/i18n.ts).
@@ -238,12 +266,25 @@ function main() {
     })),
   ];
 
+  // llms Inggris: hanya tool ber-overlay EN, judul+deskripsi dari
+  // overlay, nama kategori EN dari CATEGORY_EN — hitungan dinamis.
+  const enLlmsCats = enCats.map((c) => ({
+    name: catEnName[c.name] ?? c.name,
+    tools: c.tools.filter((t) => enSet.has(t.slug)).map((t) => {
+      const overlay = JSON.parse(readFileSync(join(enDir, `${t.slug}.json`), 'utf8'));
+      return { slug: t.slug, title: overlay.title, description: overlay.description };
+    }),
+  }));
+
   writeFileSync(join(root, 'public/sitemap.xml'), buildSitemapXml(site, pages));
   writeFileSync(join(root, 'public/robots.txt'), buildRobotsTxt(site));
   writeFileSync(join(root, 'public/llms.txt'), buildLlmsTxt(site, cats));
   writeFileSync(join(root, 'public/llms-full.txt'), buildLlmsTxt(site, cats, { full: true }));
+  mkdirSync(join(root, 'public/en'), { recursive: true });
+  writeFileSync(join(root, 'public/en/llms.txt'), buildLlmsTxt(site, enLlmsCats, { en: true }));
+  writeFileSync(join(root, 'public/en/llms-full.txt'), buildLlmsTxt(site, enLlmsCats, { en: true, full: true }));
 
-  console.log(`sitemap.xml: 1 beranda + 1 mega-indeks + ${cats.length} kategori + ${tools.length} tool + 7 halaman informasi + EN (${enSlugs.length} tool, ${enCats.length} kategori, beranda/mega-indeks/${infoPairs.length} info); robots.txt + llms.txt + llms-full.txt dibangkitkan dari ${site}`);
+  console.log(`sitemap.xml: 1 beranda + 1 mega-indeks + ${cats.length} kategori + ${tools.length} tool + 7 halaman informasi + EN (${enSlugs.length} tool, ${enCats.length} kategori, beranda/mega-indeks/${infoPairs.length} info); robots.txt + llms.txt + llms-full.txt + en/llms.txt + en/llms-full.txt dibangkitkan dari ${site}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

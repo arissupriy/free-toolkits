@@ -198,6 +198,71 @@ test('llms-full.txt: deskripsi penuh semua tool tepat sekali; llms.txt ringkas m
   assert.ok(full.includes(`${slugs.length} alat`), 'total di llms-full.txt harus = registry');
 });
 
+// ---------- llms.txt Inggris (public/en/) ----------
+
+const enOverlays = new Map(enSlugs.map((slug) => [slug,
+  JSON.parse(readFileSync(join(root, `src/content/tools-en/${slug}.json`), 'utf8'))]));
+const catEnName = Object.fromEntries(
+  [...readFileSync(join(root, 'src/lib/i18n.ts'), 'utf8')
+    .matchAll(/'([^']+)': \{ name: '([^']+)', slug: '([^']+)' \}/g)]
+    .map((m) => [m[1], m[2]]),
+);
+
+test('en/llms.txt + en/llms-full.txt: tiap tool EN tepat sekali, kategori EN, tanpa link /tools/ polos', () => {
+  for (const berkas of ['public/en/llms.txt', 'public/en/llms-full.txt']) {
+    const txt = readFileSync(join(root, berkas), 'utf8');
+    const lines = txt.split('\n');
+    assert.equal(lines[0], '# free-toolkits', `${berkas}: baris pertama harus H1 brand`);
+    assert.ok(lines.some((l) => l.startsWith('> ')), `${berkas}: harus ada blockquote ringkasan`);
+    const sections = lines.filter((l) => l.startsWith('## ')).map((l) => l.slice(3));
+    for (const c of enCats) {
+      assert.ok(sections.includes(catEnName[c]), `${berkas}: seksi kategori EN "${catEnName[c]}" hilang`);
+      assert.ok(!sections.includes(c), `${berkas}: seksi kategori ID "${c}" tidak boleh ikut`);
+    }
+    const links = [...txt.matchAll(/^- \[(.+)\]\((https:\/\/[^\s)]+)\): (.+)$/gm)]
+      .map((m) => ({ title: m[1], url: m[2] }));
+    const toolLinks = links.filter((l) => /\/en\/tools\/[^/]+\/$/.test(l.url));
+    assert.equal(toolLinks.length, enSlugs.length, `${berkas}: jumlah tautan tool EN harus = jumlah overlay`);
+    assert.equal(new Set(toolLinks.map((l) => l.url)).size, enSlugs.length, `${berkas}: setiap tool EN tepat satu kali`);
+    for (const slug of enSlugs) {
+      const link = toolLinks.find((l) => l.url === `${site}/en/tools/${slug}/`);
+      assert.ok(link, `${slug} hilang dari ${berkas}`);
+      assert.equal(link.title, enOverlays.get(slug).title, `${berkas}: judul ${slug} harus dari overlay EN`);
+    }
+    // Nol tautan /tools/ polos (Indonesia): semua /tools/ harus berawalan /en.
+    assert.ok(!txt.replaceAll('/en/tools/', '').includes('/tools/'),
+      `${berkas}: tidak boleh ada link /tools/ polos`);
+    assert.ok(txt.includes(`${enSlugs.length} tools`), `${berkas}: total dinamis harus = jumlah overlay`);
+    // Optional EN menunjuk halaman EN + cross-link ke llms Indonesia.
+    for (const path of ['/en/tools/', '/en/about/', '/en/contact/', '/en/faq/', '/en/privacy/',
+      '/en/privacy-center/', '/en/terms/', '/en/benchmark/', '/sitemap.xml', '/llms.txt']) {
+      assert.ok(txt.includes(`${site}${path}`), `${berkas}: Optional harus memuat ${path}`);
+    }
+  }
+  const full = readFileSync(join(root, 'public/en/llms-full.txt'), 'utf8');
+  const short = readFileSync(join(root, 'public/en/llms.txt'), 'utf8');
+  assert.ok(full.length > short.length, 'en/llms-full harus lebih panjang dari en/llms ringkas');
+  assert.ok(short.includes(`${site}/en/llms-full.txt`), 'en/llms.txt harus menunjuk en/llms-full.txt');
+  const longEn = [...enOverlays.values()].reduce((a, b) => (b.description.length > a.description.length ? b : a));
+  assert.ok(full.includes(longEn.description.replace(/\s+/g, ' ').trim()),
+    'deskripsi EN penuh terpanjang harus utuh di en/llms-full');
+  // Cross-link dua arah: llms Indonesia menunjuk versi Inggris.
+  for (const berkas of ['public/llms.txt', 'public/llms-full.txt']) {
+    assert.ok(readFileSync(join(root, berkas), 'utf8').includes(`${site}/en/llms.txt`),
+      `${berkas}: Optional harus menunjuk /en/llms.txt`);
+  }
+});
+
+test('buildLlmsTxt en: fixture kecil memakai URL /en/tools/ + Optional EN', () => {
+  const txt = buildLlmsTxt('https://contoh.invalid', [
+    { name: 'Category A', tools: [{ slug: 'tool-one', title: 'Tool One', description: 'One\n  line description.' }] },
+  ], { en: true });
+  assert.ok(txt.includes('- [Tool One](https://contoh.invalid/en/tools/tool-one/): One line description.'));
+  assert.ok(txt.includes('https://contoh.invalid/en/llms-full.txt'));
+  assert.ok(txt.includes('https://contoh.invalid/llms.txt'));
+  assert.ok(!txt.replaceAll('/en/tools/', '').includes('/tools/'));
+});
+
 test('sitemap: prioritas bertingkat — hero registry 0.9, tool biasa 0.7', () => {
   const xml = readFileSync(join(root, 'public/sitemap.xml'), 'utf8');
   const prio = new Map([...xml.matchAll(/<url><loc>([^<]+)<\/loc>(?:<xhtml:link[^>]*\/>)*<lastmod>[^<]+<\/lastmod><changefreq>[^<]+<\/changefreq><priority>([^<]+)<\/priority><\/url>/g)]

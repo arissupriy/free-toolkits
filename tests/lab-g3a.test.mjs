@@ -4,6 +4,7 @@
 // cache adalah model deterministik yang dinyatakan terbuka.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { officialAdapter } from '../src/lib/lab/sqlite-adapter.ts';
 import { VirtualWorld, SEED_SQL } from '../src/lib/lab/world.ts';
@@ -343,6 +344,27 @@ test('ssti ditambal: ekspresi literal, error tidak bocor', () => {
   assert.equal(r.status, 200);
   assert.doesNotMatch(r.body, /KUNCI-TEMPLATE-RAHASIA/);
   assert.equal(t.assessment().ssti, false);
+});
+
+test('ssti aritmetika: evaluator aman (precedence/kurung/unary/desimal), rusak & bagi nol -> error template', () => {
+  // CSP worker memblokir Function()/eval, jadi aritmetika SSTI wajib
+  // parser buatan sendiri — bukan Function yang jatuh ke templateError.
+  const w = newWorld();
+  const salam = (expr) => get(w, B + '/salam-template?nama=' + encodeURIComponent(`{{${expr}}}`));
+  assert.match(salam('7*7').body, /Halo, 49/);
+  assert.match(salam('2+3*4').body, /Halo, 14/, 'precedence * di atas +');
+  assert.match(salam('(2+3)*4').body, /Halo, 20/, 'kurung mengalahkan precedence');
+  assert.match(salam('-3+10/4').body, /Halo, -0\.5/, 'unary minus + pembagian desimal');
+  assert.match(salam('1.5+1.5').body, /Halo, 3/);
+  assert.match(salam('.5*2').body, /Halo, 1/);
+  assert.match(salam(' 7 * ( 2 + 1 ) ').body, /Halo, 21/, 'spasi diabaikan');
+  for (const rusak of ['7+', '7*', '(7*7', '7 7', '7/0', '0/0', '()', '7..5', '']) {
+    const r = salam(rusak);
+    assert.equal(r.status, 500, `{{${rusak}}} harus error template`);
+    assert.match(r.body, /Galat template|ekspresi tidak sah/);
+  }
+  const sumber = readFileSync(new URL('../src/lib/lab/world.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(sumber, /\bFunction\s*\(|\beval\s*\(/, 'world.ts tidak boleh memakai Function/eval (CSP worker)');
 });
 
 test('proto pollution: polusi tanpa gadget vs gadget diskon/fitur; isAdmin buntu', async () => {
