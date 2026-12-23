@@ -242,7 +242,10 @@ export function buatIcsSetor(
   hasil: HasilPajakUmkm,
   hariLibur: Set<string> = new Set(),
   sekarang: Date = new Date(),
+  locale: 'id' | 'en' = 'id',
 ): string {
+  const en = locale === 'en';
+  const BULAN_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const stamp = sekarang.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const fmtTanggal = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
   const baris = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//free-toolkits//pajak-umkm//ID', 'CALSCALE:GREGORIAN'];
@@ -255,9 +258,13 @@ export function buatIcsSetor(
       `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${fmtTanggal(tanggal)}`,
       `DTEND;VALUE=DATE:${fmtTanggal(akhir)}`,
-      `SUMMARY:Setor PPh final UMKM 0\\,5% masa ${NAMA_BULAN[i]} ${tahun} — estimasi ${formatIDR(b.pph)}`,
-      `DESCRIPTION:Pengingat lokal dari kalkulator pajak-umkm free-toolkits. Estimasi PPh final masa ${NAMA_BULAN[i]} ${tahun}: ${formatIDR(b.pph)} dari omzet kena pajak ${formatIDR(b.kenaPajak)}. Tenggat tanggal 15 bulan berikutnya (PMK 164/2023)${digeser ? ', digeser dari akhir pekan/hari libur SKB menurut dataset libur berlabel snapshot' : ''}. Buat kode billing di Coretax DJP (KAP-KJS ${pajakData.kapKjs}). Estimasi bukan ketetapan; kelayakan skema ditentukan DJP.`,
-      'BEGIN:VALARM', 'TRIGGER:-P3D', 'ACTION:DISPLAY', 'DESCRIPTION:Setor PPh final UMKM dalam 3 hari', 'END:VALARM',
+      en
+        ? `SUMMARY:Pay small-business final PPh 0\\.5% for ${BULAN_EN[i]} ${tahun} — estimate ${formatIDR(b.pph)}`
+        : `SUMMARY:Setor PPh final UMKM 0\\,5% masa ${NAMA_BULAN[i]} ${tahun} — estimasi ${formatIDR(b.pph)}`,
+      en
+        ? `DESCRIPTION:Local reminder from the free-toolkits small business tax calculator (Indonesia). Estimated final PPh for ${BULAN_EN[i]} ${tahun}: ${formatIDR(b.pph)} from taxable revenue ${formatIDR(b.kenaPajak)}. Deadline is the 15th of the following month (PMK 164/2023)${digeser ? ', shifted from a weekend/SKB holiday according to the snapshot-labelled holiday dataset' : ''}. Create the billing code in Coretax DJP (KAP-KJS ${pajakData.kapKjs}). An estimate, not an assessment; scheme eligibility is determined by DJP.`
+        : `DESCRIPTION:Pengingat lokal dari kalkulator pajak-umkm free-toolkits. Estimasi PPh final masa ${NAMA_BULAN[i]} ${tahun}: ${formatIDR(b.pph)} dari omzet kena pajak ${formatIDR(b.kenaPajak)}. Tenggat tanggal 15 bulan berikutnya (PMK 164/2023)${digeser ? ', digeser dari akhir pekan/hari libur SKB menurut dataset libur berlabel snapshot' : ''}. Buat kode billing di Coretax DJP (KAP-KJS ${pajakData.kapKjs}). Estimasi bukan ketetapan; kelayakan skema ditentukan DJP.`,
+      'BEGIN:VALARM', 'TRIGGER:-P3D', 'ACTION:DISPLAY', en ? 'DESCRIPTION:Pay small-business final PPh in 3 days' : 'DESCRIPTION:Setor PPh final UMKM dalam 3 hari', 'END:VALARM',
       'END:VEVENT',
     );
   });

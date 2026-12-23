@@ -43,7 +43,7 @@ export interface PeganganPresentasi {
  */
 export async function masukPresentasi(
   el: HTMLElement,
-  opts: { labelKeluar?: string; onKeluar?: () => void } = {},
+  opts: { labelKeluar?: string; locale?: 'id' | 'en'; onKeluar?: () => void } = {},
 ): Promise<PeganganPresentasi> {
   suntikCss();
   el.classList.add('acak-presentasi');
@@ -51,8 +51,8 @@ export async function masukPresentasi(
   const btnKeluar = document.createElement('button');
   btnKeluar.type = 'button';
   btnKeluar.className = 'acak-keluar-presentasi';
-  btnKeluar.textContent = opts.labelKeluar ?? 'Keluar ✕';
-  btnKeluar.setAttribute('aria-label', 'Keluar dari mode presentasi');
+  btnKeluar.textContent = opts.labelKeluar ?? (opts.locale === 'en' ? 'Exit ✕' : 'Keluar ✕');
+  btnKeluar.setAttribute('aria-label', opts.locale === 'en' ? 'Exit presentation mode' : 'Keluar dari mode presentasi');
   // Di DALAM elemen panggung: fullscreen sejati hanya merender
   // subtree elemen fullscreen, tombol di body tidak akan tampil.
   el.appendChild(btnKeluar);

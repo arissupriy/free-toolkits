@@ -67,7 +67,46 @@ export function emptyCv(): CvData {
 }
 
 /** Contoh terisi yang jelas-jelas contoh (spec §2.3 state kosong). */
-export function exampleCv(): CvData {
+export function exampleCv(locale: 'id' | 'en' = 'id'): CvData {
+  if (locale === 'en') return {
+    name: 'Sari Example Wulandari',
+    headline: 'Administration Staff',
+    email: 'sari.example@email.com',
+    phone: '0812-3456-7890',
+    city: 'Yogyakarta',
+    link: 'linkedin.com/in/sari-example',
+    summary:
+      'Administration staff with 3 years of experience managing archives, correspondence, and customer service. Used to daily targets, careful with document details, and quick to learn new systems.',
+    experience: [
+      {
+        id: newId(), role: 'Administration Staff', company: 'PT Contoh Sejahtera', city: 'Yogyakarta',
+        period: 'Jan 2023 – Present',
+        points:
+          'Managed archives of 1,200+ physical and digital documents with a tidy numbering system\n' +
+          'Prepared weekly reports with Microsoft Excel (pivot tables and VLOOKUP)\n' +
+          'Served 40+ customers per day and resolved complaints warmly',
+      },
+      {
+        id: newId(), role: 'Online Shop Admin', company: 'Toko Contoh Mart', city: 'Sleman',
+        period: 'Jun 2021 – Dec 2022',
+        points:
+          'Processed 60+ orders per day and updated marketplace stock\n' +
+          'Replied to customer chats and kept the shop rating above 4.8',
+      },
+    ],
+    education: [
+      {
+        id: newId(), school: 'SMK Contoh Negeri 1 Yogyakarta', major: 'Office Administration',
+        period: '2018 – 2021', note: 'Graduated with an average score of 87; student-council secretary division head.',
+      },
+    ],
+    skills: 'Microsoft Excel, Microsoft Word, Google Sheets, Filing, Customer Service, Office Administration, Basic English',
+    extra: 'Office Computer Certificate (example, 2022)\nIndonesian (active), English (basic)',
+    letter: {
+      position: 'Administration Staff', company: 'PT Contoh Maju Bersama', companyCity: 'Yogyakarta',
+      source: 'a job vacancy site', date: '', opening: '', body: '', closing: '',
+    },
+  };
   return {
     name: 'Sari Contoh Wulandari',
     headline: 'Staf Administrasi',
@@ -162,10 +201,11 @@ function sectionTitle(t: CvTemplate, text: string): A4Block {
 }
 
 /** Susun blok A4 CV dari data + template (urutan kartu = urutan tampil). */
-export function cvToBlocks(data: CvData, t: CvTemplate): A4Block[] {
+export function cvToBlocks(data: CvData, t: CvTemplate, locale: 'id' | 'en' = 'id'): A4Block[] {
+  const en = locale === 'en';
   const blocks: A4Block[] = [];
   blocks.push({
-    kind: 'heading', text: clean(data.name) || 'Nama Kamu', size: t.nameSize,
+    kind: 'heading', text: clean(data.name) || (en ? 'Your Name' : 'Nama Kamu'), size: t.nameSize,
     align: t.nameAlign, spaceBefore: 0, spaceAfter: 2, color: t.accent,
   });
   if (clean(data.headline)) {
@@ -176,13 +216,13 @@ export function cvToBlocks(data: CvData, t: CvTemplate): A4Block[] {
   if (t.ruleAfterName) blocks.push({ kind: 'rule', spaceBefore: 2, spaceAfter: 4, color: t.accent });
 
   if (clean(data.summary)) {
-    blocks.push(sectionTitle(t, 'Ringkasan'));
+    blocks.push(sectionTitle(t, en ? 'Summary' : 'Ringkasan'));
     blocks.push({ kind: 'paragraph', text: clean(data.summary), size: 10.5, spaceAfter: 2 });
   }
 
   const exp = data.experience.filter((e) => clean(e.role) || clean(e.company) || lines(e.points).length);
   if (exp.length) {
-    blocks.push(sectionTitle(t, 'Pengalaman Kerja'));
+    blocks.push(sectionTitle(t, en ? 'Work Experience' : 'Pengalaman Kerja'));
     for (const e of exp) {
       const head = [clean(e.role), clean(e.company)].filter(Boolean).join(' — ');
       if (head) blocks.push({ kind: 'paragraph', text: head, size: 10.5, bold: true, spaceBefore: 6, spaceAfter: 1 });
@@ -196,7 +236,7 @@ export function cvToBlocks(data: CvData, t: CvTemplate): A4Block[] {
 
   const edu = data.education.filter((e) => clean(e.school) || clean(e.major));
   if (edu.length) {
-    blocks.push(sectionTitle(t, 'Pendidikan'));
+    blocks.push(sectionTitle(t, en ? 'Education' : 'Pendidikan'));
     for (const e of edu) {
       const head = [clean(e.school), clean(e.major)].filter(Boolean).join(' — ');
       blocks.push({ kind: 'paragraph', text: head, size: 10.5, bold: true, spaceBefore: 6, spaceAfter: 1 });
@@ -207,20 +247,44 @@ export function cvToBlocks(data: CvData, t: CvTemplate): A4Block[] {
 
   const skills = skillList(data.skills);
   if (skills.length) {
-    blocks.push(sectionTitle(t, 'Keterampilan'));
+    blocks.push(sectionTitle(t, en ? 'Skills' : 'Keterampilan'));
     blocks.push({ kind: 'paragraph', text: skills.join('  •  '), size: 10.5, spaceAfter: 2 });
   }
 
   const extra = lines(data.extra);
   if (extra.length) {
-    blocks.push(sectionTitle(t, 'Sertifikasi & Bahasa'));
+    blocks.push(sectionTitle(t, en ? 'Certifications & Languages' : 'Sertifikasi & Bahasa'));
     for (const x of extra) blocks.push({ kind: 'paragraph', text: `• ${x}`, size: 10.5, indent: 12, spaceAfter: 1 });
   }
   return blocks;
 }
 
 /** Paragraf surat lamaran baku dari profil (dapat disunting sesudahnya). */
-export function draftLetter(data: CvData): { opening: string; body: string; closing: string } {
+export function draftLetter(data: CvData, locale: 'id' | 'en' = 'id'): { opening: string; body: string; closing: string } {
+  if (locale === 'en') {
+    const L = data.letter;
+    const pos = clean(L.position) || clean(data.headline) || 'the open position';
+    const comp = clean(L.company) || 'your company';
+    const src = clean(L.source) ? ` through ${clean(L.source)}` : '';
+    const opening =
+      `Dear Sir/Madam,\n` +
+      `Based on the vacancy information${src}, I would like to apply for the ${pos} position at ${comp}. ` +
+      `I am ${clean(data.name) || 'the undersigned'}${clean(data.city) ? `, domiciled in ${clean(data.city)}` : ''}, ` +
+      `and through this letter I express my interest and readiness to join.`;
+    const topExp = data.experience.find((e) => clean(e.role) && clean(e.company));
+    const skills = skillList(data.skills).slice(0, 4).join(', ');
+    const body =
+      (topExp
+        ? `My experience as ${clean(topExp.role)} at ${clean(topExp.company)}${clean(topExp.period) ? ` (${clean(topExp.period)})` : ''} equips me with abilities relevant to this position. `
+        : '') +
+      (clean(data.summary) ? `${clean(data.summary)} ` : '') +
+      (skills ? `My main skills include ${skills}. ` : '') +
+      `I am used to working carefully, neatly, and responsibly toward deadlines.`;
+    const closing =
+      `I sincerely hope to proceed to the next selection stage and explain my qualifications in person. ` +
+      `Thank you for your attention.`;
+    return { opening, body: body.trim(), closing };
+  }
   const L = data.letter;
   const pos = clean(L.position) || clean(data.headline) || 'posisi yang dibuka';
   const comp = clean(L.company) || 'perusahaan Bapak/Ibu';
@@ -246,19 +310,20 @@ export function draftLetter(data: CvData): { opening: string; body: string; clos
 }
 
 /** Blok A4 surat lamaran; nama & kontak otomatis dari profil CV. */
-export function letterToBlocks(data: CvData, t: CvTemplate): A4Block[] {
+export function letterToBlocks(data: CvData, t: CvTemplate, locale: 'id' | 'en' = 'id'): A4Block[] {
+  const en = locale === 'en';
   const L = data.letter;
   const blocks: A4Block[] = [];
   const cityDate = [clean(data.city), clean(L.date)].filter(Boolean).join(', ');
   if (cityDate) blocks.push({ kind: 'paragraph', text: cityDate, size: 11, align: 'right', spaceAfter: 12 });
-  blocks.push({ kind: 'paragraph', text: 'Kepada Yth.', size: 11, spaceAfter: 1 });
-  blocks.push({ kind: 'paragraph', text: `Bapak/Ibu Pimpinan ${clean(L.company) || '[Nama Perusahaan]'}`, size: 11, bold: true, spaceAfter: 1 });
-  if (clean(L.companyCity)) blocks.push({ kind: 'paragraph', text: `di ${clean(L.companyCity)}`, size: 11, spaceAfter: 1 });
-  blocks.push({ kind: 'paragraph', text: `Perihal: Lamaran Pekerjaan — ${clean(L.position) || clean(data.headline) || '[Posisi]'}`, size: 11, bold: true, spaceBefore: 10, spaceAfter: 10 });
+  blocks.push({ kind: 'paragraph', text: en ? 'To:' : 'Kepada Yth.', size: 11, spaceAfter: 1 });
+  blocks.push({ kind: 'paragraph', text: en ? `Management of ${clean(L.company) || '[Company Name]'}` : `Bapak/Ibu Pimpinan ${clean(L.company) || '[Nama Perusahaan]'}`, size: 11, bold: true, spaceAfter: 1 });
+  if (clean(L.companyCity)) blocks.push({ kind: 'paragraph', text: en ? `in ${clean(L.companyCity)}` : `di ${clean(L.companyCity)}`, size: 11, spaceAfter: 1 });
+  blocks.push({ kind: 'paragraph', text: en ? `Subject: Job Application — ${clean(L.position) || clean(data.headline) || '[Position]'}` : `Perihal: Lamaran Pekerjaan — ${clean(L.position) || clean(data.headline) || '[Posisi]'}`, size: 11, bold: true, spaceBefore: 10, spaceAfter: 10 });
   const paras = [L.opening, L.body, L.closing].map(clean).filter(Boolean);
   for (const p of paras) blocks.push({ kind: 'paragraph', text: p, size: 11, spaceAfter: 8 });
-  blocks.push({ kind: 'paragraph', text: 'Hormat saya,', size: 11, spaceBefore: 8, spaceAfter: 42 });
-  blocks.push({ kind: 'paragraph', text: clean(data.name) || 'Nama Kamu', size: 11, bold: true, spaceAfter: 1 });
+  blocks.push({ kind: 'paragraph', text: en ? 'Sincerely,' : 'Hormat saya,', size: 11, spaceBefore: 8, spaceAfter: 42 });
+  blocks.push({ kind: 'paragraph', text: clean(data.name) || (en ? 'Your Name' : 'Nama Kamu'), size: 11, bold: true, spaceAfter: 1 });
   const contact = [data.phone, data.email].map(clean).filter(Boolean).join('  |  ');
   if (contact) blocks.push({ kind: 'paragraph', text: contact, size: 10, spaceAfter: 0 });
   void t;

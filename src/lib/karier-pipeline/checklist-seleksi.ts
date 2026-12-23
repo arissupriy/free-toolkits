@@ -199,6 +199,7 @@ const icsEscape = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').r
 /** Berkas .ics pengingat tenggat (sehari penuh, alarm H-1). */
 export function buildIcs(opts: {
   title: string; deadlineISO: string; description: string; uid: string; nowISO: string;
+  locale?: 'id' | 'en';
 }): string {
   const day = opts.deadlineISO.replace(/-/g, '');
   const next = new Date(Date.parse(opts.deadlineISO + 'T00:00:00Z') + 86400000)
@@ -214,42 +215,44 @@ export function buildIcs(opts: {
     `SUMMARY:${icsEscape(opts.title)}`,
     `DESCRIPTION:${icsEscape(opts.description)}`,
     'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY',
-    `DESCRIPTION:${icsEscape('Besok tenggat: ' + opts.title)}`,
+    `DESCRIPTION:${icsEscape((opts.locale === 'en' ? 'Deadline tomorrow: ' : 'Besok tenggat: ') + opts.title)}`,
     'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n');
 }
 
 /** Ekspor teks daftar (centang terbaca sebagai [x]/[ ]). */
-export function checklistText(sel: Selection, items: ChecklistItem[], checked: ReadonlySet<string>, deadlineISO: string): string {
+export function checklistText(sel: Selection, items: ChecklistItem[], checked: ReadonlySet<string>, deadlineISO: string, locale: 'id' | 'en' = 'id'): string {
+  const en = locale === 'en';
   const p = progress(items, checked);
   const lines = [
-    `Checklist ${sel.label} — ${p.done}/${p.total} dokumen siap (${p.pct}%)`,
+    en ? `Checklist ${sel.label} — ${p.done}/${p.total} documents ready (${p.pct}%)` : `Checklist ${sel.label} — ${p.done}/${p.total} dokumen siap (${p.pct}%)`,
     sel.season,
-    `Sumber: ${sel.sourceLabel}${sel.sourceUrl ? ' — ' + sel.sourceUrl : ''} (dicek ${sel.checkedDate})`,
+    en ? `Source (official label): ${sel.sourceLabel}${sel.sourceUrl ? ' — ' + sel.sourceUrl : ''} (checked ${sel.checkedDate})` : `Sumber: ${sel.sourceLabel}${sel.sourceUrl ? ' — ' + sel.sourceUrl : ''} (dicek ${sel.checkedDate})`,
   ];
-  if (deadlineISO) lines.push(`Tenggat: ${deadlineISO}`);
+  if (deadlineISO) lines.push(en ? `Deadline: ${deadlineISO}` : `Tenggat: ${deadlineISO}`);
   lines.push('');
   for (const item of items) {
-    lines.push(`${checked.has(item.id) ? '[x]' : '[ ]'} ${item.title}${item.conditional ? ' (bila relevan)' : ''}`);
+    lines.push(`${checked.has(item.id) ? '[x]' : '[ ]'} ${item.title}${item.conditional ? (en ? ' (if relevant)' : ' (bila relevan)') : ''}`);
     if (item.detail) lines.push(`    ${item.detail}`);
   }
-  lines.push('', 'Daftar bantu saja — pengumuman resmi selalu menjadi acuan utama.');
+  lines.push('', en ? 'An arranging aid only — the official announcement is always the main reference.' : 'Daftar bantu saja — pengumuman resmi selalu menjadi acuan utama.');
   return lines.join('\n');
 }
 
 /** Blok PDF ekspor checklist (fondasi A4). */
-export function checklistBlocks(sel: Selection, items: ChecklistItem[], checked: ReadonlySet<string>, deadlineISO: string): A4Block[] {
+export function checklistBlocks(sel: Selection, items: ChecklistItem[], checked: ReadonlySet<string>, deadlineISO: string, locale: 'id' | 'en' = 'id'): A4Block[] {
+  const en = locale === 'en';
   const p = progress(items, checked);
   const blocks: A4Block[] = [
-    { kind: 'heading', text: `Checklist Dokumen — ${sel.label}`, size: 17, spaceAfter: 4 },
-    { kind: 'paragraph', text: `${sel.season} · ${p.done}/${p.total} siap (${p.pct}%)${deadlineISO ? ` · Tenggat ${deadlineISO}` : ''}`, size: 10.5, spaceAfter: 2 },
-    { kind: 'paragraph', text: `Sumber: ${sel.sourceLabel} (dicek ${sel.checkedDate}). Daftar bantu — pengumuman resmi selalu menang.`, size: 9.5, spaceAfter: 8 },
+    { kind: 'heading', text: en ? `Document Checklist — ${sel.label}` : `Checklist Dokumen — ${sel.label}`, size: 17, spaceAfter: 4 },
+    { kind: 'paragraph', text: en ? `${sel.season} · ${p.done}/${p.total} ready (${p.pct}%)${deadlineISO ? ` · Deadline ${deadlineISO}` : ''}` : `${sel.season} · ${p.done}/${p.total} siap (${p.pct}%)${deadlineISO ? ` · Tenggat ${deadlineISO}` : ''}`, size: 10.5, spaceAfter: 2 },
+    { kind: 'paragraph', text: en ? `Source (official label): ${sel.sourceLabel} (checked ${sel.checkedDate}). An arranging aid — the official announcement always wins.` : `Sumber: ${sel.sourceLabel} (dicek ${sel.checkedDate}). Daftar bantu — pengumuman resmi selalu menang.`, size: 9.5, spaceAfter: 8 },
     { kind: 'rule', spaceAfter: 10 },
   ];
   for (const item of items) {
     blocks.push({
       kind: 'paragraph',
-      text: `${checked.has(item.id) ? '[x]' : '[ ]'}  ${item.title}${item.conditional ? ' (bila relevan)' : ''}`,
+      text: `${checked.has(item.id) ? '[x]' : '[ ]'}  ${item.title}${item.conditional ? (en ? ' (if relevant)' : ' (bila relevan)') : ''}`,
       size: 11.5, bold: checked.has(item.id), spaceAfter: 1,
     });
     if (item.detail) blocks.push({ kind: 'paragraph', text: item.detail, size: 10, indent: 22, spaceAfter: 7 });

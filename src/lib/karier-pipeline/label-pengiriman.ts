@@ -131,7 +131,7 @@ function wrap(text: string, size: number, bold: boolean, maxWidth: number, maxLi
 
 const SHRINK = [1, 0.92, 0.85, 0.78];
 
-export function layoutLabel(l: LabelData): LabelLayout {
+export function layoutLabel(l: LabelData, locale: 'id' | 'en' = 'id'): LabelLayout {
   const width = LABEL_MM.w * MM;
   const height = LABEL_MM.h * MM;
   const pad = 4 * MM;
@@ -140,7 +140,7 @@ export function layoutLabel(l: LabelData): LabelLayout {
 
   const header: LabelBlock = {
     y: pad, lineHeight: 20,
-    lines: [{ text: sanitizeWinAnsi(l.ekspedisi.trim() || 'Ekspedisi'), size: 17, bold: true, align: 'left' }],
+    lines: [{ text: sanitizeWinAnsi(l.ekspedisi.trim() || (locale === 'en' ? 'Courier' : 'Ekspedisi')), size: 17, bold: true, align: 'left' }],
   };
   const barcodeY = pad + 26;
   const barcodeH = hasResi ? 78 : 30;
@@ -149,7 +149,7 @@ export function layoutLabel(l: LabelData): LabelLayout {
   const pengirimNama = wrap(l.pengirim || '—', 11.5, true, innerW, 1);
   const pengirimAlamat = wrap(l.pengirimAlamat, 10, false, innerW, 2);
   const pengirimLines: LabelLine[] = [
-    { text: 'DARI:', size: 8.5, bold: true, align: 'left', muted: true },
+    { text: locale === 'en' ? 'FROM:' : 'DARI:', size: 8.5, bold: true, align: 'left', muted: true },
     ...pengirimNama.lines.map((t) => ({ text: t, size: 11.5, bold: true, align: 'left' as const })),
     ...pengirimAlamat.lines.map((t) => ({ text: t, size: 10, bold: false, align: 'left' as const })),
   ];
@@ -169,7 +169,7 @@ export function layoutLabel(l: LabelData): LabelLayout {
     const nama = wrap(l.penerima || '—', namaSize, true, innerW, 2);
     const alamat = wrap(l.penerimaAlamat || '—', alamatSize, false, innerW, 6);
     const lines: LabelLine[] = [
-      { text: 'KEPADA:', size: 8.5, bold: true, align: 'left', muted: true },
+      { text: locale === 'en' ? 'TO:' : 'KEPADA:', size: 8.5, bold: true, align: 'left', muted: true },
       ...nama.lines.map((t) => ({ text: t, size: namaSize, bold: true, align: 'left' as const })),
       ...alamat.lines.map((t) => ({ text: t, size: alamatSize, bold: false, align: 'left' as const })),
     ];

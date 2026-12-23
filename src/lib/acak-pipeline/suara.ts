@@ -161,7 +161,7 @@ const CSS = `
 
 export function buatSaklarPrefs(
   root: HTMLElement,
-  opts: { storage?: StoragePrefs; onUbah?: (prefs: PrefsAcak) => void } = {},
+  opts: { storage?: StoragePrefs; locale?: 'id' | 'en'; onUbah?: (prefs: PrefsAcak) => void } = {},
 ): { ambil(): PrefsAcak } {
   if (!document.getElementById(CSS_ID)) {
     const style = document.createElement('style');
@@ -194,9 +194,10 @@ export function buatSaklarPrefs(
     return btn;
   }
 
+  const en = opts.locale === 'en';
   root.append(
-    buatTombol('Suara: nyala', 'Suara: bisu', 'suara'),
-    buatTombol('Konfeti: nyala', 'Konfeti: mati', 'konfeti'),
+    buatTombol(en ? 'Sound: on' : 'Suara: nyala', en ? 'Sound: muted' : 'Suara: bisu', 'suara'),
+    buatTombol(en ? 'Confetti: on' : 'Konfeti: nyala', en ? 'Confetti: off' : 'Konfeti: mati', 'konfeti'),
   );
   return { ambil: () => ({ ...prefs }) };
 }

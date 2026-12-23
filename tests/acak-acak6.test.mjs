@@ -125,9 +125,9 @@ test('model mockup tidak punya parameter peniada label (integritas)', () => {
   // Satu jalur gambar pratinjau=ekspor, label digambar tanpa syarat.
   assert.equal([...komp.matchAll(/gambarKe\(/g)].length, 3,
     'definisi + pratinjau + ekspor, jalur yang sama');
-  assert.ok(komp.includes('c.fillText(LABEL_MOCKUP'), 'pita label digambar');
+  assert.ok(komp.includes('c.fillText(lib(LABEL_MOCKUP)'), 'pita label digambar (lib = terjemahan EN label yang sama)');
   assert.ok(komp.includes('c.fillText(PIL_MOCKUP'), 'pil digambar');
-  assert.ok(!/if\s*\([^)]*\)\s*\{?\s*c\.fillText\(LABEL_MOCKUP/.test(komp),
+  assert.ok(!/if\s*\([^)]*\)\s*\{?\s*c\.fillText\(lib\(LABEL_MOCKUP\)/.test(komp),
     'label tidak di dalam syarat');
 });
 
@@ -135,7 +135,7 @@ test('mockup generik: tanpa logo platform/lencana, identitas fiktif, jepit teks'
   const komp = readFileSync(
     join(root, 'src/components/tools/MockupPostinganTool.astro'), 'utf8');
   for (const pola of ['tanpa logo platform', 'tanpa lencana terverifikasi',
-    'bukan fake-chat', '@namakamu', 'Untuk presentasi &amp; portofolio',
+    'bukan fake-chat', '@namakamu', 'Untuk presentasi & portofolio',
     'tidak disalahgunakan sebagai bukti postingan asli',
     'mengurangi, bukan menghilangkan', '/tools/screenshot-mockup/',
     'membingkai screenshot yang sudah ada', 'menyusun contoh postingan generik',

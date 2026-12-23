@@ -106,10 +106,17 @@ export function classifyPdfError(err: unknown): string {
 }
 
 /** Blok sampul + daftar isi (fondasi A4). Nomor halaman dari toc. */
-export function coverBlocks(name: string, position: string, toc: TocEntry[]): A4Block[] {
+const KIND_LABEL_EN: Record<string, string> = {
+  'Surat Lamaran': 'Cover Letter', CV: 'CV', Ijazah: 'Ijazah (Diploma)',
+  Transkrip: 'Transcript', KTP: 'KTP (ID Card)', 'Pas Foto': 'ID Photo (Pas Foto)',
+  Sertifikat: 'Certificate', Lainnya: 'Other',
+};
+
+export function coverBlocks(name: string, position: string, toc: TocEntry[], locale: 'id' | 'en' = 'id'): A4Block[] {
+  const en = locale === 'en';
   const blocks: A4Block[] = [
     { kind: 'spacer', height: 90 },
-    { kind: 'heading', text: 'BERKAS LAMARAN', size: 26, align: 'center', spaceAfter: 10 },
+    { kind: 'heading', text: en ? 'APPLICATION FILES' : 'BERKAS LAMARAN', size: 26, align: 'center', spaceAfter: 10 },
   ];
   if (position.trim()) {
     blocks.push({ kind: 'paragraph', text: position.trim(), size: 13, align: 'center', spaceAfter: 4 });
@@ -119,29 +126,29 @@ export function coverBlocks(name: string, position: string, toc: TocEntry[]): A4
   }
   blocks.push(
     { kind: 'rule', spaceBefore: 14, spaceAfter: 16 },
-    { kind: 'heading', text: 'Daftar Isi', size: 14, spaceAfter: 8 },
+    { kind: 'heading', text: en ? 'Table of Contents' : 'Daftar Isi', size: 14, spaceAfter: 8 },
   );
   toc.forEach((entry, i) => {
-    const range = entry.pages > 1 ? `hlm. ${entry.startPage}–${entry.startPage + entry.pages - 1}` : `hlm. ${entry.startPage}`;
+    const range = entry.pages > 1 ? `${en ? 'p.' : 'hlm.'} ${entry.startPage}–${entry.startPage + entry.pages - 1}` : `${en ? 'p.' : 'hlm.'} ${entry.startPage}`;
     blocks.push({
       kind: 'paragraph',
-      text: `${i + 1}.  ${entry.label} — ${range}`,
+      text: `${i + 1}.  ${en ? (KIND_LABEL_EN[entry.label] ?? entry.label) : entry.label} — ${range}`,
       size: 11.5, spaceAfter: 3,
     });
   });
   blocks.push(
     { kind: 'spacer', height: 18 },
-    { kind: 'paragraph', text: 'Urutan dan isi berkas mengikuti pengumuman resmi instansi tujuan; daftar isi ini hanya alat bantu susun.', size: 9.5, spaceAfter: 0 },
+    { kind: 'paragraph', text: en ? 'File order and contents follow the official announcement of the destination institution; this table of contents is only an arranging aid.' : 'Urutan dan isi berkas mengikuti pengumuman resmi instansi tujuan; daftar isi ini hanya alat bantu susun.', size: 9.5, spaceAfter: 0 },
   );
   return blocks;
 }
 
 /** Berapa halaman sampul+daftar isi (daftar panjang bisa 2 halaman;
  *  nomor isi dihitung ulang sampai stabil). */
-export function coverPageCount(name: string, position: string, items: BundleItem[]): number {
+export function coverPageCount(name: string, position: string, items: BundleItem[], locale: 'id' | 'en' = 'id'): number {
   let cover = 1;
   for (let i = 0; i < 4; i++) {
-    const pages = layoutA4(coverBlocks(name, position, tocEntries(items, cover)), { measure: approxMeasure }).length;
+    const pages = layoutA4(coverBlocks(name, position, tocEntries(items, cover), locale), { measure: approxMeasure }).length;
     if (pages === cover) return cover;
     cover = pages;
   }
@@ -159,6 +166,7 @@ export interface AssembleOptions {
   cover: boolean;
   name: string;
   position: string;
+  locale?: 'id' | 'en';
 }
 
 /**
@@ -170,14 +178,14 @@ export interface AssembleOptions {
 export async function assemblePdf(sources: AssembleSource[], opts: AssembleOptions): Promise<Uint8Array> {
   const ok = sources.filter((s) => !s.item.error);
   const doc = await PDFDocument.create();
-  doc.setTitle(sanitizeWinAnsi(`Berkas Lamaran${opts.name.trim() ? ' — ' + opts.name.trim() : ''}`));
+  doc.setTitle(sanitizeWinAnsi(`${opts.locale === 'en' ? 'Application Files' : 'Berkas Lamaran'}${opts.name.trim() ? ' — ' + opts.name.trim() : ''}`));
   const font = await doc.embedFont(StandardFonts.Helvetica);
 
   if (opts.cover) {
     const items = ok.map((s) => s.item);
-    const cover = coverPageCount(opts.name, opts.position, items);
-    const coverBytes = await renderA4Pdf(coverBlocks(opts.name, opts.position, tocEntries(items, cover)), {
-      title: 'Sampul Berkas Lamaran',
+    const cover = coverPageCount(opts.name, opts.position, items, opts.locale);
+    const coverBytes = await renderA4Pdf(coverBlocks(opts.name, opts.position, tocEntries(items, cover), opts.locale), {
+      title: opts.locale === 'en' ? 'Application Files Cover' : 'Sampul Berkas Lamaran',
     });
     const coverDoc = await PDFDocument.load(coverBytes);
     const copied = await doc.copyPages(coverDoc, coverDoc.getPageIndices());
@@ -220,7 +228,8 @@ export async function assemblePdf(sources: AssembleSource[], opts: AssembleOptio
       const x = cx - (w / 2) * cos + (h / 2) * sin;
       const y = cy - (w / 2) * sin - (h / 2) * cos;
       page.drawImage(image, { x, y, width: w, height: h, rotate: degrees(item.rotation) });
-      const label = sanitizeWinAnsi(`${kindLabel(item.kind)} — ${item.name}`);
+      const kindText = kindLabel(item.kind);
+      const label = sanitizeWinAnsi(`${opts.locale === 'en' ? (KIND_LABEL_EN[kindText] ?? kindText) : kindText} — ${item.name}`);
       const size = 9.5;
       page.drawText(label, {
         x: Math.max(margin, (A4.width - font.widthOfTextAtSize(label, size)) / 2),

@@ -7,7 +7,7 @@ description: "free-toolkits is a collection of free, 100% client-side web tools 
 
 ## What is this?
 
-free-toolkits is a collection of web utilities for everyday needs and technical work: compressing and converting images, merging PDFs and adding watermarks, formatting JSON, calculating taxes and zakat, checking security, and dozens of Security Lab missions for learning pentesting in a safe virtual world. The site is built in Indonesian first, with an English version rolling out in stages, and is designed to be used from a phone as well as a desktop.
+free-toolkits is a collection of web utilities for everyday needs and technical work: compressing and converting images, merging PDFs and adding watermarks, formatting JSON, calculating taxes and zakat, checking security, and dozens of Security Lab missions for learning pentesting in a safe virtual world. The site is built in Indonesian first, with a complete English version alongside it, and is designed to be used from a phone as well as a desktop.
 
 ## The zero-upload principle
 

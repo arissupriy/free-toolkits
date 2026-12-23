@@ -47,13 +47,34 @@ Inggris di samping Bahasa Indonesia; dikerjakan per part, SEO dijaga.
 
 ## Pembagian part (388 tool / 18 kategori)
 
-Status terukur 2026-12-22 (akhir Part 4, lokal): **239 tool EN /
-11 kategori EN / 259 halaman EN** (239 tool + 11 kategori + beranda +
-mega-indeks + 7 halaman info), build 675 halaman, sitemap 674 URL
-(415 ID + 259 EN) ber-alternate hreflang. Tes kebocoran
-`tests/i18n-en.test.mjs` memindai HTML mentah seluruh `dist/en/**`.
-Sisa belum Inggris: 149 tool = Part 5 (47) + Part 6 (34) + Part 7
-Lab Keamanan (68).
+Status terukur 2026-12-23 (akhir Part 7, lokal, Part 5+6+7 menunggu
+milestone gabungan atas perintah Aris; yang live tetap Part 4,
+sitemap 674): **seluruh situs Inggris selesai lokal — 388/388 tool
+EN / 18/18 kategori EN tuntas / 68/68 misi Lab EN / 415 halaman
+EN** (388 tool + 18 kategori + beranda + mega-indeks + 7 halaman
+info), build 831 halaman, sitemap lokal 830 URL (415 ID + 415 EN)
+ber-alternate hreflang — resubmit sitemap berikutnya = 830 URL,
+sekali setelah milestone gabungan Part 5+6+7. Gerbang akhir
+seluruh situs hijau semua: build penuh (wasm `--force` 14 modul),
+suite 2888/2888 (tes kebocoran `tests/i18n-en.test.mjs` memindai
+HTML mentah seluruh `dist/en/**`), sensus @390px 831 halaman
+0 meluber, smoke CDP lab-en 637/637 (68 misi EN + jalur main tiap
+kelompok + jalan buntu + hint + penilaian flag + 0 console error
++ 0 request eksternal) plus target ditambal misi EN membuktikan
+serangan yang sama gagal (401, Inggris), spot-check ID lab utuh,
+JSON-LD `inLanguage` EN 415×"en" 0×"id" dan ID 415×"id" 0×"en",
+hreflang id/en/x-default + canonical self + og:locale sampel dua
+arah termasuk kategori Security Lab dan misi EN, cross-link EN
+0 mati, beranda ID+EN nol wasm/chunk lab/berat. Audit
+kelengkapan: setiap tool ID ber-overlay EN, setiap misi
+ber-overlay misi EN + SEO, `COMPONENT_FILES` EN mencakup semua
+slug lab. Gerbang menemukan satu cacat copy basi (halaman EN
+masih menyebut terjemahan "in stages/so far" padahal tuntas);
+diperbaiki dinamis-kondisional pada commit penutup. Sisa belum
+Inggris: tidak ada. UNVERIFIED: perangkat nyata (sentuh,
+Safari/Firefox, clipboard) untuk workspace EN termasuk lab,
+pengindeksan Google atas halaman EN baru, llms.txt EN (belum
+dibuat; llms tetap Indonesia).
 
 - **Part 1 — SELESAI, LIVE 2026-12-22**: infrastruktur i18n + beranda EN
   + kategori EN yang terisi + halaman trust EN
@@ -79,7 +100,7 @@ Lab Keamanan (68).
   Go (dev/crypto/sec) diterjemahkan sisi klien via modul engine-i18n
   per pipeline; data khas Indonesia (mock-data, diceware) tetap data
   Indonesia dengan UI/SEO Inggris yang menjelaskannya.
-- **Part 4 — SELESAI lokal 2026-12-22, menunggu milestone Aris**
+- **Part 4 — SELESAI, LIVE 2026-12-22**
   (chunk A–L): Manipulasi Teks & Penulisan 20/20, Desain/CSS/Warna/SVG
   19/19, Arsip/File/Biner/CSV 18/18 (+16 baru; 2 sudah Inggris dari
   part sebelumnya), Audio/Video/Media Lokal 19/19, **plus 31 tool
@@ -102,14 +123,44 @@ Lab Keamanan (68).
   Alasan penugasan bespoke ke Part 4 (bukan Part 2b) tercatat di
   riwayat dokumen ini: pekerjaan UI bespoke-nya sekelas beban
   media/desain Part 4, dan Part 3 tidak tertunda.
-- **Part 5** (47 tool tersisa): Matematika/Statistik/Konversi 13,
-  Keuangan/Bisnis/Produktivitas 12, Acak/Permainan/Kreator Sosial
-  12 tersisa (1/13 sudah Inggris), Tes Perangkat & Ketik 10.
-- **Part 6** (34 tool): khas Indonesia — Karier & Administrasi
-  Indonesia 10, Kalkulator Gaji/Pajak/UMKM 14, Islami & Budaya 10
-  (dataset resmi tetap, penjelasan Inggris).
-- **Part 7** (68 tool): Lab Keamanan 68 misi (dunia virtual + hint +
-  penilaian).
+- **Part 5 — SELESAI lokal 2026-12-23, menunggu milestone gabungan
+  Part 5+6+7 atas perintah Aris**
+  (chunk A `458b0fa`, B `5492746`, C `a9fd18c`, D `99070b6`):
+  Matematika/Statistik/Konversi 13/13, Keuangan/Bisnis/
+  Produktivitas 12/12, Acak/Permainan/Kreator Sosial 13/13
+  (12 baru; 1 sudah Inggris dari part sebelumnya), Tes Perangkat
+  & Ketik 10/10. Total Part 5: +47 tool EN (239 → 286), +3
+  kategori EN baru (Matematika, Keuangan, Tes Perangkat; Acak
+  sudah punya halaman EN) → 14 kategori EN, keempat belasnya
+  tuntas penuh, sitemap 674 → 724, build 675 → 725. Gerbang akhir
+  Part 5 menemukan cacat lama JSON-LD `inLanguage:"id"` pada
+  14 kategori EN + mega-indeks `/en/tools/` (`collectionJsonLd()`
+  meng-hardcode `'id'`); diperbaiki `ccbe9ff` dengan tes regresi
+  dist — EN kini 0 kemunculan `id`, ID tetap 0 kemunculan `en`.
+- **Part 6 — SELESAI lokal 2026-12-23, menunggu milestone gabungan
+  Part 5+6+7 atas perintah Aris** (chunk A `f3724c6`, B `e8af3f2`,
+  C `cf368c5`): khas Indonesia — Karier & Administrasi Indonesia
+  10/10 (chunk A), Kalkulator Gaji, Pajak & UMKM 14/14 (chunk B),
+  Islami & Budaya 10/10 (chunk C); dataset/label resmi tetap apa
+  adanya, UI dan SEO Inggris yang menjelaskannya. Total Part 6:
+  +34 tool EN (286 → 320), +3 kategori EN baru → 17 kategori EN,
+  ketujuh belasnya tuntas penuh (satu-satunya kategori belum
+  Inggris: Lab Keamanan), sitemap lokal 724 → 761, build
+  725 → 762. Gerbang akhir hijau tanpa cacat (angka di status
+  terukur di atas); tidak ada commit perbaikan.
+- **Part 7 — SELESAI lokal 2026-12-23, menunggu milestone gabungan
+  Part 5+6+7 atas perintah Aris** (chunk A `a9a81d7` fondasi +
+  etika & G1 7 misi, B `78d2630` G2a 9, C `36a2e42` G2b 11,
+  D `c2a2463` Kasus CVE + G3a 14, E `fa6dd7d` G3b 18,
+  F `7ffe31c` G4 9; chunk penutup gerbang akhir + dokumen ini):
+  Lab Keamanan 68/68 misi Inggris — dunia virtual, hint,
+  penilaian, jalan buntu, dan target ditambal, bukan sekadar
+  overlay; kategori EN ke-18 Security Lab. Total Part 7:
+  +68 tool EN (320 → 388/388 tuntas), sitemap lokal 761 → 830,
+  build 762 → 831. Dengan ini versi Inggris seluruh situs
+  selesai lokal; yang tersisa hanya milestone gabungan
+  Part 5+6+7 (push + deploy atas kartu Aris) dan satu resubmit
+  sitemap 830 URL sesudahnya.
 
 Setiap part: overlay + workspace Inggris + tes kebocoran bahasa +
 hreflang/sitemap terverifikasi + screenshot desktop/mobile, milestone

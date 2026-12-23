@@ -120,7 +120,7 @@ export function jadwalArisan(peserta: string[], iuran: number): PutaranArisan[] 
 }
 
 /** Teks .ics lokal pengingat arisan (tanpa kirim ke mana pun). */
-export function icsArisan(peserta: string[], iuran: number, mulai: Date): string {
+export function icsArisan(peserta: string[], iuran: number, mulai: Date, locale: 'id' | 'en' = 'id'): string {
   const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   const baris = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//free-toolkits//patungan//ID'];
   peserta.forEach((penerima, i) => {
@@ -130,7 +130,9 @@ export function icsArisan(peserta: string[], iuran: number, mulai: Date): string
       `UID:arisan-${i + 1}-${tgl.getTime()}@free-toolkits`,
       `DTSTAMP:${fmt(new Date())}`,
       `DTSTART:${fmt(tgl)}`,
-      `SUMMARY:Arisan putaran ${i + 1} — giliran ${penerima} (iuran Rp${nonNeg(iuran).toLocaleString('id-ID')})`,
+      locale === 'en'
+        ? `SUMMARY:Arisan round ${i + 1} — ${penerima} turn (contribution Rp${nonNeg(iuran).toLocaleString('id-ID')})`
+        : `SUMMARY:Arisan putaran ${i + 1} — giliran ${penerima} (iuran Rp${nonNeg(iuran).toLocaleString('id-ID')})`,
       'END:VEVENT',
     );
   });

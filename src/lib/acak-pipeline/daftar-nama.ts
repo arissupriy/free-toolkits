@@ -150,16 +150,18 @@ export function buatEditorChip(
   opts: {
     awal?: readonly string[];
     label?: string;
+    locale?: 'id' | 'en';
     onUbah?: (nama: string[]) => void;
   } = {},
 ): EditorChip {
   suntikCss();
+  const en = opts.locale === 'en';
   root.classList.add('acak-daftar');
   root.replaceChildren();
 
   const area = document.createElement('textarea');
-  area.setAttribute('aria-label', opts.label ?? 'Tempel daftar nama');
-  area.placeholder = 'Tempel daftar nama — satu per baris, dipisah koma, atau kolom spreadsheet…';
+  area.setAttribute('aria-label', opts.label ?? (en ? 'Paste the name list' : 'Tempel daftar nama'));
+  area.placeholder = en ? 'Paste the name list — one per line, comma-separated, or a spreadsheet column…' : 'Tempel daftar nama — satu per baris, dipisah koma, atau kolom spreadsheet…';
   area.rows = 4;
 
   const aksi = document.createElement('div');
@@ -167,13 +169,13 @@ export function buatEditorChip(
   const btnTambah = document.createElement('button');
   btnTambah.type = 'button';
   btnTambah.className = 'acak-primer';
-  btnTambah.textContent = 'Tambah ke daftar';
+  btnTambah.textContent = en ? 'Add to list' : 'Tambah ke daftar';
   const btnDuplikat = document.createElement('button');
   btnDuplikat.type = 'button';
-  btnDuplikat.textContent = 'Hapus duplikat';
+  btnDuplikat.textContent = en ? 'Remove duplicates' : 'Hapus duplikat';
   const btnKosong = document.createElement('button');
   btnKosong.type = 'button';
-  btnKosong.textContent = 'Kosongkan';
+  btnKosong.textContent = en ? 'Clear' : 'Kosongkan';
   aksi.append(btnTambah, btnDuplikat, btnKosong);
 
   const barisChip = document.createElement('div');
@@ -200,7 +202,7 @@ export function buatEditorChip(
       const hapus = document.createElement('button');
       hapus.type = 'button';
       hapus.textContent = '×';
-      hapus.setAttribute('aria-label', `Hapus ${n} dari daftar`);
+      hapus.setAttribute('aria-label', en ? `Remove ${n} from the list` : `Hapus ${n} dari daftar`);
       hapus.addEventListener('click', () => {
         nama.splice(i, 1);
         kosongTerakhir = 0;
@@ -214,17 +216,19 @@ export function buatEditorChip(
     btnKosong.disabled = nama.length === 0;
     const bagian: string[] = [
       nama.length === 0
-        ? 'Daftar masih kosong — tempel nama lalu ketuk Tambah ke daftar.'
-        : `${nama.length} nama di daftar.`,
+        ? (en ? 'The list is still empty — paste names, then tap Add to list.' : 'Daftar masih kosong — tempel nama lalu ketuk Tambah ke daftar.')
+        : (en ? `${nama.length} names in the list.` : `${nama.length} nama di daftar.`),
     ];
-    if (kosongTerakhir > 0) bagian.push(`${kosongTerakhir} baris kosong dilewati.`);
+    if (kosongTerakhir > 0) bagian.push(en ? `${kosongTerakhir} empty lines skipped.` : `${kosongTerakhir} baris kosong dilewati.`);
     status.replaceChildren(document.createTextNode(bagian.join(' ') + ' '));
     if (duplikat.length > 0) {
       const peringatan = document.createElement('span');
       peringatan.className = 'acak-peringatan';
       peringatan.textContent =
-        `Duplikat: ${duplikat.map((d) => `${d.nama} ×${d.jumlah}`).join(', ')} — ` +
-        'nama duplikat berpeluang terpilih berlipat. Hapus duplikat bila tidak disengaja.';
+        (en ? `Duplicates: ${duplikat.map((d) => `${d.nama} ×${d.jumlah}`).join(', ')} — ` +
+          'duplicate names have multiplied odds of being picked. Remove duplicates if unintended.'
+        : `Duplikat: ${duplikat.map((d) => `${d.nama} ×${d.jumlah}`).join(', ')} — ` +
+          'nama duplikat berpeluang terpilih berlipat. Hapus duplikat bila tidak disengaja.');
       status.appendChild(peringatan);
     }
   }

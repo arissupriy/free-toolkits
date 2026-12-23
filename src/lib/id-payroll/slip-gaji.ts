@@ -18,6 +18,7 @@ import { kapitalAwal, terbilang } from '../finance-pipeline/terbilang.ts';
 import { escapeHtml } from '../finance-pipeline/invoice.ts';
 import { hitungGajiBersih } from './gaji-bersih.ts';
 import type { StatusPtkp } from './index.ts';
+import { translatePayroll } from '../payroll-i18n.ts';
 
 export const PERINGATAN_SLIP =
   'Dokumen ini dibuat sendiri oleh pengguna dengan generator free-toolkits — bukan slip resmi perusahaan dan bukan bukti penghasilan yang terverifikasi. Dilarang memakai dokumen ini untuk memalsukan penghasilan (mis. pengajuan kredit): pemalsuan dokumen adalah tindak pidana, dan bank/lembaga berhak memverifikasi langsung ke perusahaan.';
@@ -37,6 +38,7 @@ export interface SlipModel {
   contoh?: boolean;
   /** Kertas cetak. */
   kertas?: 'A5' | 'A4';
+  locale?: 'id' | 'en';
 }
 
 export interface HasilSlip {
@@ -262,37 +264,39 @@ export const SLIP_PRINT_CSS = `
 export function buildSlipBodyHtml(model: SlipModel): string {
   const t = hitungSlip(model);
   const esc = escapeHtml;
+  const en = model.locale === 'en';
+  const tr = (x: string) => (en ? translatePayroll(x) : x);
   const money = (v: number) => esc(formatIDR(v));
   const tabel = (judul: string, baris: BarisSlip[]) => `
     <table class="slip-tabel">
-      <thead><tr><th>${judul}</th><th class="num">Jumlah</th></tr></thead>
-      <tbody>${baris.map((b) => `<tr><td>${esc(b.label || '—')}</td><td class="num">${money(bulat(b.jumlah))}</td></tr>`).join('') || '<tr><td>—</td><td class="num">Rp0</td></tr>'}</tbody>
+      <thead><tr><th>${judul}</th><th class="num">${en ? 'Amount' : 'Jumlah'}</th></tr></thead>
+      <tbody>${baris.map((b) => `<tr><td>${esc(tr(b.label || '—'))}</td><td class="num">${money(bulat(b.jumlah))}</td></tr>`).join('') || '<tr><td>—</td><td class="num">Rp0</td></tr>'}</tbody>
     </table>`;
   const identitas = [
-    ['Karyawan', model.karyawan || '—'],
-    ...(model.jabatan ? [['Jabatan', model.jabatan]] : []),
+    [en ? 'Employee' : 'Karyawan', model.karyawan || '—'],
+    ...(model.jabatan ? [[en ? 'Position' : 'Jabatan', model.jabatan]] : []),
     ...(model.nik ? [['NIK/ID', model.nik]] : []),
   ].map(([k, v]) => `<div><h3>${esc(k)}</h3><p><strong>${esc(v)}</strong></p></div>`).join('');
   return `<div class="slip">
-    ${model.contoh ? '<div class="slip-contoh" aria-hidden="true">CONTOH</div>' : ''}
+    ${model.contoh ? `<div class="slip-contoh" aria-hidden="true">${en ? 'EXAMPLE' : 'CONTOH'}</div>` : ''}
     <div class="slip-head">
       <div>
-        <p class="slip-perusahaan">${esc(model.perusahaan || 'Nama perusahaan')}</p>
+        <p class="slip-perusahaan">${esc(model.perusahaan || (en ? 'Company name' : 'Nama perusahaan'))}</p>
         ${model.alamatPerusahaan ? `<p class="slip-meta">${esc(model.alamatPerusahaan)}</p>` : ''}
       </div>
     </div>
-    <h1 class="slip-title">SLIP GAJI</h1>
-    <p class="slip-periode">Periode: ${esc(model.periode || '—')}</p>
+    <h1 class="slip-title">${en ? 'PAYSLIP (SLIP GAJI)' : 'SLIP GAJI'}</h1>
+    <p class="slip-periode">${en ? 'Period' : 'Periode'}: ${esc(model.periode || '—')}</p>
     <div class="slip-identitas">${identitas}</div>
-    ${tabel('Penghasilan', model.penghasilan)}
-    ${tabel('Potongan', model.potongan)}
+    ${tabel(en ? 'Income' : 'Penghasilan', model.penghasilan)}
+    ${tabel(en ? 'Deductions' : 'Potongan', model.potongan)}
     <table class="slip-total">
-      <tr><td>Total penghasilan</td><td class="num">${money(t.totalPenghasilan)}</td></tr>
-      <tr><td>Total potongan</td><td class="num">−${money(t.totalPotongan)}</td></tr>
-      <tr class="grand"><td>Gaji bersih diterima</td><td class="num">${money(t.bersih)}</td></tr>
+      <tr><td>${en ? 'Total income' : 'Total penghasilan'}</td><td class="num">${money(t.totalPenghasilan)}</td></tr>
+      <tr><td>${en ? 'Total deductions' : 'Total potongan'}</td><td class="num">−${money(t.totalPotongan)}</td></tr>
+      <tr class="grand"><td>${en ? 'Net pay received' : 'Gaji bersih diterima'}</td><td class="num">${money(t.bersih)}</td></tr>
     </table>
-    <div class="slip-terbilang">Terbilang: # ${t.terbilangBersih ? `${esc(kapitalAwal(t.terbilangBersih))} rupiah` : '(di luar rentang ejaan terbilang)'} #</div>
-    <p class="slip-foot">${esc(PERINGATAN_SLIP)}</p>
+    <div class="slip-terbilang">${en ? 'Amount in words (Indonesian terbilang)' : 'Terbilang'}: # ${t.terbilangBersih ? `${esc(kapitalAwal(t.terbilangBersih))} rupiah` : (en ? '(outside the amount-in-words spelling range)' : '(di luar rentang ejaan terbilang)')} #</div>
+    <p class="slip-foot">${en ? 'This document was made by the user themselves with the free-toolkits generator — not an official company payslip and not verified proof of income. Do not use this document to falsify income (e.g. for a credit application): document forgery is a criminal offence, and banks/institutions may verify directly with the company.' : esc(PERINGATAN_SLIP)}</p>
   </div>`;
 }
 
@@ -300,10 +304,11 @@ export function buildSlipBodyHtml(model: SlipModel): string {
 export function buildSlipDocument(models: SlipModel[]): string {
   const kertas = models[0]?.kertas ?? 'A5';
   const css = SLIP_PRINT_CSS.replace('size: A5', `size: ${kertas}`);
+  const en = models[0]?.locale === 'en';
   const judul = models.length > 1
-    ? `Slip gaji ${models.length} karyawan`
-    : `Slip gaji ${models[0]?.karyawan ?? ''}`;
-  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(judul)} — free-toolkits</title><style>${css}</style></head><body>${models.map(buildSlipBodyHtml).join('\n')}</body></html>`;
+    ? (en ? `Payslips for ${models.length} employees` : `Slip gaji ${models.length} karyawan`)
+    : (en ? `Payslip ${models[0]?.karyawan ?? ''}` : `Slip gaji ${models[0]?.karyawan ?? ''}`);
+  return `<!DOCTYPE html><html lang="${en ? 'en' : 'id'}"><head><meta charset="utf-8"><title>${escapeHtml(judul)} — free-toolkits</title><style>${css}</style></head><body>${models.map(buildSlipBodyHtml).join('\n')}</body></html>`;
 }
 
 // ---- Profil perusahaan opt-in -------------------------------------------

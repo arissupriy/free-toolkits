@@ -64,7 +64,7 @@ export function collectionJsonLd(opts: { name: string; description: string; path
       name: opts.name,
       description: opts.description,
       url: canonicalUrl(opts.path),
-      inLanguage: 'id',
+      inLanguage: opts.locale ?? 'id',
     },
     {
       '@context': 'https://schema.org',

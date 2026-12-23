@@ -140,7 +140,7 @@ test('Math.random hanya daftar putih visual; dataset 322; font Anton OFL', () =>
     });
   }
   assert.deepEqual(temuan.sort(), [
-    'src/components/tools/OgImageTool.astro:469',
+    'src/components/tools/OgImageTool.astro:549', // bergeser oleh frontmatter i18n EN (Part 5 chunk C)
     'src/lib/acak-pipeline/konfeti.ts:32',
   ].sort(), `Math.random hanya konfeti + inspirasi template: ${temuan}`);
   const ds = readJson('src/data/truth-or-dare.json');

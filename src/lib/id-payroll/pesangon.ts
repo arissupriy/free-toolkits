@@ -16,6 +16,7 @@ import data from '../../data/id-pesangon.json' with { type: 'json' };
 import { formatIDR } from '../finance-pipeline/money.ts';
 import { kapitalAwal, terbilang } from '../finance-pipeline/terbilang.ts';
 import { escapeHtml } from '../finance-pipeline/invoice.ts';
+import { translatePayroll } from '../payroll-i18n.ts';
 
 export const PESANGON_META = data.meta;
 export const ALASAN_PHK = data.alasan;
@@ -141,32 +142,35 @@ export interface PesangonDocModel {
   hasil: HasilPesangon;
   masaKerjaTeks: string;
   contoh?: boolean;
+  locale?: 'id' | 'en';
 }
 
 export function buildPesangonBodyHtml(model: PesangonDocModel): string {
   const esc = escapeHtml;
   const h = model.hasil;
+  const en = model.locale === 'en';
+  const tr = (x: string) => (en ? translatePayroll(x) : x);
   const baris = (label: string, jumlah: number, kuat = false) =>
     `<tr${kuat ? ' class="grand"' : ''}><td>${esc(label)}</td><td class="num">${esc(formatIDR(jumlah))}</td></tr>`;
   const lapisan = h.lapisanPph.filter((l) => l.dasar > 0).map((l) =>
-    baris(`PPh final ${l.tarifPersen}% × ${formatIDR(l.dasar)}`, l.pajak)).join('');
+    baris(en ? `Final PPh ${l.tarifPersen}% × ${formatIDR(l.dasar)}` : `PPh final ${l.tarifPersen}% × ${formatIDR(l.dasar)}`, l.pajak)).join('');
   return `<div class="pesangon">
-    ${model.contoh ? '<div class="pesangon-contoh" aria-hidden="true">CONTOH</div>' : ''}
-    <h1 class="pesangon-title">Rincian Estimasi Pesangon (PHK)</h1>
-    <p class="pesangon-meta">Alasan: ${esc(h.alasan.label)} (PP 35/2021 ${esc(h.alasan.pasal)})<br>
-    Masa kerja: ${esc(model.masaKerjaTeks)} · Upah sebulan dasar (pokok + tunjangan tetap): ${esc(formatIDR(h.upahSebulan))}</p>
+    ${model.contoh ? `<div class="pesangon-contoh" aria-hidden="true">${en ? 'EXAMPLE' : 'CONTOH'}</div>` : ''}
+    <h1 class="pesangon-title">${en ? 'Severance Estimate Breakdown (PHK, Indonesia)' : 'Rincian Estimasi Pesangon (PHK)'}</h1>
+    <p class="pesangon-meta">${en ? 'Reason' : 'Alasan'}: ${esc(tr(h.alasan.label))} (PP 35/2021 ${esc(tr(h.alasan.pasal))})<br>
+    ${en ? 'Length of service' : 'Masa kerja'}: ${esc(tr(model.masaKerjaTeks))} · ${en ? "Base one month's wages (base + fixed allowances)" : 'Upah sebulan dasar (pokok + tunjangan tetap)'}: ${esc(formatIDR(h.upahSebulan))}</p>
     <table class="pesangon-tabel">
-      ${baris(`Uang pesangon (UP): ${h.bulanUp} bulan upah × faktor ${labelFaktor(h.faktorUp)}`, h.up)}
-      ${baris(`Uang penghargaan masa kerja (UPMK): ${h.bulanUpmk} bulan upah × faktor ${labelFaktor(h.faktorUpmk)}`, h.upmk)}
-      ${h.uphBaris.map((b) => baris(`Uang penggantian hak — ${b.label}`, b.jumlah)).join('')}
-      ${h.uangPisah > 0 ? baris('Uang pisah (menurut PK/PP/PKB)', h.uangPisah) : ''}
-      ${baris('Total kotor', h.kotor, true)}
+      ${baris(en ? `Severance pay (UP): ${h.bulanUp} months' wages × factor ${labelFaktor(h.faktorUp)}` : `Uang pesangon (UP): ${h.bulanUp} bulan upah × faktor ${labelFaktor(h.faktorUp)}`, h.up)}
+      ${baris(en ? `Long-service award (UPMK): ${h.bulanUpmk} months' wages × factor ${labelFaktor(h.faktorUpmk)}` : `Uang penghargaan masa kerja (UPMK): ${h.bulanUpmk} bulan upah × faktor ${labelFaktor(h.faktorUpmk)}`, h.upmk)}
+      ${h.uphBaris.map((b) => baris(en ? `Compensation of rights (UPH) — ${tr(b.label)}` : `Uang penggantian hak — ${b.label}`, b.jumlah)).join('')}
+      ${h.uangPisah > 0 ? baris(en ? 'Separation payment (uang pisah, under PK/PP/PKB)' : 'Uang pisah (menurut PK/PP/PKB)', h.uangPisah) : ''}
+      ${baris(en ? 'Gross total' : 'Total kotor', h.kotor, true)}
       ${lapisan}
-      ${baris('Total PPh 21 final (PP 68/2009)', -h.pph)}
-      ${baris('Total bersih diterima', h.bersih, true)}
+      ${baris(en ? 'Total final PPh 21 (PP 68/2009)' : 'Total PPh 21 final (PP 68/2009)', -h.pph)}
+      ${baris(en ? 'Total net received' : 'Total bersih diterima', h.bersih, true)}
     </table>
-    ${h.terbilangBersih ? `<p class="pesangon-terbilang">Terbilang: ${esc(kapitalAwal(h.terbilangBersih))} rupiah.</p>` : ''}
-    <p class="pesangon-foot">${esc(DISCLAIMER_PESANGON)} Dasar aturan: PP 35/2021 Pasal 40-57, PP 36/2021 Pasal 66, PP 68/2009 Pasal 4 (snapshot ${esc(data.meta.frozenAt)}). Rincian ini dibuat sendiri oleh pengguna dengan free-toolkits untuk bahan diskusi — bukan dokumen resmi perusahaan dan bukan bukti pembayaran.</p>
+    ${h.terbilangBersih ? `<p class="pesangon-terbilang">${en ? 'Amount in words (Indonesian terbilang)' : 'Terbilang'}: ${esc(kapitalAwal(h.terbilangBersih))} rupiah.</p>` : ''}
+    <p class="pesangon-foot">${en ? 'An estimate of the minimum entitlement under the modelled rules — not legal advice and not a ruling. The termination reason determines the multiplier factor, and this tool does not determine your reason: if the reason or amount is disputed, pursue bipartite negotiation with the company first, then the industrial-relations dispute mechanism (Disnaker / Industrial Relations Court) under PP 35/2021 Article 39. A better employment agreement, company regulation, or PKB than the minimum still applies.' : esc(DISCLAIMER_PESANGON)} ${en ? 'Rule basis: PP 35/2021 Articles 40-57, PP 36/2021 Article 66, PP 68/2009 Article 4' : 'Dasar aturan: PP 35/2021 Pasal 40-57, PP 36/2021 Pasal 66, PP 68/2009 Pasal 4'} (snapshot ${esc(data.meta.frozenAt)}). ${en ? 'This breakdown was made by the user themselves with free-toolkits as discussion material — not an official company document and not proof of payment.' : 'Rincian ini dibuat sendiri oleh pengguna dengan free-toolkits untuk bahan diskusi — bukan dokumen resmi perusahaan dan bukan bukti pembayaran.'}</p>
   </div>`;
 }
 
@@ -186,5 +190,6 @@ table.pesangon-tabel tr.grand td { border-top: 2px solid #15803d; font-weight: 8
 `;
 
 export function buildPesangonDocument(model: PesangonDocModel): string {
-  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Rincian Estimasi Pesangon — free-toolkits</title><style>${PESANGON_PRINT_CSS}</style></head><body>${buildPesangonBodyHtml(model)}</body></html>`;
+  const en = model.locale === 'en';
+  return `<!DOCTYPE html><html lang="${en ? 'en' : 'id'}"><head><meta charset="utf-8"><title>${en ? 'Severance Estimate Breakdown' : 'Rincian Estimasi Pesangon'} — free-toolkits</title><style>${PESANGON_PRINT_CSS}</style></head><body>${buildPesangonBodyHtml(model)}</body></html>`;
 }

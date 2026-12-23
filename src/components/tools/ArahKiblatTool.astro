@@ -8,17 +8,23 @@
 // absen/ditolak) dengan slider heading setara. Utara magnetik,
 // deklinasi tidak dikoreksi v1 — dilabeli apa adanya.
 import { KOTA_PRESET, bearingKiblat, jarakKiblatKm } from '../../lib/falak/index.ts';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const href = (path: string) => (en ? `/en${path}` : path);
 const jakarta = KOTA_PRESET.find((k) => k.slug === 'jakarta')!;
 const bearingAwal = bearingKiblat(jakarta.lat, jakarta.lng);
 const jarakAwal = Math.round(jarakKiblatKm(jakarta.lat, jakarta.lng));
 const populer = ['jakarta', 'surabaya', 'bandung', 'medan', 'makassar', 'semarang', 'palembang', 'bekasi', 'depok', 'tangerang', 'yogyakarta', 'denpasar']
   .map((s) => KOTA_PRESET.find((k) => k.slug === s)!).filter(Boolean);
 const ticks = Array.from({ length: 72 }, (_, i) => i * 5);
-const mataAngin: [string, number][] = [['U', 0], ['TL', 45], ['T', 90], ['TG', 135], ['S', 180], ['BD', 225], ['B', 270], ['BL', 315]];
+const mataAngin: [string, number][] = en
+  ? [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]]
+  : [['U', 0], ['TL', 45], ['T', 90], ['TG', 135], ['S', 180], ['BD', 225], ['B', 270], ['BL', 315]];
 const fmt = (n: number) => n.toLocaleString('id-ID');
 ---
-<div class="ak-root" data-file-tool="arah-kiblat">
-  <section class="ak-hero" aria-label="Kompas kiblat">
+<div class="ak-root" data-file-tool="arah-kiblat" data-locale={locale}>
+  <section class="ak-hero" aria-label={en ? 'Qibla compass' : 'Kompas kiblat'}>
     <div class="ak-dial-wrap">
       <div class="ak-dial" data-ak-dial>
         <span class="ak-pointer" aria-hidden="true"></span>
@@ -27,7 +33,7 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
             <span class:list={['ak-tick', { 'ak-tick-besar': deg % 30 === 0 }]} style={`transform: rotate(${deg}deg)`}></span>
           ))}
           {mataAngin.map(([label, deg]) => (
-            <span class:list={['ak-arah', { 'ak-arah-u': label === 'U' }]}
+            <span class:list={['ak-arah', { 'ak-arah-u': label === 'U' || label === 'N' }]}
               style={`transform: rotate(${deg}deg) translateY(calc(var(--ak-r) * -1)) rotate(${-deg}deg)`}>{label}</span>
           ))}
         </div>
@@ -37,40 +43,48 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
         </div>
         <span class="ak-center" aria-hidden="true"></span>
       </div>
-      <p class="ak-status" data-ak-status role="status">Mode manual — putar slider hadap di bawah, atau aktifkan kompas perangkat.</p>
+      <p class="ak-status" data-ak-status role="status">{en ? 'Manual mode — drag the facing slider below, or enable the device compass.' : 'Mode manual — putar slider hadap di bawah, atau aktifkan kompas perangkat.'}</p>
     </div>
     <div class="ak-readout">
       <p class="ak-kota"><span data-ak-kota>Jakarta</span> <span class="ak-zona" data-ak-zona>WIB</span></p>
       <p class="ak-bearing"><span data-ak-bearing>{bearingAwal.toFixed(1).replace('.', ',')}</span>°</p>
-      <p class="ak-bearing-sub">arah kiblat dari utara sejati, searah jarum jam</p>
-      <p class="ak-jarak">±<span data-ak-jarak>{fmt(jarakAwal)}</span> km ke Ka'bah <span class="ak-jarak-sub">(lingkaran besar)</span></p>
-      <p class="ak-heading">Hadapmu: <strong data-ak-heading>0° (U)</strong> · Selisih ke kiblat: <strong data-ak-selisih>—</strong></p>
-      <button type="button" class="ak-primer" data-ak-aktifkan>Aktifkan kompas perangkat</button>
-      <button type="button" class="ak-btn" data-ak-lokasi>Pakai lokasiku</button>
-      <p class="ak-note">Izin sensor &amp; lokasi hanya diminta saat tombol ditekan. Koordinatmu dipakai menghitung di halaman ini, <strong>tidak disimpan dan tidak dikirim</strong>. Kompas HP menunjuk <strong>utara magnetik</strong> — deklinasi magnetik tidak dikoreksi di versi ini, dapat beda beberapa derajat dari utara sejati, dan logam/casing magnetik di dekat HP dapat menggesernya.</p>
+      <p class="ak-bearing-sub">{en ? 'qibla direction from true north, clockwise' : 'arah kiblat dari utara sejati, searah jarum jam'}</p>
+      <p class="ak-jarak">±<span data-ak-jarak>{fmt(jarakAwal)}</span> km {en ? "to the Ka'bah" : "ke Ka'bah"} <span class="ak-jarak-sub">{en ? '(great circle)' : '(lingkaran besar)'}</span></p>
+      <p class="ak-heading">{en ? 'You face:' : 'Hadapmu:'} <strong data-ak-heading>{en ? '0° (N)' : '0° (U)'}</strong> · {en ? 'Difference to qibla:' : 'Selisih ke kiblat:'} <strong data-ak-selisih>—</strong></p>
+      <button type="button" class="ak-primer" data-ak-aktifkan>{en ? 'Enable device compass' : 'Aktifkan kompas perangkat'}</button>
+      <button type="button" class="ak-btn" data-ak-lokasi>{en ? 'Use my location' : 'Pakai lokasiku'}</button>
+      {en
+      ? <p class="ak-note">Sensor &amp; location permission is only asked when a button is pressed. Your coordinates are used for calculation on this page, <strong>never stored and never sent</strong>. A phone compass points to <strong>magnetic north</strong> — magnetic declination is not corrected in this version, so it can differ by a few degrees from true north, and metal/magnetic cases near the phone can shift it.</p>
+      : <p class="ak-note">Izin sensor &amp; lokasi hanya diminta saat tombol ditekan. Koordinatmu dipakai menghitung di halaman ini, <strong>tidak disimpan dan tidak dikirim</strong>. Kompas HP menunjuk <strong>utara magnetik</strong> — deklinasi magnetik tidak dikoreksi di versi ini, dapat beda beberapa derajat dari utara sejati, dan logam/casing magnetik di dekat HP dapat menggesernya.</p>}
     </div>
   </section>
 
   <p class="ak-banner" data-ak-banner hidden role="status"></p>
 
-  <section class="fin-card" aria-label="Mode manual dan kalibrasi">
-    <h3 class="fin-h">Mode manual (tanpa sensor)</h3>
+  <section class="fin-card" aria-label={en ? 'Manual mode and calibration' : 'Mode manual dan kalibrasi'}>
+    <h3 class="fin-h">{en ? 'Manual mode (no sensor)' : 'Mode manual (tanpa sensor)'}</h3>
+    {en ? (
+    <ol class="ak-langkah">
+      <li>Face the top of your phone <strong>north</strong> using a physical compass or another compass app.</li>
+      <li>Turn your body <strong>clockwise</strong> by the bearing above until the Ka'bah needle points straight at the top marker of the dial.</li>
+      <li>Or drag this facing slider to simulate turning your body — the dial and needle move just like the live compass.</li>
+    </ol>) : (
     <ol class="ak-langkah">
       <li>Hadapkan bagian atas HP ke <strong>utara</strong> memakai kompas fisik atau aplikasi kompas lain.</li>
       <li>Putar badanmu <strong>searah jarum jam</strong> sebesar bearing di atas sampai jarum Ka'bah lurus ke penanda atas dial.</li>
       <li>Atau geser slider hadap ini untuk mensimulasikan putaran badanmu — dial dan jarum bergerak sama seperti kompas hidup.</li>
-    </ol>
+    </ol>)}
     <div class="ak-slider-row">
-      <label class="ak-label" for="ak-heading-slider">Hadap (derajat dari utara)</label>
+      <label class="ak-label" for="ak-heading-slider">{en ? 'Facing (degrees from north)' : 'Hadap (derajat dari utara)'}</label>
       <div class="ak-slider-flex">
         <input id="ak-heading-slider" type="range" min="0" max="359" step="1" value="0" data-ak-slider aria-describedby="ak-heading-angka" />
-        <span class="ak-angka-wrap"><input id="ak-heading-angka" type="number" min="0" max="359" step="1" value="0" data-ak-angka aria-label="Hadap dalam derajat" />°</span>
+        <span class="ak-angka-wrap"><input id="ak-heading-angka" type="number" min="0" max="359" step="1" value="0" data-ak-angka aria-label={en ? 'Facing in degrees' : 'Hadap dalam derajat'} />°</span>
       </div>
     </div>
     <div class="ak-row">
-      <button type="button" class="ak-chip" data-ak-kalibrasi-btn aria-expanded="false">Petunjuk kalibrasi kompas</button>
-      <button type="button" class="ak-chip" data-ak-salin>Salin arah kiblat</button>
-      <button type="button" class="ak-chip" data-ak-hapus-pref>Hapus preferensi tersimpan</button>
+      <button type="button" class="ak-chip" data-ak-kalibrasi-btn aria-expanded="false">{en ? 'Compass calibration guide' : 'Petunjuk kalibrasi kompas'}</button>
+      <button type="button" class="ak-chip" data-ak-salin>{en ? 'Copy qibla direction' : 'Salin arah kiblat'}</button>
+      <button type="button" class="ak-chip" data-ak-hapus-pref>{en ? 'Delete stored preference' : 'Hapus preferensi tersimpan'}</button>
     </div>
     <div class="ak-kalibrasi" data-ak-kalibrasi hidden>
       <svg viewBox="0 0 120 64" class="ak-fig8" aria-hidden="true">
@@ -78,26 +92,30 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
           fill="none" stroke="#0d9488" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 6" />
         <circle cx="60" cy="32" r="4" fill="#047857" />
       </svg>
-      <p><strong>Kalibrasi gambar-8:</strong> pegang HP dan gerakkan membentuk angka 8 di udara beberapa kali, jauh dari logam, magnet casing, dan speaker. Bila jarum tetap melompat atau akurasi sensor tidak dilaporkan perangkat, pakai mode manual di atas. Untuk menentukan arah kiblat <strong>masjid</strong>, jangan andalkan kompas HP — ukur dengan metode falak (bayangan matahari) atau theodolit oleh ahli.</p>
+      {en
+        ? <p><strong>Figure-8 calibration:</strong> hold your phone and move it in a figure 8 in the air a few times, away from metal, case magnets, and speakers. If the needle keeps jumping or the device does not report sensor accuracy, use manual mode above. To determine a <strong>mosque's</strong> qibla direction, do not rely on a phone compass — have it measured with a falak method (sun shadow) or a theodolite by an expert.</p>
+        : <p><strong>Kalibrasi gambar-8:</strong> pegang HP dan gerakkan membentuk angka 8 di udara beberapa kali, jauh dari logam, magnet casing, dan speaker. Bila jarum tetap melompat atau akurasi sensor tidak dilaporkan perangkat, pakai mode manual di atas. Untuk menentukan arah kiblat <strong>masjid</strong>, jangan andalkan kompas HP — ukur dengan metode falak (bayangan matahari) atau theodolit oleh ahli.</p>}
     </div>
-    <p class="fin-note" data-ak-sensor-note>Sensor belum aktif. Di desktop tanpa sensor orientasi, mode manual ini adalah mode utamanya — bukan pesan error.</p>
+    <p class="fin-note" data-ak-sensor-note>{en ? 'Sensor not active yet. On a desktop without an orientation sensor, this manual mode is the main mode — not an error message.' : 'Sensor belum aktif. Di desktop tanpa sensor orientasi, mode manual ini adalah mode utamanya — bukan pesan error.'}</p>
   </section>
 
-  <section class="fin-card" aria-label="Pilih kota">
-    <label class="ak-label" for="ak-cari">Cari kota ({KOTA_PRESET.length} kota preset)</label>
-    <input id="ak-cari" class="ak-cari" type="search" data-ak-cari placeholder="Ketik nama kota, mis. Makassar" autocomplete="off" />
-    <div class="ak-hasil" data-ak-hasil role="listbox" aria-label="Hasil pencarian kota"></div>
-    <div class="ak-chips" role="group" aria-label="Kota populer">
+  <section class="fin-card" aria-label={en ? 'Choose a city' : 'Pilih kota'}>
+    <label class="ak-label" for="ak-cari">{en ? 'Search city' : 'Cari kota'} ({KOTA_PRESET.length} {en ? 'preset cities' : 'kota preset'})</label>
+    <input id="ak-cari" class="ak-cari" type="search" data-ak-cari placeholder={en ? 'Type a city name, e.g. Makassar' : 'Ketik nama kota, mis. Makassar'} autocomplete="off" />
+    <div class="ak-hasil" data-ak-hasil role="listbox" aria-label={en ? 'City search results' : 'Hasil pencarian kota'}/>
+    <div class="ak-chips" role="group" aria-label={en ? 'Popular cities' : 'Kota populer'}>
       {populer.map((k) => <button type="button" class="ak-chip" data-ak-chip={k.slug}>{k.nama}</button>)}
     </div>
-    <p class="fin-note">Bearing kota preset memakai titik representatif kota (GeoNames CC BY 4.0), bukan alamatmu — selisih dalam satu kota umumnya di bawah 0,1°. Titik acuan Ka'bah: pusat bangunan di Masjidil Haram, 21,4225° LU / 39,82617° BT. Jadwal sholat kotamu ada di <a href="/tools/jadwal-sholat/">jadwal sholat</a>; lembar Ramadan siap cetak di <a href="/tools/imsakiyah-cetak/">imsakiyah cetak</a>.</p>
+    {en
+      ? <p class="fin-note">A preset city's bearing uses a representative city point (GeoNames CC BY 4.0), not your address — the difference within one city is generally under 0,1°. Ka'bah reference point: the centre of the building in Masjidil Haram (the Grand Mosque), 21,4225° N / 39,82617° E. Your city's prayer times are in <a href="/en/tools/jadwal-sholat/">prayer times</a>; a print-ready Ramadan sheet is in <a href="/en/tools/imsakiyah-cetak/">printable imsakiyah</a>.</p>
+      : <p class="fin-note">Bearing kota preset memakai titik representatif kota (GeoNames CC BY 4.0), bukan alamatmu — selisih dalam satu kota umumnya di bawah 0,1°. Titik acuan Ka'bah: pusat bangunan di Masjidil Haram, 21,4225° LU / 39,82617° BT. Jadwal sholat kotamu ada di <a href="/tools/jadwal-sholat/">jadwal sholat</a>; lembar Ramadan siap cetak di <a href="/tools/imsakiyah-cetak/">imsakiyah cetak</a>.</p>}
   </section>
 
-  <section aria-label="Arah kiblat kota-kota besar">
-    <h2 class="ak-h2">Arah kiblat kota-kota besar</h2>
-    <p class="fin-note">Satu halaman untuk semua kota — chip berikut membuka tool ini dengan kota terpilih (<code>?kota=</code>), tanpa halaman per kota yang tipis.</p>
+  <section aria-label={en ? 'Qibla direction of major cities' : 'Arah kiblat kota-kota besar'}>
+    <h2 class="ak-h2">{en ? 'Qibla direction of major cities' : 'Arah kiblat kota-kota besar'}</h2>
+    <p class="fin-note">{en ? 'One page for every city — the chips below open this tool with the city selected' : 'Satu halaman untuk semua kota — chip berikut membuka tool ini dengan kota terpilih'} (<code>?kota=</code>){en ? ', with no thin per-city pages.' : ', tanpa halaman per kota yang tipis.'}</p>
     <div class="ak-chips">
-      {KOTA_PRESET.map((k) => <a class="ak-chip ak-chip-link" href={`/tools/arah-kiblat/?kota=${k.slug}`}>{k.nama}</a>)}
+      {KOTA_PRESET.map((k) => <a class="ak-chip ak-chip-link" href={`${href('/tools/arah-kiblat/')}?kota=${k.slug}`}>{k.nama}</a>)}
     </div>
   </section>
 </div>
@@ -190,15 +208,19 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
     normalisasiDerajat, selarasKiblat, selisihDerajat,
     type KotaPreset, type Zona,
   } from '../../lib/falak/index.ts';
+  import { provinsiEn } from '../../lib/islami-i18n.ts';
 
   const PREF = 'free.arah-kiblat.v1';
-  const MATA = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
-  const namaArah = (d: number) => MATA[Math.round(normalisasiDerajat(d) / 45) % 8];
+  const MATA_ID = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+  const MATA_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const fmtDes = (n: number, d = 1) => n.toFixed(d).replace('.', ',');
 
   function initAk(root: HTMLElement) {
     if (root.dataset.bound === '1') return;
     root.dataset.bound = '1';
+    const isEn = root.dataset.locale === 'en';
+    const L = (id: string, en: string) => (isEn ? en : id);
+    const namaArah = (d: number) => (isEn ? MATA_EN : MATA_ID)[Math.round(normalisasiDerajat(d) / 45) % 8];
     const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
     const set = (sel: string, text: string) => { const el = $(sel); if (el) el.textContent = text; };
 
@@ -241,12 +263,14 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
       $('[data-ak-dial]')?.classList.toggle('is-selaras', selaras);
       $('.ak-dial-wrap')?.classList.toggle('is-selaras', selaras);
       set('[data-ak-heading]', `${Math.round(normalisasiDerajat(heading))}° (${namaArah(heading)})`);
-      set('[data-ak-selisih]', selaras ? '0–2° — tepat' : `${fmtDes(Math.abs(selisih), 0)}° ke ${selisih > 0 ? 'kanan (searah jarum jam)' : 'kiri (berlawanan jarum jam)'}`);
+      set('[data-ak-selisih]', selaras ? L('0–2° — tepat', '0–2° — aligned') : `${fmtDes(Math.abs(selisih), 0)}° ${L('ke', 'to the')} ${selisih > 0 ? L('kanan (searah jarum jam)', 'right (clockwise)') : L('kiri (berlawanan jarum jam)', 'left (counter-clockwise)')}`);
       set('[data-ak-status]', selaras
-        ? 'Menghadap kiblat — tahan posisi ini.'
+        ? L('Menghadap kiblat — tahan posisi ini.', 'Facing the qibla — hold this position.')
         : sensorAktif
-          ? `Kompas hidup (${sumberSensor}) — putar badan sampai jarum Ka'bah ke penanda atas.`
-          : 'Mode manual — putar slider hadap di bawah, atau aktifkan kompas perangkat.');
+          ? L(`Kompas hidup (${sumberSensor}) — putar badan sampai jarum Ka'bah ke penanda atas.`,
+              `Live compass (${sumberSensor}) — turn until the Ka'bah needle reaches the top marker.`)
+          : L('Mode manual — putar slider hadap di bawah, atau aktifkan kompas perangkat.',
+              'Manual mode — drag the facing slider below, or enable the device compass.'));
       if (selaras && !sudahGetar) {
         sudahGetar = true;
         try { navigator.vibrate?.(70); } catch { /* iOS: diam */ }
@@ -280,15 +304,15 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
       let akurasi: number | null = null;
       if (typeof ev.webkitCompassHeading === 'number' && Number.isFinite(ev.webkitCompassHeading)) {
         h = ev.webkitCompassHeading;
-        sumber = 'utara magnetik iOS';
+        sumber = L('utara magnetik iOS', 'iOS magnetic north');
         akurasi = typeof ev.webkitCompassAccuracy === 'number' ? ev.webkitCompassAccuracy : null;
       } else if (ev.alpha !== null && (ev.absolute || ev.type === 'deviceorientationabsolute')) {
         h = normalisasiDerajat(360 - ev.alpha);
-        sumber = 'utara magnetik (absolute)';
-      } else if (ev.alpha !== null && sumberSensor !== 'utara magnetik (absolute)' && sumberSensor !== 'utara magnetik iOS') {
+        sumber = L('utara magnetik (absolute)', 'magnetic north (absolute)');
+      } else if (ev.alpha !== null && !sumberSensor.includes('absolute') && !sumberSensor.includes('iOS')) {
         // Relatif: alpha belum tentu beracuan utara — label jujur.
         h = normalisasiDerajat(360 - ev.alpha);
-        sumber = 'sensor relatif — utara belum terverifikasi';
+        sumber = L('sensor relatif — utara belum terverifikasi', 'relative sensor — north not verified');
       }
       if (h === null) return;
       window.clearTimeout(timerSensor);
@@ -299,14 +323,18 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
       const note = $('[data-ak-sensor-note]');
       if (note) {
         note.textContent = akurasi !== null && akurasi > 20
-          ? `Akurasi sensor rendah (±${Math.round(akurasi)}°) — lakukan kalibrasi gambar-8 di bawah, jauh dari logam/magnet.`
-          : sumber.includes('relatif')
-            ? 'Perangkat hanya memberi orientasi relatif (bukan utara mutlak). Lakukan kalibrasi gambar-8; bila jarum tidak stabil, pakai mode manual dengan kompas fisik.'
+          ? L(`Akurasi sensor rendah (±${Math.round(akurasi)}°) — lakukan kalibrasi gambar-8 di bawah, jauh dari logam/magnet.`,
+              `Low sensor accuracy (±${Math.round(akurasi)}°) — do the figure-8 calibration below, away from metal/magnets.`)
+          : sumber.includes('relatif') || sumber.includes('relative')
+            ? L('Perangkat hanya memberi orientasi relatif (bukan utara mutlak). Lakukan kalibrasi gambar-8; bila jarum tidak stabil, pakai mode manual dengan kompas fisik.',
+                'The device only gives relative orientation (not absolute north). Do the figure-8 calibration; if the needle is unstable, use manual mode with a physical compass.')
             : akurasi === null && sumber.includes('iOS')
-              ? 'Akurasi sensor tidak dilaporkan perangkat — bila jarum melompat, lakukan kalibrasi gambar-8.'
-              : 'Kompas hidup berjalan. Utara magnetik, deklinasi tidak dikoreksi; jauhkan dari logam dan casing magnetik.';
+              ? L('Akurasi sensor tidak dilaporkan perangkat — bila jarum melompat, lakukan kalibrasi gambar-8.',
+                  'The device does not report sensor accuracy — if the needle jumps, do the figure-8 calibration.')
+              : L('Kompas hidup berjalan. Utara magnetik, deklinasi tidak dikoreksi; jauhkan dari logam dan casing magnetik.',
+                  'Live compass running. Magnetic north, declination not corrected; keep away from metal and magnetic cases.');
       }
-      if ((akurasi !== null && akurasi > 20) || sumber.includes('relatif')) tampilKalibrasi(true);
+      if ((akurasi !== null && akurasi > 20) || sumber.includes('relatif') || sumber.includes('relative')) tampilKalibrasi(true);
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(render);
     }
@@ -325,7 +353,7 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
       const DOE = window.DeviceOrientationEvent as unknown as
         { requestPermission?: () => Promise<string> } | undefined;
       if (!DOE) {
-        banner('Perangkat/browser ini tidak menyediakan sensor orientasi — mode manual di bawah adalah jalan utamanya: hadapkan HP ke utara lalu putar sebesar bearing.');
+        banner(L('Perangkat/browser ini tidak menyediakan sensor orientasi — mode manual di bawah adalah jalan utamanya: hadapkan HP ke utara lalu putar sebesar bearing.', 'This device/browser does not provide an orientation sensor — manual mode below is the main way: face your phone north, then turn by the bearing.'));
         tampilKalibrasi(true);
         return;
       }
@@ -333,49 +361,49 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
         if (typeof DOE.requestPermission === 'function') {
           const izin = await DOE.requestPermission();
           if (izin !== 'granted') {
-            banner('Izin sensor tidak diberikan — tidak apa-apa, mode manual di bawah setara: hadapkan HP ke utara (kompas fisik), lalu putar badan searah jarum sebesar bearing.');
+            banner(L('Izin sensor tidak diberikan — tidak apa-apa, mode manual di bawah setara: hadapkan HP ke utara (kompas fisik), lalu putar badan searah jarum sebesar bearing.', 'Sensor permission was not given — no problem, manual mode below is equivalent: face your phone north (physical compass), then turn clockwise by the bearing.'));
             tampilKalibrasi(true);
             return;
           }
         }
       } catch {
-        banner('Permintaan izin sensor gagal — pakai mode manual di bawah, hasilnya sama dengan bearing yang sama.');
+        banner(L('Permintaan izin sensor gagal — pakai mode manual di bawah, hasilnya sama dengan bearing yang sama.', 'The sensor permission request failed — use manual mode below; the result is the same bearing.'));
         tampilKalibrasi(true);
         return;
       }
       window.addEventListener('deviceorientationabsolute', onOrient as EventListener, true);
       window.addEventListener('deviceorientation', onOrient as EventListener, true);
       btn.setAttribute('aria-pressed', 'true');
-      btn.textContent = 'Kompas aktif — putar perangkatmu';
-      banner('Menunggu data sensor… gerakkan perangkat perlahan. Bila jarum tidak bergerak, perangkatmu mungkin tidak punya kompas — mode manual tetap tersedia.');
+      btn.textContent = L('Kompas aktif — putar perangkatmu', 'Compass active — turn your device');
+      banner(L('Menunggu data sensor… gerakkan perangkat perlahan. Bila jarum tidak bergerak, perangkatmu mungkin tidak punya kompas — mode manual tetap tersedia.', 'Waiting for sensor data… move your device slowly. If the needle does not move, your device may have no compass — manual mode remains available.'));
       window.clearTimeout(timerSensor);
       timerSensor = window.setTimeout(() => {
         if (!sensorAktif) {
-          banner('Sensor tidak mengirim data (desktop/sensor absen) — mode manual di bawah adalah mode utamanya di perangkat ini.');
+          banner(L('Sensor tidak mengirim data (desktop/sensor absen) — mode manual di bawah adalah mode utamanya di perangkat ini.', 'The sensor sent no data (desktop/no sensor) — manual mode below is the main mode on this device.'));
           tampilKalibrasi(true);
           btn.setAttribute('aria-pressed', 'false');
-          btn.textContent = 'Aktifkan kompas perangkat';
+          btn.textContent = L('Aktifkan kompas perangkat', 'Enable device compass');
         }
       }, 3000);
     });
 
     $('[data-ak-lokasi]')?.addEventListener('click', () => {
       if (!('geolocation' in navigator)) {
-        banner('Perangkat ini tidak menyediakan geolocation — pilih kota manual, bearing-nya tetap akurat untuk kota itu.');
+        banner(L('Perangkat ini tidak menyediakan geolocation — pilih kota manual, bearing-nya tetap akurat untuk kota itu.', 'This device does not provide geolocation — pick a city manually; its bearing stays accurate for that city.'));
         $<HTMLInputElement>('[data-ak-cari]')?.focus();
         return;
       }
-      banner('Meminta izin lokasi…');
+      banner(L('Meminta izin lokasi…', 'Requesting location permission…'));
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const off = -new Date().getTimezoneOffset() / 60;
           const zona: Zona = off >= 9 ? 'WIT' : off >= 8 ? 'WITA' : 'WIB';
-          titik = { nama: 'Lokasiku', slug: null, zona, lat: pos.coords.latitude, lng: pos.coords.longitude };
-          banner('Lokasi dipakai hanya untuk hitungan di halaman ini — tidak disimpan, tidak dikirim.');
+          titik = { nama: L('Lokasiku', 'My location'), slug: null, zona, lat: pos.coords.latitude, lng: pos.coords.longitude };
+          banner(L('Lokasi dipakai hanya untuk hitungan di halaman ini — tidak disimpan, tidak dikirim.', 'Location is used only for calculation on this page — never stored, never sent.'));
           renderTitik();
         },
         () => {
-          banner('Lokasi tidak dibagikan — pilih kota manual di bawah, bearing-nya tetap akurat untuk kota itu.');
+          banner(L('Lokasi tidak dibagikan — pilih kota manual di bawah, bearing-nya tetap akurat untuk kota itu.', 'Location was not shared — pick a city manually below; its bearing stays accurate for that city.'));
           $<HTMLInputElement>('[data-ak-cari]')?.focus();
         },
         { timeout: 10000 },
@@ -402,14 +430,14 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
         .slice(0, 12).forEach((k) => {
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'ak-hasil-btn'; b.setAttribute('role', 'option');
-          b.textContent = `${k.nama} — ${k.provinsi} (${k.zona})`;
+          b.textContent = `${k.nama} — ${isEn ? provinsiEn(k.provinsi) : k.provinsi} (${k.zona})`;
           b.addEventListener('click', () => { pilihKota(k); cari.value = ''; hasil.replaceChildren(); });
           hasil.appendChild(b);
         });
       if (!hasil.children.length) {
         const p = document.createElement('p');
         p.className = 'fin-note';
-        p.textContent = 'Kota tidak ada di preset — pakai tombol “Pakai lokasiku” atau kota terdekat.';
+        p.textContent = L('Kota tidak ada di preset — pakai tombol “Pakai lokasiku” atau kota terdekat.', 'That city is not in the presets — use the “Use my location” button or the nearest city.');
         hasil.appendChild(p);
       }
     });
@@ -417,15 +445,17 @@ const fmt = (n: number) => n.toLocaleString('id-ID');
       chip.addEventListener('click', () => { const k = kotaBySlug(chip.dataset.akChip!); if (k) pilihKota(k); });
     });
     $('[data-ak-salin]')?.addEventListener('click', async () => {
-      const teks = `Arah kiblat dari ${titik.nama}: ${fmtDes(bearing)}° dari utara sejati (searah jarum jam), ±${Math.round(jarakKiblatKm(titik.lat, titik.lng)).toLocaleString('id-ID')} km ke Ka'bah. Kompas HP menunjuk utara magnetik (deklinasi tidak dikoreksi); untuk masjid ukur dengan metode falak/theodolit.`;
+      const teks = isEn
+        ? `Qibla direction from ${titik.nama}: ${fmtDes(bearing)}° from true north (clockwise), ±${Math.round(jarakKiblatKm(titik.lat, titik.lng)).toLocaleString('id-ID')} km to the Ka'bah. A phone compass points to magnetic north (declination not corrected); for a mosque, measure with a falak method/theodolite.`
+        : `Arah kiblat dari ${titik.nama}: ${fmtDes(bearing)}° dari utara sejati (searah jarum jam), ±${Math.round(jarakKiblatKm(titik.lat, titik.lng)).toLocaleString('id-ID')} km ke Ka'bah. Kompas HP menunjuk utara magnetik (deklinasi tidak dikoreksi); untuk masjid ukur dengan metode falak/theodolit.`;
       try {
         await navigator.clipboard.writeText(teks);
-        banner('Arah kiblat disalin — tempel ke chat.');
+        banner(L('Arah kiblat disalin — tempel ke chat.', 'Qibla direction copied — paste it into chat.'));
       } catch { banner(teks); }
     });
     $('[data-ak-hapus-pref]')?.addEventListener('click', () => {
       try { localStorage.removeItem(PREF); } catch { /* abaikan */ }
-      banner('Preferensi kota tersimpan sudah dihapus dari perangkat ini.');
+      banner(L('Preferensi kota tersimpan sudah dihapus dari perangkat ini.', 'The stored city preference has been deleted from this device.'));
     });
 
     renderTitik();
