@@ -1,0 +1,58 @@
+---
+interface Props { slug: string; locale: 'id' | 'en' }
+const { slug, locale } = Astro.props;
+---
+{/* WebMCP pilot: registrasi progresif, HTML SEO tidak berubah. Panel
+    hanya muncul sesudah agent benar-benar menjalankan tool, agar
+    pengguna melihat hasil yang sama dengan yang diterima agent. */}
+<section data-webmcp data-slug={slug} data-locale={locale} hidden
+  class="mt-4 rounded-2xl border border-hairline bg-elevated p-4" aria-live="polite">
+  <p class="text-sm font-semibold">{locale === 'en' ? 'Run by your AI agent (WebMCP)' : 'Dijalankan agent AI kamu (WebMCP)'}</p>
+  <pre data-webmcp-result class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-sm text-ink-2"></pre>
+</section>
+<script>
+  import { registerAgentTools } from '../../lib/webmcp-adapter';
+  import { PILOT_TOOLS, executePilotTool } from '../../lib/webmcp-pilot';
+
+  let registration: { dispose: () => void } | null = null;
+
+  async function register() {
+    const el = document.querySelector<HTMLElement>('[data-webmcp]');
+    if (!el || registration) return;
+    const slug = el.dataset.slug ?? '';
+    const locale = (el.dataset.locale === 'en' ? 'en' : 'id') as 'id' | 'en';
+    const defs = PILOT_TOOLS.filter((d) => d.slug === slug);
+    if (!defs.length) return;
+    registration = await registerAgentTools(defs, {
+      locale,
+      execute: async (toolSlug, input) => {
+        const result = await executePilotTool(toolSlug, input);
+        const panel = document.querySelector<HTMLElement>('[data-webmcp]');
+        const out = panel?.querySelector<HTMLElement>('[data-webmcp-result]');
+        if (panel && out) {
+          out.textContent = JSON.stringify(result, null, 2).slice(0, 1500);
+          panel.hidden = false;
+        }
+        return result;
+      },
+      confirm: async () => window.confirm(
+        locale === 'en'
+          ? 'Your AI agent wants to run this tool. Allow it?'
+          : 'Agent AI kamu ingin menjalankan tool ini. Izinkan?'),
+    });
+    if (!registration || !(registration as { names?: string[] }).names?.length) registration = null;
+  }
+
+  function schedule() {
+    // Sesudah idle agar registrasi tidak membebani LCP; tanpa WebMCP
+    // adapter diam saja.
+    if ('requestIdleCallback' in window) requestIdleCallback(() => void register(), { timeout: 3000 });
+    else setTimeout(() => void register(), 0);
+  }
+  schedule();
+  document.addEventListener('astro:page-load', schedule);
+  document.addEventListener('astro:before-swap', () => {
+    registration?.dispose();
+    registration = null;
+  });
+</script>

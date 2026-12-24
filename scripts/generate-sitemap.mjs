@@ -126,6 +126,7 @@ export function buildLlmsTxt(site, cats, { full = false, en = false } = {}) {
       `- [Privacy Center](${site}/en/privacy-center/): Dashboard of local data on your device, delete everything, offline status, browser capabilities.`,
       `- [Terms of Use](${site}/en/terms/): Terms for using free-toolkits.`,
       `- [Benchmark](${site}/en/benchmark/): Measured core-operation speeds, dated and per-device, open methodology.`,
+      `- [Agent tool catalog](${site}/en/agent-tools.json): Machine-readable agent schemas generated from the registry; executable tools run via WebMCP in the visitor browser, catalog-only entries are not callable yet.`,
       `- [Versi Indonesia (llms.txt)](${site}/llms.txt): Katalog yang sama dalam Bahasa Indonesia.`,
     ] : [
       ...(full ? [] : [`- [llms-full.txt](${site}/llms-full.txt): Deskripsi penuh semua ${total} alat dalam satu berkas.`]),
@@ -138,6 +139,7 @@ export function buildLlmsTxt(site, cats, { full = false, en = false } = {}) {
       `- [Pusat Privasi](${site}/pusat-privasi/): Dasbor data lokal di perangkat pengguna, hapus semua, status offline, kemampuan browser.`,
       `- [Syarat Penggunaan](${site}/syarat/): Syarat memakai free-toolkits.`,
       `- [Benchmark](${site}/benchmark/): Hasil ukur kecepatan operasi inti, bertanggal dan ber-perangkat, metodologi terbuka.`,
+      `- [Katalog skema agent](${site}/agent-tools.json): Skema agent terbaca mesin dari registry; tool executable berjalan lewat WebMCP di browser pengunjung, entri katalog-saja belum bisa dipanggil.`,
       `- [English version (llms.txt)](${site}/en/llms.txt): The same catalog in English.`,
     ]),
     '',
