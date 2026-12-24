@@ -80,7 +80,11 @@ await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride',
   { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url: `${BASE}/tools/studio-3d/` });
-await sleep(3500);
+for (let i = 0; i < 24; i++) {
+  await sleep(700);
+  const siap = await evalJs(`/siap diedit/.test(document.querySelector('[data-status]')?.textContent ?? '')`);
+  if (siap) break;
+}
 cek('awal', await evalJs(`({
   status: document.querySelector('[data-status]').textContent,
   objek: document.querySelectorAll('[data-tree-id]').length,
@@ -258,13 +262,13 @@ const mob = await evalJs(`(() => {
 cek('mobile', mob);
 wajib('mobile tanpa scroll, model terlihat', mob.scrollY === 0 && mob.canvasTop < 844 && mob.chipTerlihat);
 wajib('mobile tanpa rail horizontal', !mob.railTampil);
-wajib('mobile bottom bar 5 tombol', mob.bottomBar.length === 5, mob.bottomBar.join('/'));
+wajib('mobile bottom bar 10 tombol', mob.bottomBar.length === 10, mob.bottomBar.join('/'));
 wajib('mobile overflow 0', mob.overflow <= 0, `${mob.overflow}px`);
 wajib('mobile Layar penuh berlabel', /Layar penuh/.test(mob.fsLabel));
 await shot('mobile-awal.png');
 // Sheet Edit: handle+judul+tutup, maks 55dvh, tak tertutup bottom bar.
 await evalJs(`document.querySelector('[data-bottom-tab="edit"]').click()`);
-await sleep(1600);
+await sleep(2800);
 const sheet = await evalJs(`(() => {
   const insp = document.querySelector('[data-editor-region="inspector"]');
   const r = insp.getBoundingClientRect();

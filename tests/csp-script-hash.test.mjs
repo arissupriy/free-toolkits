@@ -39,7 +39,7 @@ function inlineHashes() {
 test('CSP script-src: hash persis set script inline dist, tanpa unsafe-inline', () => {
   const headers = readFileSync(join(root, 'public/_headers'), 'utf8');
   const cspLines = headers.split('\n').filter((l) => l.includes('Content-Security-Policy:'));
-  assert.equal(cspLines.length, 3, 'tiga blok CSP (global + reachability ID/EN)');
+  assert.equal(cspLines.length, 5, 'lima blok CSP (global + reachability ID/EN + studio-3d ID/EN)');
   const expected = inlineHashes();
   assert.ok(expected.size > 0, 'tidak ada script inline terdeteksi');
   for (const line of cspLines) {
@@ -49,5 +49,28 @@ test('CSP script-src: hash persis set script inline dist, tanpa unsafe-inline', 
     assert.deepEqual([...listed].sort(), [...expected].sort(),
       'hash di _headers != set script inline dist — perbarui hash, jangan longgarkan');
     assert.ok(line.includes("style-src 'self' 'unsafe-inline'"), 'style-src tetap unsafe-inline (atribut gaya)');
+  }
+});
+
+test('CSP worker-src data: hanya halaman studio-3d (Fase 8 Spark)', () => {
+  const headers = readFileSync(join(root, 'public/_headers'), 'utf8');
+  const blocks = headers.split(/\n(?=\/)/).filter((b) => b.includes('Content-Security-Policy:'));
+  const byPath = new Map(blocks.map((b) => [
+    b.split('\n')[0].trim(),
+    b.split('\n').find((l) => l.includes('Content-Security-Policy:')).trim(),
+  ]));
+  const global = byPath.get('/*');
+  assert.ok(global && !/worker-src[^;]*data:/.test(global), 'CSP global tanpa worker-src data:');
+  for (const path of ['/tools/studio-3d/*', '/en/tools/studio-3d/*']) {
+    const csp = byPath.get(path);
+    assert.ok(csp, `blok CSP ${path} ada`);
+    assert.ok(csp.includes("worker-src 'self' blob: data:;"), `${path} worker-src data: untuk worker Spark`);
+    // Satu-satunya delta dari global adalah worker-src itu.
+    assert.equal(csp.replace("worker-src 'self' blob: data:;", "worker-src 'self' blob:;"), global,
+      `${path} berbeda dari global selain worker-src`);
+  }
+  for (const [path, csp] of byPath) {
+    if (path.includes('studio-3d')) continue;
+    assert.ok(!/worker-src[^;]*data:/.test(csp), `${path} tidak boleh worker-src data:`);
   }
 });

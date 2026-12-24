@@ -5,6 +5,8 @@
 import {
   daftarProyek, simpanProyek, bacaProyek, hapusProyek, duplikatProyek,
   normalisasiNamaProyek, formatUkuranProyek, type MetaProyek,
+  daftarVersi, simpanVersi, bacaVersi, hapusVersi, namaVersiBawaan,
+  urutVersiPohon, MAKS_VERSI, MAKS_TOTAL_VERSI_BYTES, type MetaVersi,
 } from './proyek.ts';
 
 export interface AdapterProyek {
@@ -13,8 +15,10 @@ export interface AdapterProyek {
   label: string;
   /** Keadaan saat ini; lempar Error berpesan ramah bila belum bisa. */
   ambil: () => unknown | Promise<unknown>;
-  /** Terapkan payload proyek yang dibuka ke studio. */
-  terapkan: (data: unknown, meta: MetaProyek) => void | Promise<void>;
+  /** Terapkan payload proyek/versi yang dibuka ke studio. */
+  terapkan: (data: unknown, meta: MetaProyek | MetaVersi) => void | Promise<void>;
+  /** Riwayat versi bercabang (Fase 10 Studio 3D); studio lain tanpa. */
+  versi?: boolean;
   /** Nama bawaan yang disarankan (mis. nama berkas sumber). */
   namaBawaan?: () => string;
   /** Bahasa panel; bawaan Indonesia (studio EN mengoper 'en'). */
@@ -55,7 +59,21 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
       <button type="button" class="proyek-btn proyek-primer" data-proyek-simpan>${tr('Simpan proyek', 'Save project')}</button>
     </div>
     <p class="proyek-status" role="status" aria-live="polite" data-proyek-status></p>
-    <div data-proyek-daftar></div>`;
+    <div data-proyek-daftar></div>
+    ${adapter.versi ? `
+    <h4 class="proyek-versi-h">${tr('Riwayat versi bercabang', 'Branching version history')}</h4>
+    <p class="proyek-note">${tr(
+      `Snapshot eksplisit keadaan ${esc(adapter.label)} ini, tersimpan lokal seperti proyek. Versi berikutnya bercabang dari versi aktif (terakhir disimpan/dipulihkan, atau yang kamu tandai “Cabang dari sini”), jadi kamu bisa kembali ke titik lama lalu menempuh arah lain tanpa menimpa riwayat. Batas jujur: ${MAKS_VERSI} versi dan total ±${formatUkuranProyek(MAKS_TOTAL_VERSI_BYTES)} untuk studio ini — bila tercapai, simpan ditolak berpesan dan versi lama tidak dibuang otomatis.`,
+      `Explicit snapshots of this ${esc(adapter.label)} state, stored locally like projects. The next version branches from the active version (last saved/restored, or one you mark “Branch from here”), so you can return to an old point and take another direction without overwriting history. Honest limits: ${MAKS_VERSI} versions and about ${formatUkuranProyek(MAKS_TOTAL_VERSI_BYTES)} total for this studio — when reached, saving is refused with a message and old versions are never removed automatically.`,
+    )}</p>
+    <div class="proyek-simpan">
+      <label class="proyek-label">${tr('Nama versi', 'Version name')}
+        <input type="text" data-versi-nama maxlength="80" autocomplete="off" />
+      </label>
+      <button type="button" class="proyek-btn proyek-primer" data-versi-simpan>${tr('Simpan versi', 'Save version')}</button>
+    </div>
+    <p class="proyek-status" data-versi-induk></p>
+    <div data-versi-daftar></div>` : ''}`;
 
   const namaEl = wadah.querySelector<HTMLInputElement>('[data-proyek-nama]')!;
   const simpanBtn = wadah.querySelector<HTMLButtonElement>('[data-proyek-simpan]')!;
@@ -154,6 +172,135 @@ export function pasangPanelProyek(wadah: HTMLElement, adapter: AdapterProyek): v
   });
 
   void renderDaftar();
+
+  // --- Riwayat versi bercabang (opt-in adapter.versi) ---
+  if (adapter.versi) {
+    const versiNamaEl = wadah.querySelector<HTMLInputElement>('[data-versi-nama]')!;
+    const versiSimpanBtn = wadah.querySelector<HTMLButtonElement>('[data-versi-simpan]')!;
+    const versiIndukEl = wadah.querySelector<HTMLElement>('[data-versi-induk]')!;
+    const versiDaftarEl = wadah.querySelector<HTMLElement>('[data-versi-daftar]')!;
+    let indukAktif: { id: string; nama: string } | null = null;
+    let konfirmasiHapusVersi: string | null = null;
+
+    async function renderVersi(): Promise<void> {
+      const list = await daftarVersi(adapter.slug);
+      if (!wadah.isConnected) return;
+      versiNamaEl.placeholder = namaVersiBawaan(list.map((v) => v.nama), adapter.locale);
+      versiIndukEl.innerHTML = indukAktif
+        ? `${tr(`Versi aktif: “${esc(indukAktif.nama)}” — versi berikutnya bercabang dari sini.`,
+            `Active version: “${esc(indukAktif.nama)}” — the next version branches from here.`)}
+           <button type="button" class="proyek-btn proyek-btn--kecil" data-versi-akar>${tr('Mulai akar baru', 'Start a new root')}</button>`
+        : tr('Belum ada versi aktif — versi berikutnya menjadi akar baru.',
+            'No active version yet — the next version starts a new root.');
+      if (!list.length) {
+        versiDaftarEl.innerHTML = `<p class="proyek-note">${tr('Belum ada versi. Simpan versi pertama sebelum eksperimen besar.', 'No versions yet. Save a first version before a big experiment.')}</p>`;
+        return;
+      }
+      const total = list.reduce((a, v) => a + v.ukuran, 0);
+      versiDaftarEl.innerHTML = `
+        <p class="proyek-total">${list.length}/${MAKS_VERSI} ${tr('versi', 'versions')} · ${tr('total', 'total')} ±${formatUkuranProyek(total)} ${tr('dari', 'of')} ±${formatUkuranProyek(MAKS_TOTAL_VERSI_BYTES)}</p>
+        <ul class="proyek-list">${urutVersiPohon(list).map(({ meta: v, kedalaman }) => `
+          <li class="proyek-item" style="margin-left:${Math.min(kedalaman, 6) * 18}px">
+            <div class="proyek-meta">
+              <strong>${kedalaman ? '↳ ' : ''}${esc(v.nama)}${indukAktif?.id === v.id
+                ? ` <span class="proyek-badge">${tr('aktif', 'active')}</span>` : ''}</strong>
+              <span>${fmtTanggal(v.dibuat, adapter.locale)} · ±${formatUkuranProyek(v.ukuran)} · ${
+                v.indukNama
+                  ? tr(`cabang dari “${esc(v.indukNama)}”`, `branched from “${esc(v.indukNama)}”`)
+                  : tr('akar', 'root')}</span>
+            </div>
+            ${konfirmasiHapusVersi === v.id ? `
+            <div class="proyek-aksi proyek-konfirmasi">
+              <span>${tr('Hapus versi ini? Cabangnya tetap ada, label induknya dipertahankan.', 'Delete this version? Its branches stay, keeping the parent label.')}</span>
+              <button type="button" class="proyek-btn proyek-bahaya" data-versi-hapus-ya="${esc(v.id)}">${tr('Ya, hapus', 'Yes, delete')}</button>
+              <button type="button" class="proyek-btn" data-versi-hapus-batal>${tr('Batal', 'Cancel')}</button>
+            </div>` : `
+            <div class="proyek-aksi">
+              <button type="button" class="proyek-btn" data-versi-pulihkan="${esc(v.id)}">${tr('Pulihkan', 'Restore')}</button>
+              <button type="button" class="proyek-btn" data-versi-cabang="${esc(v.id)}">${tr('Cabang dari sini', 'Branch from here')}</button>
+              <button type="button" class="proyek-btn proyek-bahaya" data-versi-hapus="${esc(v.id)}">${tr('Hapus', 'Delete')}</button>
+            </div>`}
+          </li>`).join('')}
+        </ul>`;
+    }
+
+    versiSimpanBtn.addEventListener('click', async () => {
+      versiSimpanBtn.disabled = true;
+      try {
+        const ada = await daftarVersi(adapter.slug);
+        const nama = normalisasiNamaProyek(versiNamaEl.value)
+          ?? namaVersiBawaan(ada.map((v) => v.nama), adapter.locale);
+        const data = await adapter.ambil();
+        const meta = await simpanVersi(adapter.slug, nama, data, indukAktif, adapter.locale);
+        indukAktif = { id: meta.id, nama: meta.nama };
+        versiNamaEl.value = '';
+        status(tr(
+          `Versi “${meta.nama}” tersimpan di perangkat ini (±${formatUkuranProyek(meta.ukuran)})${meta.indukNama ? `, cabang dari “${meta.indukNama}”` : ''}.`,
+          `Version “${meta.nama}” saved on this device (±${formatUkuranProyek(meta.ukuran)})${meta.indukNama ? `, branched from “${meta.indukNama}”` : ''}.`));
+        await renderVersi();
+      } catch (e) {
+        status(e instanceof Error && e.message
+          ? e.message
+          : tr('Gagal menyimpan versi — penyimpanan browser mungkin penuh atau diblokir.',
+              'Could not save the version — browser storage may be full or blocked.'));
+      } finally {
+        versiSimpanBtn.disabled = false;
+      }
+    });
+
+    versiIndukEl.addEventListener('click', async (ev) => {
+      if ((ev.target as HTMLElement).closest('[data-versi-akar]')) {
+        indukAktif = null;
+        status(tr('Versi berikutnya menjadi akar baru.', 'The next version will start a new root.'));
+        await renderVersi();
+      }
+    });
+
+    versiDaftarEl.addEventListener('click', async (ev) => {
+      const btn = (ev.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!btn) return;
+      const { versiPulihkan, versiCabang, versiHapus, versiHapusYa } = btn.dataset;
+      try {
+        if (versiPulihkan) {
+          const versi = await bacaVersi(versiPulihkan);
+          if (!versi) { status(tr('Versi tidak ditemukan — mungkin sudah dihapus.', 'Version not found — it may have been deleted.')); await renderVersi(); return; }
+          const { data, ...meta } = versi;
+          await adapter.terapkan(data, meta);
+          indukAktif = { id: meta.id, nama: meta.nama };
+          status(tr(`Versi “${meta.nama}” dipulihkan. Versi berikutnya bercabang dari sini.`,
+            `Version “${meta.nama}” restored. The next version branches from here.`));
+          await renderVersi();
+        } else if (versiCabang) {
+          const list = await daftarVersi(adapter.slug);
+          const meta = list.find((v) => v.id === versiCabang);
+          if (!meta) { status(tr('Versi tidak ditemukan.', 'Version not found.')); await renderVersi(); return; }
+          indukAktif = { id: meta.id, nama: meta.nama };
+          status(tr(`Cabang ditandai dari “${meta.nama}” — scene kini tidak berubah; versi berikutnya yang kamu simpan bercabang dari sana.`,
+            `Branch marked from “${meta.nama}” — the current scene is unchanged; the next version you save branches from there.`));
+          await renderVersi();
+        } else if (versiHapus) {
+          konfirmasiHapusVersi = versiHapus;
+          await renderVersi();
+        } else if (versiHapusYa) {
+          await hapusVersi(versiHapusYa);
+          if (indukAktif?.id === versiHapusYa) indukAktif = null;
+          konfirmasiHapusVersi = null;
+          status(tr('Versi dihapus dari perangkat ini.', 'Version deleted from this device.'));
+          await renderVersi();
+        } else if (btn.hasAttribute('data-versi-hapus-batal')) {
+          konfirmasiHapusVersi = null;
+          await renderVersi();
+        }
+      } catch (e) {
+        status(e instanceof Error && e.message
+          ? e.message
+          : tr('Tindakan gagal — coba lagi, atau periksa penyimpanan browser.',
+              'Action failed — try again, or check browser storage.'));
+      }
+    });
+
+    void renderVersi();
+  }
 }
 
 /** Kanvas/gambar -> Blob PNG untuk payload proyek (tanpa kehilangan). */

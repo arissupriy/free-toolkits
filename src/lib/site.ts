@@ -23,7 +23,7 @@ export const MAKER = {
  * (data-astro-reload). Halaman tool-nya sendiri juga punya safety-net reload
  * (lihat ReachabilityTool.astro) bila sampai lewat jalur yang terlewat.
  */
-export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker']);
+export const FULL_RELOAD_SLUGS: ReadonlySet<string> = new Set(['site-reachability-checker', 'studio-3d']);
 
 /** Atribut ` data-astro-reload` untuk tautan ke tool di FULL_RELOAD_SLUGS. */
 export function linkReloadAttr(slug: string): string {

@@ -4,6 +4,11 @@
 // tindakan eksplisit tombol "Simpan proyek". Tidak pernah diunggah.
 // Logika murni (nama, ukuran, urutan) terpisah dari IndexedDB agar
 // teruji Node; pola transaksi mengikuti pdf-autosave.ts.
+// Fase 10 Studio 3D Advanced menambah riwayat versi bercabang di store
+// 'versi' pada DB yang sama (upgrade v1->v2, proyek lama utuh): versi
+// adalah snapshot eksplisit atas klik pengguna, induknya versi asal
+// cabang. Batas jumlah/ukuran dinyatakan jujur dan penolakan tidak
+// pernah membuang versi lama diam-diam.
 
 export const PROYEK_DB = 'free-toolkits-proyek';
 export const PROYEK_STORE = 'proyek';
@@ -22,6 +27,27 @@ export interface Proyek {
 }
 
 export type MetaProyek = Omit<Proyek, 'data'>;
+
+export const VERSI_STORE = 'versi';
+/** Batas jujur riwayat versi per studio (dinyatakan di UI). */
+export const MAKS_VERSI = 30;
+export const MAKS_TOTAL_VERSI_BYTES = 256 * 1048576;
+
+export interface VersiProyek {
+  id: string;
+  slug: string;
+  nama: string;
+  dibuat: number;
+  /** Perkiraan byte payload (lihat perkirakanUkuran). */
+  ukuran: number;
+  /** Versi asal cabang; null = akar. Nama induk disimpan agar label
+      tetap jujur sesudah induk dihapus. */
+  indukId: string | null;
+  indukNama: string | null;
+  data: unknown;
+}
+
+export type MetaVersi = Omit<VersiProyek, 'data'>;
 
 /** Nama proyek: rapikan spasi, potong 80; kosong -> null (ditolak). */
 export function normalisasiNamaProyek(raw: unknown): string | null {
@@ -98,14 +124,92 @@ export function idProyekBaru(): string {
     : `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// ---------- Riwayat versi bercabang (logika murni) ----------
+
+/** Nama bawaan bebas tabrakan: "Versi 1", "Versi 2", … (celah diisi). */
+export function namaVersiBawaan(terpakai: string[], locale: 'id' | 'en' = 'id'): string {
+  const set = new Set(terpakai.map((n) => n.toLocaleLowerCase('id-ID')));
+  const kata = locale === 'en' ? 'Version' : 'Versi';
+  for (let i = 1; ; i++) {
+    const calon = `${kata} ${i}`;
+    if (!set.has(calon.toLocaleLowerCase('id-ID'))) return calon;
+  }
+}
+
+export type HasilBatasVersi =
+  | { ok: true }
+  | { ok: false; alasan: 'jumlah' | 'ukuran' };
+
+/** Batas jumlah + total ukuran; menolak, tidak membuang yang lama. */
+export function cekBatasVersi(metas: MetaVersi[], ukuranBaru: number): HasilBatasVersi {
+  if (metas.length >= MAKS_VERSI) return { ok: false, alasan: 'jumlah' };
+  const total = metas.reduce((a, m) => a + m.ukuran, 0);
+  if (total + Math.max(0, ukuranBaru) > MAKS_TOTAL_VERSI_BYTES) {
+    return { ok: false, alasan: 'ukuran' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Urutan pohon cabang untuk daftar: DFS, saudara kronologis (dibuat
+ * menaik). Induk hilang/siklus rusak menjadi akar — tidak ada versi
+ * yang hilang dari daftar dan tidak berputar selamanya.
+ */
+export function urutVersiPohon(
+  metas: MetaVersi[],
+): { meta: MetaVersi; kedalaman: number }[] {
+  const ids = new Set(metas.map((m) => m.id));
+  const anak = new Map<string, MetaVersi[]>();
+  const akar: MetaVersi[] = [];
+  for (const m of metas) {
+    if (m.indukId && m.indukId !== m.id && ids.has(m.indukId)) {
+      const list = anak.get(m.indukId) ?? [];
+      list.push(m);
+      anak.set(m.indukId, list);
+    } else {
+      akar.push(m);
+    }
+  }
+  const kronologis = (a: MetaVersi, b: MetaVersi) =>
+    a.dibuat - b.dibuat || a.nama.localeCompare(b.nama, 'id-ID');
+  akar.sort(kronologis);
+  for (const list of anak.values()) list.sort(kronologis);
+  const out: { meta: MetaVersi; kedalaman: number }[] = [];
+  const terlihat = new Set<string>();
+  const jalan = (m: MetaVersi, kedalaman: number) => {
+    if (terlihat.has(m.id)) return;
+    terlihat.add(m.id);
+    out.push({ meta: m, kedalaman });
+    for (const c of anak.get(m.id) ?? []) jalan(c, kedalaman + 1);
+  };
+  for (const m of akar) jalan(m, 0);
+  // Sisa yang hanya terhubung lewat siklus: tampil sebagai akar.
+  for (const m of [...metas].sort(kronologis)) jalan(m, 0);
+  return out;
+}
+
+export function metaVersiValid(x: unknown): x is MetaVersi {
+  if (!x || typeof x !== 'object') return false;
+  const v = x as Record<string, unknown>;
+  return typeof v.id === 'string' && v.id.length > 0
+    && typeof v.slug === 'string' && v.slug.length > 0
+    && typeof v.nama === 'string' && v.nama.length > 0
+    && typeof v.dibuat === 'number' && typeof v.ukuran === 'number'
+    && (v.indukId === null || typeof v.indukId === 'string')
+    && (v.indukNama === null || typeof v.indukNama === 'string');
+}
+
 // ---------- IndexedDB ----------
 
 function bukaDb(): Promise<IDBDatabase> {
   return new Promise((selesai, gagal) => {
-    const req = indexedDB.open(PROYEK_DB, 1);
+    const req = indexedDB.open(PROYEK_DB, 2);
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(PROYEK_STORE)) {
         req.result.createObjectStore(PROYEK_STORE, { keyPath: 'id' });
+      }
+      if (!req.result.objectStoreNames.contains(VERSI_STORE)) {
+        req.result.createObjectStore(VERSI_STORE, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => selesai(req.result);
@@ -116,12 +220,13 @@ function bukaDb(): Promise<IDBDatabase> {
 async function transaksi<T>(
   mode: IDBTransactionMode,
   jalan: (store: IDBObjectStore) => IDBRequest<T>,
+  store: string = PROYEK_STORE,
 ): Promise<T> {
   const db = await bukaDb();
   try {
     return await new Promise<T>((selesai, gagal) => {
-      const tx = db.transaction(PROYEK_STORE, mode);
-      const req = jalan(tx.objectStore(PROYEK_STORE));
+      const tx = db.transaction(store, mode);
+      const req = jalan(tx.objectStore(store));
       // Selesai pada commit transaksi, bukan sukses request: pembaca
       // berikutnya (daftar sesudah hapus) tidak boleh melihat data lama.
       tx.oncomplete = () => selesai(req.result);
@@ -190,5 +295,69 @@ export async function duplikatProyek(id: string): Promise<MetaProyek | null> {
 export async function hapusSemuaProyek(): Promise<void> {
   try {
     await transaksi('readwrite', (s) => s.clear());
+    await transaksi('readwrite', (s) => s.clear(), VERSI_STORE);
   } catch { /* IndexedDB tidak tersedia: tidak ada yang dihapus */ }
+}
+
+// ---------- Riwayat versi bercabang (IndexedDB) ----------
+
+/** Semua versi satu studio (atau semua slug), meta saja. */
+export async function daftarVersi(slug?: string): Promise<MetaVersi[]> {
+  try {
+    const semua = await transaksi<unknown[]>('readonly', (s) => s.getAll(), VERSI_STORE);
+    return (Array.isArray(semua) ? semua : [])
+      .filter(metaVersiValid)
+      .filter((v) => !slug || v.slug === slug)
+      .map(({ id, slug: s, nama, dibuat, ukuran, indukId, indukNama }) =>
+        ({ id, slug: s, nama, dibuat, ukuran, indukId, indukNama }))
+      .sort((a, b) => a.dibuat - b.dibuat);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Simpan snapshot sebagai versi baru. Induk = versi asal cabang (null
+ * untuk akar). Melempar Error berpesan jujur bila batas tercapai —
+ * versi lama tidak pernah dibuang diam-diam.
+ */
+export async function simpanVersi(
+  slug: string, nama: string, data: unknown,
+  induk: { id: string; nama: string } | null,
+  locale: 'id' | 'en' = 'id',
+): Promise<MetaVersi> {
+  const bersih = normalisasiNamaProyek(nama);
+  if (!bersih) throw new Error(locale === 'en' ? 'Version name is empty.' : 'Nama versi kosong.');
+  const ukuran = perkirakanUkuran(data);
+  const ada = await daftarVersi(slug);
+  const batas = cekBatasVersi(ada, ukuran);
+  if (!batas.ok) {
+    throw new Error(batas.alasan === 'jumlah'
+      ? (locale === 'en'
+        ? `Version limit reached (${MAKS_VERSI} per studio) — delete an old version first. Nothing was removed automatically.`
+        : `Batas versi tercapai (${MAKS_VERSI} per studio) — hapus versi lama dulu. Tidak ada yang dibuang otomatis.`)
+      : (locale === 'en'
+        ? `Version storage limit reached (about ${formatUkuranProyek(MAKS_TOTAL_VERSI_BYTES)} per studio) — delete an old version first. Nothing was removed automatically.`
+        : `Batas ukuran versi tercapai (sekitar ${formatUkuranProyek(MAKS_TOTAL_VERSI_BYTES)} per studio) — hapus versi lama dulu. Tidak ada yang dibuang otomatis.`));
+  }
+  const versi: VersiProyek = {
+    id: idProyekBaru(), slug, nama: bersih, dibuat: Date.now(), ukuran,
+    indukId: induk?.id ?? null, indukNama: induk?.nama ?? null, data,
+  };
+  await transaksi('readwrite', (s) => s.put(versi), VERSI_STORE);
+  const { data: _data, ...meta } = versi;
+  return meta;
+}
+
+export async function bacaVersi(id: string): Promise<VersiProyek | null> {
+  try {
+    const hasil = await transaksi<unknown>('readonly', (s) => s.get(id), VERSI_STORE);
+    return metaVersiValid(hasil) ? (hasil as VersiProyek) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function hapusVersi(id: string): Promise<void> {
+  await transaksi('readwrite', (s) => s.delete(id), VERSI_STORE);
 }
