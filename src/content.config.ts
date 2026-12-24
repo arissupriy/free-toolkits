@@ -1,5 +1,6 @@
 import { defineCollection, z } from 'astro:content';
 import { glob } from 'astro/loaders';
+import { TOOL_LAYOUTS, type ToolLayoutArchetype } from './lib/tool-layout';
 
 // Registry metadata tiap tool. 1 file JSON di src/content/tools/ = 1 halaman alat.
 const tools = defineCollection({
@@ -15,6 +16,11 @@ const tools = defineCollection({
     // tool baru tidak lupa mengklasifikasikan dirinya.
     input: z.enum(['file', 'teks', 'formulir', 'kamera', 'perangkat', 'simulasi']),
     compiler: z.enum(['tinygo', 'go', 'js', 'hybrid']),
+    // Arketipe layout halaman (wave layout per tool 2026-12-24):
+    // dipilih dinamis dari registry oleh halaman [slug], diteruskan ke
+    // ToolLayout. Kosong = layout standar sampai wave tool itu jalan.
+    // Wave 1 menandai 39 tool Editor/Studio dengan 'editor'.
+    layout: z.enum(TOOL_LAYOUTS as unknown as [ToolLayoutArchetype, ...ToolLayoutArchetype[]]).optional(),
     wasm: z.string().optional().default(''),
     // Konfigurasi tool gambar generik (Konsep 01). Bila ada, halaman memakai
     // komponen image-generic dan pipeline di src/lib/image-pipeline/.

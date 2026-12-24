@@ -21,6 +21,7 @@ import PwaHead from '../components/ui/PwaHead.astro';
 import JobDock from '../components/ui/JobDock.astro';
 import SeoHead from '../components/ui/SeoHead.astro';
 import { BRAND, SITE } from '../lib/site';
+import type { ToolLayoutArchetype } from '../lib/tool-layout';
 import { categorySlug } from '../lib/categories';
 import { localeOf, chrome, CATEGORY_EN } from '../lib/i18n';
 const locale = localeOf(Astro.url.pathname);
@@ -39,12 +40,19 @@ interface Props {
   slug?: string;
   engine?: string;
   related?: ToolCardData[];
-  /** Chrome halaman ringkas untuk editor aplikasi penuh (opt-in per tool):
-      breadcrumb/judul/lencana sebaris rapat, workspace tanpa padding.
-      Teks SEO (h1, deskripsi, JSON-LD) tidak berubah. */
-  compactEditor?: boolean;
+  /** Arketipe layout dari field registry `layout` (wave layout per
+      tool 2026-12-24; daftar nama di src/lib/tool-layout.ts).
+      'editor' (Wave 1 Editor/Studio, pilot Studio 3D): header halaman
+      satu baris, breadcrumb/chip keluar dari jalur kanvas, workspace
+      selebar mungkin, bottom nav situs disembunyikan di mobile selama
+      editor aktif (satu bar bawah: bar editor). H1 tetap judul SEO
+      penuh (tampilan terpotong satu baris), splash/share/SEO di bawah
+      workspace tidak berubah. Arketipe lain belum dibangun: prop
+      diteruskan sebagai data-layout, kerangka masih standar. */
+  layout?: ToolLayoutArchetype;
 }
-const { title, seoTitle: seoTitleRaw, description, category, howTo = [], faq = [], icon, slug, engine, related = [], compactEditor = false } = Astro.props;
+const { title, seoTitle: seoTitleRaw, description, category, howTo = [], faq = [], icon, slug, engine, related = [], layout } = Astro.props;
+const isEditor = layout === 'editor';
 // seoTitle registry tanpa brand; layout menambahkannya. Sufiks brand yang
 // terlanjur tertulis di data dibuang agar tidak jadi "… | free-toolkits | free-toolkits".
 const seoTitle = seoTitleRaw?.replace(new RegExp(`\\s*\\|\\s*${BRAND}$`), '');
@@ -91,42 +99,45 @@ const jsonLd = [
     <SiteNav compact />
     <SideBar />
     <NavProgress />
-    <main id="konten" tabindex="-1" class="mx-auto w-full max-w-[1600px] px-4 pb-20 sm:px-6" data-tool-slug={slug} transition:name="page-main">
+    <main id="konten" tabindex="-1" class:list={['mx-auto w-full max-w-[1600px] pb-20', isEditor ? 'px-2 sm:px-3' : 'px-4 sm:px-6']} data-tool-slug={slug} data-layout={layout} transition:name="page-main">
       {/* Chrome ringkas (audit gelombang 3): breadcrumb satu baris target
           44px, judul+deskripsi singkat rapat, lencana sebaris — workspace
           harus mulai jauh di atas 35% viewport pertama mobile. Deskripsi
           lengkap tetap di bawah workspace (aturan 2026-12-07). */}
-      <nav aria-label="breadcrumb" class:list={['text-[13px] text-muted', compactEditor ? 'mt-0 max-sm:hidden' : 'mt-1']}>
+      <nav aria-label="breadcrumb" class:list={['text-[13px] text-muted', isEditor ? 'hidden' : 'mt-1']}>
         <ol class="flex items-center gap-1">
-          <li class="shrink-0"><a href={en ? '/en/' : '/'} class:list={['inline-flex items-center hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{c.home}</a></li>
+          <li class="shrink-0"><a href={en ? '/en/' : '/'} class:list={['inline-flex items-center hover:underline', isEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{c.home}</a></li>
           <li aria-hidden="true" class="shrink-0">›</li>
-          <li class="min-w-0"><a href={catHref} class:list={['flex items-center truncate hover:underline', compactEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{catName}</a></li>
+          <li class="min-w-0"><a href={catHref} class:list={['flex items-center truncate hover:underline', isEditor ? 'min-h-[36px]' : 'min-h-[44px]']}>{catName}</a></li>
           <li aria-hidden="true" class="hidden shrink-0 sm:block">›</li>
           <li aria-current="page" class="hidden min-w-0 truncate font-medium text-ink sm:block">{title}</li>
         </ol>
       </nav>
-      <div class="flex items-center gap-3">
-        {icon && <ToolSquircle slug={icon} category={category} size={compactEditor ? 36 : 44} />}
+      <div class:list={['flex items-center gap-3', isEditor && 'min-h-[44px]']}>
+        {icon && <ToolSquircle slug={icon} category={category} size={isEditor ? 36 : 44} />}
         <div class="min-w-0 flex-1">
-          <h1 class:list={['font-semibold leading-[1.08] tracking-tight', compactEditor ? 'text-xl sm:text-2xl' : 'text-[26px] sm:text-4xl']}>{title}</h1>
-          <p class:list={['mt-1 max-w-2xl text-sm leading-snug text-muted', compactEditor ? 'max-sm:hidden sm:line-clamp-1' : 'line-clamp-2']}>{shortDesc}</p>
+          <h1 title={isEditor ? title : undefined} class:list={['font-semibold leading-[1.08] tracking-tight', isEditor ? 'truncate text-lg sm:text-xl' : 'text-[26px] sm:text-4xl']}>{title}</h1>
+          {!isEditor && <p class="mt-1 line-clamp-2 max-w-2xl text-sm leading-snug text-muted">{shortDesc}</p>}
         </div>
+        {isEditor && <span class="hidden shrink-0 lg:block"><PrivacyBadge /></span>}
         {slug && <span class="flex shrink-0 items-center gap-1"><ShareTool title={title} url={SITE + path} variant="header" /><PinButton slug={slug} title={title} size={18} /></span>}
       </div>
-      <div class:list={['flex flex-wrap items-center gap-2', compactEditor ? 'mt-1.5' : 'mt-2']}>
-        <PrivacyBadge />
-        {engine && <span class="engine-badge">{en ? 'Engine' : 'Engine'} {engine}</span>}
-      </div>
-      {!compactEditor && slug && !en && <OfflineBar slug={slug} title={title} />}
+      {!isEditor && (
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <PrivacyBadge />
+          {engine && <span class="engine-badge">{en ? 'Engine' : 'Engine'} {engine}</span>}
+        </div>
+      )}
+      {!isEditor && slug && !en && <OfflineBar slug={slug} title={title} />}
       <!-- data-nosnippet: label UI workspace bukan bahan cuplikan pencarian;
            cuplikan harus dari meta description registry. -->
-      <section class:list={[compactEditor
+      <section class:list={[isEditor
         ? 'mt-2 rounded-[16px]'
         : 'mt-3 rounded-[24px] border border-hairline bg-elevated p-4 sm:mt-4 sm:p-7']} data-reveal data-workspace data-nosnippet>
         <h2 class="sr-only">Workspace {title}</h2>
         <slot />
       </section>
-      {compactEditor && slug && !en && <OfflineBar slug={slug} title={title} />}
+      {isEditor && slug && !en && <OfflineBar slug={slug} title={title} />}
       {slug && <ShareTool title={title} url={SITE + path} variant="bar" />}
       {isWebMcpPilot && slug && <WebMcpRegister slug={slug} locale={locale} />}
       <p id="tool-live" class="sr-only" role="status" aria-live="polite"></p>
@@ -234,8 +245,106 @@ const jsonLd = [
       bindLiveAnnouncer();
       document.addEventListener('astro:page-load', bindLiveAnnouncer);
     </script>
-    {compactEditor && (
+    {isEditor && (
       <style>
+        /* Arketipe Editor/Studio Wave 1: chrome di atas kanvas hanya
+           header situs + header tool satu baris + topbar editor, jadi
+           editor app mengisi sisa viewport pertama. Angka --ed-chrome
+           = 64 header situs + 44 header tool + 8 margin + 8 napas
+           bawah (desktop); mobile 56 + 44 + 8 + 8. */
+        [data-workspace] .ed-root--app { --ed-chrome: 124px; --ed-sticky-top: 64px; }
+        /* Editor non-app (EditorChrome biasa): .ed-root bawaan
+           mengasumsikan padding workspace lama (width calc + margin
+           negatif pembatal p-4/sm:p-7); di arketipe ini workspace
+           tanpa padding, jadi root pas 100% tanpa meluber dan
+           mengisi sisa viewport pertama (chrome sama dengan varian
+           app): desktop tinggi definit + scroll internal region,
+           mobile min-height + halaman yang scroll. Aturan ini hanya
+           terbit di halaman arketipe editor — editor di luar
+           arketipe (mis. Lab) tidak berubah. */
+        [data-workspace] .ed-root:not(.ed-root--app):not(:fullscreen):not(.ed-expanded) {
+          width: 100%; margin: 0;
+          display: flex; flex-direction: column;
+        }
+        [data-workspace] .ed-root:not(.ed-root--app) .ed-layout { flex: 1; min-height: 0; }
+        [data-workspace] .ed-root:not(.ed-root--app) .ed-topbar { top: 64px; }
+        @media (min-width: 900.02px) {
+          /* Desktop: tinggi root definit sisa viewport pertama agar
+             rail/stage/inspector scroll di dalam region — min-height
+             saja membuat grid setinggi konten inspector terpanjang
+             (photo-editor 3645px) dan scroll internal tak pernah
+             jalan. Lantai 520px untuk viewport pendek. */
+          [data-workspace] .ed-root:not(.ed-root--app):not(:fullscreen):not(.ed-expanded) {
+            height: min(calc(100dvh - 124px), 980px);
+            min-height: 520px;
+          }
+          [data-workspace] .ed-root:not(.ed-root--app) .ed-layout {
+            grid-template-rows: minmax(0, 1fr);
+          }
+          [data-workspace] .ed-root:not(.ed-root--app) [data-editor-region] {
+            max-height: none; min-height: 0;
+          }
+        }
+        /* Tool arketipe editor tanpa EditorChrome (markdown-editor,
+           css-grid-flexbox-playground): workspace tetap kartu
+           berpadding seperti semula, hanya lebih lebar + header
+           ringkas + mengisi viewport pertama. */
+        [data-workspace]:not(:has(.ed-root)) {
+          border: 1px solid var(--border-hairline);
+          background: var(--bg-elevated);
+          padding: 1rem;
+          min-height: min(calc(100dvh - 124px), 980px);
+        }
+        @media (min-width: 640px) {
+          [data-workspace]:not(:has(.ed-root)) { padding: 1.75rem; }
+        }
+        @media (max-width: 900px) {
+          /* Breakpoint mobile EditorChrome (900px): dock + sheet
+             inspector menempel bottom 0 di seluruh rentang ini,
+             termasuk tablet 768-900px yang bottom nav situsnya
+             sudah mati (md:hidden) — sebelumnya offset 68px membuat
+             dock melayang di rentang itu. */
+          .ed-root { --ed-site-bottom: 0px; }
+          [data-workspace] .ed-root:not(.ed-root--app):not(:fullscreen):not(.ed-expanded) {
+            min-height: calc(100dvh - 116px);
+          }
+          /* Stage dominan: baris rail seperlunya, stage mengisi sisa
+             tinggi root; dock sticky bottom 0 jadi satu-satunya bar
+             jempol. Padding bawah stage lama (5.2rem untuk dock di
+             atas bottom nav) tidak lagi perlu. */
+          [data-workspace] .ed-root:not(.ed-root--app) .ed-layout {
+            grid-template-rows: auto minmax(0, 1fr);
+          }
+          [data-workspace] .ed-root:not(.ed-root--app) [data-editor-region="stage"] {
+            padding-bottom: 1rem; min-height: 0;
+          }
+          /* Layar penuh tetap berlabel di mobile (aturan editor-grade);
+             tombol bantuan shortcut keyboard dan judul topbar
+             disembunyikan seperti varian app agar topbar muat tanpa
+             geser — identitas tool sudah dibawa H1 satu baris di atas. */
+          [data-workspace] .ed-root:not(.ed-root--app) [data-ed-fs-label] { display: inline; }
+          [data-workspace] .ed-root:not(.ed-root--app) [data-ed-help] { display: none; }
+          [data-workspace] .ed-root:not(.ed-root--app) .ed-title { display: none; }
+          [data-workspace]:not(:has(.ed-root)) { min-height: calc(100dvh - 116px); }
+        }
+        @media (max-width: 639.98px) {
+          [data-workspace] .ed-root:not(.ed-root--app) .ed-topbar { top: 56px; }
+        }
+        @media (max-width: 767.98px) {
+          /* Satu bar bawah: bar editor menggantikan bottom nav situs
+             selama editor aktif. Jalan pulang tetap jelas lewat header
+             situs di atas (logo/menu/cari). Gaya ini hanya terbit di
+             halaman editor arketipe ini. */
+          #bottom-nav { display: none; }
+          body { padding-bottom: env(safe-area-inset-bottom); }
+          [data-workspace] .ed-root--app { --ed-chrome: 116px; --ed-sticky-top: 56px; }
+          /* Header situs 56px di rentang ini (bukan 64px tablet):
+             root non-app berakhir tepat di dasar viewport pertama
+             agar dock rata bottom 0, bukan melayang 8px. */
+          [data-workspace] .ed-root:not(.ed-root--app):not(:fullscreen):not(.ed-expanded) {
+            min-height: calc(100dvh - 108px);
+          }
+        }
         /* Editor aplikasi penuh: sidebar situs jadi rel ikon 72px di
            halaman ini saja agar stage dominan (navigasi tetap ada). */
         @media (min-width: 1024px) {
