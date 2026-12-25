@@ -48,6 +48,7 @@ export function categoryGradient(category: string): [string, string] {
  * terdaftar jatuh ke gradien kategorinya (lihat toolGradient).
  */
 export const TOOL_GRADIENTS: Record<string, [string, string]> = {
+  'studio-film': ['#f59e0b', '#be123c'], // amber-500 -> rose-700 (lampu panggung film; bebas tabrakan dua arah)
   'studio-3d': ['#9333ea', '#0891b2'], // purple-600 -> cyan-600 (studio create-edit-render; bebas tabrakan dua arah)
   'viewer-model-3d': ['#0ea5e9', '#8b5cf6'], // sky-500 -> violet-500 (kedalaman 3D; bebas tabrakan dua arah)
   'editor-excel-xlsx': ['#15803d', '#0f766e'], // green-700 -> teal-700 (editor spreadsheet, Gelombang G chunk 4; bebas tabrakan dua arah)

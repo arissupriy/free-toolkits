@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 export const DIR_VENDOR = [
-  'tesseract', 'ort', 'models', 'pdfjs', 'heic', 'wawoff2', 'libarchive', 'sqlite',
+  'tesseract', 'ort', 'models', 'pdfjs', 'heic', 'wawoff2', 'libarchive', 'sqlite', 'libav',
 ];
 export const AMBANG_BERAT = 512 * 1024;
 // Modul wasm domain dipetakan dari chunk worker-nya, BUKAN dari nama

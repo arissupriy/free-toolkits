@@ -1,5 +1,5 @@
 // Fondasi Wave 1 layout Editor/Studio (2026-12-24): field registry
-// `layout` memilih arketipe, 39 tool Wave 1 bertanda 'editor', halaman
+// `layout` memilih arketipe, 39 tool Wave 1 + Studio Film bertanda 'editor', halaman
 // ID+EN memakai kerangka editor tanpa mengubah kontrak SEO/splash/share.
 // Daftar tool dibaca dinamis dari registry — bukan hardcode slug di
 // halaman. Tes dist sesudah build + source untuk fondasinya.
@@ -29,8 +29,8 @@ const editorSlugs = [...registry.entries()]
   .map(([slug]) => slug)
   .sort();
 
-test('registry: tepat 39 tool layout editor, nilai lain sah', () => {
-  assert.equal(editorSlugs.length, 39, `layout editor: ${editorSlugs.join(', ')}`);
+test('registry: tepat 40 tool layout editor (39 Wave 1 + Studio Film), nilai lain sah', () => {
+  assert.equal(editorSlugs.length, 40, `layout editor: ${editorSlugs.join(', ')}`);
   const lib = read('src/lib/tool-layout.ts');
   const archetypes = [...lib.matchAll(/'(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(archetypes, [
@@ -42,9 +42,11 @@ test('registry: tepat 39 tool layout editor, nilai lain sah', () => {
       assert.ok(archetypes.includes(d.layout), `${slug}: layout ${d.layout} di luar enum`);
     }
   }
-  // Wave 1 saja yang berjalan: belum ada arketipe lain yang ditandai.
+  // Wave 1 + Studio Film (tool editor baru fase 1) yang ditandai;
+  // arketipe wave lain belum berjalan.
   const marked = [...registry.values()].filter((d) => d.layout !== undefined);
-  assert.equal(marked.length, 39, 'hanya Wave 1 yang ditandai di fondasi ini');
+  assert.equal(marked.length, 40, 'hanya Wave 1 + Studio Film yang ditandai');
+  assert.ok(editorSlugs.includes('studio-film'), 'Studio Film arketipe editor');
 });
 
 test('skema + halaman slug: layout mengalir dari registry, bukan opt-in slug', () => {
@@ -96,7 +98,7 @@ for (const slug of samples) {
   }
 }
 
-test('semua 39 halaman ID editor; EN editor hanya anggota Wave 1', () => {
+test('semua 40 halaman ID editor; EN editor hanya anggota Wave 1 + Studio Film', () => {
   for (const slug of editorSlugs) {
     const html = dist(`tools/${slug}/index.html`);
     assert.ok(html.includes('data-layout="editor"'), `${slug} ID belum arketipe editor`);
@@ -107,7 +109,7 @@ test('semua 39 halaman ID editor; EN editor hanya anggota Wave 1', () => {
     .filter((slug) => readFileSync(join(enDir, slug, 'index.html'), 'utf8').includes('data-layout="editor"'))
     .sort();
   for (const slug of enEditor) {
-    assert.ok(editorSlugs.includes(slug), `EN ${slug} editor tapi bukan Wave 1`);
+    assert.ok(editorSlugs.includes(slug), `EN ${slug} editor tapi bukan Wave 1/Studio Film`);
   }
   for (const slug of samples) {
     assert.ok(enEditor.includes(slug), `EN ${slug} harus ikut arketipe editor`);
@@ -129,7 +131,7 @@ test('tool non-wave tidak ikut arketipe editor', () => {
     'Lab belum masuk arketipe editor');
 });
 
-test('sitemap tetap 830 URL (fondasi layout tidak mengubah URL)', () => {
+test('sitemap 832 URL (830 + Studio Film ID/EN)', () => {
   const xml = dist('sitemap.xml');
-  assert.equal(count(xml, /<loc>/g), 830);
+  assert.equal(count(xml, /<loc>/g), 832);
 });

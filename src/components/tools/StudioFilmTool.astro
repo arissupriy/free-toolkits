@@ -1,0 +1,1860 @@
+---
+// Studio Film fase 2: komponen/transisi/efek/keyframe di atas fondasi
+// fase 1 — model proyek
+// deklaratif + kompositor Canvas deterministik seekable (satu fungsi
+// renderFrame untuk pratinjau sekarang dan ekspor fase berikutnya),
+// timeline multi-track (latar/gambar/teks/lencana), template Indonesia,
+// rasio 9:16/16:9/1:1. Zero-upload: gambar pengguna dibaca lokal dan
+// hanya dirujuk model sebagai aset; chunk hanya dimuat di halaman ini.
+import EditorChrome from '../ui/EditorChrome.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const EN: Record<string, string> = {
+  'Studio Film': 'Film Studio',
+  'Template': 'Template',
+  'Isi': 'Content',
+  'Klip': 'Clip',
+  'Teks': 'Text',
+  'Gambar': 'Image',
+  'Tambah teks': 'Add text',
+  'Tambah gambar': 'Add image',
+  'Rasio film': 'Film aspect ratio',
+  'Ulangi dari template': 'Reset from template',
+  'Panel Studio Film': 'Film Studio panels',
+  'Tutup panel': 'Close panel',
+  'Pratinjau film. Gunakan tombol putar dan garis waktu di bawah untuk memeriksa setiap frame.': 'Film preview. Use the play button and timeline below to inspect every frame.',
+  '100% lokal · tanpa unggah': '100% local · no upload',
+  'Putar film': 'Play film',
+  'Jeda film': 'Pause film',
+  'Putar lagi': 'Play again',
+  'Ke awal': 'Back to start',
+  'Geser posisi film': 'Scrub film position',
+  'Garis waktu multi-track': 'Multi-track timeline',
+  'Ketuk klip untuk memilih, seret untuk menggeser waktu, seret ujung kanan untuk mengubah durasi.': 'Tap a clip to select it, drag to move it in time, drag its right edge to change duration.',
+  'Promo warung': 'Food stall promo',
+  'Undangan digital': 'Digital invitation',
+  'Katalog produk': 'Product showcase',
+  'Untuk UMKM kuliner: menu andalan, harga, ajakan pesan.': 'For food stalls: signature dish, price, order call-to-action.',
+  'Untuk pernikahan & acara: nama, tanggal, tombol undangan.': 'For weddings & events: names, date, invitation button.',
+  'Untuk jualan online: foto produk, keunggulan, diskon.': 'For online selling: product photo, selling point, discount.',
+  'Pilih template untuk mulai; isinya bisa diubah langsung dan tidak mengunggah apa pun.': 'Pick a template to start; edit its content directly, nothing is uploaded.',
+  'Selesai mengedit? Buka panel Ekspor untuk mengunduh video (MP4/WebM sesuai encoder perangkat), atau proyek HyperFrames/Remotion untuk dirender di mesinmu.': 'Done editing? Open the Export panel to download a video (MP4/WebM per your device encoders), or a HyperFrames/Remotion project to render on your machine.',
+  'Ubah isi film': 'Edit film content',
+  'Setiap perubahan langsung tampil di pratinjau pada posisi waktu mana pun.': 'Every change shows in the preview at any time position.',
+  'Ganti gambar klip terpilih / tambah gambar': 'Replace selected image / add image',
+  'Gambar dibaca di perangkatmu dan tidak pernah diunggah.': 'Images are read on your device and never uploaded.',
+  'Klip terpilih': 'Selected clip',
+  'Belum ada klip terpilih. Ketuk klip di garis waktu.': 'No clip selected yet. Tap a clip in the timeline.',
+  'Isi teks klip': 'Clip text',
+  'Mulai (detik)': 'Start (seconds)',
+  'Durasi (detik)': 'Duration (seconds)',
+  'Hapus klip': 'Delete clip',
+  'Latar tidak bisa dihapus.': 'The background cannot be deleted.',
+  'Pilih berkas gambar untuk Studio Film': 'Choose an image file for Film Studio',
+  'Siap. Pilih template, ubah isinya, lalu putar atau geser garis waktu.': 'Ready. Pick a template, edit the content, then play or scrub the timeline.',
+  '{0} dimuat. Ubah isinya di panel Isi.': '{0} loaded. Edit its content in the Content panel.',
+  'Klip {0} terpilih: mulai {1} dtk, durasi {2} dtk.': 'Clip {0} selected: starts {1} s, duration {2} s.',
+  'Teks baru ditambahkan ke track teks.': 'New text added to the text track.',
+  'Gambar {0} ditambahkan lokal, tanpa unggah.': 'Image {0} added locally, with no upload.',
+  'Gambar klip diganti dengan {0}, tanpa unggah.': 'Clip image replaced with {0}, with no upload.',
+  'Berkas itu bukan gambar yang bisa dibaca browser.': 'That file is not an image this browser can read.',
+  'Klip dihapus.': 'Clip deleted.',
+  'Rasio {0} · {1}×{2} · {3} dtk · 30 fps': 'Aspect {0} · {1}×{2} · {3} s · 30 fps',
+  '{0} / {1} dtk': '{0} / {1} s',
+  'Komponen': 'Components',
+  'Video lirik': 'Lyric video',
+  'Presentasi': 'Presentation',
+  'Ucapan hari raya': 'Holiday greeting',
+  'Untuk lagu & cover: lirik karaoke, waveform, caption berjalan.': 'For songs & covers: karaoke lyrics, waveform, rolling captions.',
+  'Untuk kerja & kelas: logo, bar pembicara, progres slide.': 'For work & class: logo, speaker bar, slide progress.',
+  'Untuk Idulfitri & hari besar: hitung mundur, stiker, caption ucapan.': 'For Eid & big days: countdown, sticker, greeting caption.',
+  'Tambah komponen di posisi garis waktu saat ini. Semua prosedural, tanpa aset luar.': 'Add a component at the current timeline position. All procedural, no external assets.',
+  'Teks animasi': 'Animated text',
+  'Bentuk': 'Shape',
+  'Stiker / ikon': 'Sticker / icon',
+  'Lower-third': 'Lower-third',
+  'Hitung mundur': 'Countdown',
+  'Progress bar': 'Progress bar',
+  'Waveform': 'Waveform',
+  'Caption / subtitle': 'Caption / subtitle',
+  'Badge harga': 'Price badge',
+  'Logo': 'Logo',
+  'Transisi masuk': 'Enter transition',
+  'Transisi keluar': 'Exit transition',
+  'Durasi transisi (detik)': 'Transition duration (seconds)',
+  'Tanpa transisi': 'No transition',
+  'Pudar (fade)': 'Fade',
+  'Geser dari kanan': 'Slide from right',
+  'Geser dari kiri': 'Slide from left',
+  'Geser dari bawah': 'Slide from below',
+  'Geser dari atas': 'Slide from above',
+  'Zoom masuk': 'Zoom in',
+  'Wipe ke kanan': 'Wipe right',
+  'Wipe ke kiri': 'Wipe left',
+  'Blur masuk': 'Blur in',
+  'Glitch': 'Glitch',
+  'Flip': 'Flip',
+  'Lingkaran': 'Circle',
+  'Efek teks': 'Text effect',
+  'Tanpa efek': 'No effect',
+  'Mesin tik': 'Typewriter',
+  'Kata demi kata': 'Word by word',
+  'Karaoke': 'Karaoke',
+  'Memantul': 'Bounce',
+  'Bergelombang': 'Wave',
+  'Pop berdenyut': 'Pulsing pop',
+  'Baris bergeser': 'Sliding lines',
+  'Varian': 'Variant',
+  'Efek & filter klip': 'Clip effects & filters',
+  'Blur': 'Blur',
+  'Hitam putih': 'Grayscale',
+  'Sepia': 'Sepia',
+  'Kecerahan': 'Brightness',
+  'Kontras': 'Contrast',
+  'Saturasi': 'Saturation',
+  'Vignette': 'Vignette',
+  'Grain': 'Grain',
+  'Pendar (glow)': 'Glow',
+  'Keyframe': 'Keyframes',
+  'Tambah keyframe di playhead': 'Add keyframe at playhead',
+  'Belum ada keyframe. Geser garis waktu lalu tambah keyframe untuk menganimasikan posisi, skala, rotasi, dan opacity.': 'No keyframes yet. Scrub the timeline, then add a keyframe to animate position, scale, rotation, and opacity.',
+  'Hapus keyframe': 'Delete keyframe',
+  'Geser X': 'Move X',
+  'Geser Y': 'Move Y',
+  'Skala': 'Scale',
+  'Rotasi': 'Rotation',
+  'Opacity': 'Opacity',
+  'Easing segmen': 'Segment easing',
+  'Teks kedua klip': 'Clip secondary text',
+  'Komponen {0} ditambahkan di {1} dtk.': 'Component {0} added at {1} s.',
+  'Keyframe ditambah di {0} dtk. Atur propertinya di bawah.': 'Keyframe added at {0} s. Adjust its properties below.',
+  'Keyframe dihapus.': 'Keyframe deleted.',
+  'Transisi {0} diterapkan ke klip terpilih.': 'Transition {0} applied to the selected clip.',
+  'Audio': 'Audio',
+  'Proyek': 'Projects',
+  'Ekspor': 'Export',
+  'Ekspor video': 'Export video',
+  'Musik prosedural': 'Procedural music',
+  'Musik dibuat deterministik di perangkatmu dari mood + benih proyek — tanpa aset luar, tanpa unggah.': 'Music is generated deterministically on your device from the mood + project seed — no external assets, no upload.',
+  'Ceria': 'Cheerful',
+  'Tenang': 'Calm',
+  'Semangat': 'Upbeat',
+  'Haru': 'Emotive',
+  'Tambah audio dari berkas': 'Add audio from file',
+  'Berkas audio dibaca dan didekode lokal; waveform di timeline adalah waveform aslinya.': 'Audio files are read and decoded locally; the timeline waveform is the real one.',
+  'Klip audio terpilih': 'Selected audio clip',
+  'Volume': 'Volume',
+  'Potong awal / trim (detik)': 'Trim start (seconds)',
+  'Fade masuk (detik)': 'Fade in (seconds)',
+  'Fade keluar (detik)': 'Fade out (seconds)',
+  'Ulangi (loop) sampai akhir klip': 'Loop until clip end',
+  'Hapus klip audio': 'Delete audio clip',
+  'Belum ada klip audio. Pilih mood atau tambah berkas.': 'No audio clip yet. Pick a mood or add a file.',
+  'Pilih berkas audio untuk Studio Film': 'Choose an audio file for Film Studio',
+  'Audio {0} ditambahkan lokal, tanpa unggah.': 'Audio {0} added locally, with no upload.',
+  'Berkas itu bukan audio yang bisa didekode browser.': 'That file is not audio this browser can decode.',
+  'Mood {0} diterapkan.': 'Mood {0} applied.',
+  'Proyek tersimpan lokal': 'Locally saved projects',
+  'Proyek + gambar/audio tersimpan di IndexedDB perangkat ini saja (maks 20 proyek, 512 MiB total). Tidak pernah diunggah.': 'Projects + images/audio are stored only in this device’s IndexedDB (max 20 projects, 512 MiB total). Never uploaded.',
+  'Nama proyek': 'Project name',
+  'Simpan proyek': 'Save project',
+  'Muat': 'Load',
+  'Hapus': 'Delete',
+  'Belum ada proyek tersimpan.': 'No saved projects yet.',
+  'Autosave terakhir: {0}.': 'Last autosave: {0}.',
+  'Pulihkan autosave': 'Restore autosave',
+  'Belum ada autosave.': 'No autosave yet.',
+  'Proyek "{0}" tersimpan lokal.': 'Project "{0}" saved locally.',
+  'Proyek "{0}" dimuat.': 'Project "{0}" loaded.',
+  'Proyek dihapus.': 'Project deleted.',
+  'Autosave dipulihkan.': 'Autosave restored.',
+  'Penyimpanan lokal terpakai ±{0} dari ±{1}.': 'Local storage used ±{0} of ±{1}.',
+  'Tangga ekspor perangkat ini': 'Export ladder on this device',
+  'Memprobe encoder perangkat…': 'Probing device encoders…',
+  'Format': 'Format',
+  'Otomatis (terbaik di perangkat ini)': 'Automatic (best on this device)',
+  'Resolusi': 'Resolution',
+  'Rendah (±480p)': 'Low (±480p)',
+  'Sedang (±720p)': 'Medium (±720p)',
+  'Tinggi (±1080p)': 'High (±1080p)',
+  'Mulai ekspor': 'Start export',
+  'Batalkan': 'Cancel',
+  'Mengekspor frame {0}/{1}…': 'Exporting frame {0}/{1}…',
+  'Menulis audio…': 'Writing audio…',
+  'Ekspor selesai: {0} · {1} · {2}×{3} · {4} fps · {5} dtk.': 'Export done: {0} · {1} · {2}×{3} · {4} fps · {5} s.',
+  'Unduh video': 'Download video',
+  'Ekspor dibatalkan.': 'Export cancelled.',
+  'Ekspor gagal: {0}': 'Export failed: {0}',
+  'Tidak ada jalur ekspor yang tersedia di browser ini.': 'No export path is available in this browser.',
+  'Akan dihasilkan: {0} ({1} + {2}).': 'Will produce: {0} ({1} + {2}).',
+  'tanpa audio': 'no audio',
+  'tidak tersedia': 'unavailable',
+  'Render di mesinmu sendiri': 'Render on your own machine',
+  'Unduh proyek HyperFrames (.zip)': 'Download HyperFrames project (.zip)',
+  'Unduh proyek Remotion (.zip)': 'Download Remotion project (.zip)',
+  'HTML deterministik data-start/duration/track-index + aset lokal + README render.': 'Deterministic HTML with data-start/duration/track-index + local assets + render README.',
+  'Proyek React/TS Sequence/interpolate siap render + README.': 'React/TS Sequence/interpolate project ready to render + README.',
+  'Catatan best-effort: {0}': 'Best-effort notes: {0}',
+  'Proyek {0} diunduh sebagai zip.': '{0} project downloaded as zip.',
+  'Audio klip ini diatur di panel Audio.': 'This clip’s audio is edited in the Audio panel.',
+  'Buka panel Audio': 'Open Audio panel',
+  'Rasio {0} · {1}×{2} · {3} dtk · {4} fps': 'Aspect {0} · {1}×{2} · {3} s · {4} fps',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
+const TEMPLATES = [
+  { id: 'promo-warung', icon: '🍜', label: 'Promo warung', desc: 'Untuk UMKM kuliner: menu andalan, harga, ajakan pesan.' },
+  { id: 'undangan', icon: '💌', label: 'Undangan digital', desc: 'Untuk pernikahan & acara: nama, tanggal, tombol undangan.' },
+  { id: 'produk', icon: '🛍️', label: 'Katalog produk', desc: 'Untuk jualan online: foto produk, keunggulan, diskon.' },
+  { id: 'lirik', icon: '🎵', label: 'Video lirik', desc: 'Untuk lagu & cover: lirik karaoke, waveform, caption berjalan.' },
+  { id: 'presentasi', icon: '📊', label: 'Presentasi', desc: 'Untuk kerja & kelas: logo, bar pembicara, progres slide.' },
+  { id: 'ucapan', icon: '🌙', label: 'Ucapan hari raya', desc: 'Untuk Idulfitri & hari besar: hitung mundur, stiker, caption ucapan.' },
+];
+const COMPONENTS = [
+  { kind: 'text', icon: 'T', label: 'Teks animasi' },
+  { kind: 'shape', icon: '◆', label: 'Bentuk' },
+  { kind: 'sticker', icon: '★', label: 'Stiker / ikon' },
+  { kind: 'lower-third', icon: '▬', label: 'Lower-third' },
+  { kind: 'countdown', icon: '◷', label: 'Hitung mundur' },
+  { kind: 'progress', icon: '▰', label: 'Progress bar' },
+  { kind: 'waveform', icon: '𝄜', label: 'Waveform' },
+  { kind: 'caption', icon: 'CC', label: 'Caption / subtitle' },
+  { kind: 'price', icon: '%', label: 'Badge harga' },
+  { kind: 'logo', icon: '◎', label: 'Logo' },
+];
+const TRANSITIONS = [
+  ['none', 'Tanpa transisi'], ['fade', 'Pudar (fade)'],
+  ['slide-left', 'Geser dari kanan'], ['slide-right', 'Geser dari kiri'],
+  ['slide-up', 'Geser dari bawah'], ['slide-down', 'Geser dari atas'],
+  ['zoom', 'Zoom masuk'], ['wipe-left', 'Wipe ke kanan'], ['wipe-right', 'Wipe ke kiri'],
+  ['blur', 'Blur masuk'], ['glitch', 'Glitch'], ['flip', 'Flip'], ['circle', 'Lingkaran'],
+];
+const TEXT_EFFECT_OPTS = [
+  ['none', 'Tanpa efek'], ['typewriter', 'Mesin tik'], ['word-by-word', 'Kata demi kata'],
+  ['karaoke', 'Karaoke'], ['bounce', 'Memantul'], ['wave', 'Bergelombang'],
+  ['pop', 'Pop berdenyut'], ['slide-lines', 'Baris bergeser'],
+];
+const EFFECT_OPTS = [
+  ['blur', 'Blur', 0, 24, 0.5], ['grayscale', 'Hitam putih', 0, 1, 0.05],
+  ['sepia', 'Sepia', 0, 1, 0.05], ['brightness', 'Kecerahan', 0.4, 1.8, 0.05],
+  ['contrast', 'Kontras', 0.4, 1.8, 0.05], ['saturate', 'Saturasi', 0, 2.4, 0.05],
+  ['vignette', 'Vignette', 0, 1, 0.05], ['grain', 'Grain', 0, 1, 0.05],
+  ['glow', 'Pendar (glow)', 0, 1, 0.05],
+];
+const EASING_OPTS = ['linear', 'easeOutCubic', 'easeInCubic', 'easeInOutCubic', 'easeInOutQuad',
+  'easeOutQuart', 'easeOutBack', 'easeInBack', 'easeOutElastic', 'easeOutBounce'];
+---
+<section class="sf ed-root ed-root--app" data-studio-film data-editor-root data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <EditorChrome title={tr('Studio Film')} variant="app" locale={locale}>
+    <div slot="topbar" class="sf-topbar">
+      <span class="sf-brand"><span aria-hidden="true">🎬</span> {tr('Studio Film')}</span>
+      <span class="sf-project" data-project-title></span>
+      <div class="sf-seg" role="group" aria-label={tr('Rasio film')}>
+        <button type="button" data-aspect="9:16" aria-pressed="true">9:16</button>
+        <button type="button" data-aspect="16:9" aria-pressed="false">16:9</button>
+        <button type="button" data-aspect="1:1" aria-pressed="false">1:1</button>
+      </div>
+      <button type="button" class="sf-tbtn sf-hide-sm" data-reset>{tr('Ulangi dari template')}</button>
+      <button type="button" class="sf-tbtn sf-tbtn-accent" data-open-export>⬇ {tr('Ekspor')}</button>
+    </div>
+  </EditorChrome>
+
+  <div class="ed-layout">
+    <div data-editor-region="rail" aria-label={tr('Panel Studio Film')}>
+      <button type="button" class="ed-rail-btn" data-tab-btn="template" aria-pressed="true"><span class="ed-rail-ico" aria-hidden="true">▦</span><span>{tr('Template')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="content" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">✎</span><span>{tr('Isi')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="clip" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">▬</span><span>{tr('Klip')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="components" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">✦</span><span>{tr('Komponen')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="audio" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">♪</span><span>{tr('Audio')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="project" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">▤</span><span>{tr('Proyek')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="export" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">⬇</span><span>{tr('Ekspor')}</span></button>
+      <span class="sf-rail-spacer"></span>
+      <button type="button" class="ed-rail-btn" data-add-text><span class="ed-rail-ico" aria-hidden="true">＋</span><span>{tr('Teks')}</span></button>
+      <button type="button" class="ed-rail-btn" data-add-image><span class="ed-rail-ico" aria-hidden="true">🖼</span><span>{tr('Gambar')}</span></button>
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="sf-stage-wrap" data-stage-wrap>
+        <canvas class="sf-canvas" data-canvas width="720" height="1280" tabindex="0"
+          aria-label={tr('Pratinjau film. Gunakan tombol putar dan garis waktu di bawah untuk memeriksa setiap frame.')}></canvas>
+        <span class="sf-local-badge">{tr('100% lokal · tanpa unggah')}</span>
+      </div>
+
+      <div class="sf-timeline">
+        <div class="sf-transport">
+          <button type="button" class="sf-play" data-play aria-pressed="false" aria-label={tr('Putar film')}>▶</button>
+          <button type="button" class="sf-tport-btn" data-restart aria-label={tr('Ke awal')}>⏮</button>
+          <input type="range" data-scrub min="0" max="6000" step="50" value="2600" aria-label={tr('Geser posisi film')} />
+          <span class="sf-time" data-time>2,6 / 6,0 dtk</span>
+        </div>
+        <div class="sf-tracks" data-tracks role="group" aria-label={tr('Garis waktu multi-track')}>
+          <div class="sf-playhead" data-playhead aria-hidden="true"></div>
+        </div>
+        <p class="sf-timeline-hint">{tr('Ketuk klip untuk memilih, seret untuk menggeser waktu, seret ujung kanan untuk mengubah durasi.')}</p>
+      </div>
+    </div>
+
+    <aside data-editor-region="inspector" data-inspector>
+      <div class="sf-sheet-head">
+        <span class="sf-sheet-handle" aria-hidden="true"></span>
+        <span class="sf-sheet-title" data-sheet-title>{tr('Template')}</span>
+        <button type="button" class="sf-sheet-close" data-sheet-close aria-label={tr('Tutup panel')}>✕</button>
+      </div>
+      <div class="sf-tabs" role="tablist" aria-label={tr('Panel Studio Film')}>
+        <button type="button" role="tab" data-tab-btn="template" aria-selected="true">{tr('Template')}</button>
+        <button type="button" role="tab" data-tab-btn="content" aria-selected="false">{tr('Isi')}</button>
+        <button type="button" role="tab" data-tab-btn="clip" aria-selected="false">{tr('Klip')}</button>
+        <button type="button" role="tab" data-tab-btn="components" aria-selected="false">{tr('Komponen')}</button>
+        <button type="button" role="tab" data-tab-btn="audio" aria-selected="false">{tr('Audio')}</button>
+        <button type="button" role="tab" data-tab-btn="project" aria-selected="false">{tr('Proyek')}</button>
+        <button type="button" role="tab" data-tab-btn="export" aria-selected="false">{tr('Ekspor')}</button>
+      </div>
+
+      <section class="sf-panel" data-panel="template">
+        <p class="sf-note">{tr('Pilih template untuk mulai; isinya bisa diubah langsung dan tidak mengunggah apa pun.')}</p>
+        {TEMPLATES.map((t) => (
+          <button type="button" class="sf-template" data-template={t.id} aria-pressed={t.id === 'promo-warung' ? 'true' : 'false'}>
+            <span class="sf-template-icon" aria-hidden="true">{t.icon}</span>
+            <span class="sf-template-text"><strong>{tr(t.label)}</strong><small>{tr(t.desc)}</small></span>
+          </button>
+        ))}
+        <p class="sf-note sf-note-box">{tr('Selesai mengedit? Buka panel Ekspor untuk mengunduh video (MP4/WebM sesuai encoder perangkat), atau proyek HyperFrames/Remotion untuk dirender di mesinmu.')}</p>
+      </section>
+
+      <section class="sf-panel" data-panel="content" hidden>
+        <h3 class="sf-h">{tr('Ubah isi film')}</h3>
+        <p class="sf-note">{tr('Setiap perubahan langsung tampil di pratinjau pada posisi waktu mana pun.')}</p>
+        <div data-content-fields></div>
+        <button type="button" class="sf-btn" data-add-image>{tr('Ganti gambar klip terpilih / tambah gambar')}</button>
+        <p class="sf-note">{tr('Gambar dibaca di perangkatmu dan tidak pernah diunggah.')}</p>
+      </section>
+
+      <section class="sf-panel" data-panel="components" hidden>
+        <h3 class="sf-h">{tr('Komponen')}</h3>
+        <p class="sf-note">{tr('Tambah komponen di posisi garis waktu saat ini. Semua prosedural, tanpa aset luar.')}</p>
+        <div class="sf-comp-grid">
+          {COMPONENTS.map((c) => (
+            <button type="button" class="sf-comp" data-add-component={c.kind}>
+              <span class="sf-comp-icon" aria-hidden="true">{c.icon}</span>
+              <span>{tr(c.label)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section class="sf-panel" data-panel="clip" hidden>
+        <h3 class="sf-h">{tr('Klip terpilih')}</h3>
+        <p class="sf-note" data-clip-empty>{tr('Belum ada klip terpilih. Ketuk klip di garis waktu.')}</p>
+        <div data-clip-editor hidden>
+          <p class="sf-clip-name" data-clip-name></p>
+          <label class="sf-field" data-clip-text-wrap>{tr('Isi teks klip')}
+            <input type="text" data-clip-text maxlength="120" />
+          </label>
+          <label class="sf-field" data-clip-sub-wrap hidden>{tr('Teks kedua klip')}
+            <input type="text" data-clip-sub maxlength="120" />
+          </label>
+          <label class="sf-field" data-clip-variant-wrap hidden>{tr('Varian')}
+            <select data-clip-variant></select>
+          </label>
+          <label class="sf-field" data-text-effect-wrap hidden>{tr('Efek teks')}
+            <select data-text-effect>
+              {TEXT_EFFECT_OPTS.map(([v, l]) => <option value={v}>{tr(l)}</option>)}
+            </select>
+          </label>
+          <label class="sf-field">{tr('Mulai (detik)')} <span data-clip-start-val></span>
+            <input type="range" data-clip-start min="0" max="5.5" step="0.1" />
+          </label>
+          <label class="sf-field">{tr('Durasi (detik)')} <span data-clip-duration-val></span>
+            <input type="range" data-clip-duration min="0.5" max="6" step="0.1" />
+          </label>
+          <p class="sf-note" data-clip-audio-note hidden>{tr('Audio klip ini diatur di panel Audio.')}
+            <button type="button" class="sf-btn" data-open-audio>{tr('Buka panel Audio')}</button></p>
+          <div data-visual-only>
+          <label class="sf-field">{tr('Transisi masuk')}
+            <select data-transition-in>
+              {TRANSITIONS.map(([v, l]) => <option value={v}>{tr(l)}</option>)}
+            </select>
+          </label>
+          <label class="sf-field">{tr('Transisi keluar')}
+            <select data-transition-out>
+              {TRANSITIONS.map(([v, l]) => <option value={v}>{tr(l)}</option>)}
+            </select>
+          </label>
+          <label class="sf-field">{tr('Durasi transisi (detik)')} <span data-transition-dur-val></span>
+            <input type="range" data-transition-dur min="0.2" max="2" step="0.1" value="0.6" />
+          </label>
+          <details class="sf-details" data-effects-details>
+            <summary>{tr('Efek & filter klip')}</summary>
+            {EFFECT_OPTS.map(([key, label, min, max, step]) => (
+              <label class="sf-field sf-field-sm">{tr(label as string)} <span data-effect-val={key}></span>
+                <input type="range" data-effect={key} min={min} max={max} step={step} />
+              </label>
+            ))}
+          </details>
+          <div class="sf-kf">
+            <h4 class="sf-h">{tr('Keyframe')}</h4>
+            <p class="sf-note" data-kf-empty>{tr('Belum ada keyframe. Geser garis waktu lalu tambah keyframe untuk menganimasikan posisi, skala, rotasi, dan opacity.')}</p>
+            <div class="sf-kf-chips" data-kf-chips></div>
+            <button type="button" class="sf-btn sf-btn-accent" data-kf-add>◆ {tr('Tambah keyframe di playhead')}</button>
+            <div data-kf-editor hidden>
+              <label class="sf-field sf-field-sm">{tr('Geser X')} <span data-kf-x-val></span>
+                <input type="range" data-kf-x min="-0.4" max="0.4" step="0.01" /></label>
+              <label class="sf-field sf-field-sm">{tr('Geser Y')} <span data-kf-y-val></span>
+                <input type="range" data-kf-y min="-0.4" max="0.4" step="0.01" /></label>
+              <label class="sf-field sf-field-sm">{tr('Skala')} <span data-kf-scale-val></span>
+                <input type="range" data-kf-scale min="0.2" max="2.5" step="0.05" /></label>
+              <label class="sf-field sf-field-sm">{tr('Rotasi')} <span data-kf-rotate-val></span>
+                <input type="range" data-kf-rotate min="-180" max="180" step="1" /></label>
+              <label class="sf-field sf-field-sm">{tr('Opacity')} <span data-kf-opacity-val></span>
+                <input type="range" data-kf-opacity min="0" max="1" step="0.05" /></label>
+              <label class="sf-field">{tr('Easing segmen')}
+                <select data-kf-easing>
+                  {EASING_OPTS.map((v) => <option value={v}>{v}</option>)}
+                </select>
+              </label>
+              <button type="button" class="sf-btn sf-btn-danger" data-kf-delete>{tr('Hapus keyframe')}</button>
+            </div>
+          </div>
+          </div>
+          <button type="button" class="sf-btn sf-btn-danger" data-clip-delete>{tr('Hapus klip')}</button>
+          <p class="sf-note" data-clip-scene-note hidden>{tr('Latar tidak bisa dihapus.')}</p>
+        </div>
+        <div class="sf-row">
+          <button type="button" class="sf-btn" data-add-text>{tr('Tambah teks')}</button>
+          <button type="button" class="sf-btn" data-add-image>{tr('Tambah gambar')}</button>
+        </div>
+      </section>
+
+      <section class="sf-panel" data-panel="audio" hidden>
+        <h3 class="sf-h">{tr('Musik prosedural')}</h3>
+        <p class="sf-note">{tr('Musik dibuat deterministik di perangkatmu dari mood + benih proyek — tanpa aset luar, tanpa unggah.')}</p>
+        <div class="sf-comp-grid">
+          <button type="button" class="sf-comp" data-mood="ceria"><span class="sf-comp-icon" aria-hidden="true">☀</span><span>{tr('Ceria')}</span></button>
+          <button type="button" class="sf-comp" data-mood="tenang"><span class="sf-comp-icon" aria-hidden="true">☾</span><span>{tr('Tenang')}</span></button>
+          <button type="button" class="sf-comp" data-mood="semangat"><span class="sf-comp-icon" aria-hidden="true">⚡</span><span>{tr('Semangat')}</span></button>
+          <button type="button" class="sf-comp" data-mood="haru"><span class="sf-comp-icon" aria-hidden="true">♥</span><span>{tr('Haru')}</span></button>
+        </div>
+        <button type="button" class="sf-btn sf-btn-wide" data-add-audio>{tr('Tambah audio dari berkas')}</button>
+        <p class="sf-note">{tr('Berkas audio dibaca dan didekode lokal; waveform di timeline adalah waveform aslinya.')}</p>
+        <h3 class="sf-h">{tr('Klip audio terpilih')}</h3>
+        <p class="sf-note" data-audio-empty>{tr('Belum ada klip audio. Pilih mood atau tambah berkas.')}</p>
+        <div data-audio-editor hidden>
+          <p class="sf-clip-name" data-audio-name></p>
+          <label class="sf-field">{tr('Volume')} <span data-audio-volume-val></span>
+            <input type="range" data-audio-volume min="0" max="1.5" step="0.05" /></label>
+          <label class="sf-field" data-audio-trim-wrap>{tr('Potong awal / trim (detik)')} <span data-audio-trim-val></span>
+            <input type="range" data-audio-trim min="0" max="10" step="0.1" /></label>
+          <label class="sf-field">{tr('Fade masuk (detik)')} <span data-audio-fadein-val></span>
+            <input type="range" data-audio-fadein min="0" max="3" step="0.1" /></label>
+          <label class="sf-field">{tr('Fade keluar (detik)')} <span data-audio-fadeout-val></span>
+            <input type="range" data-audio-fadeout min="0" max="3" step="0.1" /></label>
+          <label class="sf-check"><input type="checkbox" data-audio-loop /> {tr('Ulangi (loop) sampai akhir klip')}</label>
+          <button type="button" class="sf-btn sf-btn-danger sf-btn-wide" data-audio-delete>{tr('Hapus klip audio')}</button>
+        </div>
+      </section>
+
+      <section class="sf-panel" data-panel="project" hidden>
+        <h3 class="sf-h">{tr('Proyek tersimpan lokal')}</h3>
+        <p class="sf-note">{tr('Proyek + gambar/audio tersimpan di IndexedDB perangkat ini saja (maks 20 proyek, 512 MiB total). Tidak pernah diunggah.')}</p>
+        <label class="sf-field">{tr('Nama proyek')}
+          <input type="text" data-project-name maxlength="80" /></label>
+        <button type="button" class="sf-btn sf-btn-accent sf-btn-wide" data-project-save>{tr('Simpan proyek')}</button>
+        <p class="sf-note" data-autosave-info></p>
+        <button type="button" class="sf-btn sf-btn-wide" data-autosave-restore hidden>{tr('Pulihkan autosave')}</button>
+        <div data-project-list></div>
+        <p class="sf-note" data-storage-info></p>
+      </section>
+
+      <section class="sf-panel" data-panel="export" hidden>
+        <h3 class="sf-h">{tr('Ekspor video')}</h3>
+        <p class="sf-note">{tr('Tangga ekspor perangkat ini')}</p>
+        <div class="sf-ladder" data-ladder><p class="sf-note">{tr('Memprobe encoder perangkat…')}</p></div>
+        <label class="sf-field">{tr('Format')}
+          <select data-export-format>
+            <option value="auto">{tr('Otomatis (terbaik di perangkat ini)')}</option>
+            <option value="mp4">MP4 · WebCodecs</option>
+            <option value="webm">WebM · WebCodecs</option>
+            <option value="wasm-webm">WebM · Wasm (libav.js)</option>
+            <option value="mediarecorder">MediaRecorder</option>
+          </select></label>
+        <label class="sf-field">{tr('Resolusi')}
+          <select data-export-resolution>
+            <option value="rendah">{tr('Rendah (±480p)')}</option>
+            <option value="sedang" selected>{tr('Sedang (±720p)')}</option>
+            <option value="tinggi">{tr('Tinggi (±1080p)')}</option>
+          </select></label>
+        <label class="sf-field">FPS
+          <select data-export-fps>
+            <option value="24">24</option>
+            <option value="30" selected>30</option>
+            <option value="60">60</option>
+          </select></label>
+        <p class="sf-note sf-note-box" data-export-plan></p>
+        <button type="button" class="sf-btn sf-btn-accent sf-btn-wide" data-export-start>⬇ {tr('Mulai ekspor')}</button>
+        <div data-export-progress-wrap hidden>
+          <progress class="sf-progress" data-export-progress max="100" value="0"></progress>
+          <p class="sf-note" data-export-progress-text role="status"></p>
+          <button type="button" class="sf-btn sf-btn-danger sf-btn-wide" data-export-cancel>{tr('Batalkan')}</button>
+        </div>
+        <div data-export-result hidden>
+          <p class="sf-note" data-export-result-text></p>
+          <a class="sf-btn sf-btn-accent sf-btn-wide sf-download" data-export-download download>{tr('Unduh video')}</a>
+        </div>
+        <h3 class="sf-h sf-h-gap">{tr('Render di mesinmu sendiri')}</h3>
+        <button type="button" class="sf-btn sf-btn-wide" data-export-hyperframes>{tr('Unduh proyek HyperFrames (.zip)')}</button>
+        <p class="sf-note">{tr('HTML deterministik data-start/duration/track-index + aset lokal + README render.')}</p>
+        <button type="button" class="sf-btn sf-btn-wide" data-export-remotion>{tr('Unduh proyek Remotion (.zip)')}</button>
+        <p class="sf-note">{tr('Proyek React/TS Sequence/interpolate siap render + README.')}</p>
+        <p class="sf-note" data-interchange-warnings></p>
+      </section>
+    </aside>
+  </div>
+
+  <nav class="sf-bottombar" aria-label={tr('Panel Studio Film')}>
+    <button type="button" data-tab-btn="template" aria-pressed="true"><span aria-hidden="true">▦</span>{tr('Template')}</button>
+    <button type="button" data-tab-btn="content" aria-pressed="false"><span aria-hidden="true">✎</span>{tr('Isi')}</button>
+    <button type="button" data-tab-btn="clip" aria-pressed="false"><span aria-hidden="true">▬</span>{tr('Klip')}</button>
+    <button type="button" data-tab-btn="components" aria-pressed="false"><span aria-hidden="true">✦</span>{tr('Komponen')}</button>
+    <button type="button" data-tab-btn="audio" aria-pressed="false"><span aria-hidden="true">♪</span>{tr('Audio')}</button>
+    <button type="button" data-tab-btn="project" aria-pressed="false"><span aria-hidden="true">▤</span>{tr('Proyek')}</button>
+    <button type="button" data-tab-btn="export" aria-pressed="false"><span aria-hidden="true">⬇</span>{tr('Ekspor')}</button>
+  </nav>
+
+  <div class="ed-statusbar">
+    <span class="ed-status-main" data-status role="status" aria-live="polite">{tr('Siap. Pilih template, ubah isinya, lalu putar atau geser garis waktu.')}</span>
+    <span data-status-meta></span>
+  </div>
+
+  <input type="file" data-image-input hidden accept="image/*" aria-label={tr('Pilih berkas gambar untuk Studio Film')} />
+  <input type="file" data-audio-input hidden accept="audio/*" aria-label={tr('Pilih berkas audio untuk Studio Film')} />
+</section>
+
+<style is:global>
+  .sf { --sf-accent: #ffb020; --sf-label: 96px; }
+  .sf .ed-rail-btn { font-size: .62rem; padding-inline: .05rem; letter-spacing: -.01em; }
+  .sf-topbar { display: flex; align-items: center; gap: .5rem; min-width: 0; flex: 1; }
+  .sf-brand { font-weight: 750; white-space: nowrap; }
+  .sf-project { color: var(--faint, #6e6e73); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .sf-seg { display: inline-flex; margin-left: auto; border: 1px solid var(--line, #d2d2d7); border-radius: 10px; overflow: hidden; flex: 0 0 auto; }
+  .sf-seg button { min-height: 38px; min-width: 48px; padding: .3rem .55rem; border: 0; background: transparent; color: inherit; font: inherit; font-size: .85rem; font-weight: 650; cursor: pointer; }
+  .sf-seg button[aria-pressed="true"] { background: var(--sf-accent); color: #1a1200; }
+  .sf-tbtn { min-height: 38px; padding: .3rem .65rem; border-radius: 10px; border: 1px solid var(--line, #d2d2d7); background: transparent; color: inherit; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .sf-rail-spacer { flex: 1; }
+
+  .sf [data-editor-region="stage"] { display: flex; flex-direction: column; background: #101014; }
+  .sf-stage-wrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: .7rem; position: relative;
+    container-type: size;
+    background: radial-gradient(640px 420px at 50% 28%, #1e1e28, #101014); }
+  /* Kanvas pas di dalam stage untuk semua rasio: lebar dibatasi lebar
+     DAN tinggi stage (container query), tidak pernah meluber ke timeline. */
+  .sf-canvas { max-width: 100%; max-height: 100%; height: auto; border-radius: 14px;
+    box-shadow: 0 24px 70px rgba(0,0,0,.55); background: #000; }
+  .sf-canvas[data-aspect="9:16"] { aspect-ratio: 9/16; width: min(100cqw, 56.25cqh); }
+  .sf-canvas[data-aspect="16:9"] { aspect-ratio: 16/9; width: min(100cqw, 177.78cqh); }
+  .sf-canvas[data-aspect="1:1"] { aspect-ratio: 1/1; width: min(100cqw, 100cqh); }
+  .sf-local-badge { position: absolute; top: .6rem; left: .7rem; font-size: .72rem; font-weight: 650;
+    color: #f4f2ec; background: rgba(16,16,20,.72); border: 1px solid rgba(255,255,255,.18);
+    padding: .28rem .55rem; border-radius: 999px; pointer-events: none; }
+
+  .sf-timeline { flex: 0 0 auto; background: #17171e; color: #f4f2ec; border-top: 1px solid #26262e;
+    padding: .5rem .7rem .45rem; }
+  .sf-transport { display: flex; align-items: center; gap: .55rem; }
+  .sf-play { width: 48px; height: 48px; flex: 0 0 auto; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--sf-accent); color: #1a1200; font-size: 1.05rem; font-weight: 800; }
+  .sf-tport-btn { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 12px; cursor: pointer;
+    border: 1px solid #34343f; background: #1b1b22; color: #f4f2ec; font-size: 1rem; }
+  .sf-transport input[type="range"] { flex: 1; min-width: 0; accent-color: var(--sf-accent); height: 44px; }
+  .sf-time { font-variant-numeric: tabular-nums; font-size: .85rem; color: #c9c5ba; min-width: 86px; text-align: right; }
+  .sf-tracks { position: relative; margin-top: .3rem; display: flex; flex-direction: column; gap: 4px; }
+  .sf-track { display: grid; grid-template-columns: var(--sf-label) minmax(0,1fr); align-items: stretch; gap: .45rem; }
+  .sf-track-label { font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    color: #9b978c; display: flex; align-items: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf-lane { position: relative; min-height: 26px; border-radius: 8px; background: #101014; border: 1px solid #26262e; }
+  .sf-clip { position: absolute; height: 20px; border-radius: 6px; border: 1px solid rgba(255,255,255,.22);
+    color: #fff; font: inherit; font-size: .72rem; font-weight: 650; text-align: left; padding: 0 18px 0 8px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: grab; touch-action: none; min-width: 34px; }
+  .sf-clip:active { cursor: grabbing; }
+  .sf-clip[data-kind="scene"] { background: #3f3f4c; }
+  .sf-clip[data-kind="image"] { background: #0b6e5d; }
+  .sf-clip[data-kind="text"] { background: #7a3c00; }
+  .sf-clip[data-kind="badge"] { background: #a16207; }
+  .sf-clip[data-kind="cta"] { background: #1d4ed8; }
+  .sf-clip[data-kind="shape"] { background: #b45309; }
+  .sf-clip[data-kind="sticker"] { background: #be185d; }
+  .sf-clip[data-kind="lower-third"] { background: #334155; }
+  .sf-clip[data-kind="countdown"] { background: #7c2d12; }
+  .sf-clip[data-kind="progress"] { background: #0e7490; }
+  .sf-clip[data-kind="waveform"] { background: #6d28d9; }
+  .sf-clip[data-kind="caption"] { background: #374151; }
+  .sf-clip[data-kind="price"] { background: #b91c1c; }
+  .sf-clip[data-kind="logo"] { background: #92600a; }
+  .sf-kf-dot { position: absolute; bottom: 1px; width: 7px; height: 7px; margin-left: -3.5px;
+    background: #fff; border: 1.5px solid #1a1200; transform: rotate(45deg); pointer-events: none; }
+  .sf-clip-trans { position: absolute; left: 0; top: 0; bottom: 0; width: 9px;
+    background: linear-gradient(90deg, rgba(255,255,255,.75), transparent); pointer-events: none; }
+  .sf-clip[aria-pressed="true"] { outline: 2px solid var(--sf-accent); outline-offset: 1px; z-index: 2; }
+  .sf-clip-handle { position: absolute; right: 0; top: 0; bottom: 0; width: 16px; cursor: ew-resize;
+    display: grid; place-items: center; font-size: .6rem; color: rgba(255,255,255,.75); }
+  .sf-playhead { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--sf-accent);
+    pointer-events: none; z-index: 3; }
+  .sf-playhead::before { content: ""; position: absolute; top: -1px; left: -5px; border: 6px solid transparent;
+    border-top: 7px solid var(--sf-accent); }
+  .sf-timeline-hint { margin: .35rem 0 0 calc(var(--sf-label) + .45rem); font-size: .74rem; color: #9b978c; }
+
+  .sf-sheet-head { display: none; }
+  .sf-tabs { display: flex; gap: .3rem; padding: .55rem .7rem 0; }
+  .sf-tabs button { flex: 1; min-height: 44px; border-radius: 12px 12px 0 0; border: 1px solid var(--line, #d2d2d7);
+    border-bottom: 0; background: transparent; color: inherit; font: inherit; font-weight: 650; cursor: pointer; }
+  .sf-tabs button[aria-selected="true"] { background: rgba(255,176,32,.16); border-color: var(--sf-accent); }
+  .sf-panel { padding: .8rem; overflow-y: auto; min-height: 0; }
+  .sf-h { margin: 0 0 .4rem; font-size: .95rem; }
+  .sf-note { font-size: .83rem; line-height: 1.55; color: var(--faint, #6e6e73); margin: .4rem 0 .7rem; }
+  .dark .sf-note { color: #a1a1a6; }
+  .sf-note-box { border: 1px solid var(--line, #d2d2d7); border-radius: 12px; padding: .65rem .75rem; }
+  .sf-template { display: flex; gap: .7rem; align-items: center; width: 100%; text-align: left; cursor: pointer;
+    padding: .75rem; margin-bottom: .55rem; border-radius: 14px; font: inherit; color: inherit;
+    border: 1px solid var(--line, #d2d2d7); background: transparent; min-height: 64px; }
+  .sf-template[aria-pressed="true"] { border-color: var(--sf-accent); background: rgba(255,176,32,.13); }
+  .sf-template-icon { font-size: 1.55rem; line-height: 1; }
+  .sf-template-text { display: flex; flex-direction: column; gap: .12rem; min-width: 0; }
+  .sf-template-text small { color: var(--faint, #6e6e73); line-height: 1.4; }
+  .dark .sf-template-text small { color: #a1a1a6; }
+  .sf-field { display: block; font-size: .83rem; font-weight: 600; margin: 0 0 .75rem; }
+  .sf-field span { color: var(--faint, #6e6e73); font-variant-numeric: tabular-nums; }
+  .sf-field input[type="text"] { display: block; width: 100%; margin-top: .3rem; font: inherit; font-weight: 500;
+    padding: .65rem .7rem; border-radius: 10px; border: 1px solid var(--line, #d2d2d7);
+    background: transparent; color: inherit; min-height: 48px; }
+  .sf-field input[type="range"] { display: block; width: 100%; height: 44px; accent-color: var(--sf-accent); }
+  .sf-field select { display: block; width: 100%; margin-top: .3rem; font: inherit; font-weight: 550;
+    padding: .6rem .7rem; border-radius: 10px; border: 1px solid var(--line, #d2d2d7);
+    background: transparent; color: inherit; min-height: 48px; }
+  .dark .sf-field select { background: #1d1d21; }
+  .sf-field-sm { margin-bottom: .35rem; }
+  .sf-field-sm input[type="range"] { height: 40px; }
+  .sf-comp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+  .sf-comp { display: flex; align-items: center; gap: .6rem; min-height: 58px; text-align: left;
+    padding: .6rem .7rem; border-radius: 14px; cursor: pointer; font: inherit; font-weight: 650;
+    font-size: .88rem; color: inherit; border: 1px solid var(--line, #d2d2d7); background: transparent; }
+  .sf-comp:active { background: rgba(255,176,32,.18); border-color: var(--sf-accent); }
+  .sf-comp-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto;
+    border-radius: 11px; background: rgba(255,176,32,.18); color: #92400e; font-weight: 800; }
+  .dark .sf-comp-icon { color: var(--sf-accent); }
+  .sf-details { border: 1px solid var(--line, #d2d2d7); border-radius: 12px; padding: .35rem .75rem; margin: 0 0 .8rem; }
+  .sf-details summary { cursor: pointer; font-weight: 700; font-size: .88rem; padding: .55rem 0; min-height: 44px; }
+  .sf-kf { border-top: 1px solid var(--line, #d2d2d7); padding-top: .8rem; margin: .4rem 0 .9rem; }
+  .sf-kf-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 .6rem; }
+  .sf-kf-chip { min-height: 44px; padding: .4rem .8rem; border-radius: 999px; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: .85rem; color: inherit;
+    border: 1px solid var(--line, #d2d2d7); background: transparent; font-variant-numeric: tabular-nums; }
+  .sf-kf-chip[aria-pressed="true"] { background: var(--sf-accent); color: #1a1200; border-color: var(--sf-accent); }
+  .sf-btn-accent { background: var(--sf-accent); color: #1a1200; border-color: var(--sf-accent); width: 100%; margin-bottom: .7rem; }
+  .sf-btn { min-height: 48px; padding: .55rem .9rem; border-radius: 12px; cursor: pointer; font: inherit;
+    font-weight: 650; border: 1px solid var(--line, #d2d2d7); background: transparent; color: inherit; }
+  .sf-btn-danger { border-color: #dc2626; color: #dc2626; }
+  .sf-row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+  .sf-clip-name { font-weight: 750; margin: 0 0 .7rem; overflow-wrap: anywhere; }
+  .sf-bottombar { display: none; }
+
+  .sf-tbtn-accent { background: var(--sf-accent); color: #1a1200; border-color: var(--sf-accent); font-weight: 750; }
+  .sf-clip[data-kind="audio"] { background: #065f46; }
+  .sf-peaks { position: absolute; inset: 2px 18px 2px 122px; display: flex; align-items: center; gap: 1px; pointer-events: none; }
+  .sf-peaks i { flex: 1; background: rgba(255,255,255,.75); border-radius: 1px; min-height: 2px; }
+  .sf-btn-wide { width: 100%; margin: .45rem 0; display: block; text-align: center; }
+  .sf-download { text-decoration: none; box-sizing: border-box; }
+  .sf-check { display: flex; gap: .55rem; align-items: center; min-height: 48px; font-size: .88rem; font-weight: 600; cursor: pointer; }
+  .sf-check input { width: 22px; height: 22px; accent-color: var(--sf-accent); }
+  .sf-ladder { display: flex; flex-direction: column; gap: .4rem; margin-bottom: .7rem; }
+  .sf-rung { border: 1px solid var(--line, #d2d2d7); border-radius: 12px; padding: .55rem .7rem; font-size: .83rem; }
+  .sf-rung[data-available="false"] { opacity: .45; }
+  .sf-rung strong { display: block; font-size: .88rem; }
+  .sf-rung small { color: var(--faint, #6e6e73); line-height: 1.45; }
+  .dark .sf-rung small { color: #a1a1a6; }
+  .sf-progress { width: 100%; height: 22px; accent-color: var(--sf-accent); }
+  .sf-h-gap { margin-top: 1.1rem; }
+  .sf-project-item { display: flex; align-items: center; gap: .5rem; border: 1px solid var(--line, #d2d2d7);
+    border-radius: 12px; padding: .55rem .7rem; margin-bottom: .45rem; }
+  .sf-project-item-text { flex: 1; min-width: 0; }
+  .sf-project-item-text strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf-project-item-text small { color: var(--faint, #6e6e73); }
+  .sf-project-item .sf-btn { min-height: 44px; padding: .35rem .6rem; }
+  .sf-tabs { overflow-x: auto; scrollbar-width: none; }
+  .sf-tabs::-webkit-scrollbar { display: none; }
+  .sf-tabs button { font-size: .82rem; padding-inline: .45rem; flex: 0 0 auto; white-space: nowrap; }
+  .sf-comp[aria-pressed="true"] { border-color: var(--sf-accent); background: rgba(255,176,32,.16); }
+
+
+  @media (max-width: 900px) {
+    .sf { --sf-label: 62px; }
+    .sf-project, .sf-hide-sm { display: none; }
+    .sf-brand { font-size: .9rem; }
+    .sf-seg button { min-width: 44px; padding: .3rem .4rem; }
+    .sf-stage-wrap { padding: .45rem; }
+    .sf-timeline { padding: .4rem .55rem .35rem; }
+    .sf-track-label { font-size: .58rem; letter-spacing: 0; }
+    .sf [data-status-meta] { display: none; }
+    .sf .ed-statusbar span { overflow: hidden; text-overflow: ellipsis; }
+    .sf-timeline-hint { display: none; }
+    .sf-time { min-width: 74px; font-size: .8rem; }
+    .sf-tabs { display: none; }
+    .sf-sheet-head { display: flex; align-items: center; gap: .6rem; padding: .45rem .8rem 0; position: relative; }
+    .sf-sheet-handle { position: absolute; top: .3rem; left: 50%; transform: translateX(-50%);
+      width: 44px; height: 5px; border-radius: 999px; background: var(--line, #d2d2d7); }
+    .sf-sheet-title { flex: 1; font-weight: 750; padding-top: .35rem; }
+    .sf-sheet-close { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line, #d2d2d7);
+      background: transparent; color: inherit; cursor: pointer; font: inherit; }
+    .sf-bottombar { display: flex; flex: 0 0 auto; height: 56px; background: #fff;
+      border-top: 1px solid var(--line, #d2d2d7); padding-bottom: env(safe-area-inset-bottom); }
+    .dark .sf-bottombar { background: #1d1d21; border-top-color: #333338; }
+    .sf-bottombar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: .1rem; border: 0; background: transparent; color: inherit; font: inherit; font-size: .66rem; letter-spacing: -.01em;
+      font-weight: 650; cursor: pointer; min-height: 52px; padding-inline: .1rem; white-space: nowrap; }
+    .sf-bottombar button span { font-size: .95rem; line-height: 1; }
+    /* Label terpanjang (Komponen/Components) dapat jatah lebih agar tak terpotong. */
+    .sf-bottombar button[data-tab-btn="components"] { flex-grow: 1.3; }
+    .sf-bottombar button[aria-pressed="true"] { color: #92400e; background: rgba(255,176,32,.16); }
+    .dark .sf-bottombar button[aria-pressed="true"] { color: var(--sf-accent); }
+  }
+</style>
+
+<script>
+  import {
+    ASPECT_DIMENSIONS, SHAPE_KINDS, STICKER_ICONS, addAudioClip,
+    addComponentClip, addImageClip, addKeyframeAt, addTextClip, allClips,
+    audioClips, clamp, createTemplateProject, defaultAudioProps, findClip,
+    moveClip, removeClip, removeKeyframe, renderFrame, resolvedEffects,
+    resizeClip, serializeProject, setAudioProps, setEffect, setTransition,
+    updateKeyframe,
+  } from '../../lib/studio-film';
+  import type {
+    AspectRatio, AudioProps, ComponentKind, EasingName, FilmFps, FilmProject,
+    Locale, MoodId, TemplateId, TextEffect, TransitionKind,
+  } from '../../lib/studio-film';
+  import { encodeWavPcm16, mixProjectAudio, peaksForClip } from '../../lib/studio-film-audio';
+  import type { PcmStereo } from '../../lib/studio-film-audio';
+  import {
+    AUTOSAVE_ID, autosaveFilm, bacaAutosaveFilm, bacaProyekFilm,
+    daftarProyekFilm, hapusProyekFilm, simpanProyekFilm,
+  } from '../../lib/studio-film-store';
+  import {
+    chooseRung, exportDimensions, exportFilm, exportLadder, probeExport,
+    probeExported,
+  } from '../../lib/studio-film-export';
+  import type {
+    ExportPreference, ExportProbe, ResolutionId,
+  } from '../../lib/studio-film-export';
+  import {
+    hyperframesExport, interchangeAssetPaths, remotionExport,
+  } from '../../lib/studio-film-interchange';
+
+  document.querySelectorAll<HTMLElement>('[data-studio-film]').forEach((root) => {
+    if (root.dataset.sfBound) return;
+    root.dataset.sfBound = '1';
+    const locale = (root.dataset.locale === 'en' ? 'en' : 'id') as Locale;
+    const en = locale === 'en';
+    const dict: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const tr = (id: string, ...vals: (string | number)[]) => {
+      let s = en ? (dict[id] ?? id) : id;
+      vals.forEach((v, i) => { s = s.replace(`{${i}}`, String(v)); });
+      return s;
+    };
+    const fmt = (ms: number) => (ms / 1000).toFixed(1).replace('.', en ? '.' : ',');
+    const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const qa = <T extends HTMLElement>(sel: string) => [...root.querySelectorAll<T>(sel)];
+
+    const canvas = q<HTMLCanvasElement>('[data-canvas]');
+    const ctx = canvas.getContext('2d')!;
+    const scrub = q<HTMLInputElement>('[data-scrub]');
+    const playBtn = q<HTMLButtonElement>('[data-play]');
+    const timeEl = q<HTMLElement>('[data-time]');
+    const tracksEl = q<HTMLElement>('[data-tracks]');
+    const playhead = q<HTMLElement>('[data-playhead]');
+    const statusEl = q<HTMLElement>('[data-status]');
+    const statusMeta = q<HTMLElement>('[data-status-meta]');
+    const inspector = q<HTMLElement>('[data-inspector]');
+
+    let project: FilmProject = createTemplateProject('promo-warung', locale);
+    let timeMs = 2600;
+    let playing = false;
+    let raf = 0;
+    let lastTs = 0;
+    let selectedClipId: string | null = 'clip-headline';
+    let selectedKfAt: number | null = null;
+    let activeTab = 'template';
+    const assets = new Map<string, ImageBitmap | HTMLImageElement>();
+    let assetCounter = 0;
+    // Fase 3: Blob aset + buffer audio terdekode + keadaan ekspor/proyek.
+    const assetBlobs = new Map<string, Blob>();
+    const audioBuffers = new Map<string, PcmStereo>();
+    let mixCache: { key: string; pcm: PcmStereo } | null = null;
+    let playbackCtx: AudioContext | null = null;
+    let playbackSource: AudioBufferSourceNode | null = null;
+    let currentProjectId: string | null = null;
+    let exportProbeCache: ExportProbe | null = null;
+    let exportAbort: AbortController | null = null;
+    let lastAutosaveHash = '';
+
+    const say = (msg: string) => { statusEl.textContent = msg; };
+
+    function draw() {
+      renderFrame(ctx as never, project, timeMs, assets as never);
+      scrub.value = String(Math.round(timeMs));
+      timeEl.textContent = tr('{0} / {1} dtk', fmt(timeMs), fmt(project.durationMs));
+      const labelW = parseFloat(getComputedStyle(root).getPropertyValue('--sf-label')) || 76;
+      const laneW = Math.max(0, tracksEl.clientWidth - labelW - 7);
+      playhead.style.left = `${labelW + 7 + (timeMs / project.durationMs) * laneW}px`;
+    }
+
+    function syncMeta() {
+      const d = ASPECT_DIMENSIONS[project.aspect];
+      statusMeta.textContent = tr('Rasio {0} · {1}×{2} · {3} dtk · {4} fps',
+        project.aspect, d.width, d.height, fmt(project.durationMs), project.fps);
+      q('[data-project-title]').textContent = project.title;
+      scrub.max = String(project.durationMs);
+      canvas.width = d.width;
+      canvas.height = d.height;
+      canvas.dataset.aspect = project.aspect;
+      qa<HTMLButtonElement>('[data-aspect]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.aspect === project.aspect)));
+    }
+
+    function clipText(clipId: string): string | null {
+      const found = findClip(project, clipId);
+      if (!found) return null;
+      const p = found.clip.props as { text?: string };
+      return typeof p.text === 'string' ? p.text : null;
+    }
+
+    function renderTimeline() {
+      tracksEl.querySelectorAll('.sf-track').forEach((el) => el.remove());
+      for (const track of project.tracks) {
+        if (!track.clips.length) continue; // track kosong tidak ditampilkan
+        const row = document.createElement('div');
+        row.className = 'sf-track';
+        const label = document.createElement('span');
+        label.className = 'sf-track-label';
+        label.textContent = track.label;
+        const lane = document.createElement('div');
+        lane.className = 'sf-lane';
+        lane.dataset.trackId = track.id;
+        // Klip se-track yang waktunya tumpang tindih (lapisan teks yang
+        // sama-sama tampil sampai akhir) ditumpuk sebagai sub-baris,
+        // bukan saling menutupi: baris pertama yang bebas dipakai lagi.
+        const rowEnds: number[] = [];
+        const rowOf = new Map<string, number>();
+        for (const clip of [...track.clips].sort((a, b) => a.startMs - b.startMs)) {
+          let row = rowEnds.findIndex((end) => end <= clip.startMs);
+          if (row < 0) { row = rowEnds.length; rowEnds.push(0); }
+          rowEnds[row] = clip.startMs + clip.durationMs;
+          rowOf.set(clip.id, row);
+        }
+        lane.style.height = `${Math.max(1, rowEnds.length) * 23 + 3}px`;
+        for (const clip of track.clips) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sf-clip';
+          btn.dataset.clipId = clip.id;
+          btn.dataset.kind = clip.kind;
+          btn.setAttribute('aria-pressed', String(clip.id === selectedClipId));
+          btn.style.top = `${3 + (rowOf.get(clip.id) ?? 0) * 23}px`;
+          btn.style.left = `${(clip.startMs / project.durationMs) * 100}%`;
+          btn.style.width = `${(clip.durationMs / project.durationMs) * 100}%`;
+          btn.textContent = clipText(clip.id) || clip.label;
+          btn.title = `${clip.label} · ${fmt(clip.startMs)}–${fmt(clip.startMs + clip.durationMs)}`;
+          if (clip.transitionIn) {
+            const mark = document.createElement('span');
+            mark.className = 'sf-clip-trans';
+            mark.setAttribute('aria-hidden', 'true');
+            btn.appendChild(mark);
+          }
+          for (const kf of clip.keyframes ?? []) {
+            const dot = document.createElement('span');
+            dot.className = 'sf-kf-dot';
+            dot.style.left = `${(kf.atMs / clip.durationMs) * 100}%`;
+            dot.setAttribute('aria-hidden', 'true');
+            btn.appendChild(dot);
+          }
+          if (clip.kind === 'audio') {
+            const peaks = (clip.props as AudioProps).peaks;
+            if (peaks.length) {
+              const wrap = document.createElement('span');
+              wrap.className = 'sf-peaks';
+              wrap.setAttribute('aria-hidden', 'true');
+              const step = Math.max(1, Math.floor(peaks.length / 48));
+              for (let i = 0; i < peaks.length; i += step) {
+                const bar = document.createElement('i');
+                bar.style.height = `${Math.max(12, peaks[i] * 100)}%`;
+                wrap.appendChild(bar);
+              }
+              btn.appendChild(wrap);
+            }
+          }
+          const handle = document.createElement('span');
+          handle.className = 'sf-clip-handle';
+          handle.dataset.handle = '1';
+          handle.setAttribute('aria-hidden', 'true');
+          handle.textContent = '⋮';
+          btn.appendChild(handle);
+          lane.appendChild(btn);
+        }
+        row.append(label, lane);
+        tracksEl.appendChild(row);
+      }
+      draw();
+    }
+
+    function renderContentFields() {
+      const wrap = q('[data-content-fields]');
+      wrap.replaceChildren();
+      for (const { clip } of allClips(project)) {
+        const value = clipText(clip.id);
+        if (value === null) continue;
+        const label = document.createElement('label');
+        label.className = 'sf-field';
+        label.textContent = clip.label;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 120;
+        input.value = value;
+        input.dataset.contentClip = clip.id;
+        input.addEventListener('input', () => {
+          const found = findClip(project, clip.id);
+          if (found) (found.clip.props as { text: string }).text = input.value;
+          renderTimeline();
+          syncClipEditor(false);
+        });
+        label.appendChild(input);
+        wrap.appendChild(label);
+      }
+    }
+
+    function syncClipEditor(rebuildText = true) {
+      const found = selectedClipId ? findClip(project, selectedClipId) : null;
+      q('[data-clip-empty]').hidden = !!found;
+      q('[data-clip-editor]').hidden = !found;
+      if (!found) return;
+      const { clip } = found;
+      q('[data-clip-name]').textContent = `${clip.label} · ${clip.kind}`;
+      const text = clipText(clip.id);
+      q('[data-clip-text-wrap]').hidden = text === null;
+      if (text !== null && rebuildText) q<HTMLInputElement>('[data-clip-text]').value = text;
+      const start = q<HTMLInputElement>('[data-clip-start]');
+      const dur = q<HTMLInputElement>('[data-clip-duration]');
+      start.max = String((project.durationMs - clip.durationMs) / 1000);
+      dur.max = String((project.durationMs - clip.startMs) / 1000);
+      start.value = String(clip.startMs / 1000);
+      dur.value = String(clip.durationMs / 1000);
+      q('[data-clip-start-val]').textContent = `${fmt(clip.startMs)} ${en ? 's' : 'dtk'}`;
+      q('[data-clip-duration-val]').textContent = `${fmt(clip.durationMs)} ${en ? 's' : 'dtk'}`;
+      q('[data-clip-audio-note]').hidden = clip.kind !== 'audio';
+      q('[data-visual-only]').hidden = clip.kind === 'audio';
+      const del = q<HTMLButtonElement>('[data-clip-delete]');
+      del.disabled = clip.kind === 'scene';
+      q('[data-clip-scene-note]').hidden = clip.kind !== 'scene';
+      syncClipExtras(clip);
+    }
+
+    const SUB_KEYS = ['subtitle', 'tagline', 'oldText'] as const;
+    function subKeyOf(clipId: string): string | null {
+      const found = findClip(project, clipId);
+      if (!found) return null;
+      const props = found.clip.props as Record<string, unknown>;
+      return SUB_KEYS.find((k) => typeof props[k] === 'string') ?? null;
+    }
+
+    function syncClipExtras(clip: NonNullable<ReturnType<typeof findClip>>['clip']) {
+      const props = clip.props as Record<string, unknown>;
+      const subKey = subKeyOf(clip.id);
+      q('[data-clip-sub-wrap]').hidden = !subKey;
+      if (subKey) q<HTMLInputElement>('[data-clip-sub]').value = String(props[subKey] ?? '');
+      // Varian bentuk/ikon.
+      const variantWrap = q('[data-clip-variant-wrap]');
+      const variant = q<HTMLSelectElement>('[data-clip-variant]');
+      const variants = clip.kind === 'shape' ? SHAPE_KINDS
+        : clip.kind === 'sticker' ? STICKER_ICONS : null;
+      variantWrap.hidden = !variants;
+      if (variants) {
+        variant.replaceChildren(...variants.map((v) => {
+          const o = document.createElement('option');
+          o.value = v; o.textContent = v;
+          return o;
+        }));
+        variant.value = String(props.shape ?? props.icon ?? variants[0]);
+      }
+      q('[data-text-effect-wrap]').hidden = clip.kind !== 'text';
+      if (clip.kind === 'text') {
+        q<HTMLSelectElement>('[data-text-effect]').value = String(props.effect ?? 'none');
+      }
+      q<HTMLSelectElement>('[data-transition-in]').value = clip.transitionIn?.kind ?? 'none';
+      q<HTMLSelectElement>('[data-transition-out]').value = clip.transitionOut?.kind ?? 'none';
+      const durMs = clip.transitionIn?.durationMs ?? clip.transitionOut?.durationMs ?? 600;
+      q<HTMLInputElement>('[data-transition-dur]').value = String(durMs / 1000);
+      q('[data-transition-dur-val]').textContent = `${fmt(durMs)} ${en ? 's' : 'dtk'}`;
+      const eff = resolvedEffects(clip);
+      qa<HTMLInputElement>('[data-effect]').forEach((input) => {
+        const key = input.dataset.effect as keyof typeof eff;
+        input.value = String(eff[key]);
+        const val = root.querySelector(`[data-effect-val="${key}"]`);
+        if (val) val.textContent = eff[key].toFixed(2).replace(/\.00$/, '');
+      });
+      syncKeyframeEditor(clip);
+    }
+
+    function syncKeyframeEditor(clip: NonNullable<ReturnType<typeof findClip>>['clip']) {
+      const kfs = [...(clip.keyframes ?? [])].sort((a, b) => a.atMs - b.atMs);
+      if (selectedKfAt !== null && !kfs.some((k) => k.atMs === selectedKfAt)) selectedKfAt = null;
+      q('[data-kf-empty]').hidden = kfs.length > 0;
+      const chips = q('[data-kf-chips]');
+      chips.replaceChildren(...kfs.map((kf) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sf-kf-chip';
+        b.dataset.kfAt = String(kf.atMs);
+        b.setAttribute('aria-pressed', String(kf.atMs === selectedKfAt));
+        b.textContent = `◆ ${fmt(clip.startMs + kf.atMs)} ${en ? 's' : 'dtk'}`;
+        b.addEventListener('click', () => {
+          selectedKfAt = kf.atMs;
+          timeMs = clip.startMs + kf.atMs;
+          stopPlayback();
+          syncKeyframeEditor(clip);
+          draw();
+        });
+        return b;
+      }));
+      const kf = kfs.find((k) => k.atMs === selectedKfAt) ?? null;
+      q('[data-kf-editor]').hidden = !kf;
+      if (!kf) return;
+      const set = (sel: string, valSel: string, v: number, text: string) => {
+        q<HTMLInputElement>(sel).value = String(v);
+        q(valSel).textContent = text;
+      };
+      set('[data-kf-x]', '[data-kf-x-val]', kf.x, kf.x.toFixed(2));
+      set('[data-kf-y]', '[data-kf-y-val]', kf.y, kf.y.toFixed(2));
+      set('[data-kf-scale]', '[data-kf-scale-val]', kf.scale, `${kf.scale.toFixed(2)}×`);
+      set('[data-kf-rotate]', '[data-kf-rotate-val]', kf.rotateDeg, `${Math.round(kf.rotateDeg)}°`);
+      set('[data-kf-opacity]', '[data-kf-opacity-val]', kf.opacity, kf.opacity.toFixed(2));
+      q<HTMLSelectElement>('[data-kf-easing]').value = kf.easing;
+    }
+
+    function selectClip(clipId: string | null, announce = true) {
+      selectedClipId = clipId;
+      renderTimeline();
+      syncClipEditor();
+      if (announce && clipId) {
+        const found = findClip(project, clipId);
+        if (found) say(tr('Klip {0} terpilih: mulai {1} dtk, durasi {2} dtk.',
+          found.clip.label, fmt(found.clip.startMs), fmt(found.clip.durationMs)));
+      }
+    }
+
+    function setTab(tab: string, openSheet = false) {
+      activeTab = tab;
+      qa('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
+      qa<HTMLButtonElement>('[data-tab-btn]').forEach((b) => {
+        const on = b.dataset.tabBtn === tab;
+        if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', String(on));
+        else b.setAttribute('aria-pressed', String(on));
+      });
+      // Baris tab inspector bisa bergeser horizontal: tab aktif wajib terlihat.
+      const tabsEl = q<HTMLElement>('.sf-tabs');
+      const tabBtn = tabsEl?.querySelector<HTMLElement>(`[data-tab-btn="${tab}"]`);
+      if (tabsEl && tabBtn) {
+        const left = tabBtn.offsetLeft - tabsEl.offsetLeft;
+        if (left < tabsEl.scrollLeft) tabsEl.scrollLeft = left;
+        else if (left + tabBtn.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth) {
+          tabsEl.scrollLeft = left + tabBtn.offsetWidth - tabsEl.clientWidth;
+        }
+      }
+      const titles: Record<string, string> = {
+        template: tr('Template'), content: tr('Isi'), clip: tr('Klip'),
+        components: tr('Komponen'), audio: tr('Audio'),
+        project: tr('Proyek'), export: tr('Ekspor'),
+      };
+      if (tab === 'export') void refreshExportPanel();
+      if (tab === 'project') void refreshProjectPanel();
+      if (tab === 'audio') syncAudioEditor();
+      q('[data-sheet-title]').textContent = titles[tab] ?? tab;
+      if (openSheet && window.matchMedia('(max-width: 900px)').matches) {
+        inspector.classList.add('ed-sheet-open');
+      }
+    }
+
+    function loadTemplate(id: TemplateId) {
+      const aspect = project.aspect;
+      project = createTemplateProject(id, locale);
+      project.aspect = aspect;
+      assets.clear();
+      assetBlobs.clear();
+      audioBuffers.clear();
+      mixCache = null;
+      currentProjectId = null;
+      ensurePeaks();
+      timeMs = 2600;
+      stopPlayback();
+      selectedClipId = 'clip-headline';
+      selectedKfAt = null;
+      qa<HTMLButtonElement>('[data-template]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.template === id)));
+      syncMeta();
+      renderContentFields();
+      renderTimeline();
+      syncClipEditor();
+      say(tr('{0} dimuat. Ubah isinya di panel Isi.', project.title));
+    }
+
+    function stopPlayback() {
+      playing = false;
+      stopAudioPlayback();
+      cancelAnimationFrame(raf);
+      playBtn.textContent = timeMs >= project.durationMs ? '↻' : '▶';
+      playBtn.setAttribute('aria-pressed', 'false');
+      playBtn.setAttribute('aria-label', timeMs >= project.durationMs ? tr('Putar lagi') : tr('Putar film'));
+    }
+
+    function loop(ts: number) {
+      if (!playing) return;
+      if (lastTs) timeMs = Math.min(project.durationMs, timeMs + (ts - lastTs));
+      lastTs = ts;
+      draw();
+      if (timeMs >= project.durationMs) { stopPlayback(); return; }
+      raf = requestAnimationFrame(loop);
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (playing) { stopPlayback(); return; }
+      if (timeMs >= project.durationMs) timeMs = 0;
+      playing = true;
+      lastTs = 0;
+      startAudioPlayback(timeMs);
+      playBtn.textContent = '❚❚';
+      playBtn.setAttribute('aria-pressed', 'true');
+      playBtn.setAttribute('aria-label', tr('Jeda film'));
+      raf = requestAnimationFrame(loop);
+    });
+    q('[data-restart]').addEventListener('click', () => { stopPlayback(); timeMs = 0; draw(); });
+    scrub.addEventListener('input', () => { stopPlayback(); timeMs = Number(scrub.value); draw(); });
+
+    qa<HTMLButtonElement>('[data-aspect]').forEach((b) => b.addEventListener('click', () => {
+      project.aspect = b.dataset.aspect as AspectRatio;
+      syncMeta();
+      draw();
+    }));
+    q('[data-reset]').addEventListener('click', () => loadTemplate(project.templateId));
+    qa<HTMLButtonElement>('[data-template]').forEach((b) => b.addEventListener('click', () => {
+      loadTemplate(b.dataset.template as TemplateId);
+      setTab('content', true);
+    }));
+    qa<HTMLButtonElement>('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => {
+      const tab = b.dataset.tabBtn!;
+      const isBottom = b.closest('.sf-bottombar');
+      if (isBottom && inspector.classList.contains('ed-sheet-open') && activeTab === tab) {
+        inspector.classList.remove('ed-sheet-open');
+        return;
+      }
+      setTab(tab, true);
+    }));
+    q('[data-sheet-close]').addEventListener('click', () => inspector.classList.remove('ed-sheet-open'));
+
+    // Timeline: ketuk pilih, seret badan = geser, seret ujung = durasi,
+    // ketuk lane kosong = scrub. Pointer events = sentuh + tetikus sama.
+    let drag: { clipId: string; mode: 'move' | 'resize'; startX: number; origStart: number; origDur: number; laneW: number } | null = null;
+    tracksEl.addEventListener('pointerdown', (e) => {
+      const target = e.target as HTMLElement;
+      const clipEl = target.closest<HTMLElement>('.sf-clip');
+      const lane = target.closest<HTMLElement>('.sf-lane');
+      if (!lane) return;
+      const rect = lane.getBoundingClientRect();
+      if (!clipEl) {
+        stopPlayback();
+        timeMs = clamp(((e.clientX - rect.left) / rect.width) * project.durationMs, 0, project.durationMs);
+        draw();
+        return;
+      }
+      const clipId = clipEl.dataset.clipId!;
+      selectClip(clipId, false);
+      const found = findClip(project, clipId);
+      if (!found) return;
+      drag = {
+        clipId,
+        mode: target.closest('[data-handle]') ? 'resize' : 'move',
+        startX: e.clientX,
+        origStart: found.clip.startMs,
+        origDur: found.clip.durationMs,
+        laneW: rect.width,
+      };
+      clipEl.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    tracksEl.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const deltaMs = ((e.clientX - drag.startX) / drag.laneW) * project.durationMs;
+      if (drag.mode === 'move') moveClip(project, drag.clipId, drag.origStart + deltaMs);
+      else resizeClip(project, drag.clipId, drag.origDur + deltaMs);
+      renderTimeline();
+      syncClipEditor(false);
+    });
+    const endDrag = () => {
+      if (!drag) return;
+      const id = drag.clipId;
+      drag = null;
+      selectClip(id);
+    };
+    tracksEl.addEventListener('pointerup', endDrag);
+    tracksEl.addEventListener('pointercancel', endDrag);
+    tracksEl.addEventListener('keydown', (e) => {
+      const clipEl = (e.target as HTMLElement).closest<HTMLElement>('.sf-clip');
+      if (!clipEl) return;
+      const found = findClip(project, clipEl.dataset.clipId!);
+      if (!found) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        const step = (e.key === 'ArrowRight' ? 100 : -100) * (e.shiftKey ? 5 : 1);
+        if (e.altKey) resizeClip(project, found.clip.id, found.clip.durationMs + step);
+        else moveClip(project, found.clip.id, found.clip.startMs + step);
+        renderTimeline();
+        syncClipEditor(false);
+        root.querySelector<HTMLElement>(`[data-clip-id="${found.clip.id}"]`)?.focus();
+      }
+    });
+
+    q<HTMLInputElement>('[data-clip-text]').addEventListener('input', (e) => {
+      if (!selectedClipId) return;
+      const found = findClip(project, selectedClipId);
+      if (found) (found.clip.props as { text: string }).text = (e.target as HTMLInputElement).value;
+      renderTimeline();
+      renderContentFields();
+    });
+    q<HTMLInputElement>('[data-clip-start]').addEventListener('input', (e) => {
+      if (!selectedClipId) return;
+      moveClip(project, selectedClipId, Number((e.target as HTMLInputElement).value) * 1000);
+      renderTimeline(); syncClipEditor(false);
+    });
+    q<HTMLInputElement>('[data-clip-duration]').addEventListener('input', (e) => {
+      if (!selectedClipId) return;
+      resizeClip(project, selectedClipId, Number((e.target as HTMLInputElement).value) * 1000);
+      renderTimeline(); syncClipEditor(false);
+    });
+    q('[data-clip-delete]').addEventListener('click', () => {
+      if (!selectedClipId) return;
+      if (removeClip(project, selectedClipId)) {
+        selectedClipId = null;
+        renderContentFields(); renderTimeline(); syncClipEditor();
+        say(tr('Klip dihapus.'));
+      }
+    });
+
+    qa('[data-add-text]').forEach((b) => b.addEventListener('click', () => {
+      const clip = addTextClip(project, locale);
+      renderContentFields();
+      selectClip(clip.id, false);
+      setTab('clip', true);
+      say(tr('Teks baru ditambahkan ke track teks.'));
+    }));
+
+    const imageInput = q<HTMLInputElement>('[data-image-input]');
+    qa('[data-add-image]').forEach((b) => b.addEventListener('click', () => imageInput.click()));
+    imageInput.addEventListener('change', async () => {
+      const file = imageInput.files?.[0];
+      imageInput.value = '';
+      if (!file) return;
+      try {
+        const bitmap = await createImageBitmap(file);
+        assetCounter += 1;
+        const assetId = `asset-${assetCounter}`;
+        assets.set(assetId, bitmap);
+        assetBlobs.set(assetId, file);
+        const selected = selectedClipId ? findClip(project, selectedClipId) : null;
+        if (selected && selected.clip.kind === 'image') {
+          const props = selected.clip.props as { assetId: string | null };
+          props.assetId = assetId;
+          selected.clip.label = file.name;
+          if (!project.assets.some((a) => a.id === assetId)) {
+            project.assets.push({ id: assetId, kind: 'image', name: file.name, mimeType: file.type, sizeBytes: file.size });
+          }
+          renderTimeline();
+          say(tr('Gambar klip diganti dengan {0}, tanpa unggah.', file.name));
+        } else {
+          const clip = addImageClip(project, {
+            id: assetId, kind: 'image', name: file.name, mimeType: file.type, sizeBytes: file.size,
+          }, locale);
+          selectClip(clip.id, false);
+          say(tr('Gambar {0} ditambahkan lokal, tanpa unggah.', file.name));
+        }
+        draw();
+      } catch {
+        say(tr('Berkas itu bukan gambar yang bisa dibaca browser.'));
+      }
+    });
+
+    qa<HTMLButtonElement>('[data-add-component]').forEach((b) => b.addEventListener('click', () => {
+      const clip = addComponentClip(project, b.dataset.addComponent as ComponentKind, locale, timeMs);
+      selectedKfAt = null;
+      renderContentFields();
+      selectClip(clip.id, false);
+      setTab('clip', true);
+      say(tr('Komponen {0} ditambahkan di {1} dtk.', clip.label, fmt(clip.startMs)));
+    }));
+
+    const applyTransition = (edge: 'in' | 'out', kind: TransitionKind) => {
+      if (!selectedClipId) return;
+      const dur = Number(q<HTMLInputElement>('[data-transition-dur]').value) * 1000;
+      const found = findClip(project, selectedClipId);
+      const easing = (edge === 'in' ? found?.clip.transitionIn : found?.clip.transitionOut)?.easing
+        ?? 'easeOutCubic';
+      setTransition(project, selectedClipId, edge, kind, dur, easing as EasingName);
+      renderTimeline();
+      syncClipEditor(false);
+      say(tr('Transisi {0} diterapkan ke klip terpilih.', kind));
+    };
+    q<HTMLSelectElement>('[data-transition-in]').addEventListener('change', (e) =>
+      applyTransition('in', (e.target as HTMLSelectElement).value as TransitionKind));
+    q<HTMLSelectElement>('[data-transition-out]').addEventListener('change', (e) =>
+      applyTransition('out', (e.target as HTMLSelectElement).value as TransitionKind));
+    q<HTMLInputElement>('[data-transition-dur]').addEventListener('input', (e) => {
+      if (!selectedClipId) return;
+      const dur = Number((e.target as HTMLInputElement).value) * 1000;
+      const found = findClip(project, selectedClipId);
+      if (!found) return;
+      if (found.clip.transitionIn) {
+        setTransition(project, selectedClipId, 'in', found.clip.transitionIn.kind, dur, found.clip.transitionIn.easing);
+      }
+      if (found.clip.transitionOut) {
+        setTransition(project, selectedClipId, 'out', found.clip.transitionOut.kind, dur, found.clip.transitionOut.easing);
+      }
+      q('[data-transition-dur-val]').textContent = `${fmt(dur)} ${en ? 's' : 'dtk'}`;
+      draw();
+    });
+
+    qa<HTMLInputElement>('[data-effect]').forEach((input) => input.addEventListener('input', () => {
+      if (!selectedClipId) return;
+      const key = input.dataset.effect as Parameters<typeof setEffect>[2];
+      setEffect(project, selectedClipId, key, Number(input.value));
+      const val = root.querySelector(`[data-effect-val="${key}"]`);
+      if (val) val.textContent = Number(input.value).toFixed(2).replace(/\.00$/, '');
+      draw();
+    }));
+
+    q<HTMLSelectElement>('[data-text-effect]').addEventListener('change', (e) => {
+      if (!selectedClipId) return;
+      const found = findClip(project, selectedClipId);
+      if (found) (found.clip.props as { effect?: TextEffect }).effect =
+        (e.target as HTMLSelectElement).value as TextEffect;
+      draw();
+    });
+    q<HTMLSelectElement>('[data-clip-variant]').addEventListener('change', (e) => {
+      if (!selectedClipId) return;
+      const found = findClip(project, selectedClipId);
+      if (!found) return;
+      const value = (e.target as HTMLSelectElement).value;
+      if (found.clip.kind === 'shape') (found.clip.props as { shape: string }).shape = value;
+      if (found.clip.kind === 'sticker') (found.clip.props as { icon: string }).icon = value;
+      draw();
+    });
+    q<HTMLInputElement>('[data-clip-sub]').addEventListener('input', (e) => {
+      if (!selectedClipId) return;
+      const key = subKeyOf(selectedClipId);
+      const found = findClip(project, selectedClipId);
+      if (key && found) {
+        (found.clip.props as Record<string, unknown>)[key] = (e.target as HTMLInputElement).value;
+        draw();
+      }
+    });
+
+    q('[data-kf-add]').addEventListener('click', () => {
+      if (!selectedClipId) return;
+      const kf = addKeyframeAt(project, selectedClipId, timeMs);
+      if (!kf) return;
+      selectedKfAt = kf.atMs;
+      renderTimeline();
+      syncClipEditor(false);
+      const found = findClip(project, selectedClipId);
+      say(tr('Keyframe ditambah di {0} dtk. Atur propertinya di bawah.',
+        fmt((found?.clip.startMs ?? 0) + kf.atMs)));
+    });
+    const kfSlider = (sel: string, key: 'x' | 'y' | 'scale' | 'rotateDeg' | 'opacity') => {
+      q<HTMLInputElement>(sel).addEventListener('input', (e) => {
+        if (!selectedClipId || selectedKfAt === null) return;
+        updateKeyframe(project, selectedClipId, selectedKfAt,
+          { [key]: Number((e.target as HTMLInputElement).value) });
+        const found = findClip(project, selectedClipId);
+        if (found) syncKeyframeEditor(found.clip);
+        draw();
+      });
+    };
+    kfSlider('[data-kf-x]', 'x');
+    kfSlider('[data-kf-y]', 'y');
+    kfSlider('[data-kf-scale]', 'scale');
+    kfSlider('[data-kf-rotate]', 'rotateDeg');
+    kfSlider('[data-kf-opacity]', 'opacity');
+    q<HTMLSelectElement>('[data-kf-easing]').addEventListener('change', (e) => {
+      if (!selectedClipId || selectedKfAt === null) return;
+      updateKeyframe(project, selectedClipId, selectedKfAt,
+        { easing: (e.target as HTMLSelectElement).value as EasingName });
+      draw();
+    });
+    q('[data-kf-delete]').addEventListener('click', () => {
+      if (!selectedClipId || selectedKfAt === null) return;
+      removeKeyframe(project, selectedClipId, selectedKfAt);
+      selectedKfAt = null;
+      renderTimeline();
+      syncClipEditor(false);
+      say(tr('Keyframe dihapus.'));
+    });
+
+    // ---------- Fase 3: audio, proyek, ekspor ----------
+    function ensurePeaks() {
+      for (const clip of audioClips(project)) {
+        const props = clip.props as AudioProps;
+        if (!props.peaks.length) {
+          props.peaks = peaksForClip(project, clip, audioBuffers);
+        }
+      }
+    }
+
+    function mixedPcm(): PcmStereo {
+      const key = serializeProject(project)
+        + [...audioBuffers.keys()].join(',');
+      if (mixCache?.key === key) return mixCache.pcm;
+      const { pcm } = mixProjectAudio(project, audioBuffers);
+      mixCache = { key, pcm };
+      return pcm;
+    }
+
+    function stopAudioPlayback() {
+      try { playbackSource?.stop(); } catch { /* sudah berhenti */ }
+      playbackSource = null;
+    }
+
+    function startAudioPlayback(offsetMs: number) {
+      stopAudioPlayback();
+      if (!audioClips(project).length) return;
+      try {
+        playbackCtx ??= new AudioContext();
+        void playbackCtx.resume();
+        const pcm = mixedPcm();
+        const buffer = playbackCtx.createBuffer(2, pcm.left.length, pcm.sampleRate);
+        buffer.copyToChannel(pcm.left as Float32Array<ArrayBuffer>, 0);
+        buffer.copyToChannel(pcm.right as Float32Array<ArrayBuffer>, 1);
+        playbackSource = playbackCtx.createBufferSource();
+        playbackSource.buffer = buffer;
+        playbackSource.connect(playbackCtx.destination);
+        playbackSource.start(0, offsetMs / 1000);
+      } catch { /* audio pratinjau opsional; visual tetap jalan */ }
+    }
+
+    async function decodeAudioFile(file: Blob): Promise<PcmStereo> {
+      const ctx = new AudioContext();
+      try {
+        const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
+        const left = decoded.getChannelData(0).slice();
+        const right = decoded.numberOfChannels > 1
+          ? decoded.getChannelData(1).slice() : left.slice();
+        return { left, right, sampleRate: decoded.sampleRate };
+      } finally {
+        await ctx.close().catch(() => {});
+      }
+    }
+
+    function selectedAudioClip() {
+      const found = selectedClipId ? findClip(project, selectedClipId) : null;
+      if (found?.clip.kind === 'audio') return found.clip;
+      return audioClips(project)[0] ?? null;
+    }
+
+    function syncAudioEditor() {
+      const clip = selectedAudioClip();
+      q('[data-audio-empty]').hidden = !!clip;
+      q('[data-audio-editor]').hidden = !clip;
+      qa<HTMLButtonElement>('[data-mood]').forEach((b) => {
+        const active = !!clip
+          && (clip.props as AudioProps).source === 'procedural'
+          && (clip.props as AudioProps).mood === b.dataset.mood;
+        b.setAttribute('aria-pressed', String(active));
+      });
+      if (!clip) return;
+      const props = clip.props as AudioProps;
+      q('[data-audio-name]').textContent = clip.label;
+      const set = (sel: string, valSel: string, v: number, text: string) => {
+        q<HTMLInputElement>(sel).value = String(v);
+        q(valSel).textContent = text;
+      };
+      set('[data-audio-volume]', '[data-audio-volume-val]', props.volume,
+        `${Math.round(props.volume * 100)}%`);
+      q('[data-audio-trim-wrap]').hidden = props.source !== 'file';
+      const trim = q<HTMLInputElement>('[data-audio-trim]');
+      trim.max = String(Math.max(0.1, props.sourceDurationMs / 1000 - 0.1));
+      set('[data-audio-trim]', '[data-audio-trim-val]', props.trimStartMs / 1000,
+        `${fmt(props.trimStartMs)} ${en ? 's' : 'dtk'}`);
+      set('[data-audio-fadein]', '[data-audio-fadein-val]', props.fadeInMs / 1000,
+        `${fmt(props.fadeInMs)} ${en ? 's' : 'dtk'}`);
+      set('[data-audio-fadeout]', '[data-audio-fadeout-val]', props.fadeOutMs / 1000,
+        `${fmt(props.fadeOutMs)} ${en ? 's' : 'dtk'}`);
+      q<HTMLInputElement>('[data-audio-loop]').checked = props.loop;
+    }
+
+    qa<HTMLButtonElement>('[data-mood]').forEach((b) => b.addEventListener('click', () => {
+      const mood = b.dataset.mood as MoodId;
+      let clip = selectedAudioClip();
+      if (clip && (clip.props as AudioProps).source === 'procedural') {
+        setAudioProps(project, clip.id, { mood });
+        (clip.props as AudioProps).peaks = [];
+      } else {
+        clip = addAudioClip(project, defaultAudioProps({ mood }),
+          tr('Musik prosedural'), Math.round(timeMs));
+      }
+      ensurePeaks();
+      selectClip(clip.id, false);
+      syncAudioEditor();
+      say(tr('Mood {0} diterapkan.', tr({ ceria: 'Ceria', tenang: 'Tenang', semangat: 'Semangat', haru: 'Haru' }[mood])));
+    }));
+
+    const audioInput = q<HTMLInputElement>('[data-audio-input]');
+    q('[data-add-audio]').addEventListener('click', () => audioInput.click());
+    q('[data-open-audio]').addEventListener('click', () => setTab('audio', true));
+    audioInput.addEventListener('change', async () => {
+      const file = audioInput.files?.[0];
+      audioInput.value = '';
+      if (!file) return;
+      try {
+        const pcm = await decodeAudioFile(file);
+        assetCounter += 1;
+        const assetId = `asset-audio-${assetCounter}`;
+        audioBuffers.set(assetId, pcm);
+        assetBlobs.set(assetId, file);
+        const durationMs = Math.round((pcm.left.length / pcm.sampleRate) * 1000);
+        if (!project.assets.some((a) => a.id === assetId)) {
+          project.assets.push({
+            id: assetId, kind: 'audio', name: file.name,
+            mimeType: file.type, sizeBytes: file.size,
+          });
+        }
+        const clip = addAudioClip(project, defaultAudioProps({
+          source: 'file', assetId, sourceDurationMs: durationMs,
+        }), file.name, Math.round(timeMs));
+        clip.durationMs = Math.min(clip.durationMs, Math.max(500, durationMs));
+        ensurePeaks();
+        selectClip(clip.id, false);
+        syncAudioEditor();
+        say(tr('Audio {0} ditambahkan lokal, tanpa unggah.', file.name));
+      } catch {
+        say(tr('Berkas itu bukan audio yang bisa didekode browser.'));
+      }
+    });
+
+    const audioSlider = (
+      sel: string, apply: (clipId: string, value: number) => void,
+    ) => q<HTMLInputElement>(sel).addEventListener('input', (e) => {
+      const clip = selectedAudioClip();
+      if (!clip) return;
+      apply(clip.id, Number((e.target as HTMLInputElement).value));
+      mixCache = null;
+      syncAudioEditor();
+    });
+    audioSlider('[data-audio-volume]', (id, v) => setAudioProps(project, id, { volume: v }));
+    audioSlider('[data-audio-trim]', (id, v) => {
+      setAudioProps(project, id, { trimStartMs: v * 1000 });
+      const clip = findClip(project, id)?.clip;
+      if (clip) {
+        (clip.props as AudioProps).peaks = peaksForClip(project, clip, audioBuffers);
+        renderTimeline();
+      }
+    });
+    audioSlider('[data-audio-fadein]', (id, v) => setAudioProps(project, id, { fadeInMs: v * 1000 }));
+    audioSlider('[data-audio-fadeout]', (id, v) => setAudioProps(project, id, { fadeOutMs: v * 1000 }));
+    q<HTMLInputElement>('[data-audio-loop]').addEventListener('change', (e) => {
+      const clip = selectedAudioClip();
+      if (clip) setAudioProps(project, clip.id,
+        { loop: (e.target as HTMLInputElement).checked });
+    });
+    q('[data-audio-delete]').addEventListener('click', () => {
+      const clip = selectedAudioClip();
+      if (clip && removeClip(project, clip.id)) {
+        if (selectedClipId === clip.id) selectedClipId = null;
+        mixCache = null;
+        renderTimeline();
+        syncAudioEditor();
+        say(tr('Klip dihapus.'));
+      }
+    });
+
+    // ----- Proyek IndexedDB + autosave -----
+    const fmtBytes = (n: number) => n >= 1073741824
+      ? `${(n / 1073741824).toFixed(1).replace('.', en ? '.' : ',')} GiB`
+      : n >= 1048576
+        ? `${(n / 1048576).toFixed(1).replace('.', en ? '.' : ',')} MiB`
+        : `${Math.max(1, Math.round(n / 1024))} KiB`;
+
+    async function applyRecord(record: {
+      id: string; nama: string; project: FilmProject;
+      assets: Record<string, Blob>;
+    }) {
+      stopPlayback();
+      project = record.project;
+      assets.clear();
+      assetBlobs.clear();
+      audioBuffers.clear();
+      mixCache = null;
+      currentProjectId = record.id === AUTOSAVE_ID ? null : record.id;
+      for (const [assetId, blob] of Object.entries(record.assets)) {
+        assetBlobs.set(assetId, blob);
+        const ref = project.assets.find((a) => a.id === assetId);
+        try {
+          if (ref?.kind === 'audio') {
+            audioBuffers.set(assetId, await decodeAudioFile(blob));
+          } else {
+            assets.set(assetId, await createImageBitmap(blob));
+          }
+        } catch { /* aset rusak dilewati, placeholder tampil */ }
+      }
+      ensurePeaks();
+      timeMs = Math.min(2600, project.durationMs);
+      selectedClipId = 'clip-headline';
+      qa<HTMLButtonElement>('[data-template]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b.dataset.template === project.templateId)));
+      q<HTMLInputElement>('[data-project-name]').value = record.nama;
+      syncMeta();
+      renderContentFields();
+      renderTimeline();
+      syncClipEditor();
+      syncAudioEditor();
+    }
+
+    async function refreshProjectPanel() {
+      const nameInput = q<HTMLInputElement>('[data-project-name]');
+      if (!nameInput.value) nameInput.value = project.title;
+      const metas = (await daftarProyekFilm()).filter((m) => m.id !== AUTOSAVE_ID);
+      const list = q('[data-project-list]');
+      list.replaceChildren();
+      if (!metas.length) {
+        const p = document.createElement('p');
+        p.className = 'sf-note';
+        p.textContent = tr('Belum ada proyek tersimpan.');
+        list.appendChild(p);
+      }
+      for (const meta of metas) {
+        const item = document.createElement('div');
+        item.className = 'sf-project-item';
+        const text = document.createElement('span');
+        text.className = 'sf-project-item-text';
+        const strong = document.createElement('strong');
+        strong.textContent = meta.nama;
+        const small = document.createElement('small');
+        small.textContent = `${new Date(meta.diubah).toLocaleString(en ? 'en-GB' : 'id-ID')} · ${fmtBytes(meta.ukuran)}`;
+        text.append(strong, small);
+        const load = document.createElement('button');
+        load.type = 'button';
+        load.className = 'sf-btn';
+        load.textContent = tr('Muat');
+        load.addEventListener('click', async () => {
+          const record = await bacaProyekFilm(meta.id);
+          if (record) {
+            await applyRecord(record);
+            say(tr('Proyek "{0}" dimuat.', meta.nama));
+          }
+        });
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'sf-btn sf-btn-danger';
+        del.textContent = tr('Hapus');
+        del.addEventListener('click', async () => {
+          await hapusProyekFilm(meta.id);
+          if (currentProjectId === meta.id) currentProjectId = null;
+          say(tr('Proyek dihapus.'));
+          void refreshProjectPanel();
+        });
+        item.append(text, load, del);
+        list.appendChild(item);
+      }
+      const autosave = await bacaAutosaveFilm();
+      q('[data-autosave-info]').textContent = autosave
+        ? tr('Autosave terakhir: {0}.',
+          new Date(autosave.diubah).toLocaleString(en ? 'en-GB' : 'id-ID'))
+        : tr('Belum ada autosave.');
+      q('[data-autosave-restore]').hidden = !autosave;
+      try {
+        const estimate = await navigator.storage?.estimate();
+        if (estimate?.usage !== undefined && estimate?.quota) {
+          q('[data-storage-info]').textContent = tr(
+            'Penyimpanan lokal terpakai ±{0} dari ±{1}.',
+            fmtBytes(estimate.usage), fmtBytes(estimate.quota));
+        }
+      } catch { /* estimasi opsional */ }
+    }
+
+    q('[data-project-save]').addEventListener('click', async () => {
+      const nama = q<HTMLInputElement>('[data-project-name]').value.trim() || project.title;
+      const id = currentProjectId ?? `proyek-${Date.now().toString(36)}`;
+      try {
+        const meta = await simpanProyekFilm(
+          id, nama, project, Object.fromEntries(assetBlobs), locale);
+        currentProjectId = meta.id;
+        say(tr('Proyek "{0}" tersimpan lokal.', meta.nama));
+        void refreshProjectPanel();
+      } catch (err) {
+        say(err instanceof Error ? err.message : String(err));
+      }
+    });
+    q('[data-autosave-restore]').addEventListener('click', async () => {
+      const record = await bacaAutosaveFilm();
+      if (record) {
+        await applyRecord(record);
+        say(tr('Autosave dipulihkan.'));
+      }
+    });
+
+    async function maybeAutosave() {
+      const hash = serializeProject(project) + [...assetBlobs.keys()].join(',');
+      if (hash === lastAutosaveHash) return;
+      lastAutosaveHash = hash;
+      await autosaveFilm(project, Object.fromEntries(assetBlobs));
+    }
+    window.setInterval(() => { void maybeAutosave(); }, 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void maybeAutosave();
+    });
+
+    // ----- Ekspor video + interchange -----
+    function exportSettings() {
+      return {
+        preference: q<HTMLSelectElement>('[data-export-format]').value as ExportPreference,
+        resolution: q<HTMLSelectElement>('[data-export-resolution]').value as ResolutionId,
+        fps: Number(q<HTMLSelectElement>('[data-export-fps]').value) as FilmFps,
+      };
+    }
+
+    async function refreshExportPanel() {
+      exportProbeCache ??= await probeExport();
+      const ladder = exportLadder(exportProbeCache);
+      const wrap = q('[data-ladder]');
+      wrap.replaceChildren(...ladder.map((rung) => {
+        const div = document.createElement('div');
+        div.className = 'sf-rung';
+        div.dataset.available = String(rung.available);
+        div.dataset.rung = rung.id;
+        const strong = document.createElement('strong');
+        strong.textContent = `${rung.available ? '✓' : '✕'} ${en ? rung.labelEn : rung.labelId}`
+          + ` — ${rung.videoCodec} + ${rung.audioCodec ?? tr('tanpa audio')}`
+          + (rung.available ? '' : ` (${tr('tidak tersedia')})`);
+        const small = document.createElement('small');
+        small.textContent = en ? rung.noteEn : rung.noteId;
+        div.append(strong, small);
+        return div;
+      }));
+      syncExportPlan();
+    }
+
+    function syncExportPlan() {
+      if (!exportProbeCache) return;
+      const settings = exportSettings();
+      const rung = chooseRung(exportLadder(exportProbeCache), settings.preference);
+      const dims = exportDimensions(project.aspect, settings.resolution);
+      q('[data-export-plan]').textContent = rung
+        ? `${tr('Akan dihasilkan: {0} ({1} + {2}).',
+            en ? rung.labelEn : rung.labelId, rung.videoCodec,
+            rung.audioCodec ?? tr('tanpa audio'))} ${dims.width}×${dims.height} · ${settings.fps} fps · ${fmt(project.durationMs)} ${en ? 's' : 'dtk'}`
+        : tr('Tidak ada jalur ekspor yang tersedia di browser ini.');
+      q<HTMLButtonElement>('[data-export-start]').disabled = !rung;
+    }
+    for (const sel of ['[data-export-format]', '[data-export-resolution]', '[data-export-fps]']) {
+      q<HTMLSelectElement>(sel).addEventListener('change', syncExportPlan);
+    }
+    q('[data-open-export]').addEventListener('click', () => setTab('export', true));
+
+    q('[data-export-start]').addEventListener('click', async () => {
+      exportProbeCache ??= await probeExport();
+      const settings = exportSettings();
+      project.fps = settings.fps;
+      const rung = chooseRung(exportLadder(exportProbeCache), settings.preference);
+      if (!rung) { say(tr('Tidak ada jalur ekspor yang tersedia di browser ini.')); return; }
+      stopPlayback();
+      exportAbort = new AbortController();
+      const startBtn = q<HTMLButtonElement>('[data-export-start]');
+      startBtn.disabled = true;
+      q('[data-export-progress-wrap]').hidden = false;
+      q('[data-export-result]').hidden = true;
+      const progress = q<HTMLProgressElement>('[data-export-progress]');
+      const progressText = q('[data-export-progress-text]');
+      progress.value = 0;
+      try {
+        const result = await exportFilm(
+          project, assets as never, mixedPcm(), settings, rung,
+          (done, total, stage) => {
+            progress.value = total ? Math.round((done / total) * 100) : 0;
+            progressText.textContent = stage === 'audio'
+              ? tr('Menulis audio…')
+              : tr('Mengekspor frame {0}/{1}…', done, total);
+          },
+          exportAbort.signal,
+        );
+        const probe = await probeExported(result.blob).catch(() => null);
+        const url = URL.createObjectURL(result.blob);
+        const download = q<HTMLAnchorElement>('[data-export-download]');
+        download.href = url;
+        download.download = `${project.title.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${result.width}x${result.height}.${result.rung.container}`;
+        const durationSec = probe?.durationSec ?? result.durationMs / 1000;
+        q('[data-export-result-text]').textContent = tr(
+          'Ekspor selesai: {0} · {1} · {2}×{3} · {4} fps · {5} dtk.',
+          en ? result.rung.labelEn : result.rung.labelId,
+          fmtBytes(result.blob.size), probe?.width ?? result.width,
+          probe?.height ?? result.height, result.fps,
+          durationSec.toFixed(1).replace('.', en ? '.' : ','));
+        q('[data-export-result]').hidden = false;
+        say(q('[data-export-result-text]').textContent);
+        download.click();
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          say(tr('Ekspor dibatalkan.'));
+          progressText.textContent = tr('Ekspor dibatalkan.');
+        } else {
+          say(tr('Ekspor gagal: {0}', err instanceof Error ? err.message : String(err)));
+        }
+      } finally {
+        startBtn.disabled = false;
+        q('[data-export-progress-wrap]').hidden = true;
+        exportAbort = null;
+      }
+    });
+    q('[data-export-cancel]').addEventListener('click', () => exportAbort?.abort());
+
+    async function downloadInterchange(kind: 'hyperframes' | 'remotion') {
+      const { zipSync, strToU8 } = await import('fflate');
+      const exported = kind === 'hyperframes'
+        ? hyperframesExport(project) : remotionExport(project);
+      const files: Record<string, Uint8Array> = {};
+      for (const [path, content] of Object.entries(exported.files)) {
+        files[path] = strToU8(content);
+      }
+      const wav = encodeWavPcm16(mixedPcm());
+      files[kind === 'hyperframes' ? 'assets/audio.wav' : 'public/audio.wav'] = wav;
+      for (const [assetId, path] of interchangeAssetPaths(project)) {
+        const blob = assetBlobs.get(assetId);
+        if (!blob) continue;
+        const target = kind === 'hyperframes'
+          ? path : `public/${path.replace(/^assets\//, '')}`;
+        files[target] = new Uint8Array(await blob.arrayBuffer());
+      }
+      const zip = zipSync(files, { level: 6 });
+      const url = URL.createObjectURL(new Blob([zip as BlobPart], { type: 'application/zip' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${project.title.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${kind}.zip`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      q('[data-interchange-warnings]').textContent = exported.warnings.length
+        ? tr('Catatan best-effort: {0}', exported.warnings.join(' '))
+        : '';
+      say(tr('Proyek {0} diunduh sebagai zip.', kind === 'hyperframes' ? 'HyperFrames' : 'Remotion'));
+    }
+    q('[data-export-hyperframes]').addEventListener('click', () => void downloadInterchange('hyperframes'));
+    q('[data-export-remotion]').addEventListener('click', () => void downloadInterchange('remotion'));
+
+    window.addEventListener('resize', draw);
+    ensurePeaks();
+    q<HTMLInputElement>('[data-project-name]').value = project.title;
+    syncMeta();
+    renderContentFields();
+    renderTimeline();
+    syncClipEditor();
+    setTab('template');
+    draw();
+  });
+</script>

@@ -121,7 +121,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(request, CACHE_ASSETS));
   } else if (url.pathname.startsWith('/wasm/') || url.pathname.startsWith('/icons/')
     || url.pathname.startsWith('/fonts/')
-    || /^\/(tesseract|ort|models|pdfjs|heic|wawoff2|libarchive|sqlite|contoh)\//.test(url.pathname)
+    || /^\/(tesseract|ort|models|pdfjs|heic|wawoff2|libarchive|sqlite|libav|contoh)\//.test(url.pathname)
     || url.pathname === '/favicon.svg' || url.pathname === '/apple-touch-icon.png'
     || url.pathname === '/manifest.webmanifest') {
     event.respondWith(staleWhileRevalidate(request, CACHE_RUNTIME));

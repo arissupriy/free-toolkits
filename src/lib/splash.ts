@@ -1,5 +1,5 @@
 // Tingkatan splash screen masuk tool (perintah Aris 2026-12-24): semua
-// 388 tool dapat splash, studio/editor/lab splash penuh, tool biasa
+// semua tool dapat splash, studio/editor/lab splash penuh, tool biasa
 // splash singkat. Splash murni overlay presentasi di atas halaman yang
 // sama — konten SEO server-rendered tidak berubah (bukti:
 // tests/splash-seo.test.mjs).

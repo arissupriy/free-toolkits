@@ -4,6 +4,7 @@
 // subpath fill-rule="evenodd". Satu glyph khusus per slug; slug tak dikenal
 // memakai GLYPH_FALLBACK. Mengikuti skill svg-web-asset-generator (live area 2..22).
 export const GLYPHS: Record<string, string> = {
+  'studio-film': '<rect x="3" y="9" width="18" height="11.5" rx="2" fill-opacity=".45"/><path d="M3.6 5.2 20 2.8l.7 3.4L4.3 8.6Z"/><path d="m7.2 4.7 2.2 3.2M12 4l2.2 3.2M16.8 3.3 19 6.5" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="m10.2 12.2 5.4 2.9-5.4 2.9Z"/>',
   'studio-3d': '<path d="m12 2.5 8.5 4.8L12 12.1 3.5 7.3Z"/><path d="M3.5 9.2 12 14v7.5L3.5 16.7Z" fill-opacity=".55"/><path d="M20.5 9.2 12 14v7.5l8.5-4.8Z" fill-opacity=".8"/><path d="M17.8 15.2h4.7v4.7h-4.7Z"/>',
   'viewer-model-3d': '<path d="m12 2.8 8.2 4.7L12 12.2 3.8 7.5Z"/><path d="M3.8 9.3 12 14v8.2L3.8 17.5Z" fill-opacity=".55"/><path d="M20.2 9.3 12 14v8.2l8.2-4.7Z" fill-opacity=".8"/>',
   'editor-excel-xlsx': '<rect x="3" y="4" width="18" height="16" rx="2" fill-opacity=".4"/><rect x="3" y="4" width="18" height="4.4" rx="2"/><rect x="9" y="10.6" width="4.6" height="3.4" rx=".8"/><path d="m15.8 21.4 4.4-4.4 1.6 1.6-4.4 4.4-2.2.6Z"/>',

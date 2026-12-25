@@ -3,7 +3,7 @@
 // membuktikan dari dist hasil build bahwa HTML awal halaman tool tetap
 // memuat seluruh elemen SEO server-rendered (title, meta description,
 // canonical, hreflang, tepat satu H1, JSON-LD, FAQ bila ada), splash ada
-// di semua 388 tool ID+EN, dan sitemap tidak berubah (830 URL, tanpa URL
+// di semua tool ID+EN, dan sitemap bertambah wajar (832 URL = 830 + Studio Film ID/EN, tanpa URL
 // splash). Jalankan sesudah build: node --test tests/splash-seo.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -65,8 +65,8 @@ test('HTML awal sampel studio+brief ID/EN: elemen SEO utuh di samping splash', (
   }
 });
 
-test('sitemap tidak berubah oleh splash: 830 URL, tanpa URL splash', () => {
+test('sitemap tidak berubah oleh splash: 832 URL, tanpa URL splash', () => {
   const sitemap = dist('sitemap.xml');
-  assert.equal(count(sitemap, /<loc>/g), 830);
+  assert.equal(count(sitemap, /<loc>/g), 832);
   assert.ok(!sitemap.includes('splash'), 'splash masuk sitemap');
 });
