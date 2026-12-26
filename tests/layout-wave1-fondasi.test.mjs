@@ -29,8 +29,8 @@ const editorSlugs = [...registry.entries()]
   .map(([slug]) => slug)
   .sort();
 
-test('registry: tepat 40 tool layout editor (39 Wave 1 + Studio Film), nilai lain sah', () => {
-  assert.equal(editorSlugs.length, 40, `layout editor: ${editorSlugs.join(', ')}`);
+test('registry: tepat 41 tool layout editor (39 Wave 1 + Studio Film + Arena AI), nilai lain sah', () => {
+  assert.equal(editorSlugs.length, 41, `layout editor: ${editorSlugs.join(', ')}`);
   const lib = read('src/lib/tool-layout.ts');
   const archetypes = [...lib.matchAll(/'(\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(archetypes, [
@@ -45,8 +45,9 @@ test('registry: tepat 40 tool layout editor (39 Wave 1 + Studio Film), nilai lai
   // Wave 1 + Studio Film (tool editor baru fase 1) yang ditandai;
   // arketipe wave lain belum berjalan.
   const marked = [...registry.values()].filter((d) => d.layout !== undefined);
-  assert.equal(marked.length, 40, 'hanya Wave 1 + Studio Film yang ditandai');
+  assert.equal(marked.length, 41, 'hanya Wave 1 + Studio Film + Arena AI yang ditandai');
   assert.ok(editorSlugs.includes('studio-film'), 'Studio Film arketipe editor');
+  assert.ok(editorSlugs.includes('arena-ai'), 'Arena AI arketipe editor');
 });
 
 test('skema + halaman slug: layout mengalir dari registry, bukan opt-in slug', () => {
@@ -131,7 +132,7 @@ test('tool non-wave tidak ikut arketipe editor', () => {
     'Lab belum masuk arketipe editor');
 });
 
-test('sitemap 832 URL (830 + Studio Film ID/EN)', () => {
+test('sitemap 834 URL (832 + Arena AI ID/EN)', () => {
   const xml = dist('sitemap.xml');
-  assert.equal(count(xml, /<loc>/g), 832);
+  assert.equal(count(xml, /<loc>/g), 834);
 });

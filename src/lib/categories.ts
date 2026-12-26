@@ -48,6 +48,7 @@ export function categoryGradient(category: string): [string, string] {
  * terdaftar jatuh ke gradien kategorinya (lihat toolGradient).
  */
 export const TOOL_GRADIENTS: Record<string, [string, string]> = {
+  'arena-ai': ['#dc2626', '#2563eb'], // red-600 -> blue-600 (kubus arena benchmark AI)
   'studio-film': ['#f59e0b', '#be123c'], // amber-500 -> rose-700 (lampu panggung film; bebas tabrakan dua arah)
   'studio-3d': ['#9333ea', '#0891b2'], // purple-600 -> cyan-600 (studio create-edit-render; bebas tabrakan dua arah)
   'viewer-model-3d': ['#0ea5e9', '#8b5cf6'], // sky-500 -> violet-500 (kedalaman 3D; bebas tabrakan dua arah)

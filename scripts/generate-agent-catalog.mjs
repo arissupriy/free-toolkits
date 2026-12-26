@@ -47,7 +47,12 @@ const CLASS_SCHEMA = {
   },
 };
 
+// Arena AI mendaftarkan lima fungsi WebMCP sendiri di halamannya
+// (arena_get_state/list_moves/make_move/finish/get_result) lewat adapter.
+export const ARENA_ACTIONS = ['arena_get_state', 'arena_list_moves', 'arena_make_move', 'arena_finish', 'arena_get_result'];
+
 export function classifyAgentTool(tool) {
+  if (tool.slug === 'arena-ai') return { status: 'webmcp-pilot', executableViaWebMcp: true };
   if (pilotBySlug.has(tool.slug)) return { status: 'webmcp-pilot', executableViaWebMcp: true };
   if (tool.input === 'simulasi') return { status: 'not-exposed', executableViaWebMcp: false, reason: 'lab-no-solver' };
   if (tool.input === 'kamera' || tool.input === 'perangkat') return { status: 'not-exposed', executableViaWebMcp: false, reason: 'device-permission' };
@@ -66,7 +71,19 @@ export function buildAgentCatalog({ site, tools, locale = 'id', enOverlay = {} }
     const cls = classifyAgentTool(tool);
     const pilot = pilotBySlug.get(tool.slug);
     const classSchema = CLASS_SCHEMA[tool.input] ?? null;
-    const agent = pilot
+    const agent = tool.slug === 'arena-ai'
+      ? {
+          status: cls.status, executableViaWebMcp: true, schemaLevel: 'precise',
+          action: 'arena_make_move', actions: ARENA_ACTIONS,
+          description: en
+            ? '3x3 cube AI benchmark arena. Call arena_get_state, arena_list_moves, arena_make_move, arena_finish, arena_get_result via WebMCP in the page.'
+            : 'Arena benchmark AI kubus 3x3. Panggil arena_get_state, arena_list_moves, arena_make_move, arena_finish, arena_get_result lewat WebMCP di halaman.',
+          inputSchema: { type: 'object', properties: { move: { type: 'string', maxLength: 3 }, moves: { type: 'array', items: { type: 'string', maxLength: 3 }, maxItems: 200 } }, additionalProperties: false },
+          outputSchema: { type: 'object', additionalProperties: true },
+          annotations: { readOnlyHint: false, untrustedContentHint: false, consequentialHint: true },
+          safetyClass: 'public-computation', limits: { maxOutputChars: 1500 },
+        }
+      : pilot
       ? {
           status: cls.status, executableViaWebMcp: true, schemaLevel: 'precise',
           action: pilot.action, description: pilot.description[locale],

@@ -1,0 +1,659 @@
+---
+// Arena AI — benchmark kubus 3x3 single (konsep benchmark-ai-arena-20261226).
+// State logis diskret = wasit; three.js PBR + fisika cannon-es fixed-
+// timestep = panggung. Kontrol model lewat WebMCP (adapter bersama),
+// cadangan salin state JSON + tempel langkah. Zero-upload, tanpa API key.
+// Bukan kompetisi resmi dan tidak berafiliasi dengan WCA; merek dagang
+// "Rubik's" tidak dipakai — copy menyebut kubus 3x3.
+import EditorChrome from '../ui/EditorChrome.astro';
+interface Props { locale?: 'id' | 'en' }
+const { locale = 'id' } = Astro.props;
+const en = locale === 'en';
+const EN: Record<string, string> = {
+  'Arena AI': 'AI Arena',
+  'Benchmark kubus 3x3': '3x3 cube benchmark',
+  'Attempt baru': 'New attempt',
+  'Pertandingan': 'Match',
+  'Agent': 'Agent',
+  'Skor': 'Score',
+  'Replay': 'Replay',
+  'Panel Arena AI': 'AI Arena panels',
+  'Siap': 'Ready',
+  'Inspeksi': 'Inspection',
+  'Menyelesaikan': 'Solving',
+  'Selesai': 'Done',
+  'Mulai attempt untuk scramble random-state dan inspeksi 15 detik.': 'Start an attempt for a random-state scramble and 15-second inspection.',
+  'Langkah manual (latihan / verifikasi)': 'Manual moves (practice / verification)',
+  'Selesai / DNF': 'Finish / DNF',
+  'Status agent': 'Agent status',
+  'Menunggu agent': 'Waiting for agent',
+  'Agent terhubung': 'Agent connected',
+  'Agent bergerak': 'Agent moving',
+  'WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.': 'WebMCP not detected in this browser — use copy-paste below.',
+  'Salin state + instruksi untuk model chat': 'Copy state + instructions for a chat model',
+  'Tempel langkah model (mis. R U R\' U\')': 'Paste model moves (e.g. R U R\' U\')',
+  'Terapkan langkah': 'Apply moves',
+  'Hasil attempt': 'Attempt result',
+  'Belum ada attempt selesai.': 'No finished attempt yet.',
+  'Riwayat sesi & ao5': 'Session history & ao5',
+  'Unduh replay JSON': 'Download replay JSON',
+  'Verifikasi replay': 'Verify replay',
+  'Komitmen scramble (hash, sebelum attempt)': 'Scramble commitment (hash, before attempt)',
+  'Scramble diungkap sesudah attempt selesai, di berkas replay.': 'The scramble is revealed after the attempt, in the replay file.',
+  'Benchmark lokal zero-upload: replay membuktikan konsistensi internal, bukan anti-tamper. Bukan kompetisi resmi, tanpa afiliasi WCA.': 'Local zero-upload benchmark: replay proves internal consistency, not tamper-proofing. Not an official competition, no WCA affiliation.',
+  'Kanvas arena kubus 3x3. Seret untuk memutar kamera.': '3x3 cube arena canvas. Drag to orbit the camera.',
+  'Peringatan inspeksi 8 detik': 'Inspection warning: 8 seconds',
+  'Peringatan inspeksi 12 detik': 'Inspection warning: 12 seconds',
+  'Membuat scramble random-state…': 'Generating random-state scramble…',
+  'Inspeksi berjalan — langkah pertama memulai timer.': 'Inspection running — the first move starts the timer.',
+  'Timer berjalan.': 'Timer running.',
+  'Kubus selesai!': 'Cube solved!',
+  'Attempt berakhir DNF.': 'Attempt ended DNF.',
+  'Langkah ilegal ditolak.': 'Illegal move rejected.',
+  'State tersalin.': 'State copied.',
+  'Replay cocok: komitmen, langkah, dan hash rantai terverifikasi.': 'Replay matches: commitment, moves, and hash chain verified.',
+  'Replay tidak cocok: ': 'Replay mismatch: ',
+  'langkah': 'moves',
+  'berpikir': 'think',
+  'eksekusi': 'execute',
+  'inspeksi': 'inspection',
+  'ilegal': 'illegal',
+  'Nama model (diisi pengguna)': 'Model name (user-entered)',
+  'mis. model-saya': 'e.g. my-model',
+};
+const tr = (x: string) => (en ? (EN[x] ?? x) : x);
+const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2', 'L', "L'", 'L2', 'B', "B'", 'B2'];
+---
+<section class="aa ed-root ed-root--app" data-arena-ai data-editor-root data-locale={locale} data-i18n={en ? JSON.stringify(EN) : undefined}>
+  <EditorChrome title={tr('Arena AI')} variant="app" locale={locale}>
+    <div slot="topbar" class="aa-topbar">
+      <span class="aa-brand"><span aria-hidden="true">🧊</span> {tr('Arena AI')} · {tr('Benchmark kubus 3x3')}</span>
+      <span class="aa-phase" data-phase>{tr('Siap')}</span>
+      <button type="button" class="aa-tbtn aa-accent" data-new>{tr('Attempt baru')}</button>
+    </div>
+  </EditorChrome>
+
+  <div class="ed-layout">
+    <div data-editor-region="rail" aria-label={tr('Panel Arena AI')}>
+      <button type="button" class="ed-rail-btn" data-tab-btn="match" aria-pressed="true"><span class="ed-rail-ico" aria-hidden="true">▶</span><span>Arena</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="agent" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">🤖</span><span>{tr('Agent')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="score" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">🏆</span><span>{tr('Skor')}</span></button>
+      <button type="button" class="ed-rail-btn" data-tab-btn="replay" aria-pressed="false"><span class="ed-rail-ico" aria-hidden="true">↺</span><span>{tr('Replay')}</span></button>
+    </div>
+
+    <div data-editor-region="stage">
+      <div class="aa-stage" data-stage>
+        <canvas class="aa-canvas" data-canvas tabindex="0" aria-label={tr('Kanvas arena kubus 3x3. Seret untuk memutar kamera.')}></canvas>
+        <div class="aa-timer" data-timer aria-live="off">{en ? '0.00' : '0,00'}</div>
+        <div class="aa-progress"><span data-progress-bar></span></div>
+        <p class="aa-ticker" data-ticker>{tr('Mulai attempt untuk scramble random-state dan inspeksi 15 detik.')}</p>
+      </div>
+    </div>
+
+    <aside data-editor-region="inspector" data-inspector>
+      <div class="aa-sheet-head">
+        <span class="aa-sheet-title" data-sheet-title>{tr('Pertandingan')}</span>
+        <button type="button" class="aa-sheet-close" data-sheet-close aria-label="✕">✕</button>
+      </div>
+      <div class="aa-tabs" role="tablist" aria-label={tr('Panel Arena AI')}>
+        <button type="button" role="tab" data-tab-btn="match" aria-selected="true">{tr('Pertandingan')}</button>
+        <button type="button" role="tab" data-tab-btn="agent" aria-selected="false">{tr('Agent')}</button>
+        <button type="button" role="tab" data-tab-btn="score" aria-selected="false">{tr('Skor')}</button>
+        <button type="button" role="tab" data-tab-btn="replay" aria-selected="false">{tr('Replay')}</button>
+      </div>
+
+      <section class="aa-panel" data-panel="match">
+        <label class="aa-label">{tr('Nama model (diisi pengguna)')}
+          <input class="aa-input" data-model-name type="text" maxlength="60" placeholder={tr('mis. model-saya')} />
+        </label>
+        <button type="button" class="aa-btn aa-accent" data-new>{tr('Attempt baru')}</button>
+        <p class="aa-note" data-status>{tr('Mulai attempt untuk scramble random-state dan inspeksi 15 detik.')}</p>
+        <h3 class="aa-h">{tr('Langkah manual (latihan / verifikasi)')}</h3>
+        <div class="aa-moves">
+          {MOVES.map((m) => <button type="button" class="aa-move" data-move={m}>{m}</button>)}
+        </div>
+        <button type="button" class="aa-btn" data-finish>{tr('Selesai / DNF')}</button>
+        <p class="aa-note">{tr('Benchmark lokal zero-upload: replay membuktikan konsistensi internal, bukan anti-tamper. Bukan kompetisi resmi, tanpa afiliasi WCA.')}</p>
+      </section>
+
+      <section class="aa-panel" data-panel="agent" hidden>
+        <h3 class="aa-h">{tr('Status agent')}</h3>
+        <p class="aa-note" data-agent-status>{tr('Menunggu agent')}</p>
+        <p class="aa-note"><code>arena_get_state</code> · <code>arena_list_moves</code> · <code>arena_make_move</code> · <code>arena_finish</code> · <code>arena_get_result</code></p>
+        <button type="button" class="aa-btn" data-copy-state>{tr('Salin state + instruksi untuk model chat')}</button>
+        <label class="aa-label">{tr('Tempel langkah model (mis. R U R\' U\')')}
+          <textarea class="aa-input" data-paste rows="3" placeholder="R U R' U'"></textarea>
+        </label>
+        <button type="button" class="aa-btn aa-accent" data-apply-paste>{tr('Terapkan langkah')}</button>
+      </section>
+
+      <section class="aa-panel" data-panel="score" hidden>
+        <h3 class="aa-h">{tr('Hasil attempt')}</h3>
+        <p class="aa-note" data-result>{tr('Belum ada attempt selesai.')}</p>
+        <h3 class="aa-h">{tr('Riwayat sesi & ao5')}</h3>
+        <ol class="aa-history" data-history></ol>
+        <p class="aa-note" data-ao5></p>
+      </section>
+
+      <section class="aa-panel" data-panel="replay" hidden>
+        <h3 class="aa-h">{tr('Komitmen scramble (hash, sebelum attempt)')}</h3>
+        <p class="aa-hash" data-commitment>—</p>
+        <p class="aa-note">{tr('Scramble diungkap sesudah attempt selesai, di berkas replay.')}</p>
+        <button type="button" class="aa-btn" data-download-replay disabled>{tr('Unduh replay JSON')}</button>
+        <button type="button" class="aa-btn" data-verify-replay disabled>{tr('Verifikasi replay')}</button>
+        <p class="aa-note" data-verify-result></p>
+      </section>
+    </aside>
+  </div>
+  <div class="ed-statusbar aa-statusbar"><span data-statusbar>{tr('Siap')}</span><span data-agent-dot aria-hidden="true">○</span></div>
+</section>
+
+<style>
+  .aa-topbar { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
+  .aa-brand { font-weight:700; }
+  .aa-phase { padding:.2rem .6rem; border-radius:999px; background:#1e293b; color:#e2e8f0; font-size:.8rem; font-weight:650; }
+  .aa-tbtn,.aa-btn { min-height:44px; padding:.45rem .9rem; border-radius:12px; border:1px solid var(--line,#d2d2d7); background:#fff; color:inherit; font:inherit; font-weight:650; cursor:pointer; }
+  :global(.dark) .aa-tbtn,:global(.dark) .aa-btn { background:#26262b; border-color:#3a3a41; }
+  .aa-accent { background:#2563eb !important; border-color:#2563eb !important; color:#fff !important; }
+  .aa-stage { position:relative; height:100%; min-height:420px; background:radial-gradient(120% 90% at 50% 0%,#1e3a5f 0%,#0b1220 60%,#070b14 100%); overflow:hidden; }
+  .aa-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .aa-timer { position:absolute; top:.7rem; left:50%; transform:translateX(-50%); font-size:clamp(2.2rem,7vw,4rem); font-weight:800; color:#fff; font-variant-numeric:tabular-nums; text-shadow:0 2px 18px rgba(0,0,0,.55); pointer-events:none; }
+  .aa-progress { position:absolute; left:1rem; right:1rem; bottom:2.6rem; height:8px; border-radius:999px; background:rgba(255,255,255,.18); overflow:hidden; }
+  .aa-progress span { display:block; height:100%; width:100%; background:linear-gradient(90deg,#22c55e,#eab308); transition:width .25s; }
+  .aa-ticker { position:absolute; left:1rem; right:1rem; bottom:.7rem; margin:0; color:#e2e8f0; font-size:.9rem; text-align:center; pointer-events:none; }
+  .aa-tabs { display:flex; gap:.3rem; padding:.6rem; flex-wrap:wrap; }
+  .aa-tabs button { min-height:44px; padding:.4rem .7rem; border-radius:999px; border:1px solid var(--line,#d2d2d7); background:transparent; color:inherit; font:inherit; font-weight:600; cursor:pointer; }
+  .aa-tabs button[aria-selected="true"] { background:#2563eb; color:#fff; border-color:#2563eb; }
+  .aa-panel { padding:0 .9rem 1rem; display:flex; flex-direction:column; gap:.7rem; overflow-y:auto; }
+  .aa-panel[hidden] { display:none; }
+  .aa-h { margin:.4rem 0 0; font-size:.95rem; }
+  .aa-note { margin:0; font-size:.88rem; line-height:1.5; opacity:.85; }
+  .aa-label { display:flex; flex-direction:column; gap:.35rem; font-size:.88rem; font-weight:600; }
+  .aa-input { min-height:44px; padding:.55rem .7rem; border-radius:12px; border:1px solid var(--line,#d2d2d7); background:transparent; color:inherit; font:inherit; }
+  .aa-moves { display:grid; grid-template-columns:repeat(6,1fr); gap:.4rem; }
+  .aa-move { min-height:48px; border-radius:12px; border:1px solid var(--line,#d2d2d7); background:#fff; color:#111; font:inherit; font-weight:750; cursor:pointer; }
+  :global(.dark) .aa-move { background:#26262b; color:#f5f5f7; border-color:#3a3a41; }
+  .aa-move:active { transform:scale(.96); }
+  .aa-hash { margin:0; font-family:ui-monospace,monospace; font-size:.72rem; word-break:break-all; }
+  .aa-history { margin:0; padding-left:1.4rem; line-height:1.7; font-variant-numeric:tabular-nums; }
+  .aa-sheet-head { display:none; }
+  .aa-statusbar { display:flex; justify-content:space-between; padding:.35rem .8rem; font-size:.82rem; }
+  @media (max-width:860px) {
+    .aa-brand { display:none; }
+    .aa-topbar { flex-wrap:nowrap; }
+    .aa-stage { min-height:52dvh; }
+    .aa-sheet-head { display:flex; align-items:center; justify-content:space-between; padding:.6rem .9rem 0; font-weight:700; }
+    .aa-sheet-close { min-width:44px; min-height:44px; border:0; background:transparent; color:inherit; font-size:1rem; cursor:pointer; }
+  }
+</style>
+
+<script>
+  import {
+    SOLVED_FACELETS, LEGAL_MOVES, MOVE_LIMIT, ILLEGAL_LIMIT, parseMove, parseSequence,
+    applyMove, applySequence, isSolved, solvedPercent, inspectionPenalty, finishPenalty,
+    averageOf5, formatTime, sha256Hex, chainHash, verifyReplay, newSession, publicState,
+    faceletAt, truncateCentiseconds, randomStateFacelets,
+  } from '../../lib/arena-rubik';
+  import { registerAgentTools } from '../../lib/webmcp-adapter';
+
+  document.querySelectorAll<HTMLElement>('[data-arena-ai]').forEach((root) => {
+    const locale = (root.dataset.locale === 'en' ? 'en' : 'id') as 'id' | 'en';
+    const dict: Record<string, string> = root.dataset.i18n ? JSON.parse(root.dataset.i18n) : {};
+    const t = (x: string) => dict[x] ?? x;
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+    const $$ = (sel: string) => [...root.querySelectorAll<HTMLElement>(sel)];
+
+    // --- Tab panel ---
+    function showTab(name: string) {
+      $$('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== name; });
+      $$('[data-tab-btn]').forEach((b) => {
+        const active = b.dataset.tabBtn === name;
+        b.setAttribute('aria-pressed', String(active));
+        b.setAttribute('aria-selected', String(active));
+      });
+      const title = $(`[data-tab-btn="${name}"]`)?.textContent?.trim();
+      if (title) $('[data-sheet-title]').textContent = title;
+      root.querySelector('[data-inspector]')?.classList.add('ed-sheet-open');
+    }
+    $$('[data-tab-btn]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tabBtn!)));
+    $('[data-sheet-close]').addEventListener('click', () =>
+      root.querySelector('[data-inspector]')?.classList.remove('ed-sheet-open'));
+
+    // --- Keadaan attempt ---
+    let session: ReturnType<typeof newSession> | null = null;
+    let scrambleSeed = '';
+    let history: any[] = [];
+    let lastReplay: any = null;
+    let warned8 = false, warned12 = false;
+    let animQueue: { notation: string; face: string; turns: number }[] = [];
+    let animating = false;
+
+    function setStatus(msg: string) {
+      $('[data-status]').textContent = msg;
+      $('[data-ticker]').textContent = msg;
+      $('[data-statusbar]').textContent = msg;
+    }
+    function setPhase(label: string) { $('[data-phase]').textContent = label; }
+    function setAgentStatus(msg: string, connected = false) {
+      $('[data-agent-status]').textContent = msg;
+      $('[data-agent-dot]').textContent = connected ? '●' : '○';
+    }
+
+    // --- Panggung three.js + fisika cannon-es (lazy, hanya halaman ini) ---
+    const stage = $('[data-stage]');
+    const canvas = $<HTMLCanvasElement>('[data-canvas]');
+    let three: any = null, renderer: any, scene: any, camera: any, cubeGroup: any;
+    let cubies: any[] = [];
+    let world: any = null, body: any = null, CANNON: any = null;
+    let dropping = false, lastFrame = performance.now(), accumulator = 0;
+    let camTheta = 0.7, camPhi = 1.08, camDist = 11.8;
+
+    const COLORS: Record<string, number> = {
+      U: 0xf8fafc, D: 0xfacc15, F: 0x22c55e, B: 0x2563eb, R: 0xdc2626, L: 0xf97316,
+    };
+
+    function buildCubies(facelets: string) {
+      if (!three || !cubeGroup) return;
+      for (const c of cubies) cubeGroup.remove(c.mesh);
+      cubies = [];
+      const geo = new three.BoxGeometry(0.94, 0.94, 0.94);
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+        const mats = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].map((n) => {
+          const onSurface = (n[0] && x === n[0]) || (n[1] && y === n[1]) || (n[2] && z === n[2]);
+          const color = onSurface ? COLORS[faceletAt(facelets, [x, y, z] as any, n as any)] : 0x111827;
+          return new three.MeshPhysicalMaterial({
+            color, roughness: onSurface ? 0.22 : 0.5, metalness: 0,
+            clearcoat: onSurface ? 0.85 : 0.1, clearcoatRoughness: 0.25,
+          });
+        });
+        const mesh = new three.Mesh(geo, mats);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        cubeGroup.add(mesh);
+        cubies.push({ mesh, pos: [x, y, z] });
+      }
+    }
+
+    async function initStage() {
+      three = await import('three');
+      CANNON = await import('cannon-es');
+      renderer = new three.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = three.PCFSoftShadowMap;
+      renderer.toneMapping = three.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      scene = new three.Scene();
+      scene.background = new three.Color(0x0b1220);
+      camera = new three.PerspectiveCamera(42, 1, 0.1, 100);
+      // Lingkungan PMREM prosedural untuk pantulan PBR.
+      const pmrem = new three.PMREMGenerator(renderer);
+      const envScene = new three.Scene();
+      envScene.background = new three.Color(0x1e293b);
+      const lightBox = new three.Mesh(
+        new three.BoxGeometry(6, 2, 6),
+        new three.MeshBasicMaterial({ color: 0xffffff }));
+      lightBox.position.y = 6; envScene.add(lightBox);
+      scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+      const key = new three.DirectionalLight(0xffffff, 2.4);
+      key.position.set(5, 9, 6); key.castShadow = true;
+      key.shadow.mapSize.set(1024, 1024);
+      scene.add(key, new three.AmbientLight(0x93c5fd, 0.55));
+      // Mat kompetisi.
+      const mat = new three.Mesh(
+        new three.CylinderGeometry(2.7, 2.9, 0.22, 48),
+        new three.MeshStandardMaterial({ color: 0x14532d, roughness: 0.92 }));
+      mat.position.y = -1.72; mat.receiveShadow = true;
+      scene.add(mat);
+      cubeGroup = new three.Group();
+      scene.add(cubeGroup);
+      buildCubies(SOLVED_FACELETS);
+      // Fisika panggung: kubus rigid body di atas mat, fixed-timestep.
+      world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+      world.broadphase = new CANNON.SAPBroadphase(world);
+      const ground = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+      ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+      ground.position.y = -1.61;
+      world.addBody(ground);
+      body = new CANNON.Body({
+        mass: 1.2, shape: new CANNON.Box(new CANNON.Vec3(1.5, 1.5, 1.5)),
+        linearDamping: 0.25, angularDamping: 0.45,
+      });
+      body.position.set(0, 0, 0);
+      world.addBody(body);
+      resize();
+      requestAnimationFrame(frame);
+    }
+
+    function resize() {
+      if (!renderer) return;
+      const w = stage.clientWidth || 640, h = stage.clientHeight || 480;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    new ResizeObserver(resize).observe(stage);
+
+    // Orbit kamera sentuh/mouse untuk penonton.
+    let dragging: { x: number; y: number } | null = null;
+    canvas.addEventListener('pointerdown', (e) => { dragging = { x: e.clientX, y: e.clientY }; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      camTheta -= (e.clientX - dragging.x) * 0.008;
+      camPhi = Math.min(2.6, Math.max(0.25, camPhi - (e.clientY - dragging.y) * 0.008));
+      dragging = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('pointerup', () => { dragging = null; });
+
+    function dropCube() {
+      if (!body) return;
+      dropping = true;
+      body.wakeUp();
+      body.position.set(0, 3.4, 0);
+      body.velocity.set(0, 0, 0);
+      body.angularVelocity.set(1.4, 2.1, 0.6);
+      body.quaternion.setFromEuler(0.4, 0.7, 0.2);
+    }
+
+    let layerAnim: { pivot: any; axis: string; angle: number; target: number; started: number; notation: string } | null = null;
+    function animateMove(notation: string, face: string, turns: number) {
+      animQueue.push({ notation, face, turns });
+      pumpAnim();
+    }
+    function pumpAnim() {
+      if (animating || !animQueue.length || !three) return;
+      const item = animQueue.shift()!;
+      animating = true;
+      const axisName = 'UD'.includes(item.face) ? 'y' : 'RL'.includes(item.face) ? 'x' : 'z';
+      const sign = 'URF'.includes(item.face) ? -1 : 1;
+      const layerVal = 'URF'.includes(item.face) ? 1 : -1;
+      const axisIdx = axisName === 'x' ? 0 : axisName === 'y' ? 1 : 2;
+      const pivot = new three.Group();
+      cubeGroup.add(pivot);
+      for (const c of cubies.filter((c) => c.pos[axisIdx] === layerVal)) pivot.attach(c.mesh);
+      const total = sign * (item.turns === 3 ? Math.PI / 2 : -item.turns * Math.PI / 2) * -1;
+      layerAnim = { pivot, axis: axisName, angle: 0, target: total, started: performance.now(), notation: item.notation };
+    }
+
+    function frame(now: number) {
+      requestAnimationFrame(frame);
+      if (!renderer) return;
+      const dt = Math.min(0.1, (now - lastFrame) / 1000);
+      lastFrame = now;
+      // Fisika fixed-timestep 120 Hz dengan akumulator ter-clamp.
+      if (world && dropping) {
+        accumulator = Math.min(accumulator + dt, 0.12);
+        while (accumulator >= 1 / 120) { world.step(1 / 120); accumulator -= 1 / 120; }
+        cubeGroup.position.copy(body.position);
+        cubeGroup.quaternion.copy(body.quaternion);
+        if (body.velocity.length() < 0.08 && body.angularVelocity.length() < 0.12 && body.position.y < 0.2) {
+          dropping = false;
+          // Panggung kembali ke orientasi wasit dengan damping.
+          cubeGroup.position.set(0, 0, 0);
+          cubeGroup.quaternion.identity();
+          body.position.set(0, 0, 0); body.quaternion.set(0, 0, 0, 1);
+          body.velocity.setZero(); body.angularVelocity.setZero(); body.sleep();
+        }
+      }
+      // Animasi layer: kurva pegas detent dengan overshoot kecil.
+      if (layerAnim) {
+        const p = Math.min(1, (now - layerAnim.started) / 210);
+        const eased = 1 - Math.pow(1 - p, 3) + Math.sin(p * Math.PI) * 0.045 * (1 - p);
+        layerAnim.pivot.rotation[layerAnim.axis] = layerAnim.target * eased;
+        if (p >= 1) {
+          const pivot = layerAnim.pivot;
+          for (const child of [...pivot.children]) cubeGroup.attach(child);
+          cubeGroup.remove(pivot);
+          layerAnim = null;
+          animating = false;
+          if (session) buildCubies(session.facelets);
+          pumpAnim();
+        }
+      }
+      camera.position.set(
+        camDist * Math.sin(camPhi) * Math.sin(camTheta),
+        camDist * Math.cos(camPhi),
+        camDist * Math.sin(camPhi) * Math.cos(camTheta));
+      camera.lookAt(0, -0.1, 0);
+      renderer.render(scene, camera);
+      tickTimers(now);
+    }
+
+    // --- Timer inspeksi/solve ---
+    function tickTimers(now: number) {
+      if (!session) return;
+      if (session.phase === 'inspect' && session.inspectionStartedAt !== null) {
+        const elapsed = (now - session.inspectionStartedAt) / 1000;
+        $('[data-timer]').textContent = formatTime(Math.max(0, 15 - elapsed), locale);
+        if (elapsed >= 8 && !warned8) { warned8 = true; setStatus(t('Peringatan inspeksi 8 detik')); }
+        if (elapsed >= 12 && !warned12) { warned12 = true; setStatus(t('Peringatan inspeksi 12 detik')); }
+        if (elapsed >= 17) void finishAttempt(true);
+      } else if (session.phase === 'solve' && session.solveStartedAt !== null) {
+        $('[data-timer]').textContent = formatTime((now - session.solveStartedAt) / 1000, locale);
+      }
+    }
+
+    function refreshProgress() {
+      const pct = session ? solvedPercent(session.facelets) : 100;
+      ($('[data-progress-bar]') as HTMLElement).style.width = `${pct}%`;
+    }
+
+    async function newAttempt() {
+      setStatus(t('Membuat scramble random-state…'));
+      // Scramble random-state ber-seed dari mesin logis kita; cubing.js
+      // ditolak sesudah instansiasi worker-nya terbukti gagal di bundle
+      // Vite/Chromium (2026-12-26). Seed rahasia selama attempt.
+      scrambleSeed = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map((b) => b.toString(16).padStart(2, '0')).join('');
+      const facelets = randomStateFacelets(scrambleSeed);
+      const commitment = await sha256Hex(`arena-rubik-3x3|${scrambleSeed}|${facelets}`);
+      session = newSession(facelets, commitment);
+      session.inspectionStartedAt = performance.now();
+      session.lastStateSentAt = performance.now();
+      warned8 = warned12 = false;
+      lastReplay = null;
+      $('[data-commitment]').textContent = commitment;
+      ($('[data-download-replay]') as HTMLButtonElement).disabled = true;
+      ($('[data-verify-replay]') as HTMLButtonElement).disabled = true;
+      $('[data-verify-result]').textContent = '';
+      setPhase(t('Inspeksi'));
+      setStatus(t('Inspeksi berjalan — langkah pertama memulai timer.'));
+      buildCubies(facelets);
+      refreshProgress();
+      dropCube();
+    }
+
+    async function applyArenaMove(rawMove: unknown, source: string) {
+      if (!session || (session.phase !== 'inspect' && session.phase !== 'solve')) {
+        throw new Error(locale === 'en' ? 'No active attempt. Start a new attempt first.' : 'Tidak ada attempt aktif. Mulai attempt baru dulu.');
+      }
+      const mv = parseMove(rawMove);
+      const now = performance.now();
+      if (!mv) {
+        session.illegalMoves++;
+        setStatus(t('Langkah ilegal ditolak.'));
+        if (session.illegalMoves > ILLEGAL_LIMIT) await finishAttempt(true);
+        throw new Error(`Illegal move: ${String(rawMove)}. Legal: ${LEGAL_MOVES.join(' ')}`);
+      }
+      if (session.moves.length >= MOVE_LIMIT) { await finishAttempt(true); throw new Error('Move limit reached.'); }
+      if (session.phase === 'inspect') {
+        session.inspectionS = (now - (session.inspectionStartedAt ?? now)) / 1000;
+        session.phase = 'solve';
+        session.solveStartedAt = now;
+        setPhase(t('Menyelesaikan'));
+        setStatus(t('Timer berjalan.'));
+      }
+      if (session.lastStateSentAt !== null) session.thinkS += Math.max(0, (now - session.lastStateSentAt) / 1000);
+      session.facelets = applyMove(session.facelets, mv);
+      const prev = session.moves.length ? session.moves[session.moves.length - 1].hash : session.commitment;
+      const hash = await chainHash(prev, mv.notation, session.facelets);
+      session.moves.push({
+        move: mv.notation,
+        atMs: Math.round(now - (session.solveStartedAt ?? now)),
+        hash,
+      });
+      session.executeS += 0.21;
+      session.lastStateSentAt = performance.now();
+      animateMove(mv.notation, mv.face, mv.turns);
+      refreshProgress();
+      setAgentStatus(`${t('Agent bergerak')}: ${mv.notation} (${source})`, true);
+      const state = publicState(session, performance.now());
+      if (isSolved(session.facelets)) await finishAttempt(false);
+      return state;
+    }
+
+    async function finishAttempt(forceDnf: boolean) {
+      if (!session || session.phase === 'done') return null;
+      const now = performance.now();
+      if (session.phase === 'inspect') {
+        session.inspectionS = (now - (session.inspectionStartedAt ?? now)) / 1000;
+      }
+      const solved = isSolved(session.facelets) && !forceDnf;
+      let penalty = inspectionPenalty(session.inspectionS);
+      if (!solved) penalty = finishPenalty(session.facelets) === '+2' && !forceDnf ? '+2' : 'DNF';
+      if (forceDnf) penalty = 'DNF';
+      const rawTime = session.solveStartedAt !== null ? (now - session.solveStartedAt) / 1000 : 0;
+      const timeS = penalty === 'DNF' ? null : truncateCentiseconds(rawTime + (penalty === '+2' ? 2 : 0));
+      const result = {
+        solved, penalty, timeS,
+        movesHtm: session.moves.length,
+        movesQtm: session.moves.reduce((a, m) => a + (m.move.endsWith('2') ? 2 : 1), 0),
+        illegalMoves: session.illegalMoves,
+        inspectionS: Math.round(session.inspectionS * 100) / 100,
+        thinkS: Math.round(session.thinkS * 100) / 100,
+        executeS: Math.round(session.executeS * 100) / 100,
+      };
+      session.result = result as any;
+      session.phase = 'done';
+      history.push(result);
+      lastReplay = {
+        version: 1, challenge: 'rubik-3x3', rules: 'arena-1',
+        commitment: session.commitment, seed: scrambleSeed,
+        initialFacelets: session.initialFacelets, moves: session.moves,
+        result, finalHash: session.moves.length ? session.moves[session.moves.length - 1].hash : session.commitment,
+        modelName: ($('[data-model-name]') as HTMLInputElement).value || null,
+      };
+      setPhase(t('Selesai'));
+      $('[data-timer]').textContent = formatTime(timeS, locale);
+      setStatus(solved ? t('Kubus selesai!') : t('Attempt berakhir DNF.'));
+      $('[data-result]').textContent =
+        `${solved ? '✓' : 'DNF'} · ${formatTime(timeS, locale)}${penalty === '+2' ? ' (+2)' : ''} · ${result.movesHtm} ${t('langkah')} · ${t('inspeksi')} ${result.inspectionS}s · ${t('berpikir')} ${result.thinkS}s · ${t('eksekusi')} ${result.executeS}s · ${t('ilegal')} ${result.illegalMoves}`;
+      $('[data-history]').innerHTML = history.map((r) =>
+        `<li>${formatTime(r.timeS, locale)}${r.penalty === '+2' ? ' (+2)' : ''} · ${r.movesHtm} ${t('langkah')}</li>`).join('');
+      const ao5 = averageOf5(history);
+      $('[data-ao5]').textContent = ao5 === null ? '' : `ao5: ${ao5 === 'DNF' ? 'DNF' : formatTime(ao5, locale)}`;
+      ($('[data-download-replay]') as HTMLButtonElement).disabled = false;
+      ($('[data-verify-replay]') as HTMLButtonElement).disabled = false;
+      if (solved) dropCube();
+      return result;
+    }
+
+    $$('[data-new]').forEach((b) => b.addEventListener('click', () => void newAttempt()));
+    $$('[data-move]').forEach((b) => b.addEventListener('click', () =>
+      void applyArenaMove(b.dataset.move, 'manual').catch((e) => setStatus(String(e.message ?? e)))));
+    $('[data-finish]').addEventListener('click', () => void finishAttempt(false));
+    $('[data-apply-paste]').addEventListener('click', async () => {
+      const seq = parseSequence(($('[data-paste]') as HTMLTextAreaElement).value);
+      if (!seq) { setStatus(t('Langkah ilegal ditolak.')); return; }
+      for (const mv of seq) {
+        if (!session || session.phase === 'done') break;
+        await applyArenaMove(mv.notation, 'paste');
+      }
+    });
+    $('[data-copy-state]').addEventListener('click', async () => {
+      const state = session ? publicState(session, performance.now()) : { challenge: 'rubik-3x3', phase: 'idle' };
+      const text = (locale === 'en'
+        ? 'You are solving a 3x3 cube benchmark. Facelets order U R F D L B, white up, green front. Reply only with moves in notation U D R L F B, \' and 2 allowed.\n'
+        : 'Kamu menyelesaikan benchmark kubus 3x3. Urutan facelets U R F D L B, putih di atas, hijau di depan. Balas hanya langkah notasi U D R L F B, boleh \' dan 2.\n')
+        + JSON.stringify(state);
+      await navigator.clipboard.writeText(text).catch(() => {});
+      setStatus(t('State tersalin.'));
+    });
+    $('[data-download-replay]').addEventListener('click', () => {
+      if (!lastReplay) return;
+      const blob = new Blob([JSON.stringify(lastReplay, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'arena-rubik-3x3-replay.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    $('[data-verify-replay]').addEventListener('click', async () => {
+      if (!lastReplay) return;
+      const v = await verifyReplay(lastReplay);
+      $('[data-verify-result]').textContent = v.ok ? t('Replay cocok: komitmen, langkah, dan hash rantai terverifikasi.') : t('Replay tidak cocok: ') + v.reason;
+    });
+
+    // --- WebMCP: lima fungsi resmi arena lewat adapter bersama ---
+    const stateSchema = { type: 'object', additionalProperties: true };
+    const defs = [
+      { action: 'arena_get_state', readOnly: true, input: { type: 'object', properties: {}, additionalProperties: false },
+        id: 'Ambil state kubus 3x3 arena: facelets U R F D L B, fase, langkah terpakai, sisa inspeksi.',
+        en: 'Get the 3x3 arena cube state: facelets U R F D L B, phase, moves used, inspection left.' },
+      { action: 'arena_list_moves', readOnly: true, input: { type: 'object', properties: {}, additionalProperties: false },
+        id: 'Daftar langkah legal kubus 3x3 dalam notasi U D R L F B.',
+        en: 'List legal 3x3 cube moves in U D R L F B notation.' },
+      { action: 'arena_make_move', readOnly: false,
+        input: { type: 'object', properties: {
+          move: { type: 'string', description: 'One move, e.g. R, U\', F2.', maxLength: 3 },
+          moves: { type: 'array', items: { type: 'string', maxLength: 3 }, maxItems: 200, description: 'Sequence category: many moves in one call.' },
+        }, additionalProperties: false },
+        id: 'Lakukan satu langkah (move) atau urutan langkah (moves) pada kubus arena. Langkah pertama memulai timer sesudah inspeksi.',
+        en: 'Make one move (move) or a sequence (moves) on the arena cube. The first move starts the timer after inspection.' },
+      { action: 'arena_finish', readOnly: false, input: { type: 'object', properties: {}, additionalProperties: false },
+        id: 'Selesaikan attempt arena dan terima hasil serta penalti.',
+        en: 'Finish the arena attempt and receive the result and penalty.' },
+      { action: 'arena_get_result', readOnly: true, input: { type: 'object', properties: {}, additionalProperties: false },
+        id: 'Ambil hasil attempt arena terakhir: keberhasilan, langkah, waktu inspeksi/berpikir/eksekusi, ao5.',
+        en: 'Get the last arena attempt result: solved, moves, inspection/think/execute times, ao5.' },
+    ].map((d) => ({
+      slug: d.action, action: d.action, // slug=action: adapter meneruskan slug ke execute
+      description: { id: d.id, en: d.en },
+      inputSchema: d.input, outputSchema: stateSchema,
+      annotations: { readOnlyHint: d.readOnly, untrustedContentHint: false, consequentialHint: !d.readOnly },
+      safetyClass: 'public-computation', limits: { maxOutputChars: 1500 },
+    }));
+
+    async function executeArena(action: string, input: Record<string, unknown>) {
+      setAgentStatus(t('Agent terhubung'), true);
+      if (action === 'arena_get_state') {
+        if (!session) return { challenge: 'rubik-3x3', phase: 'idle', note: 'Start an attempt in the page first.' };
+        session.lastStateSentAt = performance.now();
+        return publicState(session, performance.now());
+      }
+      if (action === 'arena_list_moves') return { legal_moves: [...LEGAL_MOVES], notation: "U D R L F B, ' counterclockwise, 2 half turn" };
+      if (action === 'arena_make_move') {
+        if (Array.isArray(input.moves)) {
+          let state: any = null;
+          for (const mv of input.moves) {
+            if (!session || session.phase === 'done') break;
+            state = await applyArenaMove(mv, 'webmcp-sequence');
+          }
+          return state ?? publicState(session!, performance.now());
+        }
+        return applyArenaMove(input.move, 'webmcp');
+      }
+      if (action === 'arena_finish') return (await finishAttempt(false)) ?? { phase: session?.phase ?? 'idle' };
+      if (action === 'arena_get_result') {
+        const ao5 = averageOf5(history);
+        return { result: session?.result ?? null, attempts: history.length, ao5: ao5 === null ? null : ao5 };
+      }
+      throw new Error(`Unknown action ${action}`);
+    }
+
+    // Hook uji lokal (CDP): jalur yang sama dengan WebMCP, tanpa agent.
+    (window as any).__arenaAi = { execute: executeArena, newAttempt };
+
+    void initStage();
+    void registerAgentTools(defs as any, {
+      locale,
+      execute: async (action, input) => executeArena(action, input),
+      // Pengguna memulai attempt secara eksplisit di halaman = persetujuan
+      // agent menggerakkan kubus attempt itu; tanpa attempt aktif ditolak.
+      confirm: async () => !!session && session.phase !== 'done',
+    }).then((reg) => {
+      if (!reg.names.length) setAgentStatus(t('WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.'));
+      else setAgentStatus(`${t('Agent terhubung')}: ${reg.names.join(', ')}`, true);
+    }).catch(() => setAgentStatus(t('WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.')));
+  });
+</script>

@@ -76,7 +76,7 @@ const LEAK_WORDS = [
   'Kapsul', 'Piramida', 'Bidang', 'Meja', 'Kursi', 'Rumah', 'Kosong',
   'Padat', 'Lubang', 'Gabung', 'Potong', 'Kekasaran', 'Kelegapan', 'Warna',
   'Posisi', 'Putaran', 'Tampil', 'Kunci', 'Depan', 'Samping', 'Tangkapan',
-  'Perbesar', 'Perkecil', 'Jeda', 'Memuat', 'Buka', 'Tutup', 'Simpan',
+  'Perbesar', 'Perkecil', 'Jeda', 'Memuat', 'Buka', 'Tutup', 'Simpan', 'dtk',
   'Nama', 'Grup', 'Lepas', 'Turunkan', 'Sembunyikan', 'Atas', 'Kiri',
   'Kanan', 'Bentuk', 'Pohon scene', 'Plastik', 'Kayu', 'Logam', 'Kaca',
   'Karet', 'Bercahaya', 'Malam', 'Lembut', 'Rasio', 'Lebar render',
