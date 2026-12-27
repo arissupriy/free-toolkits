@@ -36,3 +36,15 @@ pengunjung berflag; katalog Fase 0 tetap berguna untuk semua agent.
 Nama aksi ≤30 karakter, deskripsi ≤500, parameter ≤150, output ≤1,5 ribu
 karakter, input teks ≤20 ribu karakter, file kelak ≤1 MB ter-decode
 kembali ringkasan. Aksi consequential wajib konfirmasi UI kita sendiri.
+
+## Token origin trial terpasang (2026-12-27)
+
+Token WebMCP Chrome diterbitkan Aris dan terpasang sebagai header
+`Origin-Trial` di blok `/*` `public/_headers` (semua halaman ID+EN).
+Token publik terikat origin `https://arc.ai.id` (subdomain tercakup),
+**kedaluwarsa 2027-05-25**, trial sampai Chrome 166. Renewal datang via
+email Google ke Aris; token baru menggantikan baris yang sama. Trial
+berakhir/API stabil → baris dicabut. Verifikasi sesudah deploy: header
+ada di `/`, `/tools/arena-ai/`, `/en/tools/arena-ai/` dan DevTools
+Origin Trials menunjukkan WebMCP Success di Chrome biasa tanpa flag.
+UNVERIFIED sampai deploy + cek Chrome nyata Aris.

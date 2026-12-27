@@ -173,7 +173,7 @@ export default {
           body: JSON.stringify({
             code, tokenHashes,
             bestOf: body.bestOf, category: body.category,
-            publishRanking: body.publishRanking !== false,
+            publishRanking: body.publishRanking === true,
             testMode, testScrambleMoves,
           }),
         });
@@ -324,7 +324,7 @@ export class BattleRoom extends DurableObject<Env> {
       this.match = new BattleMatch(now, {
         bestOf: body.bestOf,
         category: body.category === 'sequence' ? 'sequence' : 'step',
-        publishRanking: body.publishRanking !== false,
+        publishRanking: body.publishRanking === true,
         testScrambleMoves: body.testMode ? body.testScrambleMoves ?? null : null,
       });
       this.meta = {

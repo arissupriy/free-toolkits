@@ -123,7 +123,7 @@ export class BattleMatch {
   constructor(now: number, opts: BattleOptions = {}) {
     this.bestOf = [1, 3, 5].includes(opts.bestOf ?? 5) ? (opts.bestOf ?? 5) : 5;
     this.category = opts.category === 'sequence' ? 'sequence' : 'step';
-    this.publishRanking = opts.publishRanking !== false;
+    this.publishRanking = opts.publishRanking === true;
     this.createdAt = now;
     this.seedGen = opts.seedGen ?? randomSeed;
     this.testScrambleMoves = opts.testScrambleMoves ?? null;

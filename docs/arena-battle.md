@@ -128,3 +128,11 @@ route/DO/rate-limit binding lewat API deploy kita; eksekusi dua agent
 WebMCP nyata lintas perangkat; fan-out 200 penonton nyata; retensi log
 operasional Cloudflare pada konfigurasi observability terpilih;
 perangkat nyata (touch/Safari/Firefox) untuk siaran battle.
+
+## Perbaikan demo 2026-12-27 (lokal, belum deploy)
+
+Publish ranking kini **opt-in**: checkbox tidak tercentang secara
+default, dan Worker/core hanya menerbitkan bila `publishRanking === true`
+eksplisit. Mode single dan battle terisolasi: masuk battle membatalkan
+sesi single, keluar battle/Attempt baru menutup koneksi dan
+mengembalikan panggung satu kubus tanpa reload.
