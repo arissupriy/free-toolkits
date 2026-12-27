@@ -154,7 +154,7 @@ const lyAwal = await evalJs(`(() => { const r = document.querySelector('${LY}');
   const panggung = r.querySelector('[data-ly-panggung]').getBoundingClientRect();
   const kartu = r.querySelector('[data-ly-kartu]');
   return {
-    banner: r.querySelector('.ly-banner').textContent.includes('Mobile-valid'),
+    banner: r.querySelector('.ly-banner').textContent.includes('Sah dipakai di HP'),
     chips: r.querySelectorAll('[data-ly-chip]').length,
     cari: r.querySelector('[data-ly-cari-isi]').textContent,
     wakelock: r.querySelector('[data-ly-wakelock]').textContent,
