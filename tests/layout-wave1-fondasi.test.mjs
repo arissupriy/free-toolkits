@@ -45,7 +45,7 @@ test('registry: tepat 41 tool layout editor (39 Wave 1 + Studio Film + Arena AI)
   // Wave 1 + Studio Film (tool editor baru fase 1) yang ditandai;
   // arketipe wave lain belum berjalan.
   const marked = [...registry.values()].filter((d) => d.layout !== undefined);
-  assert.equal(marked.length, 41, 'hanya Wave 1 + Studio Film + Arena AI yang ditandai');
+  assert.equal(marked.filter((d) => d.layout === 'editor').length, 41, 'editor tetap 41 sesudah Wave 2');
   assert.ok(editorSlugs.includes('studio-film'), 'Studio Film arketipe editor');
   assert.ok(editorSlugs.includes('arena-ai'), 'Arena AI arketipe editor');
 });
