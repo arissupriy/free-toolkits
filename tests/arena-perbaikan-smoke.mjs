@@ -128,11 +128,25 @@ await page.shot('sesudah-single-dnf.jpg');
 const afterDnf = await page.eval(`({
   movesDisabled: [...document.querySelectorAll('[data-move]')].every(b => b.disabled),
   finishDisabled: document.querySelector('[data-finish]').disabled,
+  connection: document.querySelector('[data-agent-connection]').textContent,
+  agentStatus: document.querySelector('[data-agent-status]').textContent,
 })`);
 check('sesudah DNF tombol gerakan terkunci', afterDnf.movesDisabled && afterDnf.finishDisabled);
+check('banner koneksi agent persisten sesudah gerakan+DNF',
+  /Agent terhubung/.test(afterDnf.connection), afterDnf.connection);
+check('status agent sesudah DNF tidak basi',
+  /DNF/.test(afterDnf.agentStatus), afterDnf.agentStatus);
 
 // Drop baru + kamera drag ekstrem tidak top-down (screenshot sesudah).
+await page.eval(`document.querySelector('[data-paste]').value = "R U"`);
 await page.eval(`window.__arenaAi.newAttempt()`);
+await sleep(300);
+const pasteCleared = await page.eval(`document.querySelector('[data-paste]').value`);
+check('kotak tempel dibersihkan attempt baru', pasteCleared === '', JSON.stringify(pasteCleared));
+const timerA = await page.eval(`document.querySelector('[data-timer]').textContent`);
+await sleep(450);
+const timerB = await page.eval(`document.querySelector('[data-timer]').textContent`);
+check('teks timer DOM bergerak mengikuti inspeksi', timerA !== timerB, `${timerA} -> ${timerB}`);
 await sleep(3800);
 await page.shot('sesudah-drop-mendarat.jpg');
 const rect = await page.eval(`(() => { const r = document.querySelector('[data-stage]').getBoundingClientRect();
@@ -164,6 +178,13 @@ const linkOverflow = await page.eval(`(() => {
 check('baris tautan tidak meluber, tombol salin di dalam panel',
   linkOverflow.every((r) => r.scroll <= r.client + 1 && r.btnRight <= r.panelRight + 1),
   JSON.stringify(linkOverflow));
+const praRonde = await page.eval(`({
+  phase: document.querySelector('[data-score-phase]').textContent,
+  status: document.querySelector('[data-battle-status]').textContent,
+})`);
+check('kubus battle pra-ronde dilabeli belum diacak',
+  /Pra-ronde/.test(praRonde.phase) && /scramble dibuat saat ronde dimulai/.test(praRonde.status),
+  JSON.stringify(praRonde));
 await page.shot('sesudah-battle-host.jpg');
 const pA = await openPage(links[0], 640, 480);
 const pB = await openPage(links[1], 640, 480);
@@ -186,15 +207,23 @@ const exited = await page.eval(`({
   scoreboardHidden: document.querySelector('[data-scoreboard]').hidden,
   phase: document.querySelector('[data-phase]').textContent,
   roomHidden: document.querySelector('[data-battle-room]').hidden,
+  matchTab: document.querySelector('.aa-tabs [data-tab-btn="match"]').getAttribute('aria-selected'),
+  matchPanelHidden: document.querySelector('[data-panel="match"]').hidden,
+  battlePanelHidden: document.querySelector('[data-panel="battle"]').hidden,
 })`);
 check('Attempt baru keluar battle ke single bersih',
   exited.battle === null && exited.scoreboardHidden && exited.roomHidden,
+  JSON.stringify(exited));
+check('keluar battle panel kembali tab Pertandingan',
+  exited.matchTab === 'true' && !exited.matchPanelHidden && exited.battlePanelHidden,
   JSON.stringify(exited));
 await sleep(3000);
 await page.shot('sesudah-keluar-battle-single.jpg');
 await pA.close(); await pB.close();
 
-// EN mobile.
+// EN mobile. Halaman utama ditutup dulu: konteks WebGL swiftshader
+// bertumpuk membuat EN sangat lambat di headless.
+await page.close();
 const en = await openPage(`${BASE}/en/tools/arena-ai/`, 390, 844, true);
 check('EN hook siap', await en.waitFor(`!!window.__arenaAi`));
 await sleep(2200);

@@ -108,6 +108,9 @@ const EN: Record<string, string> = {
   'Gagal menyalin state.': 'Failed to copy state.',
   'Tuan rumah/penonton tidak menggerakkan kubus.': 'Host/spectators do not move cubes.',
   'Inspeksi lewat 17 detik — DNF.': 'Inspection over 17 seconds — DNF.',
+  'Belum ada aktivitas agent.': 'No agent activity yet.',
+  'Pra-ronde — kubus belum diacak': 'Pre-round — cubes not scrambled yet',
+  'Pra-ronde: kubus masih solved — scramble dibuat saat ronde dimulai.': 'Pre-round: cubes are still solved — the scramble is generated when the round starts.',
 };
 const tr = (x: string) => (en ? (EN[x] ?? x) : x);
 const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2', 'L', "L'", 'L2', 'B', "B'", 'B2'];
@@ -133,7 +136,7 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
     <div data-editor-region="stage">
       <div class="aa-stage" data-stage>
         <canvas class="aa-canvas" data-canvas tabindex="0" aria-label={tr('Kanvas arena kubus 3x3. Seret untuk memutar kamera.')}></canvas>
-        <div class="aa-timer" data-timer aria-live="off">{en ? '0.00' : '0,00'}</div>
+        <div class="aa-timer" data-timer role="timer" aria-live="off">{en ? '0.00' : '0,00'}</div>
         <div class="aa-scoreboard" data-scoreboard hidden>
           <div class="aa-score-card aa-score-a">
             <strong data-score-a-name>Model A</strong>
@@ -181,7 +184,8 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
 
       <section class="aa-panel" data-panel="agent" hidden>
         <h3 class="aa-h">{tr('Status agent')}</h3>
-        <p class="aa-note" data-agent-status>{tr('Menunggu agent')}</p>
+        <p class="aa-note" data-agent-connection>{tr('Menunggu agent')}</p>
+        <p class="aa-note" data-agent-status>{tr('Belum ada aktivitas agent.')}</p>
         <p class="aa-note"><code>arena_get_state</code> · <code>arena_list_moves</code> · <code>arena_make_move</code> · <code>arena_finish</code> · <code>arena_get_result</code></p>
         <button type="button" class="aa-btn" data-copy-state>{tr('Salin state + instruksi untuk model chat')}</button>
         <label class="aa-label">{tr('Tempel langkah model (mis. R U R\' U\')')}
@@ -367,9 +371,14 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       $('[data-statusbar]').textContent = msg;
     }
     function setPhase(label: string) { $('[data-phase]').textContent = label; }
-    function setAgentStatus(msg: string, connected = false) {
-      $('[data-agent-status]').textContent = msg;
+    // Koneksi WebMCP dan aktivitas agent elemen terpisah: banner
+    // "Agent terhubung" tidak tertimpa status gerakan terakhir.
+    function setAgentConnection(msg: string, connected = false) {
+      $('[data-agent-connection]').textContent = msg;
       $('[data-agent-dot]').textContent = connected ? '●' : '○';
+    }
+    function setAgentStatus(msg: string) {
+      $('[data-agent-status]').textContent = msg;
     }
 
     // --- Panggung three.js + fisika cannon-es (lazy, hanya halaman ini) ---
@@ -665,6 +674,24 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       cube.queue.push({ notation, face, turns, faceletsAfter });
       pumpAnim(idx);
     }
+    // Sequence battle: tiap langkah dianimasikan dengan state ANTARA
+    // sesudah langkah itu, bukan state akhir untuk semua langkah.
+    // State awal diambil dari ujung antrean visual (langkah yang belum
+    // selesai), lalu applyMove berantai; langkah terakhir dipaksa
+    // state akhir server bila ada drift.
+    function animateSequence(moves: string[], idx: number, faceletsFinal?: string) {
+      const cube = stageCubes[idx];
+      let current = cube.queue[cube.queue.length - 1]?.faceletsAfter
+        ?? cube.layerAnim?.faceletsAfter ?? cube.facelets;
+      moves.forEach((notation, i) => {
+        const mv = parseMove(notation);
+        if (!mv) return;
+        current = applyMove(current, mv);
+        const after = i === moves.length - 1 && faceletsFinal ? faceletsFinal : current;
+        animateMove(mv.notation, mv.face, mv.turns, idx, after);
+      });
+      if (!moves.length && faceletsFinal) buildCubies(faceletsFinal, idx);
+    }
     function pumpAnim(idx: number) {
       const cube = stageCubes[idx];
       if (cube.animating || !cube.queue.length || !three) return;
@@ -772,37 +799,45 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         camDist * Math.sin(camPhi) * Math.cos(camTheta));
       camera.lookAt(0, battleStage ? 0 : -0.2, 0);
       renderer.render(scene, camera);
-      tickTimers(now);
     }
 
     // --- Timer inspeksi/solve ---
+    // Teks timer DOM diperbarui interval 50 ms sendiri, tidak menumpang
+    // frame WebGL: frame berat/throttle tidak membuat teks (termasuk
+    // yang dibaca teknologi bantu) tertinggal dari panggung.
+    function setTimerText(text: string) {
+      const el = $('[data-timer]');
+      if (el.textContent !== text) el.textContent = text;
+    }
     function tickTimers(now: number) {
       // Satu mode, satu timer: battle tidak pernah ditimpa timer single.
       if (battle?.view) {
         const view = battle.view;
         const serverNow = Date.now() + (battle.serverOffset ?? 0);
         if (view.phase === 'inspect' && view.inspection_ends_at) {
-          $('[data-timer]').textContent = formatTime(
-            Math.max(0, (view.inspection_ends_at - serverNow) / 1000), locale);
+          setTimerText(formatTime(
+            Math.max(0, (view.inspection_ends_at - serverNow) / 1000), locale));
         } else if (view.phase === 'solve') {
           const players = view.players ?? { A: view.you, B: view.opponent };
           const base = Math.max(players.A?.elapsed_s ?? 0, players.B?.elapsed_s ?? 0);
           const extra = battle.viewReceivedAt ? (Date.now() - battle.viewReceivedAt) / 1000 : 0;
-          $('[data-timer]').textContent = formatTime(base + extra, locale);
+          setTimerText(formatTime(base + extra, locale));
         }
         return;
       }
       if (!session) return;
       if (session.phase === 'inspect' && session.inspectionStartedAt !== null) {
         const elapsed = (now - session.inspectionStartedAt) / 1000;
-        $('[data-timer]').textContent = formatTime(Math.max(0, 15 - elapsed), locale);
+        setTimerText(formatTime(Math.max(0, 15 - elapsed), locale));
         if (elapsed >= 8 && !warned8) { warned8 = true; setStatus(t('Peringatan inspeksi 8 detik')); }
         if (elapsed >= 12 && !warned12) { warned12 = true; setStatus(t('Peringatan inspeksi 12 detik')); }
         if (elapsed >= 17) void finishAttempt(true);
       } else if (session.phase === 'solve' && session.solveStartedAt !== null) {
-        $('[data-timer]').textContent = formatTime((now - session.solveStartedAt) / 1000, locale);
+        setTimerText(formatTime((now - session.solveStartedAt) / 1000, locale));
       }
     }
+
+    setInterval(() => tickTimers(performance.now()), 50);
 
     function refreshProgress() {
       const pct = session ? solvedPercent(session.facelets) : 100;
@@ -829,6 +864,8 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       ($('[data-download-replay]') as HTMLButtonElement).disabled = true;
       ($('[data-verify-replay]') as HTMLButtonElement).disabled = true;
       $('[data-verify-result]').textContent = '';
+      ($('[data-paste]') as HTMLTextAreaElement).value = '';
+      setAgentStatus(t('Belum ada aktivitas agent.'));
       setPhase(t('Inspeksi'));
       setStatus(t('Inspeksi berjalan — langkah pertama memulai timer.'));
       resetStageCube(1, SOLVED_FACELETS);
@@ -876,7 +913,7 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       session.lastStateSentAt = performance.now();
       animateMove(mv.notation, mv.face, mv.turns, 0, session.facelets);
       refreshProgress();
-      setAgentStatus(`${t('Agent bergerak')}: ${mv.notation} (${source})`, true);
+      setAgentStatus(`${t('Agent bergerak')}: ${mv.notation} (${source})`);
       const state = publicState(session, performance.now());
       if (isSolved(session.facelets)) await finishAttempt(false);
       return state;
@@ -914,8 +951,9 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         modelName: ($('[data-model-name]') as HTMLInputElement).value || null,
       };
       setPhase(t('Selesai'));
-      $('[data-timer]').textContent = formatTime(timeS, locale);
+      setTimerText(formatTime(timeS, locale));
       setStatus(solved ? t('Kubus selesai!') : t('Attempt berakhir DNF.'));
+      setAgentStatus(solved ? t('Kubus selesai!') : t('Attempt berakhir DNF.'));
       $('[data-result]').textContent =
         `${solved ? '✓' : 'DNF'} · ${formatTime(timeS, locale)}${penalty === '+2' ? ' (+2)' : ''} · ${result.movesHtm} ${t('langkah')} · ${t('inspeksi')} ${result.inspectionS}s · ${t('berpikir')} ${result.thinkS}s · ${t('eksekusi')} ${result.executeS}s · ${t('ilegal')} ${result.illegalMoves}`;
       renderSingleHistory();
@@ -953,14 +991,14 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       if (battle && !battlePlayerActive()) { setStatus(t('Tuan rumah/penonton tidak menggerakkan kubus.')); return; }
       if (battlePlayerActive()) {
         void executeBattle('arena_make_move', { move: b.dataset.move })
-          .catch((e) => setBattleStatus(String(e.message ?? e)));
+          .catch((e) => { if (battle) setBattleStatus(String(e.message ?? e)); });
         return;
       }
       void applyArenaMove(b.dataset.move, 'manual').catch((e) => setStatus(String(e.message ?? e)));
     }));
     $('[data-finish]').addEventListener('click', () => {
       if (battle && !battlePlayerActive()) { setStatus(t('Tuan rumah/penonton tidak menggerakkan kubus.')); return; }
-      if (battlePlayerActive()) { void executeBattle('arena_finish', {}); return; }
+      if (battlePlayerActive()) { void executeBattle('arena_finish', {}).catch((e) => { if (battle) setBattleStatus(String(e.message ?? e)); }); return; }
       if (!session || session.phase === 'done') { setStatus(t('Tidak ada attempt aktif. Mulai attempt baru dulu.')); return; }
       void finishAttempt(false);
     });
@@ -973,7 +1011,7 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       if (!seq) { setStatus(t('Langkah ilegal ditolak.')); return; }
       if (battlePlayerActive()) {
         await executeBattle('arena_make_move', { moves: seq.map((m) => m.notation) })
-          .catch((e) => setBattleStatus(String(e.message ?? e)));
+          .catch((e) => { if (battle) setBattleStatus(String(e.message ?? e)); });
         return;
       }
       for (const mv of seq) {
@@ -1020,6 +1058,26 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
     // sendiri; tuan rumah/penonton layar siaran belah dua. ---
     let battle: any = null;
     let battleSeq = 0;
+    let battleCreating = false;
+    let battleCreateSeq = 0;
+
+    // Tutup koneksi battle lama tuntas: ws/bc, ping/tick, dan semua
+    // request agent yang menggantung ditolak saat itu juga (bukan
+    // menunggu timeout yang menyentuh battle yang sudah null).
+    function teardownBattleConnection() {
+      battleCreateSeq++;
+      if (!battle) return;
+      const old = battle;
+      battle = null;
+      if (old.ping) clearInterval(old.ping);
+      if (old.tickTimer) clearInterval(old.tickTimer);
+      for (const pending of old.pending?.values() ?? []) {
+        pending.reject(new Error(t('Battle ditutup.')));
+      }
+      old.pending?.clear();
+      if (old.ws) { try { old.ws.close(); } catch { /* abaikan */ } }
+      if (old.bc) { try { old.bc.close(); } catch { /* abaikan */ } }
+    }
 
     // Isolasi mode: masuk battle membatalkan sesi single; keluar battle
     // menutup koneksi dan mengembalikan panggung single satu kubus.
@@ -1030,19 +1088,17 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
     }
     function enterBattle() {
       session = null;
+      ($('[data-paste]') as HTMLTextAreaElement).value = '';
+      setAgentStatus(t('Belum ada aktivitas agent.'));
       resetCamera();
       resetStageCube(0, SOLVED_FACELETS);
       resetStageCube(1, SOLVED_FACELETS);
-      $('[data-timer]').textContent = formatTime(0, locale);
+      setTimerText(formatTime(0, locale));
       setPhase('Battle');
       updateControls();
     }
     function exitBattle() {
-      if (battle?.ws) { try { battle.ws.close(); } catch { /* abaikan */ } }
-      if (battle?.bc) { try { battle.bc.close(); } catch { /* abaikan */ } }
-      if (battle?.ping) clearInterval(battle.ping);
-      if (battle?.tickTimer) clearInterval(battle.tickTimer);
-      battle = null;
+      teardownBattleConnection();
       session = null;
       setBattleStage(false);
       resetCamera();
@@ -1052,10 +1108,12 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       ($('[data-battle-home]') as HTMLElement).hidden = false;
       $('[data-battle-links]').innerHTML = '';
       $('[data-battle-result]').textContent = '';
-      $('[data-timer]').textContent = formatTime(0, locale);
+      setTimerText(formatTime(0, locale));
       ($('[data-progress-bar]') as HTMLElement).style.width = '100%';
       setPhase(t('Siap'));
       setStatus(t('Mulai attempt untuk scramble random-state dan inspeksi 15 detik.'));
+      setAgentStatus(t('Belum ada aktivitas agent.'));
+      showTab('match');
       renderSingleHistory();
       updateControls();
       if (location.hash.includes('battle=')) {
@@ -1147,8 +1205,9 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         ($(`[data-score-${key}-bar]`) as HTMLElement).style.width = `${p.solved_percent ?? 0}%`;
       }
       $('[data-score-wins]').textContent = `${view.wins.A}–${view.wins.B}`;
-      $('[data-score-phase]').textContent =
-        `${view.attempt_index || 0}/${view.best_of} · ${view.category}`;
+      $('[data-score-phase]').textContent = view.phase === 'lobby'
+        ? t('Pra-ronde — kubus belum diacak')
+        : `${view.attempt_index || 0}/${view.best_of} · ${view.category}`;
       setPhase(view.phase === 'inspect' ? t('Inspeksi')
         : view.phase === 'solve' ? t('Menyelesaikan')
         : view.phase === 'match-done' ? t('Selesai') : 'Battle');
@@ -1156,9 +1215,17 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       const startBtn = $('[data-battle-start]') as HTMLButtonElement;
       startBtn.textContent = view.attempts_played > 0 && view.phase === 'attempt-done'
         ? t('Attempt berikutnya') : t('Mulai pertandingan');
-      if (view.phase === 'lobby' || view.phase === 'attempt-done') {
+      if (view.phase === 'lobby') {
+        // Kubus solved pra-ronde disengaja: scramble baru dibuat saat
+        // ronde dimulai agar tidak bisa diintip/dihafal sebelumnya.
+        setBattleStatus(t('Pra-ronde: kubus masih solved — scramble dibuat saat ronde dimulai.'));
+      } else if (view.phase === 'attempt-done') {
         setBattleStatus(t('Menunggu kedua pemain siap…'));
       } else if (view.phase === 'inspect') {
+        if (battle.pasteClearedFor !== view.attempt_index) {
+          battle.pasteClearedFor = view.attempt_index;
+          ($('[data-paste]') as HTMLTextAreaElement).value = '';
+        }
         battle.dropped = false;
         setBattleStatus(t('Inspeksi berjalan — langkah pertama memulai timer.'));
       } else if (view.phase === 'match-done') {
@@ -1167,7 +1234,7 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         const finalTimes = [players.A.result?.timeS, players.B.result?.timeS]
           .filter((x) => x !== null && x !== undefined);
         if (finalTimes.length) {
-          $('[data-timer]').textContent = formatTime(Math.max(...finalTimes), locale);
+          setTimerText(formatTime(Math.max(...finalTimes), locale));
         }
         $('[data-battle-result]').textContent =
           `${t('Pemenang pertandingan')}: ${winnerName} (${view.wins.A}–${view.wins.B})`;
@@ -1184,23 +1251,26 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
     }
 
     function battleDelta(slot: string, moves: string[], facelets: string) {
-      const idx = slot === 'A' ? 0 : 1;
-      for (const notation of moves) {
-        const mv = parseMove(notation);
-        if (mv) animateMove(mv.notation, mv.face, mv.turns, idx, facelets);
-      }
-      if (!moves.length && facelets) buildCubies(facelets, idx);
+      animateSequence(moves, slot === 'A' ? 0 : 1, facelets);
     }
 
     function battleRequest(msg: Record<string, unknown>): Promise<any> {
+      const b = battle;
+      if (!b) return Promise.reject(new Error(t('Battle ditutup.')));
       return new Promise((resolve, reject) => {
         const id = ++battleSeq;
-        battle.pending.set(id, { resolve, reject });
+        b.pending.set(id, { resolve, reject });
         const payload = { ...msg, id };
-        if (battle.mode === 'online') battle.ws.send(JSON.stringify(payload));
-        else battle.bc.postMessage({ kind: 'player', slot: battle.role, token: battle.token, msg: payload });
+        try {
+          if (b.mode === 'online') b.ws.send(JSON.stringify(payload));
+          else b.bc.postMessage({ kind: 'player', slot: b.role, token: b.token, msg: payload });
+        } catch (err) {
+          b.pending.delete(id);
+          reject(err);
+          return;
+        }
         setTimeout(() => {
-          if (battle.pending.delete(id)) reject(new Error('Battle timeout'));
+          if (b.pending.delete(id)) reject(new Error('Battle timeout'));
         }, 15000);
       });
     }
@@ -1217,7 +1287,7 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         }
         if (msg.state) battle.state = msg.state;
         renderBattleView(msg.view);
-        setBattleStatus(t('Terhubung ke ruang battle.'));
+        if (msg.view?.phase !== 'lobby') setBattleStatus(t('Terhubung ke ruang battle.'));
       } else if (msg.type === 'view') {
         renderBattleView(msg.view);
       } else if (msg.type === 'delta') {
@@ -1238,10 +1308,7 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         if (msg.state) {
           battle.state = msg.state;
           if (msg.state.facelets && msg.applied?.length) {
-            for (const notation of msg.applied) {
-              const mv = parseMove(notation);
-              if (mv) animateMove(mv.notation, mv.face, mv.turns, 0, msg.state.facelets);
-            }
+            animateSequence(msg.applied, 0, msg.state.facelets);
           } else if (msg.state.facelets && !stageCubes[0].animating) {
             buildCubies(msg.state.facelets, 0);
           }
@@ -1265,9 +1332,11 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
     }
 
     function joinOnlineBattle(code: string, role: string, token: string, links?: Record<string, string>) {
+      teardownBattleConnection();
       const wsUrl = `${apiBase().replace(/^http/, 'ws')}/api/arena/rooms/${code}/ws`;
       const ws = new WebSocket(wsUrl);
       battle = { mode: 'online', code, role, token, ws, pending: new Map(), view: null, state: null };
+      const b = battle;
       enterBattle();
       showBattleRoom(code, role, links);
       ws.addEventListener('open', () => {
@@ -1276,19 +1345,26 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         ws.send(JSON.stringify({ type: 'auth', role, token, name }));
       });
       ws.addEventListener('message', (ev) => {
+        if (battle !== b) return;
         try { handleBattleMessage(JSON.parse(ev.data)); } catch { /* abaikan */ }
       });
       ws.addEventListener('close', () => {
-        if (battle?.mode === 'online') setBattleStatus(t('Menunggu kedua pemain siap…'));
+        if (battle === b) setBattleStatus(t('Menunggu kedua pemain siap…'));
       });
       // Heartbeat auto-response server (tidak membangunkan DO).
-      battle.ping = setInterval(() => {
+      b.ping = setInterval(() => {
+        if (battle !== b) { clearInterval(b.ping); return; }
         if (ws.readyState === WebSocket.OPEN) ws.send('ping');
-        else clearInterval(battle.ping);
+        else clearInterval(b.ping);
       }, 25000);
     }
 
     async function createOnlineBattle() {
+      if (battleCreating) return;
+      battleCreating = true;
+      const createSeq = ++battleCreateSeq;
+      const createBtns = $$('[data-battle-create], [data-battle-create-local]') as HTMLButtonElement[];
+      createBtns.forEach((btn) => { btn.disabled = true; });
       setBattleStatus(t('Membuat ruang battle…'));
       try {
         const res = await fetch(`${apiBase()}/api/arena/rooms`, {
@@ -1302,13 +1378,21 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const room = await res.json();
+        // Keluar/dobel-klik selama fetch: ruang ini ditinggalkan
+        // (kedaluwarsa sendiri di server), jangan bocorkan koneksi.
+        if (createSeq !== battleCreateSeq) return;
         const links: Record<string, string> = {};
         for (const role of ['host', 'A', 'B', 'spectator']) {
           links[role] = battleLink({ battle: room.code, role, token: room.tokens[role] });
         }
         joinOnlineBattle(room.code, 'host', room.tokens.host, links);
       } catch (err) {
-        setBattleStatus(t('Gagal membuat ruang battle: ') + String((err as Error).message ?? err));
+        if (createSeq === battleCreateSeq) {
+          setBattleStatus(t('Gagal membuat ruang battle: ') + String((err as Error).message ?? err));
+        }
+      } finally {
+        battleCreating = false;
+        createBtns.forEach((btn) => { btn.disabled = false; });
       }
     }
 
@@ -1364,6 +1448,8 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       }
     }
     function createLocalBattle() {
+      if (battleCreating) return;
+      teardownBattleConnection();
       const code = [...crypto.getRandomValues(new Uint8Array(6))]
         .map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
       const tokens = { A: crypto.randomUUID(), B: crypto.randomUUID(), spectator: crypto.randomUUID() };
@@ -1374,8 +1460,10 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       });
       const bc = new BroadcastChannel(`arena-battle-${code}`);
       battle = { mode: 'local-host', code, role: 'host', bc, match, tokens, pending: new Map(), view: null, state: null };
+      const b = battle;
       enterBattle();
       bc.addEventListener('message', (ev) => {
+        if (battle !== b) return;
         const data = ev.data;
         if (data.kind === 'player') void localHostHandle(data.slot, data.token, data.msg);
         else if (data.kind === 'spectator-join') {
@@ -1384,8 +1472,8 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       });
       // Deadline lokal: tuan rumah memeriksa tick tiap detik (klien,
       // bukan timer server) agar inspeksi DNF tetap berlaku.
-      battle.tickTimer = setInterval(async () => {
-        if (battle?.match !== match) { clearInterval(battle.tickTimer); return; }
+      b.tickTimer = setInterval(async () => {
+        if (battle !== b) { clearInterval(b.tickTimer); return; }
         if (await match.tick(Date.now())) localBroadcast();
       }, 1000);
       const links: Record<string, string> = {};
@@ -1394,14 +1482,17 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       }
       showBattleRoom(code, 'host', links);
       renderBattleView(match.view('host', Date.now()));
-      setBattleStatus(t('Ruang battle lokal dibuat — bagikan tautan pemain ke tab lain di browser ini.'));
+      setBattleStatus(`${t('Ruang battle lokal dibuat — bagikan tautan pemain ke tab lain di browser ini.')} ${t('Pra-ronde: kubus masih solved — scramble dibuat saat ronde dimulai.')}`);
     }
     function joinLocalBattle(code: string, role: string, token: string) {
+      teardownBattleConnection();
       const bc = new BroadcastChannel(`arena-battle-${code}`);
       battle = { mode: role === 'spectator' ? 'local-spectator' : 'local-player', code, role, token, bc, pending: new Map(), view: null, state: null };
+      const b = battle;
       enterBattle();
       showBattleRoom(code, role);
       bc.addEventListener('message', (ev) => {
+        if (battle !== b) return;
         const data = ev.data;
         if (data.to !== role) return;
         if (data.kind === 'view') renderBattleView(data.view);
@@ -1460,11 +1551,12 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
         const res = await battleRequest(
           battle.view?.category === 'sequence' || moves.length > 1
             ? { type: 'move', moves } : { type: 'move', move: moves[0] });
-        setAgentStatus(`${t('Agent bergerak')}: ${res.applied?.join(' ')}`, true);
+        setAgentStatus(`${t('Agent bergerak')}: ${res.applied?.join(' ')}`);
         return res.state;
       }
       if (action === 'arena_finish') {
         const res = await battleRequest({ type: 'finish' });
+        setAgentStatus(res.result?.solved ? t('Kubus selesai!') : t('Attempt berakhir DNF.'));
         return res.result ?? res.state;
       }
       if (action === 'arena_get_result') {
@@ -1603,7 +1695,6 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
     }));
 
     async function executeArena(action: string, input: Record<string, unknown>) {
-      setAgentStatus(t('Agent terhubung'), true);
       if (battlePlayerActive()) return executeBattle(action, input);
       if (battle) {
         if (action === 'arena_get_result' && battle.view) {
@@ -1651,8 +1742,8 @@ const MOVES = ['U', "U'", 'U2', 'R', "R'", 'R2', 'F', "F'", 'F2', 'D', "D'", 'D2
       // agent menggerakkan kubus attempt itu; tanpa attempt aktif ditolak.
       confirm: async () => battlePlayerActive() || (!!session && session.phase !== 'done'),
     }).then((reg) => {
-      if (!reg.names.length) setAgentStatus(t('WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.'));
-      else setAgentStatus(`${t('Agent terhubung')}: ${reg.names.join(', ')}`, true);
-    }).catch(() => setAgentStatus(t('WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.')));
+      if (!reg.names.length) setAgentConnection(t('WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.'));
+      else setAgentConnection(`${t('Agent terhubung')}: ${reg.names.join(', ')}`, true);
+    }).catch(() => setAgentConnection(t('WebMCP tidak terdeteksi di browser ini — pakai salin-tempel di bawah.')));
   });
 </script>

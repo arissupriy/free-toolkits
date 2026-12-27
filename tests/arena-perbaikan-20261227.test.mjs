@@ -20,8 +20,8 @@ test('publish ranking opt-in: checkbox tak tercentang, default core/worker mati'
 
 test('isolasi mode: exitBattle menutup koneksi, newAttempt keluar battle, satu timer', () => {
   assert.match(comp, /function exitBattle\(\)/);
-  assert.match(comp, /battle\.ws\.close\(\)/);
-  assert.match(comp, /battle\.bc\.close\(\)/);
+  assert.match(comp, /old\.ws\.close\(\)/);
+  assert.match(comp, /old\.bc\.close\(\)/);
   assert.match(comp, /if \(battle\) exitBattle\(\);/);
   assert.match(comp, /function enterBattle\(\) \{\s+session = null;/);
   // tickTimers kembali sesudah battle: timer single tidak menimpa.
@@ -148,4 +148,92 @@ test('drop battle desktop + mobile bertumpuk: keduanya mendarat', () => {
   const mobile = simDrop([[0, 2.6, 0], [0, -2.6, 0]], [0, 1]);
   assert.ok(mobile.settleAt !== null && mobile.settleAt < 4.2, `mobile ${mobile.settleAt}`);
   assert.ok(mobile.maxDrift < 1.6, `mobile drift ${mobile.maxDrift}`);
+});
+
+// Sisa keanehan kecil dua uji live 2026-12-27 sore.
+test('keluar battle mengembalikan panel ke tab Pertandingan', () => {
+  const exit = comp.slice(comp.indexOf('function exitBattle'), comp.indexOf('function apiBase'));
+  assert.match(exit, /showTab\('match'\)/);
+});
+
+test('timer DOM diperbarui interval sendiri, bukan menumpang frame WebGL', () => {
+  assert.match(comp, /setInterval\(\(\) => tickTimers\(performance\.now\(\)\), 50\)/);
+  const frame = comp.slice(comp.indexOf('function frame'), comp.indexOf('// --- Timer'));
+  assert.doesNotMatch(frame, /tickTimers/);
+  assert.match(comp, /role="timer"/);
+});
+
+test('banner koneksi agent persisten, aktivitas agent elemen terpisah', () => {
+  assert.match(comp, /data-agent-connection/);
+  assert.match(comp, /function setAgentConnection/);
+  const reg = comp.slice(comp.indexOf('registerAgentTools(defs'));
+  assert.match(reg, /setAgentConnection\(`\$\{t\('Agent terhubung'\)\}/);
+  const exec = comp.slice(comp.indexOf('async function executeArena'), comp.indexOf('// Hook uji'));
+  assert.doesNotMatch(exec, /setAgentStatus\(t\('Agent terhubung'\)/);
+});
+
+test('status agent sesudah DNF/selesai tidak basi', () => {
+  const fin = comp.slice(comp.indexOf('async function finishAttempt'), comp.indexOf('function renderSingleHistory'));
+  assert.match(fin, /setAgentStatus\(solved \? t\('Kubus selesai!'\) : t\('Attempt berakhir DNF\.'\)\)/);
+});
+
+test('kotak tempel dibersihkan attempt baru dan masuk battle', () => {
+  const na = comp.slice(comp.indexOf('async function newAttempt'), comp.indexOf('async function applyArenaMove'));
+  assert.match(na, /\[data-paste\][\s\S]{0,60}\.value = ''/);
+  const enter = comp.slice(comp.indexOf('function enterBattle'), comp.indexOf('function exitBattle'));
+  assert.match(enter, /\[data-paste\][\s\S]{0,60}\.value = ''/);
+});
+
+test('kubus battle pra-ronde dilabeli belum diacak', () => {
+  assert.match(comp, /Pra-ronde — kubus belum diacak/);
+  assert.match(comp, /scramble dibuat saat ronde dimulai/);
+  assert.match(comp, /'Pra-ronde — kubus belum diacak': 'Pre-round — cubes not scrambled yet'/);
+});
+
+// Audit 2026-12-27 malam: 3 cacat battle.
+test('buat battle kedua/dobel-klik tidak membocorkan koneksi lama', () => {
+  assert.match(comp, /function teardownBattleConnection\(\)/);
+  for (const fn of ['joinOnlineBattle', 'createLocalBattle', 'joinLocalBattle']) {
+    const body = comp.slice(comp.indexOf(`function ${fn}`), comp.indexOf(`function ${fn}`) + 400);
+    assert.match(body, /teardownBattleConnection\(\)/, fn);
+  }
+  const create = comp.slice(comp.indexOf('async function createOnlineBattle'),
+    comp.indexOf('// --- Battle lokal'));
+  assert.match(create, /if \(battleCreating\) return;/);
+  assert.match(create, /btn\.disabled = true/);
+  assert.match(create, /createSeq !== battleCreateSeq/);
+  // Listener/ping ruang lama tidak menyentuh battle baru.
+  assert.match(comp, /if \(battle !== b\) return;/);
+  assert.match(comp, /if \(battle !== b\) \{ clearInterval\(b\.ping\); return; \}/);
+});
+
+test('keluar battle menolak request agent menggantung, timeout tidak TypeError', () => {
+  const td = comp.slice(comp.indexOf('function teardownBattleConnection'),
+    comp.indexOf('function battlePlayerActive'));
+  assert.match(td, /pending\.reject\(new Error\(t\('Battle ditutup\.'\)\)\)/);
+  assert.match(td, /clearInterval\(old\.ping\)/);
+  const req = comp.slice(comp.indexOf('function battleRequest'),
+    comp.indexOf('function handleBattleMessage'));
+  assert.match(req, /const b = battle;/);
+  assert.match(req, /if \(!b\) return Promise\.reject/);
+  assert.match(req, /b\.pending\.delete\(id\)/);
+  assert.doesNotMatch(req, /battle\.pending/);
+});
+
+test('animasi sequence battle memakai state antara tiap langkah', async () => {
+  const { applyMove, parseMove, SOLVED_FACELETS } = await import('../src/lib/arena-rubik.ts');
+  const moves = ['R', 'U', "F'"];
+  let cur = SOLVED_FACELETS;
+  const intermediates = moves.map((m) => (cur = applyMove(cur, parseMove(m))));
+  assert.notEqual(intermediates[0], intermediates[2]);
+  assert.notEqual(intermediates[1], intermediates[2]);
+  const seq = comp.slice(comp.indexOf('function animateSequence'),
+    comp.indexOf('function pumpAnim'));
+  assert.match(seq, /current = applyMove\(current, mv\)/);
+  assert.match(seq, /cube\.queue\[cube\.queue\.length - 1\]\?\.faceletsAfter/);
+  const delta = comp.slice(comp.indexOf('function battleDelta'),
+    comp.indexOf('function battleRequest'));
+  assert.match(delta, /animateSequence\(moves,/);
+  assert.doesNotMatch(comp, /animateMove\(mv\.notation, mv\.face, mv\.turns, idx, facelets\)/);
+  assert.doesNotMatch(comp, /animateMove\(mv\.notation, mv\.face, mv\.turns, 0, msg\.state\.facelets\)/);
 });
