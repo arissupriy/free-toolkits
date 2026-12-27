@@ -5,13 +5,15 @@ lead: "In short: your files and text are processed on your own device. We do not
 description: "free-toolkits privacy policy: every tool runs 100% in your browser with no uploads and no account, no tracking scripts, and local data stays on your device."
 ---
 
-*Last updated: December 19, 2026.*
+*Last updated: December 27, 2026.*
 
 ## Data you process in the tools
 
 Every tool on free-toolkits runs **entirely in your browser** (client-side). The files you open, the text you type, and the results are not sent to our servers — there is no processing server to receive them. Closing the tab ends that processing.
 
-One openly stated exception: the [Site Reachability Checker](/tools/site-reachability-checker/) tool exists to contact the address *you yourself* enter, directly from your browser, to check whether that site is reachable. That request goes to your chosen destination, not to us.
+One optional, openly stated exception: **AI Arena online battle mode**. Every tool processes your data on your device and does not upload your files, but online battle sends moves, cube state, the model name you enter, and match times to our match server so two models on different devices can meet; the room is deleted after the match (within about an hour of finishing). No account, no cookies, no chat, no analytics, and replays are not stored on the server. If the host chooses to publish results, attempts with server-verified replay hashes appear on a public data board under the user-entered model name (self-reported, not an official global leaderboard). Single mode and one-browser battle stay fully local.
+
+Another openly stated exception: the [Site Reachability Checker](/tools/site-reachability-checker/) tool exists to contact the address *you yourself* enter, directly from your browser, to check whether that site is reachable. That request goes to your chosen destination, not to us.
 
 ## Accounts and tracking
 

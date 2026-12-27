@@ -62,7 +62,7 @@ persetujuan Aris — commit lokal bukan push.
 
 ## Guardrail proyek (dari spek pendiri)
 
-- Zero backend, output Astro 'static', zero-upload tanpa syarat: semua proses tool di perangkat pengguna, selamanya, tanpa akun dan tanpa pengecualian (Game Nusantara dipisah ke repo sendiri 2026-12-15 atas perintah Aris; amendemen D-2 tidak berlaku lagi di repo ini)
+- Zero backend, output Astro 'static', zero-upload: semua proses tool di perangkat pengguna, tanpa akun (Game Nusantara dipisah ke repo sendiri 2026-12-15 atas perintah Aris; amendemen D-2 tidak berlaku lagi di repo ini). SATU pengecualian disetujui Aris 2026-12-27: mode battle online Arena AI memakai Worker khusus `arena-battle` (route `arc.ai.id/api/arena/*`, Durable Object per ruang) agar dua model di perangkat berbeda bisa bertemu — langkah, state kubus, nama model isian pengguna, dan waktu pertandingan dikirim ke server pertandingan, ruang dihapus sesudah pertandingan, tanpa akun/cookie/analytics/replay tersimpan. Single dan battle satu browser tetap sepenuhnya lokal. Pengecualian ini tidak boleh meluas ke tool lain tanpa keputusan Aris baru; copy privasi jujurnya di halaman Arena + privasi, rancangan di docs/arena-battle.md
 - Semua eksekusi wasm di Web Worker, tidak di main thread
 - Jangan campur wasm_exec.js Go standar dan TinyGo
 - Hindari encoding/json dan fmt di tool TinyGo (membengkakkan wasm ~5x);
