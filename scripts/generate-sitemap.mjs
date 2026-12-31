@@ -237,8 +237,8 @@ function main() {
   );
 
   const pages = [
-    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
-    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
+    { path: '/tools/', lastmod: [fileDate('src/pages/tools/index.astro'), ...cats.map(catDate), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
+    { path: '/', lastmod: [fileDate('src/pages/index.astro'), ...cats.map(catDate), ...tools.map((t) => fileDate(`src/content/tools/${t.slug}.json`)), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
     { path: '/en/', lastmod: [fileDate('src/pages/en/index.astro'), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '1.0', alt: { id: '/', en: '/en/' } },
     { path: '/en/tools/', lastmod: [fileDate('src/pages/en/tools/index.astro'), ...enSlugs.map(enDate)].sort().at(-1), changefreq: 'daily', priority: '0.9', alt: { id: '/tools/', en: '/en/tools/' } },
     ...cats.map((c) => ({ path: `/kategori/${c.slug}/`, lastmod: catDate(c), changefreq: 'weekly', priority: '0.8',

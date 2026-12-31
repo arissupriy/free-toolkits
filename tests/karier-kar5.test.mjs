@@ -138,15 +138,17 @@ test('checklist: freeze U-6 — terverifikasi berlabel resmi, PPPK/LPDP generik'
     const sel = selectionById(id);
     assert.equal(sel.verified, true, id);
     assert.match(sel.sourceUrl, /^https:\/\//, id);
-    assert.equal(sel.checkedDate, id === 'snpmb' ? '2026-12-16' : '2026-12-13', id);
+    assert.equal(sel.checkedDate, id === 'snpmb' ? '2026-12-30' : '2026-12-13', id);
   }
-  // SNPMB 2027: jadwal resmi tayang, ketentuan/biaya belum — label jujur.
+  // SNPMB 2027: jadwal + ketentuan peserta resmi tayang; kalimat biaya masih berlabel 2026 (opsi A).
   const snpmb = selectionById('snpmb');
   assert.match(snpmb.season, /UTBK-SNBT 2027/);
   assert.match(snpmb.note, /20–29 Apr 2027/);
-  assert.match(snpmb.note, /BELUM diumumkan resmi/);
-  assert.match(snpmb.items.find((i) => i.id === 'snpmb-biaya').detail, /nominal 2027 belum diumumkan/);
-  assert.equal(snpmb.validUntil, '2027-01-12');
+  assert.match(snpmb.note, /Ketentuan peserta 2027 sudah tayang resmi/);
+  assert.match(snpmb.note, /lulus SNBP 2027\/2026\/2025 tidak dapat mengikuti SNBT 2027/);
+  assert.equal(snpmb.items.length, 7);
+  assert.match(snpmb.items.find((i) => i.id === 'snpmb-biaya').detail, /masih berlabel UTBK-SNBT 2026/);
+  assert.equal(snpmb.validUntil, '2027-04-06');
   for (const id of ['pppk', 'lpdp', 'lamaran-umum']) {
     const sel = selectionById(id);
     assert.equal(sel.verified, false, id);
@@ -175,8 +177,8 @@ test('checklist: progres, kedaluwarsa, hitung mundur tenggat', () => {
   assert.equal(half.done, 3);
   assert.equal(half.pct, Math.round(3 / items.length * 100));
   assert.equal(expiryState(selectionById('cpns'), '2026-12-13'), 'ok');
-  assert.equal(expiryState(selectionById('snpmb'), '2026-12-16'), 'ok');
-  assert.equal(expiryState(selectionById('snpmb'), '2027-01-13'), 'expired');
+  assert.equal(expiryState(selectionById('snpmb'), '2026-12-30'), 'ok');
+  assert.equal(expiryState(selectionById('snpmb'), '2027-04-07'), 'expired');
   assert.equal(expiryState(selectionById('pppk'), '2026-12-13'), 'unverified');
   assert.equal(daysUntil('2026-12-21', '2026-12-13'), 8);
   assert.equal(daysUntil('2026-12-13', '2026-12-13'), 0);

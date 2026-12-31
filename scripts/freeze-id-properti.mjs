@@ -4,14 +4,15 @@
 // live 2026-12-13 dari sumber resmi bernama di meta: Bapenda DKI
 // Jakarta + BPK Perwakilan DKI (Perda DKI 1/2024), PDF Perda Kota
 // Bogor 11/2023 di domain Bapenda Kota Bogor (Pasal 6/8/12/13),
-// halaman peraturan Bank Indonesia PADG 30/2025 (tabel LTV/FTV).
+// halaman peraturan Bank Indonesia PADG 40/2026 (tabel LTV/FTV,
+// diverifikasi live 2026-12-28; angka sama persis PADG 30/2025).
 // Kejujuran delta D-5: preset HANYA 2 daerah yang Perda-nya
 // benar-benar terverifikasi; daerah lain = parameter manual
 // berlabel "isi dari Perda daerahmu". Persentase NJOP kedua preset
 // diatur peraturan kepala daerah dan tidak terverifikasi langsung
-// -> manual berlabel, tidak dipreset. Perpanjangan LTV sampai 2027
-// (kabar RDG Oktober 2026) UNVERIFIED dari teks PADG -> validUntil
-// tetap 2027-01-01 sesuai PADG 30/2025, banner basi sesudahnya.
+// -> manual berlabel, tidak dipreset. Perpanjangan LTV sampai
+// 31 Des 2027 terverifikasi dari PADG 40/2026 (berlaku 1 Jan 2027)
+// -> validUntil 2028-01-01, banner basi sesudahnya.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -57,17 +58,17 @@ for (const p of src.preset) {
   if (bphtb1M !== harap) fail(`${p.nama} fixture BPHTB Rp1M ${bphtb1M} != ${harap}`);
 }
 
-// --- LTV Bank Indonesia PADG 30/2025 ---
+// --- LTV Bank Indonesia PADG 40/2026 ---
 const ltv = src.ltv;
-if (ltv.memenuhiNplPersen !== 100) fail('LTV bank memenuhi NPL/NPF bukan 100% (PADG 30/2025)');
+if (ltv.memenuhiNplPersen !== 100) fail('LTV bank memenuhi NPL/NPF bukan 100% (PADG 40/2026)');
 if (ltv.tidakMemenuhi.length !== 4) fail('Tabel LTV tidak-memenuhi harus 4 baris tipe properti');
 const harapLtv = [[95, 90], [95, 95], [100, 95], [95, 90]];
 ltv.tidakMemenuhi.forEach((r, i) => {
-  if (r.fasilitas1 !== harapLtv[i][0] || r.fasilitas2dst !== harapLtv[i][1]) fail(`LTV baris ${i} bukan tabel PADG 30/2025`);
+  if (r.fasilitas1 !== harapLtv[i][0] || r.fasilitas2dst !== harapLtv[i][1]) fail(`LTV baris ${i} bukan tabel PADG 40/2026`);
 });
-if (ltv.validUntil !== '2027-01-01') fail('validUntil LTV harus 2027-01-01 (batasan PADG 30/2025 sampai 31 Des 2026)');
+if (ltv.validUntil !== '2028-01-01') fail('validUntil LTV harus 2028-01-01 (batasan PADG 40/2026 sampai 31 Des 2027)');
 if (!ltv.sumber.every((u) => u.includes('bi.go.id'))) fail('Sumber LTV harus bi.go.id');
-console.log('Asersi freeze lolos: kerangka UU HKPD (BPHTB maks 5%, NPOPTKP min 80jt/waris 300jt, PBB maks 0,5%, NJOPTKP min 10jt, persentase NJOP 20-100%), preset DKI 1/2024 + Bogor 11/2023 jo. 4/2025 terverifikasi resmi, persentase NJOP manual, LTV PADG 30/2025 tabel persis.');
+console.log('Asersi freeze lolos: kerangka UU HKPD (BPHTB maks 5%, NPOPTKP min 80jt/waris 300jt, PBB maks 0,5%, NJOPTKP min 10jt, persentase NJOP 20-100%), preset DKI 1/2024 + Bogor 11/2023 jo. 4/2025 terverifikasi resmi, persentase NJOP manual, LTV PADG 40/2026 tabel persis.');
 
 const sha = (o) => createHash('sha256').update(JSON.stringify(o)).digest('hex');
 const sourceSha256 = createHash('sha256').update(srcBuf).digest('hex');
@@ -99,21 +100,21 @@ writeFileSync(path.join(root, 'src', 'data', 'id-bphtb-pbb.json'), JSON.stringif
   ...bphtbPayload,
 }, null, 2) + '\n');
 
-const kprPayload = { dicekPada: src.dicekPada, ltv };
+const kprPayload = { dicekPada: ltv.dicekPada, ltv };
 writeFileSync(path.join(root, 'src', 'data', 'id-kpr-ltv.json'), JSON.stringify({
   meta: {
     dataset: 'id-kpr-ltv',
     sumberResmi: ltv.sumber,
     nomorAturan: [
-      'PADG Nomor 30 Tahun 2025 tentang Perubahan Ketujuh atas PADG 21/25/PADG/2019: batasan rasio LTV/FTV kredit/pembiayaan properti — bank memenuhi persyaratan NPL/NPF paling tinggi 100% semua tipe; bank tidak memenuhi 90-100% per tipe/fasilitas; berlaku 1 Januari 2026 sampai 31 Desember 2026',
+      'PADG Nomor 40 Tahun 2026 tentang Perubahan Kedelapan atas PADG 21/25/PADG/2019: batasan rasio LTV/FTV kredit/pembiayaan properti — bank memenuhi persyaratan NPL/NPF paling tinggi 100% semua tipe; bank tidak memenuhi 90-100% per tipe/fasilitas; berlaku 1 Januari 2027 sampai 31 Desember 2027',
     ],
-    tanggalBerlaku: '2026-01-01',
+    tanggalBerlaku: '2027-01-01',
     validUntil: ltv.validUntil,
-    frozenAt: src.dicekPada,
+    frozenAt: ltv.dicekPada,
     sha256: sha(kprPayload),
     sourceSha256,
     unverified: [
-      'UNVERIFIED: perpanjangan pelonggaran LTV sampai 31 Desember 2027 (kabar keputusan RDG Bank Indonesia Oktober 2026) belum terverifikasi dari teks PADG resmi saat freeze — banner basi menyala sesudah 31 Desember 2026 sampai dataset diperbarui',
+      'UNVERIFIED: perpanjangan pelonggaran LTV sesudah 31 Desember 2027 belum ada teks PADG resmi saat freeze — banner basi menyala mulai 1 Januari 2028 sampai dataset diperbarui',
       'Tanpa dataset bunga/nama bank: bunga fixed/floating adalah asumsi pengguna berlabel, bukan penawaran bank',
       'LTV adalah batas atas kebijakan makroprudensial, bukan jaminan persetujuan/DP 0% — bank menilai kemampuan bayar pemohon',
     ],

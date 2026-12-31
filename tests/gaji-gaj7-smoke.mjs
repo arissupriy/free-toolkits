@@ -195,7 +195,7 @@ const kprAwal = await evalJs(`(() => { const r=document.querySelector('${KPR_SEL
 check('kpr awal 800jt DP20%: fixed 4.585.159 floating 6.355.047 DSR 31,8% FAQ 5',
   kprAwal.fixed === '4585159' && kprAwal.floating === '6355047' && kprAwal.plafon === '640000000'
   && kprAwal.bunga === '821495541' && kprAwal.dsr.includes('31,8') && kprAwal.faq === 5
-  && kprAwal.tahun === 20 && kprAwal.kurva && kprAwal.ltv.includes('PADG 30/2025'),
+  && kprAwal.tahun === 20 && kprAwal.kurva && kprAwal.ltv.includes('PADG 40/2026'),
   JSON.stringify(kprAwal));
 // Geser DP ke 0%: plafon = harga penuh, cicilan naik
 await evalJs(`(() => { const s=document.querySelector('${KPR_SEL} [data-kpr-dp-slider]');

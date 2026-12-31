@@ -3,8 +3,8 @@
 // 11/2023 jo. 4/2025 (BPHTB Rp1M, ambang NPOPTKP persis, NJOP>NPOP,
 // waris), PBB NJOPTKP + persentase NJOP, KPR jadwal integer rupiah
 // menutup persis + tebing fixed->floating, DSR zona, LTV PADG BI
-// 30/2025, override manual berlabel. Dataset hash cocok meta +
-// banner basi jam dimock (LTV validUntil 2027-01-01). Registry
+// 40/2026, override manual berlabel. Dataset hash cocok meta +
+// banner basi jam dimock (LTV validUntil 2028-01-01). Registry
 // keywords=tags FAQ 5, gradien/glyph, pencarian dua jalur, dan
 // (bila dist ada) aritmetika 252/18/271/272, FAQ tampil=schema,
 // nol tautan mati, dataset lazy, CSP utuh.
@@ -50,7 +50,7 @@ test('dataset properti: hash payload + sumber cocok meta, provenans resmi', () =
   assert.ok(BPHTB_META.nomorAturan.some((n) => n.includes('Perda Kota Bogor Nomor 11 Tahun 2023')));
   assert.ok(BPHTB_META.unverified.some((u) => u.includes('manual')), 'daerah lain manual jujur D-5');
   assert.ok(KPR_META.sumberResmi.every((u) => u.includes('bi.go.id')));
-  assert.ok(KPR_META.nomorAturan.some((n) => n.includes('PADG Nomor 30 Tahun 2025')));
+  assert.ok(KPR_META.nomorAturan.some((n) => n.includes('PADG Nomor 40 Tahun 2026')));
   assert.equal(PRESET_DAERAH.length, 2, 'cakupan preset v1 jujur: 2 daerah');
   assert.equal(KERANGKA.bphtbTarifMaksPersen, 5);
   assert.equal(KERANGKA.bphtbNpoptkpMin, 80000000);
@@ -59,10 +59,10 @@ test('dataset properti: hash payload + sumber cocok meta, provenans resmi', () =
   assert.equal(KERANGKA.pbbNjoptkpMin, 10000000);
 });
 
-test('banner basi: LTV sesudah 31 Des 2026, BPHTB umur 12 bulan, jam dimock', () => {
-  assert.equal(kprBasi(new Date('2026-12-13T00:00:00+07:00')), false);
-  assert.equal(kprBasi(new Date('2026-12-31T00:00:00+07:00')), false);
-  assert.equal(kprBasi(new Date('2027-01-01T00:00:00+07:00')), true);
+test('banner basi: LTV sesudah 31 Des 2027, BPHTB umur 12 bulan, jam dimock', () => {
+  assert.equal(kprBasi(new Date('2026-12-28T00:00:00+07:00')), false);
+  assert.equal(kprBasi(new Date('2027-12-31T00:00:00+07:00')), false);
+  assert.equal(kprBasi(new Date('2028-01-01T00:00:00+07:00')), true);
   assert.equal(bphtbBasi(new Date('2027-12-12T00:00:00+07:00')), false);
   assert.equal(bphtbBasi(new Date('2027-12-13T00:00:00+07:00')), true);
 });
@@ -144,7 +144,7 @@ test('KPR tanpa floating + DP 0 + banding delta bunga', () => {
   assert.equal(b.totalBunga - a.totalBunga, -115348117, 'penawaran B hemat bunga persis fixture');
 });
 
-test('DSR zona patokan + LTV PADG 30/2025', () => {
+test('DSR zona patokan + LTV PADG 40/2026', () => {
   assert.equal(Math.round(dsrPersen(6355047, 20000000) * 10) / 10, 31.8);
   assert.equal(zonaDsr(30), 'ringan');
   assert.equal(zonaDsr(31.8), 'hati-hati');
@@ -352,7 +352,7 @@ test('dist GAJ-7: dataset properti lazy hanya halaman pemilik (D-8)', { skip: !h
   const chunks = readdirSync(astroDir).filter((f) => f.endsWith('.js'));
   const datasetChunks = chunks.filter((f) => {
     const s = readFileSync(join(astroDir, f), 'utf8');
-    return s.includes('id-bphtb-pbb') || s.includes('id-kpr-ltv') || s.includes('PADG Nomor 30');
+    return s.includes('id-bphtb-pbb') || s.includes('id-kpr-ltv') || s.includes('PADG Nomor 40');
   });
   assert.ok(datasetChunks.length >= 1, 'chunk dataset properti ada');
   for (const [slug, prefix] of [['bphtb-pbb', 'BphtbPbbTool'], ['simulasi-kpr', 'SimulasiKprTool']]) {

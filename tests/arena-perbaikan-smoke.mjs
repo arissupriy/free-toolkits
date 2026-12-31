@@ -121,7 +121,7 @@ const direct = await page.eval(`(async () => {
     moves: after.moves_used, penalty: fin.penalty, attempts: res.attempts };
 })()`);
 check('WebMCP langsung get_state/make_move/finish/result',
-  direct.names.length === 5 && direct.facelets === 54 && direct.moves === 1 && direct.penalty === 'DNF',
+  direct.names.length === 6 && direct.facelets === 54 && direct.moves === 1 && direct.penalty === 'DNF',
   JSON.stringify(direct));
 await sleep(1200);
 await page.shot('sesudah-single-dnf.jpg');
@@ -133,7 +133,7 @@ const afterDnf = await page.eval(`({
 })`);
 check('sesudah DNF tombol gerakan terkunci', afterDnf.movesDisabled && afterDnf.finishDisabled);
 check('banner koneksi agent persisten sesudah gerakan+DNF',
-  /Agent terhubung/.test(afterDnf.connection), afterDnf.connection);
+  /WebMCP siap|Agent aktif/.test(afterDnf.connection), afterDnf.connection);
 check('status agent sesudah DNF tidak basi',
   /DNF/.test(afterDnf.agentStatus), afterDnf.agentStatus);
 

@@ -32,7 +32,7 @@ test('katalog ID+EN: semua tool registry tepat sekali, hitungan dinamis', () => 
     assert.equal(cat.counts.tools, slugs.length);
     assert.equal(cat.tools.length, slugs.length);
     assert.equal(new Set(cat.tools.map((t) => t.slug)).size, slugs.length);
-    assert.equal(cat.counts.pilot, PILOT_SLUGS.length + 1); // + Arena AI (lima fungsi arena_*)
+    assert.equal(cat.counts.pilot, PILOT_SLUGS.length + 1); // + Arena AI (enam fungsi arena_*)
     assert.equal(cat.counts.pilot + cat.counts.catalogOnly + cat.counts.notExposed, slugs.length);
     for (const t of cat.tools) {
       assert.equal(t.url, `${site}${locale === 'en' ? '/en' : ''}/tools/${t.slug}/`);

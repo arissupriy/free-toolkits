@@ -167,9 +167,9 @@ test('banner koneksi agent persisten, aktivitas agent elemen terpisah', () => {
   assert.match(comp, /data-agent-connection/);
   assert.match(comp, /function setAgentConnection/);
   const reg = comp.slice(comp.indexOf('registerAgentTools(defs'));
-  assert.match(reg, /setAgentConnection\(`\$\{t\('Agent terhubung'\)\}/);
+  assert.match(reg, /WebMCP siap — menunggu agent memanggil/);
   const exec = comp.slice(comp.indexOf('async function executeArena'), comp.indexOf('// Hook uji'));
-  assert.doesNotMatch(exec, /setAgentStatus\(t\('Agent terhubung'\)/);
+  assert.doesNotMatch(exec, /setAgentStatus\(t\('Agent aktif/);
 });
 
 test('status agent sesudah DNF/selesai tidak basi', () => {

@@ -2,7 +2,7 @@
 // GAJ-7, spec §4.9-4.10) di atas dataset beku
 // src/data/id-bphtb-pbb.json (kerangka UU HKPD + preset Perda DKI
 // 1/2024 & Kota Bogor 11/2023 jo. 4/2025) dan id-kpr-ltv.json
-// (patokan LTV PADG BI 30/2025). Jadwal KPR memakai
+// (patokan LTV PADG BI 40/2026). Jadwal KPR memakai
 // finance-pipeline/amortization.ts existing (integer rupiah,
 // menutup persis ke nol, rateStep fixed->floating) — tidak ditulis
 // ulang. Daerah tanpa preset = parameter manual berlabel (D-5);
@@ -28,7 +28,7 @@ export function labelProvenansBphtb(): string {
   return `Kerangka UU 1/2022 (UU HKPD) · preset Perda DKI Jakarta 1/2024 + Kota Bogor 11/2023 jo. 4/2025 terverifikasi sumber resmi · snapshot ${bphtbData.meta.frozenAt} · daerah lain isi parameter dari Perda daerahmu`;
 }
 export function labelProvenansKpr(): string {
-  return `Patokan LTV/DP PADG Bank Indonesia Nomor 30 Tahun 2025 (berlaku 1 Jan–31 Des 2026) · snapshot ${kprData.meta.frozenAt} · bunga adalah asumsimu, bukan penawaran bank`;
+  return `Patokan LTV/DP PADG Bank Indonesia Nomor 40 Tahun 2026 (berlaku 1 Jan–31 Des 2027) · snapshot ${kprData.meta.frozenAt} · bunga adalah asumsimu, bukan penawaran bank`;
 }
 export function bphtbBasi(now: Date = new Date()): boolean {
   return now.getTime() >= new Date(`${bphtbData.meta.validUntil}T00:00:00+07:00`).getTime();
